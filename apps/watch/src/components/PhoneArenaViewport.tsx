@@ -98,11 +98,15 @@ export function PhoneArenaViewport({
         inset: 0,
         overflow: "hidden",
         background: "#06080c",
+        zIndex: 0,
+        // Map receives pans/pinches; chrome (.ctl/.fab z-index 9) stays above for taps.
+        pointerEvents: "auto",
       }}
     >
       <div style={{ ...innerStyle, width: size.w, height: size.h }}>
         <canvas
           ref={canvasRef}
+          data-testid="arena-canvas"
           width={size.w}
           height={size.h}
           style={{

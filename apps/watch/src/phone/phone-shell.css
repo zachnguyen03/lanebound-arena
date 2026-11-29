@@ -12,6 +12,17 @@
   box-sizing: border-box;
 }
 
+/* Interactive landscape fills the logical 844×390 canvas with no host chrome. */
+.phone-host.phone-host-land:not(.phone-host-gallery) {
+  padding: 0;
+  gap: 0;
+  min-height: 0;
+  width: 844px;
+  height: 390px;
+  overflow: hidden;
+  background: var(--c-field);
+}
+
 .phone-host-label {
   margin: 0;
   font: 500 12px var(--f-ui);

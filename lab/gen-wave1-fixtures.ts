@@ -194,7 +194,7 @@ function ivoFacesFixture(): { ticks: Record<string, number> } {
 }
 
 function statusStackFixture(): { ticks: Record<string, number> } {
-  // Stack on Ivo: Lock (stun) → Silence → Two Faces mark (never dropped).
+  // Stack on Ivo: Lock → Silence → +N (slow overflow) → Two Faces (never dropped).
   const ivo = unitId("blue", "top");
   const victim = unitId("red", "adc");
   const cfg: MatchConfig = {
@@ -209,6 +209,7 @@ function statusStackFixture(): { ticks: Record<string, number> } {
       { tick: 5, source_id: ivo, skill: "R", target_id: victim, force_hit: true },
     ],
     scripted_cc: [
+      { tick: 11, target_id: ivo, kind: "slow", duration: 1.5, source_id: victim },
       { tick: 12, target_id: ivo, kind: "stun", duration: 1.2, source_id: victim },
       { tick: 13, target_id: ivo, kind: "silence", duration: 1.2, source_id: victim },
     ],

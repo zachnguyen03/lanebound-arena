@@ -13,7 +13,22 @@ import { ReplayEngine } from "@watch/lib/replay";
 import type { Speed } from "@watch/lib/types";
 import { TopHud } from "./TopHud";
 import { PhoneArenaViewport } from "./PhoneArenaViewport";
-const SAMPLE_URL = "/samples/seed-20261122.jsonl";
+const DEFAULT_SAMPLE_URL = "/samples/seed-20261122.jsonl";
+
+function phoneSampleUrl(): string {
+  const q = new URLSearchParams(window.location.search);
+  const sample = q.get("sample");
+  if (!sample) return DEFAULT_SAMPLE_URL;
+  // Allow bare wave1 keys or absolute sample paths.
+  if (sample.startsWith("/")) return sample;
+  return `/samples/wave1/${sample}.jsonl`;
+}
+
+function phoneStartTick(): number {
+  const q = new URLSearchParams(window.location.search);
+  const t = Number(q.get("tick") ?? "0");
+  return Number.isFinite(t) && t > 0 ? Math.floor(t) : 0;
+}
 
 function usePinchSnap(onSnap: () => void) {
   const startDist = useRef<number | null>(null);
@@ -125,13 +140,18 @@ export function WatchPhoneShell() {
   useEffect(() => {
     if (!assets) return;
     setPhase("loading");
-    fetch(SAMPLE_URL)
-      .then((r) => r.text())
+    const url = phoneSampleUrl();
+    const start = phoneStartTick();
+    fetch(url)
+      .then((r) => {
+        if (!r.ok) throw new Error(`sample ${r.status}`);
+        return r.text();
+      })
       .then((text) => {
         const events = parseJsonl(text);
         const eng = new ReplayEngine(events);
         setEngine(eng);
-        setTick(0);
+        setTick(Math.min(start, eng.maxTick));
         setPhase("ready");
       })
       .catch(() => setPhase("error"));
