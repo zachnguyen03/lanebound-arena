@@ -88,6 +88,8 @@ export interface RenderArenaOpts {
   overlays?: boolean;
   /** Skill cast VFX from atlas art. Default on. */
   vfx?: boolean;
+  /** Status-icon row scale (handoff §5). */
+  artScale?: 1 | 2;
 }
 
 /**
@@ -297,7 +299,7 @@ export function renderArena(
   // (status plates last, so ult CC plates stay on top).
   if (showVfx) {
     renderUltPass(ctx, assets.ults, state, "air", sanctuaries);
-    renderVfx(ctx, assets, state, { height: H });
+    renderVfx(ctx, assets, state, { height: H, artScale: opts.artScale });
   }
 
   ctx.restore();

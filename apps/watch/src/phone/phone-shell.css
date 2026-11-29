@@ -1,0 +1,133 @@
+@import "../vendor/mobile/tokens-mobile.css";
+@import "../vendor/mobile/mobile.css";
+
+.phone-host {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  min-height: 100vh;
+  background: #05070b;
+  box-sizing: border-box;
+}
+
+.phone-host-label {
+  margin: 0;
+  font: 500 12px var(--f-ui);
+  color: var(--c-dim);
+}
+
+.phone-gallery-page {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 100vh;
+  background: #05070b;
+  color: var(--c-text);
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.phone-gallery-nav {
+  width: min(320px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border: 1px solid var(--c-line);
+  background: var(--c-panel);
+  padding: 12px 16px;
+}
+
+.phone-gallery-nav h1 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.phone-gallery-nav ul {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.phone-gallery-nav button {
+  width: 100%;
+  text-align: left;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--c-dim);
+  font: 500 13px var(--f-ui);
+  cursor: pointer;
+}
+
+.phone-gallery-nav button.on {
+  color: var(--c-text);
+  background: var(--c-panel-2);
+  box-shadow: inset 3px 0 var(--c-text);
+}
+
+.phone-iframe {
+  border: 0;
+  display: block;
+  flex: none;
+  background: var(--c-field);
+}
+
+.gallery-hint {
+  margin-top: 16px;
+  font-size: 12px;
+}
+
+.gallery-hint a {
+  color: var(--c-text);
+}
+
+.phone-watch-stage {
+  position: relative;
+  width: 844px;
+  height: 390px;
+  overflow: hidden;
+  background: var(--c-field);
+}
+
+.phone-watch-hud {
+  position: absolute;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.phone-watch-hud .hud-cluster {
+  transform: scale(0.55);
+  transform-origin: top center;
+}
+
+.phone-watch-loading {
+  width: 844px;
+  height: 390px;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  background: var(--c-field);
+  color: var(--c-text);
+}
+
+.rail.wide {
+  width: 110px !important;
+}
+
+.phone-watch-stage[data-camera="whole"] .rail {
+  width: 110px !important;
+}
+
+.phone-watch-stage[data-camera="whole"] .rail.b {
+  left: 47px !important;
+}
+
+.phone-watch-stage[data-camera="whole"] .rail.r {
+  left: 687px !important;
+}

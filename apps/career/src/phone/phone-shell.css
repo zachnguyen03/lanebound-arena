@@ -1,0 +1,212 @@
+/* Gate Part B phone chrome; desktop career styles stay on .career-desktop. */
+@import "../vendor/mobile/tokens-mobile.css";
+@import "../vendor/mobile/mobile.css";
+
+.phone-host {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  min-height: 100vh;
+  background: #05070b;
+  box-sizing: border-box;
+}
+
+.phone-host-label {
+  margin: 0;
+  font: 500 12px var(--f-ui);
+  color: var(--c-dim);
+}
+
+.phone-gallery-page {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 100vh;
+  background: #05070b;
+  color: var(--c-text);
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.phone-gallery-nav {
+  width: min(320px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border: 1px solid var(--c-line);
+  background: var(--c-panel);
+  padding: 12px 16px;
+}
+
+.phone-gallery-nav h1 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.phone-gallery-nav ul {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.phone-gallery-nav button {
+  width: 100%;
+  text-align: left;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--c-dim);
+  font: 500 13px var(--f-ui);
+  cursor: pointer;
+}
+
+.phone-gallery-nav button.on {
+  color: var(--c-text);
+  background: var(--c-panel-2);
+  box-shadow: inset 3px 0 var(--c-text);
+}
+
+.phone-iframe {
+  border: 0;
+  display: block;
+  flex: none;
+  background: var(--c-field);
+}
+
+.gallery-hint {
+  margin-top: 16px;
+  font-size: 12px;
+}
+
+.gallery-hint a {
+  color: var(--c-text);
+}
+
+/* Interactive phone app: constrain career UI inside the frame */
+.phone-app .career-phone-inner {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--c-field);
+}
+
+.phone-app .career-phone-scroll {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 99px;
+  bottom: 117px;
+  overflow: auto;
+}
+
+.phone-app .career-phone-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 83px;
+  height: 68px;
+  padding: 8px 16px;
+  background: linear-gradient(rgba(11, 14, 20, 0), var(--c-field) 18px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+}
+
+.phone-app .career-phone-dock .btn.pri {
+  flex: 1;
+  text-decoration: none;
+  border: 0;
+  cursor: pointer;
+}
+
+@media (min-width: 431px) {
+  .career-desktop-only.phone-interactive-off {
+    display: block;
+  }
+  .career-phone-only.phone-interactive-off {
+    display: none;
+  }
+}
+
+@media (max-width: 430px) {
+  .career-desktop-only {
+    display: none !important;
+  }
+  .career-phone-only {
+    display: block;
+  }
+}
+
+.phone-interactive-on .career-desktop-only {
+  display: none !important;
+}
+
+.phone-interactive-on .career-phone-only {
+  display: block;
+}
+
+/* Mobile tokens inside interactive phone */
+.phone-app {
+  --c-action: var(--c-primary);
+}
+
+.phone-app .btn-primary,
+.phone-app button.btn-primary {
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+}
+
+.phone-app .board tr.me td:first-child {
+  box-shadow: inset 3px 0 var(--c-ours-bar);
+}
+
+.phone-app .board tr.me td {
+  background: var(--c-ours-wash);
+}
+
+.phone-app .note.warn,
+.phone-app .warn {
+  color: var(--c-bad);
+}
+
+.phone-app img.pixelated,
+.phone-app .px {
+  image-rendering: pixelated;
+}
+
+.phone-layout .wrap {
+  padding: 12px 16px;
+  height: auto;
+  max-height: 100%;
+  box-sizing: border-box;
+}
+
+.phone-layout .matchdeck-phone {
+  height: 100%;
+  padding: 0;
+}
+
+.phone-layout .matchdeck-phone .matchscroll {
+  padding: 8px 16px 120px;
+}
+
+.phone-layout .matchdeck-phone .matchfoot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--safe-bottom);
+  padding: 8px 16px;
+  background: var(--c-panel);
+  border-top: 1px solid var(--c-line-2);
+}
+
+.phone-layout .matchdeck-phone .matchfoot .btn-primary {
+  width: 100%;
+}
