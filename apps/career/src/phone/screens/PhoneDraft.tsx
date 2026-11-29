@@ -141,7 +141,11 @@ export function PhoneDraft({
       />
       <div className={`turn ${theirTurn ? "red" : "blue"}`} style={{ top: 99 }}>
         <b className={theirTurn ? "red" : "blue"}>
-          {theirTurn ? "Their pick" : `Your pick · ${working.filter(Boolean).length + 1} of 5`}
+          {lockedOk
+            ? "Draft locked"
+            : theirTurn
+              ? "Their pick"
+              : `Your pick · ${Math.min(working.filter(Boolean).length + 1, 5)} of 5`}
         </b>
         <span className="clk">0:24</span>
       </div>

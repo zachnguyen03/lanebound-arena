@@ -290,13 +290,14 @@
   padding: 0 0 12px 0;
 }
 .phone-app .prow {
-  display: flex; align-items: flex-start; gap: 8px;
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px;
   padding: 8px 16px; min-height: 88px;
   position: relative;
 }
 .phone-app .prow .rl {
   width: 52px; flex: none; font: 600 12px var(--f-ui); color: var(--c-dim);
   padding-top: 22px;
+  align-self: flex-start;
 }
 .phone-app .tile .im {
   position: relative; width: 64px; height: 64px;
