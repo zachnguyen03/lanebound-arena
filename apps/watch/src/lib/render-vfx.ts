@@ -20,6 +20,7 @@ import type {
   Team,
   UnitView,
 } from "./types";
+import { wave1FrameAt, type Wave1Layer } from "./wave1-vfx";
 
 const TILE_W = 44;
 const TILE_H = 32;
@@ -734,19 +735,35 @@ function drawHitFlashes(
 
 const HIT_FLASH_FALLBACK = 0.22;
 
+// Gold #F2C14E is reserved for the objective — never for champ CC / UI.
 const STATUS_TEXT: Record<string, [string, string]> = {
-  stun: ["STUN", "#F2C14E"],
-  root: ["ROOT", "#F2C14E"],
-  sleep: ["SLEEP", "#F2C14E"],
-  taunt: ["TAUNT", "#F2C14E"],
-  knockup: ["AIRBORNE", "#F2C14E"],
+  stun: ["STUN", "#E8D5A3"],
+  root: ["ROOT", "#A8D48A"],
+  sleep: ["SLEEP", "#C9B8E8"],
+  taunt: ["TAUNT", "#E8A87C"],
+  knockup: ["AIRBORNE", "#E8D5A3"],
   slow: ["SLOW", "#8FE3F2"],
   silence: ["SILENCE", "#C9A2FF"],
   blind: ["BLIND", "#C9A2FF"],
   shield: ["SHIELD", "#E6ECF5"],
 };
 
-/** Status labels: small outlined text under the unit's feet, one line per unit. */
+/** Lock-type hard CC kinds for Wave-1 status stack order (above HP bar). */
+const LOCK_STATUS = new Set([
+  "stun",
+  "knockup",
+  "sleep",
+  "hex",
+  "banish",
+  "fear",
+  "timestop",
+  "petrify",
+]);
+
+/**
+ * Status labels above the HP bar, one row left→right:
+ * 1) Lock-type hard CC  2) Silence  3) Ivo split-face mark (never dropped).
+ */
 function drawStatusIcons(
   ctx: CanvasRenderingContext2D,
   state: MatchViewState,
@@ -758,21 +775,41 @@ function drawStatusIcons(
     kinds.add(st.kind);
     byTarget.set(st.targetId, kinds);
   }
+  // Two Faces overlay mark from replay FX (never hidden by other icons).
+  for (const fx of active.twoFaces ?? []) {
+    const kinds = byTarget.get(fx.unitId) ?? new Set<string>();
+    kinds.add("twofaces");
+    byTarget.set(fx.unitId, kinds);
+  }
   ctx.save();
-  ctx.font = "bold 10px Inter, sans-serif";
-  ctx.textBaseline = "top";
+  ctx.font = "bold 10px Barlow Condensed, sans-serif";
+  ctx.textBaseline = "bottom";
   ctx.textAlign = "left";
   for (const [targetId, kinds] of byTarget) {
     const unit = state.units[targetId as keyof typeof state.units] as UnitView | undefined;
     if (!unit || !unit.alive) continue;
     const { px, py } = world(unit.x, unit.y);
-    const parts: Array<[string, string]> = [...kinds].map((k) => STATUS_TEXT[k] ?? [k.toUpperCase(), "#E6ECF5"]);
+    const ordered: string[] = [];
+    for (const k of kinds) if (LOCK_STATUS.has(k)) ordered.push(k);
+    if (kinds.has("silence")) ordered.push("silence");
+    if (kinds.has("twofaces")) ordered.push("twofaces");
+    for (const k of kinds) {
+      if (LOCK_STATUS.has(k) || k === "silence" || k === "twofaces") continue;
+      ordered.push(k);
+    }
+    const label = (k: string): [string, string] =>
+      k === "twofaces"
+        ? ["FACES", "#BDB89E"]
+        : (STATUS_TEXT[k] ?? [k.toUpperCase(), "#E6ECF5"]);
+    const parts = ordered.map(label);
     const gap = 5;
     const widths = parts.map(([t]) => ctx.measureText(t).width);
-    let x = px - (widths.reduce((a, b) => a + b, 0) + gap * (parts.length - 1)) / 2;
+    let x = px - (widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, parts.length - 1)) / 2;
+    // Above HP bar (bar sits at py - ANCHOR_Y - 8).
+    const y = Math.round(py - ANCHOR_Y - 18);
     parts.forEach(([text, color], i) => {
       ctx.lineWidth = 3;
-      drawOutlinedText(ctx, text, Math.round(x), Math.round(py + 3), color);
+      drawOutlinedText(ctx, text, Math.round(x), y, color);
       x += widths[i]! + gap;
     });
   }
@@ -996,6 +1033,87 @@ export function ultShakeAt(
   return { shakeX, shakeY };
 }
 
+function blitWave1Layer(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  champ: string,
+  team: Team,
+  layer: Wave1Layer,
+  footX: number,
+  footY: number,
+  elapsedMs: number,
+): void {
+  const file = team === "blue" ? layer.files.blue : layer.files.red;
+  const sheet = img(assets, champ, file);
+  if (!sheet) return;
+  const fi = wave1FrameAt(layer, elapsedMs);
+  const fr = layer.frames[fi]!;
+  const [sx, sy, sw, sh] = fr.rect;
+  const [ax, ay] = layer.anchor;
+  // Authored 1× cells blit at 2× (same as bodies). Kit footprints ≥ 48 px on screen.
+  const scale = VFX_SCALE;
+  const dw = sw * scale;
+  const dh = sh * scale;
+  if (Math.min(dw, dh) < 48) {
+    // Upscale integer-only so small plates still read (≥ 48 px).
+    const bump = Math.ceil(48 / Math.min(sw, sh));
+    blitNearest(
+      ctx,
+      sheet,
+      sx,
+      sy,
+      sw,
+      sh,
+      Math.round(footX - ax * bump),
+      Math.round(footY - ay * bump),
+      sw * bump,
+      sh * bump,
+    );
+    return;
+  }
+  blitNearest(
+    ctx,
+    sheet,
+    sx,
+    sy,
+    sw,
+    sh,
+    Math.round(footX - ax * scale),
+    Math.round(footY - ay * scale),
+    dw,
+    dh,
+  );
+}
+
+/**
+ * Wave-1 ground or air strip pass. Ground under bodies; air over.
+ */
+export function renderWave1StripPass(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+  layer: "ground" | "air",
+): void {
+  const strips = state.effects.skillStrips.filter(
+    (s) => s.startedAt <= state.t && state.t < s.endsAt,
+  );
+  for (const s of strips) {
+    const def = assets.wave1Strips[s.champ]?.[s.slug];
+    if (!def) continue;
+    const L = layer === "ground" ? def.ground : def.air;
+    if (!L) continue;
+    const unit = s.followId
+      ? (state.units[s.followId as keyof typeof state.units] as UnitView | undefined)
+      : undefined;
+    const tx = unit?.x ?? s.x;
+    const ty = unit?.y ?? s.y;
+    const { px, py } = world(tx, ty);
+    const elapsedMs = (state.t - s.startedAt) * 1000;
+    if (elapsedMs > L.total_ms) continue;
+    blitWave1Layer(ctx, assets, s.champ, s.team, L, px, py, elapsedMs);
+  }
+}
+
 /**
  * Draw all active VFX over the arena (telegraphs → projectiles → hits →
  * status plates → tags). Ult ring pulses are included; shake is separate.
@@ -1010,8 +1128,14 @@ export function renderVfx(
   // Signature ult art replaces the generic R telegraph / smear / projectile.
   const isNewUlt = (champ: string, skillId: string) =>
     hasUltArt(assets.ults, champ) && skillMetaByName(skillId)?.key === "R";
-  active.telegraphs = active.telegraphs.filter((x) => !isNewUlt(x.champ, x.skillId));
+  // Authored Wave-1 strips replace the procedural dashed telegraph.
+  const hasWave1Strip = (champ: string, groundFx?: string) =>
+    !!groundFx && !!assets.wave1Strips[champ]?.[groundFx];
+  active.telegraphs = active.telegraphs.filter(
+    (x) => !isNewUlt(x.champ, x.skillId) && !hasWave1Strip(x.champ, x.groundFx),
+  );
   active.projectiles = active.projectiles.filter((x) => !isNewUlt(x.champ, x.skillId));
+  renderWave1StripPass(ctx, assets, state, "air");
   drawUltPulses(ctx, state, active, opts.height);
   drawCasterFlashes(ctx, state, active);
   drawTelegraphs(ctx, state, active);
@@ -1033,6 +1157,7 @@ export function countActiveVfx(state: MatchViewState): number {
     a.statuses.length +
     a.skillTags.length +
     a.ultPulses.length +
-    a.casterFlashes.length
+    a.casterFlashes.length +
+    a.skillStrips.length
   );
 }

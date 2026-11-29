@@ -1,0 +1,131 @@
+{
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "order": [
+  "idle",
+  "walk",
+  "attack",
+  "spin",
+  "surge",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 140,
+   "fps": 7,
+   "loop": true,
+   "note": "breath: upper body 1 px; pole stays planted (juggernaut idle, Torun/Brannoch speed)"
+  },
+  "walk": {
+   "n": 6,
+   "ms": 110,
+   "fps": 9,
+   "loop": true,
+   "note": "heavy stride, boot-and-cuff legible; pole carried upright"
+  },
+  "attack": {
+   "n": 6,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    83,
+    83,
+    83,
+    83
+   ],
+   "note": "pole jab, hook first; hit on f2 = 200 ms = tick 2 (range 1.6)"
+  },
+  "spin": {
+   "n": 8,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    60,
+    60,
+    60,
+    60,
+    90,
+    100
+   ],
+   "note": "Q Riptide Spin: 0.2 s cast = f0-f1; one full turn f2-f5; the r2.0 arc lands on the first ms of f2"
+  },
+  "surge": {
+   "n": 8,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "hit": 4,
+   "frame_ms": [
+    50,
+    50,
+    50,
+    50,
+    90,
+    90,
+    90,
+    90
+   ],
+   "delivery": "dash",
+   "dash": [
+    2,
+    3
+   ],
+   "note": "W Surge: 0.15 s cast -> tick 2 (200 ms; dash travel counts 0). f0-f1 hoist, dash f2-f3 (engine moves up to 4 tiles inside the 200 ms), hook strike f4 = 200 ms"
+  },
+  "ult": {
+   "n": 10,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 3,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop_frames": [
+    4,
+    7
+   ],
+   "note": "R Floodgate: 0.25 s cast -> tick 3 (300 ms) = f3 = pulse 1; pulses 2-5 at 800/1300/1800/2300 ms; loop f4-f7 for the rest of the 2.5 s (body may walk: swap legs to walk frames while looping); f8-f9 end. Pulses 2-5 are sim events every 0.5 s; the body loop is free-running but the VFX pulse strip starts on each event. On a Lock: cut straight to hit/stun state; no further pulse VFX play, only the collapse strip."
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "note": "recoil, flash f1"
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "note": "pole tips forward, kneel, pole drops flat; last frame holds"
+  }
+ }
+}

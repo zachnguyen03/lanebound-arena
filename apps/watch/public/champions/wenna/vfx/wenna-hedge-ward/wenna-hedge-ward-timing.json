@@ -1,0 +1,344 @@
+{
+ "effect": "Hedge Ward (W)",
+ "champion": "Wenna",
+ "slug": "wenna-hedge-ward",
+ "kind": "status",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Ally target, range 6.5. 0.15 s cast -> tick 2 (200 ms) = apply f2 (hit): white rim, closed bramble hedge ring + two thorn arcs (open dome, front layer) and a strong dispel: grey debris flies off the ally. Spellward 1.2 s: loop f3-f6, off f7-f9.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "wenna-hedge-ward-ground-blue-1x.png",
+    "red": "wenna-hedge-ward-ground-red-1x.png"
+   },
+   "cell": [
+    44,
+    18
+   ],
+   "anchor": [
+    22,
+    9
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "apply",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      44,
+      18
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "apply",
+     "phase_i": 1,
+     "rect": [
+      46,
+      1,
+      44,
+      18
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "apply",
+     "phase_i": 2,
+     "rect": [
+      91,
+      1,
+      44,
+      18
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      136,
+      1,
+      44,
+      18
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      181,
+      1,
+      44,
+      18
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      226,
+      1,
+      44,
+      18
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 6,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      271,
+      1,
+      44,
+      18
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 7,
+     "phase": "off",
+     "phase_i": 0,
+     "rect": [
+      316,
+      1,
+      44,
+      18
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "off",
+     "phase_i": 1,
+     "rect": [
+      361,
+      1,
+      44,
+      18
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "off",
+     "phase_i": 2,
+     "rect": [
+      406,
+      1,
+      44,
+      18
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1060
+  },
+  "air": {
+   "files": {
+    "blue": "wenna-hedge-ward-air-blue-1x.png",
+    "red": "wenna-hedge-ward-air-red-1x.png"
+   },
+   "cell": [
+    44,
+    40
+   ],
+   "anchor": [
+    22,
+    39
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "apply",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      44,
+      40
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "apply",
+     "phase_i": 1,
+     "rect": [
+      46,
+      1,
+      44,
+      40
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "apply",
+     "phase_i": 2,
+     "rect": [
+      91,
+      1,
+      44,
+      40
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      136,
+      1,
+      44,
+      40
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      181,
+      1,
+      44,
+      40
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      226,
+      1,
+      44,
+      40
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 6,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      271,
+      1,
+      44,
+      40
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 7,
+     "phase": "off",
+     "phase_i": 0,
+     "rect": [
+      316,
+      1,
+      44,
+      40
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "off",
+     "phase_i": 1,
+     "rect": [
+      361,
+      1,
+      44,
+      40
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "off",
+     "phase_i": 2,
+     "rect": [
+      406,
+      1,
+      44,
+      40
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1060
+  }
+ },
+ "states": {
+  "apply": "once when applied",
+  "loop": "loop frames while the status lasts",
+  "off": "once when it ends or is cleansed"
+ },
+ "hit_ms": 200,
+ "sim_tick": 2
+}

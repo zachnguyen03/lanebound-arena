@@ -152,6 +152,36 @@ export const CAST_POLICIES: Readonly<Record<string, readonly PolicySkill[]>> = O
     { skill: "W", tiers: ["P1b", "P1c", "P4"] },
     { skill: "R", tiers: ["P1a", "P1c", "P3", "P4"] },
   ],
+  vashti: [
+    { skill: "Q", tiers: ["P2", "P4"] },
+    { skill: "W", tiers: ["P2", "P3", "P4"] },
+    { skill: "R", tiers: ["P2", "P3", "P4"] },
+  ],
+  ivo: [
+    { skill: "Q", tiers: ["P2", "P4"] },
+    { skill: "W", tiers: ["P2", "P3"] },
+    { skill: "R", tiers: ["P3"] },
+  ],
+  mott: [
+    { skill: "Q", tiers: ["P2", "P3", "P4"] },
+    { skill: "W", tiers: ["P2", "P4"] },
+    { skill: "R", tiers: ["P1a", "P2", "P4"] },
+  ],
+  pell: [
+    { skill: "Q", tiers: ["P2", "P4"] },
+    { skill: "W", tiers: ["P2", "P4"] },
+    { skill: "R", tiers: ["P2", "P4"] },
+  ],
+  hobb: [
+    { skill: "Q", tiers: ["P1b", "P4"] },
+    { skill: "W", tiers: ["P1b", "P3"] },
+    { skill: "R", tiers: ["P1a", "P2", "P3"] },
+  ],
+  wenna: [
+    { skill: "Q", tiers: ["P1b", "P4"] },
+    { skill: "W", tiers: ["P1c", "P2"] },
+    { skill: "R", tiers: ["P1b", "P1c"] },
+  ],
 });
 
 const SPILL: Readonly<Record<string, readonly SkillKey[]>> = {
@@ -164,6 +194,11 @@ const SPILL: Readonly<Record<string, readonly SkillKey[]>> = {
   rhedan: ["W"],
   brannoch: ["W"],
   ysol: ["Q"],
+  vashti: ["Q"],
+  mott: ["W"],
+  pell: ["Q"],
+  hobb: ["Q"],
+  wenna: ["Q"],
 };
 
 const COS45 = 0.7071067811865476;
@@ -419,6 +454,7 @@ function isBackliner(u: UnitState): boolean {
 }
 
 function legalEnemy(u: UnitState, e: UnitState, c: Constants): boolean {
+  if (e.is_decoy || u.is_decoy) return false;
   return e.alive && e.team !== u.team && !isBanished(e.status) && !inOwnSanctuary(e.team, e.x, e.y, c);
 }
 
@@ -2179,6 +2215,235 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
       const nA = circleAt(ctx, pick.x, pick.y, 2.4, "ally").length;
       if (!friendlyOk(nE, nA, ctx)) return null;
       return prop("R", tier, pick.who?.id ?? null, { x: pick.x, y: pick.y });
+    }
+  }
+
+  // ----- Wave 1 -----
+  if (champ === "vashti") {
+    if (skill === "Q") {
+      if (tier === "P2") {
+        const x = followX(ctx, 2.0);
+        if (x) return prop("Q", "P2", x.id);
+      }
+      if (tier === "P4" && circleAt(ctx, ctx.u.x, ctx.u.y, 2.0, "enemy").length >= 1) {
+        return prop("Q", "P4", T?.id ?? null);
+      }
+    }
+    if (skill === "W") {
+      if (tier === "P3" && engageOk(ctx, true) && ctx.F && inRange(ctx.u, ctx.F, 4)) {
+        return prop("W", "P3", ctx.F.id);
+      }
+      if (tier === "P2") {
+        const x = followX(ctx, 4);
+        if (x && d(ctx.u, x) > 2.0 + 1e-9) return prop("W", "P2", x.id);
+      }
+      if (tier === "P4" && T && inRange(ctx.u, T, 4)) return prop("W", "P4", T.id);
+    }
+    if (skill === "R") {
+      if (holdRBlocks(ctx, T ?? ctx.u)) return null;
+      const nE = circleAt(ctx, ctx.u.x, ctx.u.y, 2.4, "enemy").length;
+      if (tier === "P2" && nE >= 2 && followX(ctx, 2.4)) return prop("R", "P2", T?.id ?? null);
+      if ((tier === "P3" || tier === "P4") && nE >= 2) return prop("R", tier, T?.id ?? null);
+    }
+  }
+
+  if (champ === "ivo") {
+    if (skill === "Q") {
+      if (tier === "P2") {
+        const x = followX(ctx, 3);
+        if (x) return prop("Q", "P2", x.id);
+      }
+      if (tier === "P4" && T && inRange(ctx.u, T, 3)) return prop("Q", "P4", T.id);
+    }
+    if (skill === "W") {
+      if (tier === "P3" && engageOk(ctx, true) && ctx.F && inRange(ctx.u, ctx.F, 4.5) && d(ctx.u, ctx.F) > 1.6) {
+        return prop("W", "P3", ctx.F.id);
+      }
+      if (tier === "P2") {
+        const x = followX(ctx, 4.5);
+        if (x) return prop("W", "P2", x.id);
+      }
+    }
+    if (skill === "R" && tier === "P3") {
+      if (!engageOk(ctx, false) || ctx.u.hp / ctx.u.max_hp < 0.5 - 1e-9) return null;
+      const cands = ctx.perceived.filter((e) => {
+        if (!inRange(ctx.u, e, 6.0)) return false;
+        if (inOwnSanctuary(e.team, e.x, e.y, ctx.c)) return false;
+        if (distOwnPad(e, e.team, ctx.c) <= 2.0 + 1e-9) return false;
+        const cl = cls(e);
+        return cl === "Marksman" || cl === "Mage" || cl === "Enchanter";
+      });
+      const prefer = (ctx.F && cands.find((e) => e.id === ctx.F!.id)) || cands[0];
+      if (!prefer) return null;
+      const alliesNearLanding = ctx.allies.filter((a) => a.id !== ctx.u.id && d({ x: ctx.u.x, y: ctx.u.y }, a) <= 3).length;
+      // After swap Ivo lands on prefer's tile; need ≥2 allies within 3 of that tile.
+      const nearTarget = ctx.allies.filter((a) => a.id !== ctx.u.id && d(prefer, a) <= 3 + 1e-9).length;
+      if (nearTarget < 2 && alliesNearLanding < 2) return null;
+      return prop("R", "P3", prefer.id);
+    }
+  }
+
+  if (champ === "mott") {
+    if (skill === "Q") {
+      if (tier === "P3" && engageOk(ctx, true)) {
+        const iso = ctx.perceived.find(
+          (e) =>
+            inRange(ctx.u, e, 4.5) &&
+            !ctx.perceived.some((a) => a.id !== e.id && a.team === e.team && d(a, e) <= 4 + 1e-9),
+        );
+        const t = iso ?? ctx.F;
+        if (t && inRange(ctx.u, t, 4.5)) return prop("Q", "P3", t.id);
+      }
+      if (tier === "P2") {
+        const x = followX(ctx, 4.5);
+        if (x) return prop("Q", "P2", x.id);
+      }
+      if (tier === "P4" && T && inRange(ctx.u, T, 4.5) && d(ctx.u, T) > 1.5) return prop("Q", "P4", T.id);
+    }
+    if (skill === "W") {
+      if (tier === "P2") {
+        const x = followX(ctx, 1.8);
+        if (x) return prop("W", "P2", x.id);
+      }
+      if (tier === "P4" && T && inRange(ctx.u, T, 1.8)) return prop("W", "P4", T.id);
+    }
+    if (skill === "R") {
+      if (tier === "P1a") {
+        const e = interruptOf(ctx, "R", 5.5);
+        if (e) return prop("R", "P1a", e.id);
+      }
+      if (tier === "P2") {
+        const x = followX(ctx, 5.5);
+        if (x && x.hp / x.max_hp <= 0.5 + 1e-9) return prop("R", "P2", x.id);
+      }
+      if (tier === "P4" && T && inRange(ctx.u, T, 5.5) && T.hp / T.max_hp <= 0.45 + 1e-9) {
+        if (holdRBlocks(ctx, T)) return null;
+        return prop("R", "P4", T.id);
+      }
+    }
+  }
+
+  if (champ === "pell") {
+    if (skill === "Q") {
+      if (tier === "P2") {
+        const x = followX(ctx, 7);
+        if (x) {
+          const pick = bestLine(ctx, "Q", x);
+          if (pick) return prop("Q", "P2", x.id, { x: pick.x, y: pick.y });
+        }
+      }
+      if (tier === "P4" && T && inRange(ctx.u, T, 7)) {
+        const pick = bestLine(ctx, "Q", T);
+        if (pick) return prop("Q", "P4", T.id, { x: pick.x, y: pick.y });
+      }
+    }
+    if (skill === "W") {
+      const foe =
+        tier === "P2" ? followX(ctx, ctx.u.stats.range) : T && inRange(ctx.u, T, ctx.u.stats.range) ? T : null;
+      if (!foe) return null;
+      if (tier === "P4" && (ctx.u.rhythm_stacks ?? 0) < 2) return null;
+      return prop("W", tier === "P2" ? "P2" : "P4", null);
+    }
+    if (skill === "R") {
+      if (holdRBlocks(ctx, T ?? ctx.u)) return null;
+      const pick = bestCone(ctx, "R");
+      if (!pick || pick.n < 2) return null;
+      if (tier === "P2") {
+        const hasX = pick.hits.some((h) => isX(ctx, h) && disableRemaining(h) >= 1.0 - 1e-9);
+        if (hasX || pick.n >= 3) return prop("R", "P2", pick.who?.id ?? null, { x: pick.x, y: pick.y });
+      }
+      if (tier === "P4") {
+        const meleeNear = ctx.perceived.some((e) => e.stats.range <= 2 + 1e-9 && d(ctx.u, e) <= 2.5 + 1e-9);
+        if (!meleeNear) return prop("R", "P4", pick.who?.id ?? null, { x: pick.x, y: pick.y });
+      }
+    }
+  }
+
+  if (champ === "hobb") {
+    if (skill === "Q") {
+      if (tier === "P1b" && pair) {
+        if (inRange(ctx.u, pair.diver, 6)) {
+          const pick = bestLine(ctx, "Q", pair.diver);
+          if (pick) return prop("Q", "P1b", pair.diver.id, { x: pick.x, y: pick.y });
+        }
+      }
+      if (tier === "P4" && T && inRange(ctx.u, T, 6)) {
+        const pick = bestLine(ctx, "Q", T);
+        if (pick) return prop("Q", "P4", T.id, { x: pick.x, y: pick.y });
+      }
+    }
+    if (skill === "W") {
+      if (tier === "P3" && engageOk(ctx, false)) {
+        const pick = bestCircle(ctx, 6, 2.4);
+        if (pick && pick.n >= 2) return prop("W", "P3", pick.who?.id ?? null, { x: pick.x, y: pick.y });
+      }
+      if (tier === "P1b" && pair) {
+        const away = {
+          x: pair.diver.x + (pair.diver.x - pair.carry.x),
+          y: pair.diver.y + (pair.diver.y - pair.carry.y),
+        };
+        if (inRange(ctx.u, away, 6)) return prop("W", "P1b", pair.diver.id, away);
+      }
+    }
+    if (skill === "R") {
+      if (tier === "P1a") {
+        const e = interruptOf(ctx, "R", 2.8);
+        if (e) return prop("R", "P1a", e.id);
+      }
+      const decoy = ctx.state.units.find((u) => u.is_decoy && u.alive && u.decoy_owner === ctx.u.id);
+      if (tier === "P2" || tier === "P3") {
+        if (decoy && d(ctx.u, decoy) <= 8 + 1e-9) {
+          const nE = circleAt(ctx, decoy.x, decoy.y, 2.8, "enemy").length;
+          if (nE >= 2) return prop("R", tier, null);
+        }
+        if (circleAt(ctx, ctx.u.x, ctx.u.y, 2.8, "enemy").length >= 2) return prop("R", tier, null);
+      }
+    }
+  }
+
+  if (champ === "wenna") {
+    if (skill === "Q") {
+      if (tier === "P1b" && pair && inRange(ctx.u, pair.diver, 6.5)) {
+        const pick = bestLine(ctx, "Q", pair.diver);
+        if (pick) return prop("Q", "P1b", pair.diver.id, { x: pick.x, y: pick.y });
+      }
+      if (tier === "P4" && T && inRange(ctx.u, T, 6.5)) {
+        const pick = bestLine(ctx, "Q", T);
+        if (pick) return prop("Q", "P4", T.id, { x: pick.x, y: pick.y });
+      }
+    }
+    if (skill === "W") {
+      if (tier === "P1c") {
+        const ally =
+          ctx.allies.find((a) => {
+            const mag = a.status.effects.find(
+              (e) =>
+                e.remaining >= 0.8 - 1e-9 &&
+                e.school === "magic" &&
+                (e.category === "lock" || e.category === "bind" || e.kind === "silence"),
+            );
+            return !!mag || doomed(a, ctx.state.t);
+          }) ?? null;
+        if (ally && inRange(ctx.u, ally, 6.5)) return prop("W", "P1c", ally.id);
+      }
+      if (tier === "P2") {
+        const carry = ctx.allies.find((a) => isCarry(a) && inRange(ctx.u, a, 6.5));
+        if (carry) return prop("W", "P2", carry.id);
+      }
+    }
+    if (skill === "R") {
+      if (tier === "P1c") {
+        const doomedAlly = ctx.allies.find((a) => doomed(a, ctx.state.t) && inRange(ctx.u, a, 7));
+        if (doomedAlly) return prop("R", "P1c", doomedAlly.id, { x: doomedAlly.x, y: doomedAlly.y });
+        const carry = ctx.allies.find((a) => isCarry(a) && inRange(ctx.u, a, 7));
+        if (carry && circleAt(ctx, carry.x, carry.y, 2.6, "ally").length >= 2) {
+          return prop("R", "P1c", carry.id, { x: carry.x, y: carry.y });
+        }
+      }
+      if (tier === "P1b" && pair) {
+        const melee = ctx.perceived.filter((e) => e.stats.range <= 2 + 1e-9 && d(e, pair.carry) <= 2.5).length;
+        if (melee >= 2) return prop("R", "P1b", pair.carry.id, { x: pair.carry.x, y: pair.carry.y });
+      }
     }
   }
 

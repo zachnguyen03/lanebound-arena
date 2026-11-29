@@ -11,7 +11,7 @@ import { seriesMvp } from "./series.js";
 import { openingWorld } from "./world.js";
 
 /** Canonical save for career seed 20261123, club juniper-rush. Moves when fake match fields change. */
-const JUNIPER_SEASON_SHA256 = "23c624715c25b3229a687de70b078eee2a9b69599ae668c8f8f21b952ca9a1f9";
+const JUNIPER_SEASON_SHA256 = "dfe20ae9aff7dc12c2bb2ecf75353993bce45dfcd4f208b924fa46ce0e0d1a81";
 
 function maps(playerId: string, count: number, stats: { rating?: number; dmg?: number; peels?: number; zone?: number; denies?: number; z?: number }): SeriesResult[] {
   const out: SeriesResult[] = [];

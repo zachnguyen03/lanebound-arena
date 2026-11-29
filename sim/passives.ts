@@ -7,6 +7,7 @@ import { KILN_BREAK_READING, type KilnBreakReading } from "./config.js";
 import { dist } from "./math.js";
 import { underBreak, type StatusState } from "./status.js";
 import type { UnitState } from "./types.js";
+import { hedgeResistBonus, isolationAmp } from "./wave1.js";
 
 export function kitPassive(champ: string) {
   return KITS[champ]?.passive;
@@ -49,14 +50,18 @@ export function kilnAmp(
   return 1 + p.kiln_amp;
 }
 
-/** Combined kit amp (Long Sight × Kiln). */
+/** Combined kit amp (Long Sight × Kiln × Isolation). */
 export function kitAmps(
   stateUnits: UnitState[],
   source: UnitState,
   target: UnitState,
   now: number,
 ): number {
-  return longSightAmp(source, target, now) * kilnAmp(stateUnits, target, source, now);
+  return (
+    longSightAmp(source, target, now) *
+    kilnAmp(stateUnits, target, source, now) *
+    isolationAmp(source, target, stateUnits, now)
+  );
 }
 
 /** Bedrock: bonus resist while below HP threshold (off under Break). */
@@ -70,7 +75,7 @@ export function bedrockResistBonus(u: UnitState, now: number): number {
 
 export function effectiveResist(u: UnitState, physical: boolean, now: number): number {
   const base = physical ? u.stats.pres : u.stats.mres;
-  return base + bedrockResistBonus(u, now) + (u.zone_aura_res ?? 0);
+  return base + bedrockResistBonus(u, now) + hedgeResistBonus(u, now) + (u.zone_aura_res ?? 0);
 }
 
 /** Well-Fed heal raw (not skill-scaled). */

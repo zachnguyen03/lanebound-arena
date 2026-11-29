@@ -143,13 +143,33 @@ export function MatchDeck({
                   <th>Role</th>
                   <th>Player</th>
                   <th>Champion</th>
+                  <th>Card</th>
                   <th>Status</th>
                 </tr>
                 {draft.blue.map((slot, index) => (
                   <tr key={slot.player_id} data-coach-avoid={index === 0 ? "" : undefined}>
                     <td>{ROLE[slot.slot as keyof typeof ROLE]}</td>
                     <td>{slot.name}</td>
-                    <td>{championName(slot.champion)}</td>
+                    <td>
+                      <span className="draft-champ">
+                        <img
+                          src={`/champions/portraits/painted/${slot.champion}/${slot.champion}-64.png`}
+                          alt=""
+                          width={44}
+                          height={44}
+                        />
+                        {championName(slot.champion)}
+                      </span>
+                    </td>
+                    <td>
+                      <img
+                        className="draft-card"
+                        src={`/champions/${slot.champion}/card/card-window-222x102.png`}
+                        alt=""
+                        width={148}
+                        height={68}
+                      />
+                    </td>
                     <td>{draft.locked_champions.includes(slot.champion) ? "Fearless lock" : "In the pool"}</td>
                   </tr>
                 ))}

@@ -132,6 +132,42 @@ export const CHAMPIONS: Record<string, ChampDef> = {
     default_slot: "support",
     l1: { hp: 900, regen: 3.8, atk: 42, pow: 70, pres: 26, mres: 30, as: 0.68, crit: 0.02, range: 5.5, ms: 3.25 },
   },
+  vashti: {
+    id: "vashti",
+    class: "Fighter",
+    default_slot: "top",
+    l1: { hp: 1060, regen: 6.2, atk: 74, pow: 12, pres: 36, mres: 30, as: 0.8, crit: 0.06, range: 1.6, ms: 3.3 },
+  },
+  ivo: {
+    id: "ivo",
+    class: "Fighter",
+    default_slot: "top",
+    l1: { hp: 1080, regen: 6.2, atk: 72, pow: 14, pres: 34, mres: 30, as: 0.8, crit: 0.05, range: 1.6, ms: 3.4 },
+  },
+  mott: {
+    id: "mott",
+    class: "Assassin",
+    default_slot: "jungle",
+    l1: { hp: 880, regen: 4, atk: 72, pow: 20, pres: 26, mres: 24, as: 0.86, crit: 0.07, range: 1.5, ms: 3.55 },
+  },
+  pell: {
+    id: "pell",
+    class: "Marksman",
+    default_slot: "adc",
+    l1: { hp: 880, regen: 4, atk: 63, pow: 8, pres: 25, mres: 24, as: 0.88, crit: 0.06, range: 5.6, ms: 3.3 },
+  },
+  hobb: {
+    id: "hobb",
+    class: "Tank",
+    default_slot: "support",
+    l1: { hp: 1280, regen: 8.2, atk: 50, pow: 30, pres: 42, mres: 42, as: 0.66, crit: 0.02, range: 1.5, ms: 3.25 },
+  },
+  wenna: {
+    id: "wenna",
+    class: "Enchanter",
+    default_slot: "support",
+    l1: { hp: 860, regen: 3.8, atk: 42, pow: 66, pres: 24, mres: 28, as: 0.68, crit: 0.02, range: 5.4, ms: 3.28 },
+  },
 };
 
 export const CHAMPION_IDS = Object.keys(CHAMPIONS).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -210,5 +246,35 @@ export const SNAPSHOT_TABLE: Record<
     1: { hp: 900, regen: 3.8, atk: 42, pow: 70, pres: 26, mres: 30, as: 0.68, crit_pct: 2.0, range: 5.5, ms: 3.25, ehp_avg: 1152 },
     7: { hp: 1080, regen: 4.4, atk: 48, pow: 100, pres: 34, mres: 40, as: 0.74, crit_pct: 2.0, range: 5.5, ms: 3.25, ehp_avg: 1479.6 },
     10: { hp: 1170, regen: 4.7, atk: 51, pow: 115, pres: 38, mres: 45, as: 0.77, crit_pct: 2.0, range: 5.5, ms: 3.25, ehp_avg: 1655.55 },
+  },
+  vashti: {
+    1: { hp: 1060, regen: 6.2, atk: 74, pow: 12, pres: 36, mres: 30, as: 0.8, crit_pct: 6.0, range: 1.6, ms: 3.3, ehp_avg: 1409.8 },
+    7: { hp: 1320, regen: 7.28, atk: 96, pow: 16, pres: 52, mres: 42, as: 0.88, crit_pct: 9.0, range: 1.6, ms: 3.3, ehp_avg: 1940.4 },
+    10: { hp: 1450, regen: 7.82, atk: 107, pow: 18, pres: 60, mres: 48, as: 0.92, crit_pct: 10.5, range: 1.6, ms: 3.3, ehp_avg: 2233 },
+  },
+  ivo: {
+    1: { hp: 1080, regen: 6.2, atk: 72, pow: 14, pres: 34, mres: 30, as: 0.8, crit_pct: 5.0, range: 1.6, ms: 3.4, ehp_avg: 1425.6 },
+    7: { hp: 1340, regen: 7.28, atk: 94, pow: 18, pres: 50, mres: 42, as: 0.88, crit_pct: 8.0, range: 1.6, ms: 3.4, ehp_avg: 1956.4 },
+    10: { hp: 1470, regen: 7.82, atk: 105, pow: 20, pres: 58, mres: 48, as: 0.92, crit_pct: 9.5, range: 1.6, ms: 3.4, ehp_avg: 2249.1 },
+  },
+  mott: {
+    1: { hp: 880, regen: 4, atk: 72, pow: 20, pres: 26, mres: 24, as: 0.86, crit_pct: 7.0, range: 1.5, ms: 3.55, ehp_avg: 1100 },
+    7: { hp: 1060, regen: 4.72, atk: 98, pow: 32, pres: 34, mres: 32, as: 1.0, crit_pct: 12.0, range: 1.5, ms: 3.55, ehp_avg: 1409.8 },
+    10: { hp: 1150, regen: 5.08, atk: 111, pow: 38, pres: 38, mres: 36, as: 1.07, crit_pct: 14.5, range: 1.5, ms: 3.55, ehp_avg: 1575.5 },
+  },
+  pell: {
+    1: { hp: 880, regen: 4, atk: 63, pow: 8, pres: 25, mres: 24, as: 0.88, crit_pct: 6.0, range: 5.6, ms: 3.3, ehp_avg: 1095.6 },
+    7: { hp: 1080, regen: 4.72, atk: 91, pow: 12, pres: 35, mres: 32, as: 1.0, crit_pct: 12.0, range: 5.6, ms: 3.3, ehp_avg: 1441.8 },
+    10: { hp: 1180, regen: 5.08, atk: 105, pow: 14, pres: 40, mres: 36, as: 1.06, crit_pct: 15.0, range: 5.6, ms: 3.3, ehp_avg: 1628.4 },
+  },
+  hobb: {
+    1: { hp: 1280, regen: 8.2, atk: 50, pow: 30, pres: 42, mres: 42, as: 0.66, crit_pct: 2.0, range: 1.5, ms: 3.25, ehp_avg: 1817.6 },
+    7: { hp: 1700, regen: 9.7, atk: 60, pow: 36, pres: 64, mres: 62, as: 0.7, crit_pct: 2.0, range: 1.5, ms: 3.25, ehp_avg: 2771 },
+    10: { hp: 1910, regen: 10.45, atk: 65, pow: 39, pres: 75, mres: 72, as: 0.72, crit_pct: 2.0, range: 1.5, ms: 3.25, ehp_avg: 3313.85 },
+  },
+  wenna: {
+    1: { hp: 860, regen: 3.8, atk: 42, pow: 66, pres: 24, mres: 28, as: 0.68, crit_pct: 2.0, range: 5.4, ms: 3.28, ehp_avg: 1083.6 },
+    7: { hp: 1040, regen: 4.4, atk: 48, pow: 88, pres: 32, mres: 38, as: 0.73, crit_pct: 2.0, range: 5.4, ms: 3.28, ehp_avg: 1404 },
+    10: { hp: 1130, regen: 4.7, atk: 51, pow: 99, pres: 36, mres: 43, as: 0.755, crit_pct: 2.0, range: 5.4, ms: 3.28, ehp_avg: 1576.35 },
   },
 };

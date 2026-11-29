@@ -8,14 +8,14 @@ import { DEFAULT_CONSTANTS, constantsHash, dataHash, defaultEvenConfig, simulate
 export const GOLD = {
   seed_20261122: {
     // S1 quiet-match gold (defaultEvenConfig.ai_enabled is false; explicit false kept for clarity).
-    digest: "7e6516f4fad170ab9893de7d8a225271c42b19d837a5dfedefeda6bdd97aee1f",
+    digest: "5236bbfb2ab9b1d20c79b6bbd23e8fddbd6783e5aec2a9790ff6fa9ced651522",
     constants_hash: "69f5b9e615f3e57f458c0dd40875d2cd178cc4ac728da2f9e5f4f51e8ff54fc1",
-    data_hash: "af2cbafa03a1cea2485b6118b09232a7c511e682189102e486d3e2cd549a32f2",
+    data_hash: "46724f08a83a791a8b69a154adb76ef6e92c23024dec78190e9e16766f39b534",
   },
   seed_20261123: {
-    digest: "f3946e13929209cf9fd179cf20b147b050a6402ab09a83d2bdf6306e3c744cd0",
+    digest: "d0a53a51508e62f28095a1efe1144c5a5191470b35e8b551d061de1801adb614",
     constants_hash: "69f5b9e615f3e57f458c0dd40875d2cd178cc4ac728da2f9e5f4f51e8ff54fc1",
-    data_hash: "af2cbafa03a1cea2485b6118b09232a7c511e682189102e486d3e2cd549a32f2",
+    data_hash: "46724f08a83a791a8b69a154adb76ef6e92c23024dec78190e9e16766f39b534",
   },
   /** Historical S0 tip (integer spawn/buff pads) — retained for before/after. */
   s0_before_tile_centre: {
