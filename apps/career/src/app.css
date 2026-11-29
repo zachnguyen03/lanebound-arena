@@ -106,4 +106,12 @@ button.btn-primary:disabled {
 .draft-champ { display: inline-flex; align-items: center; gap: 8px; }
 .draft-champ img { image-rendering: pixelated; image-rendering: crisp-edges; vertical-align: middle; }
 .draft-card { image-rendering: pixelated; image-rendering: crisp-edges; display: block; max-width: 148px; height: auto; }
+.draft-card-placeholder {
+  width: 148px;
+  height: 68px;
+  object-fit: cover;
+  object-position: top center;
+  background: var(--c-panel-2);
+  border: 1px solid var(--c-line);
+}
 

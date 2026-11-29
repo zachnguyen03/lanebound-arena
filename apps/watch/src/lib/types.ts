@@ -100,6 +100,8 @@ export interface SkillStripFx {
   y: number;
   startedAt: number;
   endsAt: number;
+  /** Kit radius (tiles) for footprint scaling; 0 = min-48 only. */
+  radius?: number;
 }
 
 /** Projectile travelling between spawn and land / hit. */

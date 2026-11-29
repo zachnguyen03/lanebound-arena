@@ -828,6 +828,7 @@ function applyCastStartFx(
       recipe.telegraph === "self" || recipe.telegraph === "aoe" || recipe.telegraph === "dash"
         ? u.id
         : null;
+    const radius = meta?.radius ?? 0;
     state.effects.skillStrips.push({
       id: `strip:${id}`,
       champ: u.champ,
@@ -839,6 +840,7 @@ function applyCastStartFx(
       y: follow ? u.y : aimY,
       startedAt: ev.t,
       endsAt: ev.t + 3.5,
+      radius,
     });
     // Ivo Turncoat: three strips share one cast clock (start / target / ribbon).
     if (recipe.groundFx === "ivo-turncoat") {
@@ -853,6 +855,7 @@ function applyCastStartFx(
         y: aimY,
         startedAt: ev.t,
         endsAt: ev.t + 3.5,
+        radius,
       });
       state.effects.skillStrips.push({
         id: `strip:${id}:ribbon`,
@@ -865,6 +868,7 @@ function applyCastStartFx(
         y: u.y,
         startedAt: ev.t,
         endsAt: ev.t + 3.5,
+        radius,
       });
     }
   }

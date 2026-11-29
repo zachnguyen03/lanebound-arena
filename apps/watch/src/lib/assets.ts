@@ -80,6 +80,16 @@ export interface WatchAssets {
   vfxAtlases: Record<string, Record<string, VfxEntry>>;
   /** Wave-1 timing-driven skill strips keyed champ → effect slug. */
   wave1Strips: Record<string, Record<string, Wave1StripDef>>;
+  /**
+   * Status-row plates (16×18 @1×): lock / silence / +N / Ivo split-face.
+   * Split-face ships as mobile-v1 `plate-split` (wave-1 has no standalone mark PNG).
+   */
+  statusPlates: {
+    stun: HTMLImageElement | null;
+    silence: HTMLImageElement | null;
+    plusN: HTMLImageElement | null;
+    split: HTMLImageElement | null;
+  };
   /** Signature ult strips + kill burst (public/ults). Optional in tests. */
   ults?: UltArtSet;
 }
@@ -144,8 +154,11 @@ async function loadWave1Strips(
           def.air?.files.blue,
           def.air?.files.red,
         ].filter((p): p is string => !!p);
+        const extras = paths
+          .map((p) => p.replace("-1x.png", "-2x.png"))
+          .filter((p) => p.includes("-2x.png") && !paths.includes(p));
         await Promise.all(
-          paths.map(async (rel) => {
+          [...paths, ...extras].map(async (rel) => {
             const img = await loadImageOptional(`/champions/${slug}/${rel}`);
             if (img) images[`${slug}/${rel}`] = img;
           }),
@@ -314,6 +327,13 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
     /* decoy art optional until hobb ships */
   }
 
+  const [stun, silence, plusN, split] = await Promise.all([
+    loadImageOptional(`/status/plate-stun.png`),
+    loadImageOptional(`/status/plate-silence.png`),
+    loadImageOptional(`/status/plate-plus1.png`),
+    loadImageOptional(`/status/plate-split.png`),
+  ]);
+
   return {
     terrain,
     pillarsSheet,
@@ -327,6 +347,7 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
     artImages,
     vfxAtlases,
     wave1Strips,
+    statusPlates: { stun, silence, plusN, split },
     ults,
   };
 }
