@@ -11,11 +11,12 @@ export type PhoneQuery =
 export function readPhoneQuery(search = window.location.search): PhoneQuery {
   const q = new URLSearchParams(search);
   const phone = q.get("phone");
-  if (phone === "gallery" || phone === "1") {
+  // Gallery is opt-in only. `?phone=1&screen=` drives the real app routes.
+  if (phone === "gallery") {
     const screen = q.get("screen") ?? q.get("state") ?? undefined;
-    if (phone === "gallery" || screen) return { mode: "gallery", screen };
-    return { mode: "app" };
+    return { mode: "gallery", screen };
   }
+  if (phone === "1") return { mode: "app" };
   return { mode: "off" };
 }
 

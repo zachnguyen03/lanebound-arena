@@ -210,3 +210,131 @@
 .phone-layout .matchdeck-phone .matchfoot .btn-primary {
   width: 100%;
 }
+/* Round-3 real PhoneCareerApp screens */
+.phone-app .phone-screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--c-field);
+  color: var(--c-text);
+  font: 500 14px var(--f-ui);
+}
+.phone-app .phone-scroll { overflow: auto; -webkit-overflow-scrolling: touch; }
+.phone-app .dock {
+  position: absolute; left: 0; right: 0; bottom: 83px;
+  padding: 12px 16px; z-index: 15;
+}
+.phone-app .dock .btn.pri,
+.phone-app .btn.pri {
+  width: 100%; height: 52px; border: 0; cursor: pointer;
+  background: var(--c-primary); color: var(--c-on-primary);
+  font: 700 16px var(--f-display); letter-spacing: 0.06em; text-transform: uppercase;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.phone-app .btn.sec {
+  width: 100%; height: 52px; margin-top: 8px;
+  background: transparent; color: var(--c-text); border: 1px solid var(--c-line-2);
+}
+.phone-app .btn.ghost {
+  background: transparent; border: 0; color: var(--c-text); text-decoration: underline;
+}
+.phone-app .tabbar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 83px;
+  padding-bottom: 34px; display: flex;
+  background: var(--c-panel); border-top: 1px solid var(--c-line); z-index: 14;
+}
+.phone-app .tabbar button {
+  flex: 1; border: 0; background: transparent; color: var(--c-dim);
+  font: 600 11px var(--f-ui); cursor: pointer;
+}
+.phone-app .tabbar button.on { color: var(--c-text); }
+.phone-app .tray {
+  position: absolute; left: 11px; right: 11px; height: 180px;
+  display: flex; gap: 4px;
+}
+.phone-app .tray-slot {
+  flex: 1; background: var(--c-panel-2); border: 1px solid var(--c-line);
+  display: grid; place-items: center; min-height: 168px; cursor: pointer;
+}
+.phone-app .crow {
+  display: flex; align-items: center; gap: 10px; min-height: 76px;
+  padding: 6px 16px; border-bottom: 1px solid var(--c-line);
+}
+.phone-app .pips {
+  position: absolute; display: flex; justify-content: space-between;
+  font: 600 14px var(--f-mono);
+}
+.phone-app .urow {
+  display: flex; align-items: center; gap: 10px; min-height: 56px;
+  padding: 6px 0; border-bottom: 1px solid var(--c-line);
+}
+.phone-app .cchip {
+  display: flex; align-items: center; gap: 6px; height: 54px; padding: 0 8px;
+  background: var(--c-panel); border: 1px solid var(--c-line-2);
+  font-size: 12px; max-width: 120px;
+}
+.phone-host-gallery .phone-host-label { color: var(--c-bad); font-weight: 700; }
+.phone-app .ib {
+  width: 44px; height: 44px; border: 0; background: transparent; color: var(--c-text); cursor: pointer;
+}
+.phone-app .slot {
+  width: 44px; height: 44px; border: 1px dashed var(--c-line-2); background: var(--c-panel-2);
+  padding: 0; cursor: pointer;
+}
+.phone-app .slot.now { outline: 2px solid var(--c-text); }
+.phone-app .tile {
+  border: 0; background: transparent; padding: 0; cursor: pointer; color: var(--c-text);
+}
+.phone-app .pool {
+  position: absolute; left: 0; right: 0; overflow: auto;
+  padding: 0 0 12px 0;
+}
+.phone-app .prow {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 8px 16px; min-height: 88px;
+  position: relative;
+}
+.phone-app .prow .rl {
+  width: 52px; flex: none; font: 600 12px var(--f-ui); color: var(--c-dim);
+  padding-top: 22px;
+}
+.phone-app .tile .im {
+  position: relative; width: 64px; height: 64px;
+  background: var(--c-panel-2); border: 1px solid var(--c-line);
+}
+.phone-app .tile .nm {
+  display: block; width: 64px; font-size: 11px; text-align: center;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.phone-app .tile.sel .im { outline: 2px solid var(--c-text); }
+.phone-app .side {
+  position: absolute; left: 16px; right: 16px; height: 56px;
+  display: flex; align-items: center; gap: 6px;
+}
+.phone-app .turn {
+  position: absolute; left: 0; right: 0; height: 40px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 16px; background: var(--c-panel-2);
+}
+.phone-app .sheet {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  background: var(--c-panel); border-top: 1px solid var(--c-line-2);
+}
+.phone-app .seg {
+  position: absolute;
+  display: flex;
+  height: 44px;
+  z-index: 8;
+}
+.phone-app .seg button {
+  flex: 1;
+  border: 1px solid var(--c-line-2);
+  background: var(--c-panel);
+  color: var(--c-dim);
+  font: 600 14px var(--f-hud-ui);
+  cursor: pointer;
+}
+.phone-app .seg button.on { background: var(--c-text); color: var(--c-field); }
+.phone-app .seg button.q { box-shadow: inset 0 -3px var(--c-blue); }
+.phone-app .island { pointer-events: none; }
+.phone-app .sb { pointer-events: none; }

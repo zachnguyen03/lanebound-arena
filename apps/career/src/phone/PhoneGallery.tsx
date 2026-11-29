@@ -29,10 +29,13 @@ export function CareerPhoneGallery() {
   }, [screen]);
 
   return (
-    <div className="phone-gallery-page" data-testid="career-phone-gallery">
+    <div className="phone-gallery-page phone-host-gallery" data-testid="career-phone-gallery">
       <aside className="phone-gallery-nav">
-        <h1 className="disp">Career phone</h1>
-        <p className="dim">Portrait 390×844 · states from handoff</p>
+        <h1 className="disp">Design reference</h1>
+        <p className="dim">
+          Static handoff PNGs as HTML — <b>not</b> the shipped app. Use{" "}
+          <a href="?phone=1">?phone=1</a> for real session-driven screens.
+        </p>
         <ul>
           {CAREER_PHONE_SCREENS.map((s) => (
             <li key={s.id}>
@@ -46,15 +49,11 @@ export function CareerPhoneGallery() {
             </li>
           ))}
         </ul>
-        <p className="dim gallery-hint">
-          Interactive career:{" "}
-          <a href="?phone=1">?phone=1</a>
-        </p>
       </aside>
-      <PhoneShell label={meta?.label} data-screen={screen}>
+      <PhoneShell label={`REF · ${meta?.label ?? screen}`} data-screen={screen} className="phone-host-gallery">
         <iframe
           title={meta?.label ?? screen}
-          src={`/phone/${screen}.html`}
+          src={`/design-ref/phone/${screen}.html`}
           className="phone-iframe"
           width={390}
           height={844}

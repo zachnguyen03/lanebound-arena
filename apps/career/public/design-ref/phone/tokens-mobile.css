@@ -1,0 +1,42 @@
+/* Lanebound mobile v1 tokens. Extends mockups/site/tokens.css (desktop, 20 Nov) and top-hud-v3-C (HUD).
+   1 CSS px = 1 iOS pt. Fonts: SIL OFL 1.1 only, self-hosted in fonts/. */
+@font-face{font-family:'Saira Semi Condensed';src:url('/phone/fonts/SairaSemiCondensed-SemiBold.ttf');font-weight:600}
+@font-face{font-family:'Saira Semi Condensed';src:url('/phone/fonts/SairaSemiCondensed-Bold.ttf');font-weight:700}
+@font-face{font-family:'Saira Semi Condensed';src:url('/phone/fonts/SairaSemiCondensed-ExtraBold.ttf');font-weight:800}
+@font-face{font-family:'Geist';src:url('/phone/fonts/Geist-VariableFont_wght.ttf');font-weight:100 900}
+@font-face{font-family:'Geist Mono';src:url('/phone/fonts/GeistMono-VariableFont_wght.ttf');font-weight:100 900}
+@font-face{font-family:'Tomorrow';src:url('/phone/fonts/Tomorrow-Medium.ttf');font-weight:500}
+@font-face{font-family:'Tomorrow';src:url('/phone/fonts/Tomorrow-SemiBold.ttf');font-weight:600}
+@font-face{font-family:'Tomorrow';src:url('/phone/fonts/Tomorrow-Bold.ttf');font-weight:700}
+@font-face{font-family:'Oxanium';src:url('/phone/fonts/Oxanium-SemiBold.ttf');font-weight:600}
+@font-face{font-family:'Oxanium';src:url('/phone/fonts/Oxanium-Bold.ttf');font-weight:700}
+@font-face{font-family:'Oxanium';src:url('/phone/fonts/Oxanium-ExtraBold.ttf');font-weight:800}
+@font-face{font-family:'Inter';src:url('/phone/fonts/Inter-Regular.ttf');font-weight:400}
+@font-face{font-family:'Inter';src:url('/phone/fonts/Inter-Medium.ttf');font-weight:500}
+@font-face{font-family:'Inter';src:url('/phone/fonts/Inter-SemiBold.ttf');font-weight:600}
+:root{
+  /* colour: unchanged desktop values */
+  --c-field:#0B0E14; --c-panel:#121722; --c-panel-2:#1A2130; --c-line:#252E40; --c-line-2:#3A4660; --c-hi:#5A6888;
+  --c-text:#EEF2F8; --c-dim:#A1ACBF; --c-faint:#8792A6;
+  --c-blue:#4DA3FF; --c-red:#F5477A; --c-blue-dk:#0E1C30; --c-red-dk:#2A101C;
+  --c-blue-wash:rgba(77,163,255,.16); --c-red-wash:rgba(245,71,122,.16);
+  --c-good:#3DDC97; --c-bad:#FF5C6C;
+  --c-gold:#F2C14E; --c-on-gold:#17130A;          /* OBJECTIVE ONLY: zone, majority segment, capture arc */
+  --c-scrim:rgba(5,7,11,.72);
+  /* mobile changes (see handoff §3) */
+  --c-primary:#EEF2F8; --c-on-primary:#0E1018;     /* replaces desktop --c-action gold on phone */
+  --c-ours-bar:#EEF2F8; --c-ours-wash:rgba(238,242,248,.06);  /* "our club" highlight (desktop used gold wash) */
+  /* --c-warn #FFB547 is NOT used on phone: ΔE 2.7 from gold under deut/prot. Use --c-bad + an icon. */
+  --k-common:#8E97A7; --k-rare:#5FD3BF; --k-epic:#B03FC2; --k-sig:#9C864C; --k-sig-panel:#1C1812;
+  /* type families */
+  --f-display:'Saira Semi Condensed',sans-serif; --f-ui:'Geist',sans-serif; --f-mono:'Geist Mono',monospace;
+  --f-hud-tag:'Tomorrow',sans-serif; --f-hud-num:'Oxanium',sans-serif; --f-hud-ui:'Inter',sans-serif;
+  /* mobile type scale (pt). 12 is the floor for any text. */
+  --t-cap:12px; --t-body:14px; --t-body-l:16px; --t-title:20px; --t-display:28px; --t-score:34px;
+  /* space: 4-pt grid */
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:20px; --s-6:24px; --s-8:32px;
+  --m-margin:16px; --m-tap:44px; --m-btn:52px; --m-appbar:52px; --m-tabbar:49px; --m-row:64px;
+  /* safe areas (iPhone 14/15 class). In engine use env(safe-area-inset-*). */
+  --safe-top:47px; --safe-bottom:34px; --safe-side-land:47px; --safe-bottom-land:21px;
+  --cut:8px;
+}
