@@ -26,11 +26,37 @@ const WAVE1_MATCHES: string[][] = [
   ["vashti", "mott", "kerrig", "pell", "hobb"],
   ["ivo", "sedge", "helvar", "huntress", "wenna"],
 ];
-/** Wave-2 champions forced into gallery matches so `/?vfx=ostra:Q` etc. resolve. */
-const WAVE2_MATCHES: string[][] = [
-  ["ostra", "garrow", "quill", "fenwick", "tarq"],
-  ["corvan", "yarrow", "teodric", "tavi", "ves"],
-];
+/** One wave-2 champ per gallery match so knockbacks cannot invalidate later casts. */
+const WAVE2_CHAMPS = [
+  "ostra",
+  "garrow",
+  "tarq",
+  "corvan",
+  "quill",
+  "yarrow",
+  "teodric",
+  "tavi",
+  "ves",
+  "fenwick",
+] as const;
+
+/** Force Q/W/R for a single mid-lane caster so gallery never lands on 0/0. */
+function wave2SoloCasts(team: "blue" | "red", champ: string) {
+  const id = `${team}:mid` as import("@sim/types").UnitId;
+  const foe = (team === "blue" ? "red:mid" : "blue:mid") as import("@sim/types").UnitId;
+  const ally = `${team}:adc` as import("@sim/types").UnitId;
+  const aimX = 14;
+  // Ally-target W (Ostra peel / Ves / Fenwick self); everyone else aims the foe.
+  const allyW = champ === "ostra" || champ === "ves" || champ === "fenwick";
+  const wTarget = champ === "ostra" ? ally : allyW ? id : foe;
+  // Keep caster planted: Q then W then R, with a long gap so knockback settles
+  // and we still re-aim the same foe id (force_hit) at short range.
+  return [
+    { tick: 5, source_id: id, skill: "Q" as const, force_hit: true, aim_x: aimX, aim_y: 8, target_id: foe },
+    { tick: 50, source_id: id, skill: "W" as const, force_hit: true, aim_x: aimX, aim_y: 8, target_id: wTarget },
+    { tick: 95, source_id: id, skill: "R" as const, force_hit: true, aim_x: aimX, aim_y: 8, target_id: foe },
+  ];
+}
 
 interface Cast {
   engine: ReplayEngine;
@@ -45,12 +71,37 @@ function buildEngines(assets: WatchAssets): ReplayEngine[] {
   const a = canonicalConfig(20261122);
   const b = canonicalConfig(20261125);
   b.blue = { ...b.blue, picks: EXTRA_BLUE.slice() };
-  const wave = [...WAVE1_MATCHES, ...WAVE2_MATCHES].map((picks, i) => {
+  const wave1 = WAVE1_MATCHES.map((picks, i) => {
     const c = canonicalConfig(20261130 + i);
     c.blue = { ...c.blue, picks: picks.slice() };
     return c;
   });
-  return [a, b, ...wave].map((c) => new ReplayEngine(runFromConfig(c).result.events, known));
+  // Solo matches: alternate blue/red, scripted Q/W/R at L7 in melee range.
+  const wave2 = WAVE2_CHAMPS.map((champ, i) => {
+    const c = canonicalConfig(20261210 + i);
+    const team = i % 2 === 0 ? "blue" : "red";
+    const picks = ["huntress", "sedge", champ, "ysol", "saelo"];
+    if (team === "blue") c.blue = { ...c.blue, picks: picks.slice() };
+    else c.red = { ...c.red, picks: picks.slice() };
+    const mid = `${team}:mid` as import("@sim/types").UnitId;
+    const foe = (team === "blue" ? "red:mid" : "blue:mid") as import("@sim/types").UnitId;
+    const ally = `${team}:adc` as import("@sim/types").UnitId;
+    c.unit_overrides = {
+      [mid]: { champ, level: 7, spawn_shield_until: 0, x: 12.8, y: 8, auto_next_start_t: 999 },
+      [foe]: { level: 7, spawn_shield_until: 0, x: 14.0, y: 8, hp: 9000, auto_next_start_t: 999 },
+      [ally]: { level: 7, spawn_shield_until: 0, x: 12.0, y: 8.4, auto_next_start_t: 999 },
+    };
+    // Hold the dummy so Q knockbacks cannot walk them out of W/R range.
+    c.scripted_motor = {
+      [foe]: { waypoints: [{ x: 14, y: 8 }], hold_at_end: true },
+    };
+    c.scripted_casts = wave2SoloCasts(team, champ);
+    c.forced_clock_end = true;
+    c.constants = { ...(c.constants ?? {}), MATCH_T: 12 };
+    c.ai_enabled = false;
+    return c;
+  });
+  return [a, b, ...wave1, ...wave2].map((c) => new ReplayEngine(runFromConfig(c).result.events, known));
 }
 
 /** Every cast of `champ:key` in both matches (autos: projectile spawns). */

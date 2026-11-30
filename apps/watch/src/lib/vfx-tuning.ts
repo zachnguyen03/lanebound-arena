@@ -9,6 +9,7 @@
  *   timeMul playback speed for frame strips (hit sparks, smears)
  *   leadS   ults only: shift the hit frame later (+) or earlier (-) in seconds
  */
+import { publicUrl } from "./public-url";
 import { skillMetaByName } from "./skill-meta";
 
 export interface VfxTune {
@@ -29,7 +30,7 @@ export const VFX_TUNING: Record<string, VfxTune> = {};
 
 export async function loadVfxTuning(): Promise<void> {
   try {
-    const res = await fetch("/vfx-tuning.json");
+    const res = await fetch(publicUrl("/vfx-tuning.json"));
     if (!res.ok) return;
     const json = (await res.json()) as Record<string, VfxTune>;
     for (const k of Object.keys(VFX_TUNING)) delete VFX_TUNING[k];

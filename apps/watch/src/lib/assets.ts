@@ -6,6 +6,7 @@ import {
 import { WATCH_CHAMP_SLUGS } from "./champ-assets";
 import { loadUltArt, type UltArtSet } from "./ult-vfx";
 import { loadVfxTuning } from "./vfx-tuning";
+import { publicUrl } from "./public-url";
 import { parseVfxBlock, type VfxEntry } from "./vfx-atlas";
 import {
   parseWave1Timing,
@@ -95,7 +96,7 @@ export interface WatchAssets {
   ults?: UltArtSet;
 }
 
-const BASE = "/arena-sandbox";
+const BASE = publicUrl("arena-sandbox").replace(/\/$/, "");
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -155,7 +156,7 @@ async function loadWave1Strips(
   await Promise.all(
     keys.map(async (effect) => {
       try {
-        const res = await fetch(`/champions/${slug}/vfx/${effect}/${effect}-timing.json`);
+        const res = await fetch(publicUrl(`/champions/${slug}/vfx/${effect}/${effect}-timing.json`));
         if (!res.ok) return;
         const def = parseWave1Timing(slug, effect, await res.json());
         if (!def) return;
@@ -163,7 +164,7 @@ async function loadWave1Strips(
         const paths = wave1StripImagePaths(def);
         await Promise.all(
           paths.map(async (rel) => {
-            const img = await loadImageOptional(`/champions/${slug}/${rel}`);
+            const img = await loadImageOptional(publicUrl(`/champions/${slug}/${rel}`));
             if (img) images[`${slug}/${rel}`] = img;
           }),
         );
@@ -190,7 +191,7 @@ async function loadWave1Strips(
   );
   // Wenna root plate (status ground glyph).
   if (slug === "wenna") {
-    const plate = await loadImageOptional(`/champions/wenna/vfx/root-plate.png`);
+    const plate = await loadImageOptional(publicUrl(`/champions/wenna/vfx/root-plate.png`));
     if (plate) {
       images["wenna/vfx/root-plate.png"] = plate;
       atlasExtras["root-plate"] = { file: "vfx/root-plate.png" };
@@ -209,7 +210,7 @@ async function loadChampion(slug: string): Promise<{
 } | null> {
   let res: Response;
   try {
-    res = await fetch(`/champions/${slug}/atlas.json`);
+    res = await fetch(publicUrl(`/champions/${slug}/atlas.json`));
   } catch {
     return null;
   }
@@ -223,7 +224,7 @@ async function loadChampion(slug: string): Promise<{
   }
   const atlas = normalizeChampAtlas(raw, slug);
   const sheetRel = atlas.sheet || `sheets/${slug}.png`;
-  const sheet = await loadImageOptional(`/champions/${slug}/${sheetRel}`);
+  const sheet = await loadImageOptional(publicUrl(`/champions/${slug}/${sheetRel}`));
   if (!sheet) return null;
 
   const artImages: Record<string, HTMLImageElement> = {};
@@ -245,16 +246,16 @@ async function loadChampion(slug: string): Promise<{
   await Promise.all(
     [...rels].map(async (rel) => {
       if (rel === sheetRel) return;
-      const img = await loadImageOptional(`/champions/${slug}/${rel}`);
+      const img = await loadImageOptional(publicUrl(`/champions/${slug}/${rel}`));
       if (img) artImages[`${slug}/${rel}`] = img;
     }),
   );
 
   const [painted, blue, red, compact, wave1Pack] = await Promise.all([
-    loadImageOptional(`/champions/portraits/painted/${slug}/${slug}-64.png`),
-    loadImageOptional(`/champions/${slug}/portrait.png`),
-    loadImageOptional(`/champions/${slug}/portrait/portrait-red.png`),
-    loadImageOptional(`/champions/${slug}/portrait/portrait-24.png`),
+    loadImageOptional(publicUrl(`/champions/portraits/painted/${slug}/${slug}-64.png`)),
+    loadImageOptional(publicUrl(`/champions/${slug}/portrait.png`)),
+    loadImageOptional(publicUrl(`/champions/${slug}/portrait/portrait-red.png`)),
+    loadImageOptional(publicUrl(`/champions/${slug}/portrait/portrait-24.png`)),
     loadWave1Strips(slug),
   ]);
   const portraits: TeamPortraits = {};
@@ -320,7 +321,7 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
 
   // Hobb Straw Double decoy body (champ id "decoy" in the view tape).
   try {
-    const decoyAtlasRes = await fetch(`/champions/hobb/decoy/decoy-atlas.json`);
+    const decoyAtlasRes = await fetch(publicUrl(`/champions/hobb/decoy/decoy-atlas.json`));
     if (decoyAtlasRes.ok) {
       const decoyRaw = await decoyAtlasRes.json();
       const decoyAtlas = normalizeChampAtlas(decoyRaw, "decoy");
@@ -335,7 +336,7 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
         }
       }
       const decoySheet = await loadImageOptional(
-        `/champions/hobb/decoy/sheets/decoy.png`,
+        publicUrl(`/champions/hobb/decoy/sheets/decoy.png`),
       );
       if (decoySheet) {
         bodySheets.decoy = decoySheet;

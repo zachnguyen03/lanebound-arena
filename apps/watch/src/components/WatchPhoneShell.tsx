@@ -13,15 +13,16 @@ import { ReplayEngine } from "@watch/lib/replay";
 import type { Speed } from "@watch/lib/types";
 import { TopHud } from "./TopHud";
 import { PhoneArenaViewport } from "./PhoneArenaViewport";
-const DEFAULT_SAMPLE_URL = "/samples/seed-20261122.jsonl";
+import { publicUrl } from "@watch/lib/public-url";
+const DEFAULT_SAMPLE_URL = publicUrl("/samples/seed-20261122.jsonl");
 
 function phoneSampleUrl(): string {
   const q = new URLSearchParams(window.location.search);
   const sample = q.get("sample");
   if (!sample) return DEFAULT_SAMPLE_URL;
   // Allow bare wave1 keys or absolute sample paths.
-  if (sample.startsWith("/")) return sample;
-  return `/samples/wave1/${sample}.jsonl`;
+  if (sample.startsWith("/")) return publicUrl(sample);
+  return publicUrl(`/samples/wave1/${sample}.jsonl`);
 }
 
 function phoneStartTick(): number {
