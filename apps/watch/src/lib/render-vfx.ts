@@ -1103,7 +1103,7 @@ function blitWave1Layer(
   footX: number,
   footY: number,
   elapsedMs: number,
-  opts: { kitRadius?: number; reinforce?: boolean | "air" } = {},
+  opts: { kitRadius?: number } = {},
 ): void {
   const file = team === "blue" ? layer.files.blue : layer.files.red;
   // Prefer authored 2× strip when present (native path; same art as 1××2).
@@ -1127,6 +1127,7 @@ function blitWave1Layer(
   }
   // Integer nearest-neighbour only. Base: 2× of 1× art (or 1× of native 2×).
   // Kit footprint: diameter ≈ 2·r tiles; min on-screen dim 48 px.
+  // Draw authored pixels once — no opacity reinforce / self-composite.
   const base = use2x ? 1 : VFX_SCALE;
   const kitRadius = opts.kitRadius ?? 0;
   const kitMin = kitRadius > 0
@@ -1142,18 +1143,8 @@ function blitWave1Layer(
   const dh = sh * scale;
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
-  // Authored strips carry sub-255 alpha; repeated source-over self-composites
-  // raise effective opacity toward the opaque in-play refs without rewriting pixels.
-  // Ground needs more passes (sparse silt/tele rings); air gets a lighter lift.
-  const passes = opts.reinforce
-    ? opts.reinforce === "air"
-      ? 2
-      : 4
-    : 1;
-  for (let i = 0; i < passes; i++) {
-    ctx.globalAlpha = 1;
-    blitNearest(ctx, sheet, sx, sy, sw, sh, dx, dy, dw, dh);
-  }
+  ctx.globalAlpha = 1;
+  blitNearest(ctx, sheet, sx, sy, sw, sh, dx, dy, dw, dh);
   ctx.restore();
 }
 
@@ -1184,8 +1175,6 @@ export function renderWave1StripPass(
     if (elapsedMs > L.total_ms) continue;
     blitWave1Layer(ctx, assets, s.champ, s.team, L, px, py, elapsedMs, {
       kitRadius: s.radius ?? 0,
-      // Ground: 4× self-composite; air: 2× — match in-play contrast at arena scale.
-      reinforce: layer === "ground" ? true : "air",
     });
   }
 }

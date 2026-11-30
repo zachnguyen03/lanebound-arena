@@ -82,7 +82,7 @@ export interface WatchAssets {
   wave1Strips: Record<string, Record<string, Wave1StripDef>>;
   /**
    * Status-row plates (16×18 @1×): lock / silence / +N / Ivo split-face.
-   * Split-face ships as mobile-v1 `plate-split` (wave-1 has no standalone mark PNG).
+   * Split-face uses authored `status-split-face.png` (served as `/status/plate-split.png`).
    */
   statusPlates: {
     stun: HTMLImageElement | null;
