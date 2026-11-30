@@ -17,10 +17,19 @@ import type {
   Facing,
   MatchViewState,
   ProjectileFx,
+  SkillStripFx,
+  SkillStripOrient,
   Team,
   UnitView,
 } from "./types";
-import { wave1FrameAt, type Wave1Layer } from "./wave1-vfx";
+import {
+  wave1AirLayer,
+  wave1FirstHitMs,
+  wave1FrameAt,
+  type Wave1AirVariant,
+  type Wave1Layer,
+  type Wave1StripDef,
+} from "./wave1-vfx";
 
 const TILE_W = 44;
 const TILE_H = 32;
@@ -540,6 +549,9 @@ function drawProjectileSprite(
       p.artKey.includes("hook") ||
       p.artKey.includes("chip") ||
       p.artKey.includes("bucket");
+    // Wave-2 autos are authored facing right; flip for leftward travel.
+    const flipAuto =
+      p.artKey.endsWith("-auto") && facing === "left";
     if (dark && !resolved.sprite.rect && !resolved.sprite.cell) {
       blitTinted(
         ctx,
@@ -554,10 +566,46 @@ function drawProjectileSprite(
         h * scale,
         TEAM_HEX[team],
       );
+    } else if (flipAuto) {
+      ctx.save();
+      ctx.translate(Math.round(px), Math.round(py));
+      ctx.scale(-1, 1);
+      blitSpriteAt(ctx, resolved.image, 0, 0, resolved.sprite, 0, scale);
+      ctx.restore();
     } else {
       blitSpriteAt(ctx, resolved.image, px, py, resolved.sprite, 0, scale);
     }
     return true;
+  }
+  // Fallback: wave-1/2 strip air sheet when atlas entry missing but art loaded.
+  if (p.artKey.endsWith("-auto") || p.artKey.includes("-hook-bolt")) {
+    const airBlue = img(assets, champ, `vfx/${p.artKey}/${p.artKey}-air-blue-1x.png`);
+    const airRed = img(assets, champ, `vfx/${p.artKey}/${p.artKey}-air-red-1x.png`);
+    const air =
+      (team === "blue" ? airBlue : airRed) ??
+      img(assets, champ, `vfx/${p.artKey}/${p.artKey}-air-blue-2x.png`) ??
+      img(assets, champ, `vfx/${p.artKey}/${p.artKey}-air-red-2x.png`);
+    if (air) {
+      const iw = air.naturalWidth || air.width;
+      const ih = air.naturalHeight || air.height;
+      ctx.save();
+      ctx.translate(Math.round(px), Math.round(py));
+      if (facing === "left") ctx.scale(-1, 1);
+      blitNearest(
+        ctx,
+        air,
+        0,
+        0,
+        iw,
+        ih,
+        Math.round((-iw * scale) / 2),
+        Math.round((-ih * scale) / 2),
+        iw * scale,
+        ih * scale,
+      );
+      ctx.restore();
+      return true;
+    }
   }
   return false;
 }
@@ -1094,6 +1142,24 @@ export function ultShakeAt(
   return { shakeX, shakeY };
 }
 
+/**
+ * Remap elapsed ms so the first hit frame lands earlier when windupScale < 1
+ * (short Free Fall / Gallows leaps).
+ */
+function stripElapsedMs(
+  def: Wave1StripDef,
+  rawElapsedMs: number,
+  windupScale?: number,
+): number {
+  const scale = windupScale ?? 1;
+  if (!(scale > 0) || scale >= 0.999) return rawElapsedMs;
+  const hitAt = wave1FirstHitMs(def);
+  if (hitAt == null || hitAt <= 0) return rawElapsedMs;
+  const compressed = hitAt * scale;
+  if (rawElapsedMs <= compressed) return rawElapsedMs / scale;
+  return hitAt + (rawElapsedMs - compressed);
+}
+
 function blitWave1Layer(
   ctx: CanvasRenderingContext2D,
   assets: WatchAssets,
@@ -1103,7 +1169,18 @@ function blitWave1Layer(
   footX: number,
   footY: number,
   elapsedMs: number,
-  opts: { kitRadius?: number } = {},
+  opts: {
+    kitRadius?: number;
+    orient?: SkillStripOrient;
+    aimPx?: number;
+    aimPy?: number;
+    sourcePx?: number;
+    sourcePy?: number;
+    clipFrac?: number;
+    authoredLengthTiles?: number;
+    /** When wall-ground: true draws the rotated ground; false draws upright air. */
+    wallRotate?: boolean;
+  } = {},
 ): void {
   const file = team === "blue" ? layer.files.blue : layer.files.red;
   // Prefer authored 2× strip when present (native path; same art as 1××2).
@@ -1137,19 +1214,98 @@ function blitWave1Layer(
   if (Math.min(sw, sh) * scale < kitMin) {
     scale = Math.max(scale, Math.ceil(kitMin / Math.min(sw, sh)));
   }
-  const dx = Math.round(footX - ax * scale);
-  const dy = Math.round(footY - ay * scale);
   const dw = sw * scale;
   const dh = sh * scale;
+
+  const orient = opts.orient ?? "none";
+  let angle = 0;
+  let mirrorX = false;
+  if (
+    (orient === "along-aim" || orient === "toward-aim" || orient === "wall-ground") &&
+    opts.aimPx != null &&
+    opts.aimPy != null
+  ) {
+    const dx = opts.aimPx - footX;
+    const dy = opts.aimPy - footY;
+    if (Math.hypot(dx, dy) > 0.5) {
+      angle = Math.atan2(dy, dx);
+      if (orient === "wall-ground" && opts.wallRotate) {
+        // Wall is perpendicular to caster → point.
+        angle += Math.PI / 2;
+      }
+    }
+  }
+  if (
+    orient === "toward-source" &&
+    opts.sourcePx != null &&
+    opts.sourcePy != null
+  ) {
+    // Authored chevrons point left (−X); mirror when source is to the right.
+    mirrorX = opts.sourcePx >= footX;
+  }
+
+  // Distance clip (hook bolt / leash / tailwind): authored +X length vs real.
+  // Integer nearest-neighbour only — clip shorter casts; do not rescale art.
+  let clipW = dw;
+  const clipFrac = opts.clipFrac;
+  if (clipFrac != null && clipFrac > 0 && clipFrac < 1) {
+    clipW = Math.max(1, Math.round(dw * clipFrac));
+  } else if (
+    opts.authoredLengthTiles != null &&
+    opts.authoredLengthTiles > 0 &&
+    opts.aimPx != null &&
+    opts.aimPy != null
+  ) {
+    const distPx = Math.hypot(opts.aimPx - footX, opts.aimPy - footY);
+    const authoredDraw = opts.authoredLengthTiles * TILE_W;
+    if (authoredDraw > 1 && distPx > 0 && distPx < authoredDraw) {
+      clipW = Math.max(1, Math.round(dw * (distPx / authoredDraw)));
+    }
+  }
+
   ctx.save();
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = 1;
-  blitNearest(ctx, sheet, sx, sy, sw, sh, dx, dy, dw, dh);
+  ctx.translate(Math.round(footX), Math.round(footY));
+  if (angle !== 0 && (orient !== "wall-ground" || opts.wallRotate)) {
+    ctx.rotate(angle);
+  }
+  if (mirrorX) ctx.scale(-1, 1);
+  if (clipW < dw) {
+    ctx.beginPath();
+    ctx.rect(-ax * scale, -ay * scale, clipW, dh);
+    ctx.clip();
+  }
+  blitNearest(
+    ctx,
+    sheet,
+    sx,
+    sy,
+    sw,
+    sh,
+    Math.round(-ax * scale),
+    Math.round(-ay * scale),
+    sw * scale,
+    sh * scale,
+  );
   ctx.restore();
 }
 
+function stripFoot(
+  state: MatchViewState,
+  s: SkillStripFx,
+): { px: number; py: number; tx: number; ty: number } {
+  const unit = s.followId
+    ? (state.units[s.followId as keyof typeof state.units] as UnitView | undefined)
+    : undefined;
+  const tx = unit?.x ?? s.x;
+  const ty = unit?.y ?? s.y;
+  const { px, py } = world(tx, ty);
+  return { px, py, tx, ty };
+}
+
 /**
- * Wave-1 ground or air strip pass. Ground under bodies; air over.
+ * Wave-1/2 ground or air strip pass. Ground under bodies; air over.
  */
 export function renderWave1StripPass(
   ctx: CanvasRenderingContext2D,
@@ -1163,18 +1319,45 @@ export function renderWave1StripPass(
   for (const s of strips) {
     const def = assets.wave1Strips[s.champ]?.[s.slug];
     if (!def) continue;
-    const L = layer === "ground" ? def.ground : def.air;
+    const L =
+      layer === "ground"
+        ? def.ground
+        : wave1AirLayer(def, (s.airLayer ?? "air") as Wave1AirVariant);
     if (!L) continue;
-    const unit = s.followId
-      ? (state.units[s.followId as keyof typeof state.units] as UnitView | undefined)
-      : undefined;
-    const tx = unit?.x ?? s.x;
-    const ty = unit?.y ?? s.y;
-    const { px, py } = world(tx, ty);
-    const elapsedMs = (state.t - s.startedAt) * 1000;
-    if (elapsedMs > L.total_ms) continue;
+    const { px, py } = stripFoot(state, s);
+    const rawElapsed = (state.t - s.startedAt) * 1000;
+    const elapsedMs = stripElapsedMs(def, rawElapsed, s.windupScale);
+    const lifeMs = def.end_ms ?? def.total_ms;
+    if (elapsedMs > lifeMs && elapsedMs > L.total_ms) continue;
+
+    const aimX = s.aimX;
+    const aimY = s.aimY;
+    const aim =
+      aimX != null && aimY != null ? world(aimX, aimY) : undefined;
+    let sourcePx: number | undefined;
+    let sourcePy: number | undefined;
+    if (s.sourceId) {
+      const src = state.units[s.sourceId as keyof typeof state.units] as
+        | UnitView
+        | undefined;
+      if (src) {
+        const sp = world(src.x, src.y);
+        sourcePx = sp.px;
+        sourcePy = sp.py;
+      }
+    }
+
+    const orient = s.orient ?? "none";
     blitWave1Layer(ctx, assets, s.champ, s.team, L, px, py, elapsedMs, {
       kitRadius: s.radius ?? 0,
+      orient,
+      aimPx: aim?.px,
+      aimPy: aim?.py,
+      sourcePx,
+      sourcePy,
+      clipFrac: s.clipFrac,
+      authoredLengthTiles: s.authoredLengthTiles,
+      wallRotate: layer === "ground",
     });
   }
 }

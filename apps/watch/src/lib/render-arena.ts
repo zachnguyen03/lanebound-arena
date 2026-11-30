@@ -454,7 +454,26 @@ function drawUnit(
       clipDuration(attackClip, 0.5),
       clipDuration(hitClip, 0.25),
     );
+    // Quill Thousand Folds: swap body to ult (paper cut-out) for phased ticks 2–13.
+    let animName = name;
+    let animStartedAt = startedAt;
+    if (unit.champ === "quill" && unit.alive) {
+      const fold = state.effects.skillStrips.find(
+        (s) =>
+          s.slug === "quill-thousand-folds" &&
+          s.unitId === unit.id &&
+          s.startedAt <= state.t &&
+          state.t < s.endsAt &&
+          state.t - s.startedAt >= 0.2 &&
+          state.t - s.startedAt < 1.4,
+      );
+      if (fold) {
+        animName = "ult";
+        animStartedAt = fold.startedAt + 0.2;
+      }
+    }
     const clip =
+      findClip(atlas.animations, animName, variant) ??
       findClip(atlas.animations, name, variant) ??
       findClip(atlas.animations, "idle", variant);
     if (name === "dash") {
@@ -476,7 +495,7 @@ function drawUnit(
       }
     }
     if (clip && clip.frames.length > 0) {
-      const fi = frameIndexAt(clip, startedAt, state.t);
+      const fi = frameIndexAt(clip, animStartedAt, state.t);
       const frame = clip.frames[fi] ?? clip.frames[clip.frames.length - 1]!;
       drawBodyFrame(ctx, sheet, frame, px, py, sourceScale);
     }

@@ -9,6 +9,7 @@ import { loadVfxTuning } from "./vfx-tuning";
 import { parseVfxBlock, type VfxEntry } from "./vfx-atlas";
 import {
   parseWave1Timing,
+  wave1StripImagePaths,
   WAVE1_STRIP_KEYS,
   type Wave1StripDef,
 } from "./wave1-vfx";
@@ -117,6 +118,17 @@ const EXTRA_SLUGS = [
   "pell",
   "hobb",
   "wenna",
+  // Wave 2
+  "ostra",
+  "garrow",
+  "tarq",
+  "corvan",
+  "quill",
+  "yarrow",
+  "teodric",
+  "tavi",
+  "ves",
+  "fenwick",
 ] as const;
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
@@ -148,21 +160,29 @@ async function loadWave1Strips(
         const def = parseWave1Timing(slug, effect, await res.json());
         if (!def) return;
         strips[effect] = def;
-        const paths = [
-          def.ground?.files.blue,
-          def.ground?.files.red,
-          def.air?.files.blue,
-          def.air?.files.red,
-        ].filter((p): p is string => !!p);
-        const extras = paths
-          .map((p) => p.replace("-1x.png", "-2x.png"))
-          .filter((p) => p.includes("-2x.png") && !paths.includes(p));
+        const paths = wave1StripImagePaths(def);
         await Promise.all(
-          [...paths, ...extras].map(async (rel) => {
+          paths.map(async (rel) => {
             const img = await loadImageOptional(`/champions/${slug}/${rel}`);
             if (img) images[`${slug}/${rel}`] = img;
           }),
         );
+        // Auto / bolt projectiles: expose the air layer as an atlas vfx key
+        // so drawProjectileSprite can resolve team files (flip for left travel).
+        const air = def.air;
+        if (air && (effect.endsWith("-auto") || !def.ground)) {
+          atlasExtras[effect] = {
+            files: [air.files.blue, air.files.red],
+            cell: air.cell,
+            anchor: air.anchor,
+          };
+        } else if (air && effect.includes("-hook-bolt")) {
+          atlasExtras[effect] = {
+            files: [air.files.blue, air.files.red],
+            cell: air.cell,
+            anchor: air.anchor,
+          };
+        }
       } catch {
         /* missing effect is fine */
       }

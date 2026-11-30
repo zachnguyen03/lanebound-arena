@@ -1,8 +1,8 @@
 /**
- * Wave-1 authored skill VFX: ground + air strips sharing one clock
- * (per-effect `*-timing.json` under champions/<slug>/vfx/<effect>/).
+ * Authored skill VFX strips: ground + air (+ optional extra air layers)
+ * sharing one clock (per-effect `*-timing.json` under champions/<slug>/vfx/<effect>/).
+ * Wave-1 and wave-2 champions both load through this parser.
  */
-import type { Team } from "./types";
 
 export interface Wave1LayerFrame {
   i: number;
@@ -19,6 +19,8 @@ export interface Wave1Layer {
   total_ms: number;
 }
 
+export type Wave1AirVariant = "air" | "airOne" | "airS1" | "airS2";
+
 export interface Wave1StripDef {
   slug: string;
   champ: string;
@@ -26,20 +28,19 @@ export interface Wave1StripDef {
   dir: string;
   ground?: Wave1Layer;
   air?: Wave1Layer;
+  /** Tarq Grapple-Sure: 1 pip remaining. */
+  airOne?: Wave1Layer;
+  /** Teodric Rust: 1 stack. */
+  airS1?: Wave1Layer;
+  /** Teodric Rust: 2 stacks. */
+  airS2?: Wave1Layer;
   total_ms: number;
-}
-
-export interface SkillStripFx {
-  id: string;
-  champ: string;
-  slug: string;
-  team: Team;
-  /** Follow this unit's feet when set; else use fixed tile. */
-  followId: string | null;
-  x: number;
-  y: number;
-  startedAt: number;
-  endsAt: number;
+  /** Multi-hit / pulse times from timing JSON (ms from cast). */
+  hit_ms?: number[];
+  /** Inclusive live tick window [start, endInclusive]. */
+  live_ticks?: [number, number];
+  /** Gone-at timestamp (ms); when set, preferred strip lifetime. */
+  end_ms?: number;
 }
 
 function asRec(v: unknown): Record<string, unknown> | null {
@@ -99,6 +100,20 @@ function parseLayer(raw: unknown, dir: string): Wave1Layer | undefined {
   };
 }
 
+function parseHitMs(raw: unknown): number[] | undefined {
+  if (!Array.isArray(raw) || !raw.length) return undefined;
+  const out = raw.map((n) => Number(n)).filter((n) => Number.isFinite(n));
+  return out.length ? out : undefined;
+}
+
+function parseLiveTicks(raw: unknown): [number, number] | undefined {
+  if (!Array.isArray(raw) || raw.length < 2) return undefined;
+  const a = Number(raw[0]);
+  const b = Number(raw[1]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return undefined;
+  return [a, b];
+}
+
 export function parseWave1Timing(
   champ: string,
   effectSlug: string,
@@ -110,9 +125,41 @@ export function parseWave1Timing(
   const layers = asRec(o.layers);
   const ground = parseLayer(layers?.ground, dir);
   const air = parseLayer(layers?.air, dir);
-  if (!ground && !air) return null;
-  const total_ms = Math.max(ground?.total_ms ?? 0, air?.total_ms ?? 0);
-  return { slug: effectSlug, champ, dir, ground, air, total_ms };
+  const airOne = parseLayer(layers?.["air-one"], dir);
+  const airS1 = parseLayer(layers?.["air-s1"], dir);
+  const airS2 = parseLayer(layers?.["air-s2"], dir);
+  if (!ground && !air && !airOne && !airS1 && !airS2) return null;
+
+  const mechanics = asRec(o.mechanics);
+  const hit_ms = parseHitMs(o.hit_ms) ?? parseHitMs(mechanics?.hit_ms);
+  const live_ticks =
+    parseLiveTicks(o.live_ticks) ?? parseLiveTicks(mechanics?.live_ticks);
+  const end_ms_raw = o.end_ms ?? mechanics?.end_ms;
+  const end_ms = typeof end_ms_raw === "number" ? end_ms_raw : undefined;
+
+  const layerMax = Math.max(
+    ground?.total_ms ?? 0,
+    air?.total_ms ?? 0,
+    airOne?.total_ms ?? 0,
+    airS1?.total_ms ?? 0,
+    airS2?.total_ms ?? 0,
+  );
+  const total_ms = Math.max(layerMax, end_ms ?? 0);
+
+  return {
+    slug: effectSlug,
+    champ,
+    dir,
+    ground,
+    air,
+    airOne,
+    airS1,
+    airS2,
+    total_ms,
+    hit_ms,
+    live_ticks,
+    end_ms,
+  };
 }
 
 /** Frame index for elapsed ms on a layer (hold last). */
@@ -123,6 +170,51 @@ export function wave1FrameAt(layer: Wave1Layer, elapsedMs: number): number {
     if (elapsedMs < t) return i;
   }
   return Math.max(0, layer.frames.length - 1);
+}
+
+/** First authored hit time (ms), or null when the strip has no hit flag / hit_ms. */
+export function wave1FirstHitMs(def: Wave1StripDef): number | null {
+  if (def.hit_ms?.length) return def.hit_ms[0]!;
+  for (const layer of [def.ground, def.air, def.airOne, def.airS1, def.airS2]) {
+    if (!layer) continue;
+    let t = 0;
+    for (const fr of layer.frames) {
+      if (fr.hit) return t;
+      t += fr.ms;
+    }
+  }
+  return null;
+}
+
+/** Pick the air layer for Rust stacks / Grapple-Sure pips. */
+export function wave1AirLayer(
+  def: Wave1StripDef,
+  variant: Wave1AirVariant = "air",
+): Wave1Layer | undefined {
+  switch (variant) {
+    case "airOne":
+      return def.airOne ?? def.air;
+    case "airS1":
+      return def.airS1 ?? def.air;
+    case "airS2":
+      return def.airS2 ?? def.air;
+    default:
+      return def.air;
+  }
+}
+
+/** Collect relative image paths for a strip def (1× + implied 2×). */
+export function wave1StripImagePaths(def: Wave1StripDef): string[] {
+  const layers = [def.ground, def.air, def.airOne, def.airS1, def.airS2];
+  const paths: string[] = [];
+  for (const L of layers) {
+    if (!L) continue;
+    paths.push(L.files.blue, L.files.red);
+  }
+  const extras = paths
+    .map((p) => p.replace("-1x.png", "-2x.png"))
+    .filter((p) => p.includes("-2x.png") && !paths.includes(p));
+  return [...paths, ...extras];
 }
 
 /** Recipe groundFx keys that map 1:1 to vfx/<slug>/ folders. */
@@ -156,4 +248,107 @@ export const WAVE1_STRIP_KEYS: Record<string, string[]> = {
     "wenna-bramble-sanctuary",
     "wenna-hedgegrowth",
   ],
+  // Wave 2
+  ostra: [
+    "ostra-breakwater",
+    "ostra-breakwater-splash",
+    "ostra-guard-shell",
+    "ostra-knockback",
+    "ostra-seawall",
+    "ostra-seawall-block",
+    "ostra-shoal-shove",
+    "ostra-slow",
+    "ostra-stand-guard",
+    "ostra-taunt",
+  ],
+  garrow: [
+    "garrow-anchor-drop",
+    "garrow-ballast",
+    "garrow-breach",
+    "garrow-breach-arrival",
+    "garrow-haste",
+    "garrow-knock-aside",
+    "garrow-mooring-swing",
+    "garrow-slow",
+    "garrow-zinc-shell",
+  ],
+  tarq: [
+    "tarq-auto",
+    "tarq-free-fall",
+    "tarq-free-fall-leap",
+    "tarq-grapple-sure",
+    "tarq-hook-bolt",
+    "tarq-rope-swing",
+  ],
+  corvan: [
+    "corvan-chain-loop",
+    "corvan-chain-sweep",
+    "corvan-gallows-chain",
+    "corvan-gallows-hook",
+    "corvan-gallows-tether",
+    "corvan-links",
+    "corvan-root",
+    "corvan-slip-chain",
+    "corvan-slow",
+  ],
+  quill: [
+    "quill-blind",
+    "quill-fold",
+    "quill-fold-cut",
+    "quill-ink-cloud",
+    "quill-paper-step",
+    "quill-phased",
+    "quill-thousand-folds",
+  ],
+  yarrow: [
+    "yarrow-auto",
+    "yarrow-gleaning",
+    "yarrow-harvest-moon",
+    "yarrow-harvest-moon-warded",
+    "yarrow-hedge-hop",
+    "yarrow-hop-ready",
+    "yarrow-moon-splash",
+    "yarrow-sheaf-volley",
+  ],
+  teodric: [
+    "teodric-corrode",
+    "teodric-disarm",
+    "teodric-oath-shell",
+    "teodric-oathguard",
+    "teodric-rust",
+    "teodric-rust-bite",
+  ],
+  tavi: [
+    "tavi-auto",
+    "tavi-brine-lash",
+    "tavi-caged",
+    "tavi-field-crumble",
+    "tavi-salt-circle",
+    "tavi-salt-ring",
+    "tavi-slow",
+    "tavi-tide-circle",
+  ],
+  ves: [
+    "ves-auto",
+    "ves-drift",
+    "ves-eye-of-the-gale",
+    "ves-gust",
+    "ves-haste",
+    "ves-knockback",
+    "ves-tailwind",
+    "ves-updraft",
+  ],
+  fenwick: [
+    "fenwick-auto",
+    "fenwick-lantern-snap",
+    "fenwick-lit",
+    "fenwick-reed-burst",
+    "fenwick-reed-curtain",
+    "fenwick-reed-ring",
+    "fenwick-slow",
+    "fenwick-snap-flare",
+  ],
 };
+
+/** Alias kept for call sites that want the wave-2 name. */
+export const WAVE2_STRIP_KEYS = WAVE1_STRIP_KEYS;
