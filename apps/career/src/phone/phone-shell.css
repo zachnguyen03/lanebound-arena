@@ -210,7 +210,7 @@
 .phone-layout .matchdeck-phone .matchfoot .btn-primary {
   width: 100%;
 }
-/* Round-3 real PhoneCareerApp screens */
+/* Round-4 real PhoneCareerApp screens — align with mobile-v1 tokens */
 .phone-app .phone-screen {
   position: absolute;
   inset: 0;
@@ -218,113 +218,201 @@
   background: var(--c-field);
   color: var(--c-text);
   font: 500 14px var(--f-ui);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  box-sizing: border-box;
 }
 .phone-app .phone-scroll { overflow: auto; -webkit-overflow-scrolling: touch; }
 .phone-app .dock {
-  position: absolute; left: 0; right: 0; bottom: 83px;
+  position: absolute; left: 0; right: 0;
+  bottom: calc(34px + env(safe-area-inset-bottom, 0px));
   padding: 12px 16px; z-index: 15;
 }
 .phone-app .dock .btn.pri,
 .phone-app .btn.pri {
-  width: 100%; height: 52px; border: 0; cursor: pointer;
-  background: var(--c-primary); color: var(--c-on-primary);
+  width: 100%; height: 52px; min-height: 44px; border: 0; cursor: pointer;
+  background: var(--c-primary, #EEF2F8); color: var(--c-on-primary, #0E1018);
   font: 700 16px var(--f-display); letter-spacing: 0.06em; text-transform: uppercase;
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
+.phone-app .btn.pri.off {
+  background: var(--c-panel-2); color: var(--c-dim); pointer-events: none;
+}
 .phone-app .btn.sec {
-  width: 100%; height: 52px; margin-top: 8px;
+  width: 100%; height: 52px; min-height: 44px; margin-top: 8px;
   background: transparent; color: var(--c-text); border: 1px solid var(--c-line-2);
 }
 .phone-app .btn.ghost {
   background: transparent; border: 0; color: var(--c-text); text-decoration: underline;
+  min-height: 44px;
 }
 .phone-app .tabbar {
-  position: absolute; left: 0; right: 0; bottom: 0; height: 83px;
-  padding-bottom: 34px; display: flex;
+  position: absolute; left: 0; right: 0; bottom: 0;
+  height: calc(49px + 34px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(34px + env(safe-area-inset-bottom, 0px)); display: flex;
   background: var(--c-panel); border-top: 1px solid var(--c-line); z-index: 14;
 }
 .phone-app .tabbar button {
   flex: 1; border: 0; background: transparent; color: var(--c-dim);
-  font: 600 11px var(--f-ui); cursor: pointer;
+  font: 600 11px var(--f-ui); cursor: pointer; min-height: 44px;
 }
 .phone-app .tabbar button.on { color: var(--c-text); }
 .phone-app .tray {
-  position: absolute; left: 11px; right: 11px; height: 180px;
+  position: absolute; left: 11px; right: 11px; height: 190px;
   display: flex; gap: 4px;
 }
 .phone-app .tray-slot {
   flex: 1; background: var(--c-panel-2); border: 1px solid var(--c-line);
-  display: grid; place-items: center; min-height: 168px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+  min-height: 168px; cursor: pointer; position: relative; padding: 0; overflow: hidden;
+  color: var(--c-text);
+}
+.phone-app .tray-slot.err { outline: 2px solid var(--c-bad); }
+.phone-app .tray-slot .tray-art {
+  width: 100%; height: 84px; object-fit: cover; object-position: top;
+  image-rendering: pixelated; display: block;
+}
+.phone-app .tray-meta {
+  display: flex; flex-direction: column; gap: 4px; padding: 6px 6px 8px; text-align: left;
+}
+.phone-app .tray-meta b {
+  font: 700 12px/1.1 var(--f-display); text-transform: uppercase; letter-spacing: .02em;
+}
+.phone-app .holder-chip {
+  min-height: 28px; border: 1px solid var(--c-line-2);
+  background: var(--c-panel); color: var(--c-text);
+  font: 600 11px var(--f-ui); cursor: pointer; width: 100%;
 }
 .phone-app .crow {
-  display: flex; align-items: center; gap: 10px; min-height: 76px;
-  padding: 6px 16px; border-bottom: 1px solid var(--c-line);
+  display: flex; align-items: center; gap: 12px; min-height: 76px;
+  padding: 6px 16px; border-top: 1px solid var(--c-line);
 }
+.phone-app .crow.in { background: var(--c-ours-wash); box-shadow: inset 3px 0 var(--c-text); }
+.phone-app .crow.err { box-shadow: inset 3px 0 var(--c-bad); background: rgba(255,92,108,.07); }
+.phone-app .crow .w { width: 108px; height: 64px; flex: none; outline: 2px solid var(--k-common); }
+.phone-app .crow .w.rare { outline-color: var(--k-rare); }
+.phone-app .crow .w.epic { outline-color: var(--k-epic); }
+.phone-app .crow .w.signature, .phone-app .crow .w.sig { outline-color: var(--k-sig); }
+.phone-app .crow .w img { width: 108px; height: 64px; display: block; }
+.phone-app .crow .grow { flex: 1; min-width: 0; }
+.phone-app .crow .act {
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  display: grid; place-items: center; border: 1px solid var(--c-line-2);
+  background: transparent; color: var(--c-text); cursor: pointer; flex: none;
+}
+.phone-app .crow .act.on { background: var(--c-text); color: var(--c-field); border-color: var(--c-text); }
 .phone-app .pips {
-  position: absolute; display: flex; justify-content: space-between;
-  font: 600 14px var(--f-mono);
+  display: flex; gap: 4px; flex-wrap: wrap;
 }
 .phone-app .urow {
   display: flex; align-items: center; gap: 10px; min-height: 56px;
   padding: 6px 0; border-bottom: 1px solid var(--c-line);
 }
-.phone-app .cchip {
-  display: flex; align-items: center; gap: 6px; height: 54px; padding: 0 8px;
-  background: var(--c-panel); border: 1px solid var(--c-line-2);
-  font-size: 12px; max-width: 120px;
+.phone-app .urow .hp {
+  height: 4px; margin-top: 6px; background: var(--c-blue); border-radius: 1px; width: 100%;
 }
+.phone-app .urow .ult {
+  font: 700 11px var(--f-hud-tag); padding: 6px 8px; min-height: 44px;
+  display: grid; place-items: center; border: 1px solid var(--c-line-2);
+}
+.phone-app .cchip {
+  display: flex; align-items: center; gap: 6px; min-height: 54px; padding: 4px 8px;
+  background: var(--c-panel); border: 1px solid var(--c-line-2);
+  font-size: 12px; line-height: 1.2;
+}
+.phone-app .cchip.fired { border-color: var(--c-good); }
 .phone-host-gallery .phone-host-label { color: var(--c-bad); font-weight: 700; }
 .phone-app .ib {
-  width: 44px; height: 44px; border: 0; background: transparent; color: var(--c-text); cursor: pointer;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  border: 0; background: transparent; color: var(--c-text); cursor: pointer;
 }
 .phone-app .slot {
-  width: 44px; height: 44px; border: 1px dashed var(--c-line-2); background: var(--c-panel-2);
-  padding: 0; cursor: pointer;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px;
+  border: 1px dashed var(--c-line-2); background: var(--c-panel-2);
+  padding: 0; flex: none; overflow: hidden;
 }
 .phone-app .slot.now { outline: 2px solid var(--c-text); }
-.phone-app .tile {
-  border: 0; background: transparent; padding: 0; cursor: pointer; color: var(--c-text);
-}
+.phone-app .slot img { width: 44px; height: 44px; display: block; }
+/* 02 draft pool: kill desktop .pool card-grid (120px auto-fill) from app.css */
 .phone-app .pool {
-  position: absolute; left: 0; right: 0; overflow: auto;
-  padding: 0 0 12px 0;
+  position: absolute; left: 16px; right: 16px;
+  display: block;
+  grid-template-columns: none;
+  max-height: none;
+  gap: 0;
+  padding: 0;
+  overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+.phone-app .pool button {
+  border: 0;
+  background: transparent;
+}
+.phone-app .pool img {
+  width: 64px;
+  height: 64px;
+  object-fit: none;
 }
 .phone-app .prow {
-  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px;
-  padding: 8px 16px; min-height: 88px;
-  position: relative;
+  display: grid;
+  grid-template-columns: 38px repeat(4, 64px);
+  column-gap: 16px;
+  row-gap: 0;
+  align-items: start;
+  margin-bottom: 10px;
+  width: 358px;
+  max-width: 100%;
+  overflow: visible;
 }
 .phone-app .prow .rl {
-  width: 52px; flex: none; font: 600 12px var(--f-ui); color: var(--c-dim);
-  padding-top: 22px;
-  align-self: flex-start;
+  width: 38px; padding-top: 24px; margin: 0;
+  font: 700 12px var(--f-display); letter-spacing: .06em;
+  color: var(--c-dim); text-transform: uppercase;
+  pointer-events: none;
+  z-index: 0;
+}
+.phone-app .tile {
+  width: 64px; text-align: center; position: relative;
+  border: 0; background: transparent; padding: 0; margin: 0;
+  cursor: pointer; color: var(--c-text);
+  z-index: 1;
 }
 .phone-app .tile .im {
-  position: relative; width: 64px; height: 64px;
+  width: 64px; height: 64px; position: relative;
   background: var(--c-panel-2); border: 1px solid var(--c-line);
+  overflow: hidden;
+}
+.phone-app .tile .im img {
+  width: 64px; height: 64px; position: absolute; left: -1px; top: -1px;
+  image-rendering: pixelated;
 }
 .phone-app .tile .nm {
-  display: block; width: 64px; font-size: 11px; text-align: center;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: block; width: 64px; font: 500 12px/16px var(--f-ui); margin-top: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.phone-app .tile.sel .im { outline: 2px solid var(--c-text); }
+.phone-app .tile .tg { z-index: 2; }
+.phone-app .tile .ok { z-index: 3; }
 .phone-app .side {
-  position: absolute; left: 16px; right: 16px; height: 56px;
-  display: flex; align-items: center; gap: 6px;
+  position: absolute; left: 0; right: 0; height: 56px;
+  display: flex; align-items: center; padding: 0 16px; gap: 6px;
 }
 .phone-app .turn {
   position: absolute; left: 0; right: 0; height: 40px;
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 16px; background: var(--c-panel-2);
 }
+.phone-app .turn.good b { color: var(--c-good); }
 .phone-app .sheet {
   position: absolute; left: 0; right: 0; bottom: 0;
   background: var(--c-panel); border-top: 1px solid var(--c-line-2);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .phone-app .seg {
   position: absolute;
   display: flex;
   height: 44px;
+  min-height: 44px;
   z-index: 8;
 }
 .phone-app .seg button {
@@ -334,8 +422,31 @@
   color: var(--c-dim);
   font: 600 14px var(--f-hud-ui);
   cursor: pointer;
+  min-height: 44px;
 }
 .phone-app .seg button.on { background: var(--c-text); color: var(--c-field); }
 .phone-app .seg button.q { box-shadow: inset 0 -3px var(--c-blue); }
+.phone-app .team-tabs { position: absolute; }
+.phone-app .live-dock {
+  position: absolute; left: 0; right: 0;
+  bottom: calc(21px + env(safe-area-inset-bottom, 0px));
+  padding: 8px 16px 12px;
+  background: linear-gradient(rgba(11,14,20,0), var(--c-field) 24px);
+  z-index: 12;
+}
+.phone-app .live-dock .seg { position: relative; width: 100%; }
+.phone-app .live-controls {
+  display: flex; gap: 8px; align-items: center; margin-top: 8px;
+}
+.phone-app .live-controls .speed { flex: 1; position: relative; }
+.phone-app .live-controls .skip {
+  width: auto; flex: 1.2; height: 44px; min-height: 44px;
+}
+.phone-app .panel {
+  background: var(--c-panel); border: 1px solid var(--c-line);
+}
+.phone-app .bad { color: var(--c-bad); }
+.phone-app .good { color: var(--c-good); }
+.phone-app .chip.hit { min-height: 36px; min-width: 44px; }
 .phone-app .island { pointer-events: none; }
 .phone-app .sb { pointer-events: none; }

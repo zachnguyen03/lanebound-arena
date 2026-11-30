@@ -31,11 +31,24 @@ export function setPreset(session: CareerSession, preset: TacticPreset): CareerS
   return withDecisions(session, session.series, { ...decisionsOf(session), human_preset: preset });
 }
 
-export function setLoadout(session: CareerSession, cardIds: readonly string[]): CareerSession {
+export function setLoadout(
+  session: CareerSession,
+  cardIds: readonly string[],
+  holderIds?: readonly string[],
+): CareerSession {
   locked(session);
   assertLoadout(cardIds);
   const starters = selectStarters(openingWorld().players, session.player_club_id);
-  const loadout: CardSlot[] = cardIds.map((id, index) => ({ id, holder_id: starters[index]!.id }));
+  if (holderIds && holderIds.length !== cardIds.length) {
+    throw new Error("career save rejected: loadout holders");
+  }
+  const loadout: CardSlot[] = cardIds.map((id, index) => {
+    const holder = holderIds?.[index] ?? starters[index]!.id;
+    if (!starters.some((s) => s.id === holder)) {
+      throw new Error("career save rejected: loadout holder");
+    }
+    return { id, holder_id: holder };
+  });
   return withDecisions(session, session.series, { ...decisionsOf(session), loadout });
 }
 
