@@ -1047,7 +1047,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
     }
 
     tickAutos(state, c, rng, missiles, (type, payload) => emit(type, payload));
-    missiles = landMissiles(state, missiles);
+    missiles = landMissiles(state, missiles, (type, payload) => emit(type, payload));
 
     if (config.scripted_damage) {
       for (const sd of config.scripted_damage) {

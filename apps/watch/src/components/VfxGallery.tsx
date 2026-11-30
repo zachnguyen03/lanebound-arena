@@ -104,6 +104,59 @@ function buildEngines(assets: WatchAssets): ReplayEngine[] {
       wave2.push(c);
     }
   }
+  // Fenwick R orientation proofs: lane-axis (E–W), across (N–S), diagonal.
+  // Separate matches so R CD does not block; gallery findCasts picks them up.
+  const fenwickOrients: Array<{ aimX: number; aimY: number }> = [
+    { aimX: 14.5, aimY: 8 }, // E–W aim → wall runs N–S
+    { aimX: 12.8, aimY: 10.2 }, // N–S aim → wall runs E–W
+    { aimX: 14.2, aimY: 9.6 }, // diagonal
+  ];
+  for (const o of fenwickOrients) {
+    const team = "blue" as const;
+    const c = canonicalConfig(seed++);
+    c.blue = {
+      ...c.blue,
+      picks: ["huntress", "sedge", "fenwick", "ysol", "saelo"],
+    };
+    const mid = `${team}:mid` as import("@sim/types").UnitId;
+    const foe = "red:mid" as import("@sim/types").UnitId;
+    c.unit_overrides = {
+      [mid]: {
+        champ: "fenwick",
+        level: 7,
+        spawn_shield_until: 0,
+        x: 12.8,
+        y: 8,
+        auto_next_start_t: 999,
+      },
+      [foe]: {
+        level: 7,
+        spawn_shield_until: 0,
+        x: o.aimX,
+        y: o.aimY,
+        hp: 9000,
+        auto_next_start_t: 999,
+      },
+    };
+    c.scripted_motor = {
+      [foe]: { waypoints: [{ x: o.aimX, y: o.aimY }], hold_at_end: true },
+    };
+    c.scripted_casts = [
+      {
+        tick: 20,
+        source_id: mid,
+        skill: "R",
+        force_hit: true,
+        aim_x: o.aimX,
+        aim_y: o.aimY,
+        target_id: foe,
+      },
+    ];
+    c.forced_clock_end = true;
+    c.constants = { ...(c.constants ?? {}), MATCH_T: 8 };
+    c.ai_enabled = false;
+    wave2.push(c);
+  }
   return [a, b, ...wave1, ...wave2].map((c) => new ReplayEngine(runFromConfig(c).result.events, known));
 }
 
@@ -160,10 +213,36 @@ function drawHitbox(ctx: CanvasRenderingContext2D, state: MatchViewState, meta: 
   ctx.lineWidth = 2;
   ctx.setLineDash([6, 4]);
   const at = (x: number, y: number) => [x * TILE_W, y * TILE_H] as const;
+  // Wall segment (Fenwick R): draw the same strip the sim registers / Watch draws.
+  if (meta.wallSegment) {
+    for (const s of state.effects.skillStrips) {
+      if (s.unitId !== unitId || s.slug !== "fenwick-reed-curtain") continue;
+      if (state.t < s.startedAt || state.t >= s.endsAt) continue;
+      if (s.wallX0 == null || s.wallY0 == null || s.wallX1 == null || s.wallY1 == null) continue;
+      const [x0, y0] = at(s.wallX0, s.wallY0);
+      const [x1, y1] = at(s.wallX1, s.wallY1);
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const len = Math.hypot(dx, dy) || 1;
+      const half = ((s.wallThickness ?? meta.wallSegment.thickness) / 2) * Math.min(TILE_W, TILE_H);
+      const ox = (-dy / len) * half;
+      const oy = (dx / len) * half;
+      ctx.beginPath();
+      ctx.moveTo(x0 + ox, y0 + oy);
+      ctx.lineTo(x1 + ox, y1 + oy);
+      ctx.lineTo(x1 - ox, y1 - oy);
+      ctx.lineTo(x0 - ox, y0 - oy);
+      ctx.closePath();
+      ctx.stroke();
+    }
+  }
   for (const tl of state.effects.telegraphs) {
     if (tl.unitId !== unitId || state.t < tl.startedAt || state.t >= tl.endsAt + 0.6) continue;
     const caster = state.units[tl.unitId];
-    if (meta.radius > 0) {
+    if (meta.wallSegment) {
+      // Segment hitbox drawn from the live strip above; skip circle/line fallback.
+      continue;
+    } else if (meta.radius > 0) {
       const [cx, cy] = at(tl.aimX, tl.aimY);
       ctx.beginPath();
       ctx.ellipse(cx, cy, meta.radius * TILE_W, meta.radius * TILE_H, 0, 0, Math.PI * 2);

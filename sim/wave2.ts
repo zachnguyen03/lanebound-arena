@@ -5,7 +5,11 @@
 import { KITS, type AbilityDef, type AbilityDamage } from "../data/champions/kits.js";
 import type { Constants } from "./constants.js";
 import { abilityBaseRaw } from "./formula.js";
-import { unitsInCircle, distPointToSegment } from "./geometry.js";
+import {
+  unitsInCircle,
+  distPointToSegment,
+  closestPointOnSegment,
+} from "./geometry.js";
 import { dist, normalize, hypot } from "./math.js";
 import { applyDisplacement } from "./motor.js";
 import { applyMark, hasMark } from "./marks.js";
@@ -516,12 +520,38 @@ export function crossesEnemyCurtain(
   by: number,
   now: number,
 ): boolean {
+  return curtainFacePoint(state, team, ax, ay, bx, by, now) != null;
+}
+
+/**
+ * First point on path (ax,ay)→(bx,by) that meets an enemy reed curtain,
+ * projected onto the wall segment (burst / absorb face).
+ */
+export function curtainFacePoint(
+  state: MatchState,
+  team: Team,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  now: number,
+): { x: number; y: number } | null {
   for (const w of state.reed_curtains ?? []) {
     if (now >= w.end_t - 1e-12) continue;
     if (w.team === team) continue;
-    if (segmentsCross(ax, ay, bx, by, w.x0, w.y0, w.x1, w.y1, w.thickness)) return true;
+    if (!segmentsCross(ax, ay, bx, by, w.x0, w.y0, w.x1, w.y1, w.thickness)) continue;
+    const steps = 32;
+    for (let i = 0; i <= steps; i++) {
+      const s = i / steps;
+      const x = ax + (bx - ax) * s;
+      const y = ay + (by - ay) * s;
+      if (distPointToSegment(x, y, w.x0, w.y0, w.x1, w.y1) <= w.thickness / 2 + 1e-9) {
+        return closestPointOnSegment(x, y, w.x0, w.y0, w.x1, w.y1);
+      }
+    }
+    return { x: (w.x0 + w.x1) / 2, y: (w.y0 + w.y1) / 2 };
   }
-  return false;
+  return null;
 }
 
 function segmentsCross(

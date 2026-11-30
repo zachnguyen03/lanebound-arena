@@ -95,7 +95,8 @@ export type SkillStripAirLayer = "air" | "airOne" | "airS1" | "airS2";
  * - along-aim: rotate so +X points from foot → aim (hook / leash / streak)
  * - toward-source: mirror so art faces the source unit (Ostra taunt / Ves drift)
  * - toward-aim: rotate toward aim point (tavi-caged leash)
- * - wall-ground: rotate ground along wall tangent; air stays upright (reed-curtain)
+ * - wall-ground: rotate ground along wall tangent; place upright reed
+ *   slices along that segment (reed-curtain) — pixels never rotate.
  */
 export type SkillStripOrient =
   | "none"
@@ -142,6 +143,12 @@ export interface SkillStripFx {
    * (Free Fall / Gallows short leaps). 1 = authored timing.
    */
   windupScale?: number;
+  /** Wall segment endpoints in tiles (Fenwick Reed Curtain; matches sim). */
+  wallX0?: number;
+  wallY0?: number;
+  wallX1?: number;
+  wallY1?: number;
+  wallThickness?: number;
 }
 
 /** Projectile travelling between spawn and land / hit. */
