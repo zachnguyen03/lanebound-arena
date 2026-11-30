@@ -1,0 +1,31 @@
+teams=120 players=589 (starters=538, subs=51) filler slots=301
+  Eastern Crown LCK: tier0=10 tier1=8 tier2=6 (game top-league size 10)
+  Jade Delta    LPL: tier0=14 tier1=8 tier2=6 (game top-league size 14)
+  Westmark      LEC: tier0=10 tier1=8 tier2=6 (game top-league size 10)
+  Frontier      LCS: tier0=8 tier1=8 tier2=6 (game top-league size 8)
+  Sunward       LCP: tier0=8 tier1=8 tier2=6 (game top-league size 8)
+CHECK 5 starters covering all roles (sourced + flagged filler): PASS
+CHECK no player on two teams: PASS
+CHECK tier counts match leagues.json: PASS
+STRICT (sourced players only) teams lacking 5 real starters: 19
+   - Oh My God (4 sourced starters; filler roles ['Support'])
+   - Kiwoom DRX Challengers (4 sourced starters; filler roles ['Support'])
+   - Ultra Prime (Youth Academy squad) (1 sourced starters; filler roles ['Top', 'Jungle', 'Mid', 'Support'])
+   - LNG Esports (Youth Academy squad) (1 sourced starters; filler roles ['Top', 'Mid', 'Carry', 'Support'])
+   - Weibo Gaming (Youth Academy squad) (4 sourced starters; filler roles ['Mid'])
+   - Oh My God (Youth Academy squad) (4 sourced starters; filler roles ['Jungle'])
+   - Apex Mission Impossible (2 sourced starters; filler roles ['Top', 'Mid', 'Support'])
+   - Lotus (3 sourced starters; filler roles ['Carry', 'Support'])
+   - Nine Lives Esports (2 sourced starters; filler roles ['Top', 'Jungle', 'Mid'])
+   - CTBC Flying Oyster Academy (4 sourced starters; filler roles ['Jungle'])
+   - MVK Esports Academy (4 sourced starters; filler roles ['Jungle'])
+   - lpl-t1-generated-7 [generated club] (0 sourced starters; filler roles ['Top', 'Jungle', 'Mid', 'Carry', 'Support'])
+   - lpl-t1-generated-8 [generated club] (0 sourced starters; filler roles ['Top', 'Jungle', 'Mid', 'Carry', 'Support'])
+   - lpl-t2-generated-1 [generated club] (0 sourced starters; filler roles ['Top', 'Jungle', 'Mid', 'Carry', 'Support'])
+   - lpl-t2-generated-2 [generated club] (0 sourced starters; filler roles ['Top', 'Jungle', 'Mid', 'Carry', 'Support'])
+   - lpl-t2-generated-3 [generated club] (0 sourced starters; filler roles ['Top', 'Jungle', 'Mid', 'Carry', 'Support'])
+   - lpl-t2-generated-4 [generated club] (0 sourced starters; filler roles ['Top', 'Jungle', 'Mid', 'Carry', 'Support'])
+   - lpl-t2-generated-5 [generated club] (0 sourced starters; filler roles ['Top', 'Jungle', 'Mid', 'Carry', 'Support'])
+   - lpl-t2-generated-6 [generated club] (0 sourced starters; filler roles ['Top', 'Jungle', 'Mid', 'Carry', 'Support'])
+ERRORS 0
+WARNINGS 0

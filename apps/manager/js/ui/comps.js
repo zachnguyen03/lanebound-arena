@@ -10,7 +10,7 @@ import { champSprite, pLink, tLink } from './screens.js';
 
 const rr = () => state.rerender();
 const ui = { region: null, split: null, event: null, month: null, scope: 'season', year: null, sregion: '', tier: '0', role: '', minGp: 3, awardYear: null, award: null };
-const regionPick = () => select('region', REGIONS.map(r => [r, REGION_INFO[r].league]), ui.region);
+const regionPick = () => select('region', REGIONS.map(r => [r, REGION_INFO[r].tag]), ui.region);
 const splitPick = () => seg('split', [['spring', 'Spring'], ['summer', 'Summer']], ui.split);
 function wirePickers(el) {
   $('select[data-region]', el)?.addEventListener('change', e => { ui.region = e.target.value; rr(); });
@@ -50,7 +50,7 @@ function league(el, W, u) {
     return card(esc(tierName(ui.region, tier)), c.done ? 'Final' : `${Object.values(W.series).filter(s => s.comp === c.key && s.winner).length} of ${(n * (n - 1))} played`, `<table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Games</th><th class="n">K-D</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="${x.id === u.id ? 'me' : ''} ${mark(i)}"><td>${i + 1}</td><td>${tLink(team(W, x.id))}</td><td class="n">${x.w}-${x.l}</td><td class="n">${x.gw}-${x.gl}</td><td class="n">${x.k - x.d >= 0 ? '+' : ''}${x.k - x.d}</td></tr>`).join('')}</tbody></table>`);
   };
   el.innerHTML = `<div class="pad"><div class="filters">${regionPick()}${splitPick()}<span class="sp"></span><span class="legend"><i class="po"></i>Playoffs <i class="up"></i>Promotion <i class="playin"></i>Play-in <i class="down"></i>Relegation</span></div>
-    <div class="g3">${[0, 1, 2].map(tbl).join('')}</div><p class="dim small mt">Promotion and relegation use the Summer tables: Top league last ↔ ${TIERS[1]} first, Top league 2nd-last v ${TIERS[1]} 2nd in a Bo5 play-in, ${TIERS[1]} last ↔ ${TIERS[2]} first.</p></div>`;
+    <div class="g3">${[0, 1, 2].map(tbl).join('')}</div><p class="dim small mt">Promotion and relegation use the Summer tables: ${esc(REGION_INFO[ui.region].league)} last ↔ ${esc(REGION_INFO[ui.region].tiers[1])} first, ${esc(REGION_INFO[ui.region].league)} 2nd-last v ${esc(REGION_INFO[ui.region].tiers[1])} 2nd in a Bo5 play-in, ${esc(REGION_INFO[ui.region].tiers[1])} last ↔ ${esc(REGION_INFO[ui.region].tiers[2])} first.</p></div>`;
 }
 
 // ---------- Bracket (06) ----------
@@ -120,7 +120,7 @@ function international(el, W, u) {
     : `October · 15 clubs (${REGIONS.map(r => `${REGION_INFO[r].tag} ${QUOTA[r]}`).join(', ')}) · 3 groups of 5 (Bo1) · top 8 to Bo5 knockouts`;
   el.innerHTML = `<div class="pad"><div class="filters">${seg('event', [['vernal', EVENTS.vernal], ['convergence', EVENTS.convergence]], ui.event)}<span class="dim">${info}</span></div>
     ${!c ? card(EVENTS[ui.event], '', `<div class="pad">${empty('Not started yet', ui.event === 'vernal' ? 'Qualification follows the spring playoffs. The event starts on 6 May.' : 'Qualification follows the summer playoffs. The event starts on 1 October.')}</div>`)
-    : `<div class="g3">${c.groups.map(g => card(g.name, '', `<table><thead><tr><th>Team</th><th class="n">W-L</th><th class="n">K-D</th></tr></thead><tbody>${sortedTable(g.table).map(x => `<tr class="${x.id === u.id ? 'me' : ''}"><td>${tLink(team(W, x.id))} <span class="dim small">${esc(team(W, x.id).region)}</span></td><td class="n">${x.w}-${x.l}</td><td class="n">${x.k - x.d}</td></tr>`).join('')}</tbody></table>`)).join('')}</div>
+    : `<div class="g3">${c.groups.map(g => card(g.name, '', `<table><thead><tr><th>Team</th><th class="n">W-L</th><th class="n">K-D</th></tr></thead><tbody>${sortedTable(g.table).map(x => `<tr class="${x.id === u.id ? 'me' : ''}"><td>${tLink(team(W, x.id))} <span class="dim small">${esc(REGION_INFO[team(W, x.id).region]?.tag ?? '')}</span></td><td class="n">${x.w}-${x.l}</td><td class="n">${x.k - x.d}</td></tr>`).join('')}</tbody></table>`)).join('')}</div>
       ${c.matches ? `<div class="mt">${bracketView(W, c, u, treeLayout(c))}</div>` : `<p class="dim mt">Knockouts start when the group stage ends.</p>`}`}</div>`;
   on(el, '[data-event]', 'click', b => { ui.event = b.dataset.event; rr(); });
 }
@@ -156,7 +156,7 @@ function awards(el, W, u) {
   const years = [...new Set(Object.values(W.comps).map(c => c.year))].sort((a, b) => b - a);
   const year = ui.awardYear ?? years[0];
   const myR = REGIONS.indexOf(u.region);
-  const opts = [...REGIONS.flatMap((r, i) => ['spring', 'summer'].map(sp => [`${sp}-${i}`, `${REGION_INFO[r].league.replace(/ (League|Series)$/, '')} ${SPLIT_NAME[sp]}`])), ...Object.entries(EVENTS).map(([k, n]) => [`intl-${k}`, n]), ['honour', 'Roll of honour']];
+  const opts = [...REGIONS.flatMap((r, i) => ['spring', 'summer'].map(sp => [`${sp}-${i}`, `${REGION_INFO[r].tag} ${SPLIT_NAME[sp]}`])), ...Object.entries(EVENTS).map(([k, n]) => [`intl-${k}`, n]), ['honour', 'Roll of honour']];
   const started = k => k === 'honour' || (k.startsWith('intl-') ? Object.values(W.comps).some(c => c.year === year && c.kind === 'intl' && c.event === k.slice(5)) : !!W.comps[`${year}-${k.split('-')[0]}-${k.split('-')[1]}-0`]);
   const pick = ui.award && started(ui.award) ? ui.award : (year === W.year ? `${currentSplit(W)}-${myR}` : `summer-${myR}`);
   const bar = `<div class="filters">${select('ayear', years.map(y => [y, y]), year)}${select('aev', opts.filter(([k]) => started(k)), pick)}</div>`;
@@ -244,7 +244,7 @@ export function stats(el, args, sub) {
   const keys = scope === 'exhibitions' ? [] : compKeys(W, { scope, year: ui.year, sid: lastSeries?.id, region: ui.sregion || undefined, tier: scope === 'series' ? '' : ui.tier });
   const bar = `<div class="scope"><span class="seg" role="group">${[['season', `Season ${W.year}`], ['career', 'Career'], ['archive', 'Archive'], ['exhibitions', 'Exhibitions'], ['series', 'This series']].map(([k, l]) => `<span role="button" tabindex="0" data-scope="${k}" class="${scope === k ? 'on' : ''}">${l}</span>`).join('')}</span>
     ${scope === 'archive' ? select('syear', (archiveYears(W).length ? archiveYears(W) : [W.year]).map(y => [y, y]), ui.year) : ''}
-    ${scope !== 'series' ? `${select('sregion', [['', 'All regions'], ...REGIONS.map(r => [r, r])], ui.sregion)}${select('tier', [['', 'All tiers'], ['0', 'Top leagues'], ['1', TIERS[1]], ['2', TIERS[2]]], ui.tier)}` : `<span class="dim">${lastSeries ? `${esc(W.comps[lastSeries.comp].name)} · ${esc(lastSeries.label)}` : 'No series played yet'}</span>`}
+    ${scope !== 'series' ? `${select('sregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], ui.sregion)}${select('tier', [['', 'All tiers'], ['0', 'Top leagues'], ['1', TIERS[1]], ['2', TIERS[2]]], ui.tier)}` : `<span class="dim">${lastSeries ? `${esc(W.comps[lastSeries.comp].name)} · ${esc(lastSeries.label)}` : 'No series played yet'}</span>`}
     ${sub === 'champions' && scope !== 'series' ? select('pt', [['', 'All patches'], ...(W.patches ?? []).map(x => [x.id, `Patch ${x.id}`]).reverse()], ui.pt ?? '') : ''}
     ${sub === 'players' || sub === 'overview' ? `${select('role', [['', 'All roles'], ...ROLES.map(r => [r, r])], ui.role)}${select('mingp', [[1, 'Min 1 game'], [3, 'Min 3'], [10, 'Min 10'], [20, 'Min 20']], ui.minGp)}` : ''}
     <span class="sp"></span>${['players', 'champions', 'teams', 'games', 'economy'].includes(sub) ? '<button class="btn btn-secondary" id="csv">Export CSV</button>' : ''}</div>`;
