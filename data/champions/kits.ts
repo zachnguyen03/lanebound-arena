@@ -36,6 +36,10 @@ export interface AbilityShield {
   base: number;
   pow: number;
   duration_s: number;
+  /** Fraction of max HP added at land (not skill-scaled). */
+  max_hp?: number;
+  /** When set, %HP term uses this unit's max HP (e.g. Ostra W for both recipients). */
+  max_hp_from_caster?: boolean;
 }
 
 export interface AbilitySlow {
@@ -78,9 +82,11 @@ export interface AbilityDef {
   mark_dur_s?: number;
   mark_bonus?: number;
   /** Kind written/consumed by this ability (kit data — not champ-name literals). */
-  mark_kind?: "huntress" | "kerrig";
+  mark_kind?: "huntress" | "kerrig" | "fenwick_lit";
   needs_mark?: boolean;
   hits_allies?: boolean;
+  /** Ally-targeted skills that also allow self (Ves W, Fenwick W). */
+  allow_self?: boolean;
   dispel?: "basic" | "strong";
   /** Mirren sets hex_from to caster id when applying hex */
   hex_from_caster?: boolean;
@@ -125,6 +131,74 @@ export interface AbilityDef {
   enemy_slow?: AbilitySlow;
   /** Ends on Lock applied to caster (Floodgate). */
   ends_on_lock?: boolean;
+  /** Wave 2: stop short of ally on the enemy-facing side (Ostra W). */
+  stop_short_tiles?: number;
+  /** Wave 2: perpendicular knock-aside distance (Garrow R). */
+  knock_aside?: number;
+  /** Wave 2: ally MS buff on arrival (Garrow R). */
+  ally_ms_buff?: { pct: number; duration_s: number; radius: number };
+  /** Wave 2: refund remaining CD of another skill on champion hit (Tarq Q). */
+  cd_refund?: { skill: "Q" | "W" | "R"; seconds: number; on_champ_hit?: boolean };
+  /** Wave 2: empower next N autos after this skill lands. */
+  empower_autos?: { count: number; duration_s: number; bonus: AbilityDamage };
+  /** Wave 2: Quill R phased window + multi-hit delays from cast_end. */
+  phased?: { duration_s: number; hit_delays_s: number[] };
+  /** Wave 2: land tick applies slow/VFX only (Tavi Salt Ring). */
+  damage_on_land?: boolean;
+  /** Wave 2: wall segment (Fenwick Reed Curtain). */
+  wall_segment?: { length: number; thickness: number; duration_s: number };
+  /** Wave 2: Corvan R pair chain Bind. */
+  pair_chain?: {
+    duration_s: number;
+    leash: number;
+    mirror_pct: number;
+    search_r: number;
+    solo_root_s: number;
+  };
+  /** Wave 2: Tavi R fixed-anchor cage leash. */
+  cage_leash?: { duration_s: number; radius: number };
+  /** Wave 2: Ves R motor drift toward field centre (not a displacement). */
+  motor_drift?: { speed: number; duration_s: number };
+  /** Wave 2: Teodric W strips slows only (not a basic dispel). */
+  slow_strip_only?: boolean;
+  /** Wave 2: Yarrow Harvest Moon. */
+  harvest_moon?: {
+    as_pct: number;
+    duration_s: number;
+    warded_duration_s: number;
+    splash: AbilityDamage;
+    splash_r: number;
+  };
+  /** Wave 2: Fenwick Reed Ring delayed snap. */
+  reed_ring_snap?: {
+    delay_s: number;
+    radius: number;
+    damage: AbilityDamage;
+    knockback: number;
+    slow: AbilitySlow;
+  };
+  /** Wave 2: DR for allies inside from sources outside the circle (Seawall). */
+  outside_circle_dr?: { pct: number; duration_s: number; radius: number };
+  /** Wave 2: radial push-out to this radius at rise (Seawall). */
+  push_out_r?: number;
+  /** Wave 2: Corvan R ballistic missile (speed tiles/s; release at cast_end). */
+  ballistic_missile?: { speed: number };
+  /** Wave 2: dash caster to the aimed point before AoE resolve (Free Fall / Breach). */
+  dash_to_point?: boolean;
+  /** Wave 2: path body-touch width while dashing to point (Breach). */
+  path_width?: number;
+  /** Wave 2: taunt enemies near ally on arrival (Ostra W). */
+  taunt_on_arrival?: { radius: number; duration_s: number; school: School };
+  /** Wave 2: also shield the caster when landing on an ally (Ostra W). */
+  shield_caster_too?: boolean;
+  /** Wave 2: Fenwick Q stronger slow vs Lit targets. */
+  lit_slow?: AbilitySlow;
+  /** Wave 2: pulse aura fixed at land point (Tavi W / Ves R), not caster-following. */
+  fixed_pulse?: boolean;
+  /** Wave 2: field duration for fixed pulses / cages (end-tick Q8). */
+  field_duration_s?: number;
+  /** Wave 2: salt-field tether distance (Tavi P drawback). */
+  salt_tether?: number;
 }
 
 export interface PassiveDef {
@@ -170,6 +244,39 @@ export interface PassiveDef {
   /** Wenna Hedgegrowth. */
   hedge_res?: number;
   hedge_dur_s?: number;
+  /** Wave 2: Ostra Breakwater far-source DR. */
+  breakwater_r?: number;
+  breakwater_far?: number;
+  breakwater_dr?: number;
+  /** Wave 2: Garrow Ballast (displacement immunity during Breach travel). */
+  ballast?: boolean;
+  /** Wave 2: Tarq Grapple-Sure empower after W/R. */
+  grapple_count?: number;
+  grapple_dur_s?: number;
+  grapple_bonus?: AbilityDamage;
+  /** Wave 2: Corvan Links skill amp. */
+  links_amp?: number;
+  links_dur_s?: number;
+  /** Wave 2: Quill Fold empower after any skill. */
+  fold_count?: number;
+  fold_dur_s?: number;
+  fold_bonus?: AbilityDamage;
+  /** Wave 2: Yarrow Gleaning amp vs taunted/Bound. */
+  gleaning_amp?: number;
+  /** Wave 2: Teodric Rust (autos only). */
+  rust_as?: number;
+  rust_max?: number;
+  rust_dur_s?: number;
+  /** Wave 2: Tavi Salt Circle. */
+  salt_circle_dr?: number;
+  salt_tether?: number;
+  /** Wave 2: Ves Updraft ally MS aura. */
+  updraft_r?: number;
+  updraft_ms?: number;
+  /** Wave 2: Fenwick Lantern-Lit. */
+  lantern_lit_r?: number;
+  lantern_lit_dur_s?: number;
+  lantern_lit_amp?: number;
 }
 
 export interface ChampKit {
@@ -1179,11 +1286,546 @@ export const KITS: Record<string, ChampKit> = {
       special: ["allies heal + DR; enemies slow"],
     },
   },
+
+  ostra: {
+    passive: {
+      name: "Breakwater",
+      unlock: "L1",
+      off_under_break: true,
+      breakwater_r: 2.0,
+      breakwater_far: 4.0,
+      breakwater_dr: 0.08,
+    },
+    Q: {
+      name: "Shoal Shove",
+      unlock: "L1",
+      shape: "circle_target",
+      range: 2.2,
+      radius: 1.4,
+      school: "magic",
+      damage: { base: 85, atk: 0.2, pow: 0.4 },
+      CD_s: 9,
+      cast_s: 0.25,
+      knockback: 1.2,
+      slow: { pct: 0.3, duration_s: 1.0, school: "magic" },
+      special: ["primary always hits; knockback away from Ostra"],
+    },
+    W: {
+      name: "Stand Guard",
+      unlock: "L1",
+      shape: "ally_target",
+      range: 5.5,
+      damage: "none",
+      CD_s: 15,
+      cast_s: 0.15,
+      stop_short_tiles: 1.0,
+      shield: { base: 110, pow: 0.3, duration_s: 3.0, max_hp: 0.04, max_hp_from_caster: true },
+      shield_caster_too: true,
+      taunt_on_arrival: { radius: 1.8, duration_s: 1.0, school: "physical" },
+      special: ["streak stop 1.0 short on enemy-facing side; both shielded"],
+    },
+    R: {
+      name: "Seawall",
+      unlock: "L5",
+      shape: "circle_self",
+      range: 0,
+      radius: 3.0,
+      school: "magic",
+      damage: { base: 90, pow: 0.4 },
+      CD_s: 70,
+      cast_s: 0.4,
+      push_out_r: 3.2,
+      slow: { pct: 0.3, duration_s: 3.0, school: "magic" },
+      outside_circle_dr: { pct: 0.2, duration_s: 3.0, radius: 3.0 },
+      field_duration_s: 3.0,
+      special: ["fixed ring; push to r 3.2 at rise only; no projectile block"],
+    },
+  },
+
+  garrow: {
+    passive: {
+      name: "Ballast",
+      unlock: "L1",
+      off_under_break: true,
+      ballast: true,
+    },
+    Q: {
+      name: "Mooring Swing",
+      unlock: "L1",
+      shape: "cone_target",
+      range: 2.6,
+      angle_deg: 90,
+      school: "physical",
+      damage: { base: 65, atk: 0.45 },
+      CD_s: 7,
+      cast_s: 0.25,
+      slow: { pct: 0.3, duration_s: 1.0, school: "physical" },
+      special: ["primary always hits; others roll Aim"],
+    },
+    W: {
+      name: "Anchor Drop",
+      unlock: "L1",
+      shape: "circle_self",
+      range: 0,
+      radius: 2.0,
+      school: "physical",
+      damage: { base: 70, atk: 0.3 },
+      CD_s: 11,
+      cast_s: 0.3,
+      slow: { pct: 0.35, duration_s: 1.5, school: "physical" },
+      shield: { base: 120, pow: 0, duration_s: 2.5, max_hp: 0.04 },
+      special: ["shield on self; %HP not skill-scaled"],
+    },
+    R: {
+      name: "Breach",
+      unlock: "L5",
+      shape: "circle_point",
+      range: 5.0,
+      radius: 0,
+      school: "physical",
+      damage: { base: 110, atk: 0.5 },
+      CD_s: 60,
+      cast_s: 0.4,
+      dash_to_point: true,
+      path_width: 1.6,
+      knock_aside: 1.5,
+      slow: { pct: 0.3, duration_s: 3.0, school: "physical" },
+      ally_ms_buff: { pct: 0.2, duration_s: 2.5, radius: 3.0 },
+      special: ["path body-touch; knock-aside; Ballast travel ticks 5–8"],
+    },
+  },
+
+  tarq: {
+    passive: {
+      name: "Grapple-Sure",
+      unlock: "L1",
+      off_under_break: true,
+      grapple_count: 2,
+      grapple_dur_s: 3.0,
+      grapple_bonus: { base: 25, atk: 0.2 },
+    },
+    Q: {
+      name: "Hook Bolt",
+      unlock: "L1",
+      shape: "line",
+      range: 6.0,
+      length: 6.0,
+      width: 0.5,
+      pierce: "first",
+      school: "physical",
+      damage: { base: 100, atk: 0.8 },
+      CD_s: 8,
+      cast_s: 0.3,
+      cd_refund: { skill: "W", seconds: 4, on_champ_hit: true },
+      special: ["stops at first enemy; champ hit refunds 4 s W CD"],
+    },
+    W: {
+      name: "Rope Swing",
+      unlock: "L1",
+      shape: "self_dash",
+      range: 0,
+      dash_tiles: 3.0,
+      damage: "none",
+      CD_s: 12,
+      cast_s: 0.15,
+      empower_autos: { count: 2, duration_s: 3.0, bonus: { base: 25, atk: 0.2 } },
+      special: ["starts Grapple-Sure"],
+    },
+    R: {
+      name: "Free Fall",
+      unlock: "L5",
+      shape: "circle_point",
+      range: 5.0,
+      radius: 2.2,
+      school: "physical",
+      damage: { base: 220, atk: 1.1 },
+      CD_s: 55,
+      cast_s: 0.35,
+      dash_to_point: true,
+      empower_autos: { count: 2, duration_s: 3.0, bonus: { base: 25, atk: 0.2 } },
+      special: ["leap to point; landing ring; starts Grapple-Sure"],
+    },
+  },
+
+  corvan: {
+    passive: {
+      name: "Links",
+      unlock: "L1",
+      off_under_break: true,
+      links_amp: 0.08,
+      links_dur_s: 4.0,
+    },
+    Q: {
+      name: "Chain Sweep",
+      unlock: "L1",
+      shape: "cone_target",
+      range: 3.2,
+      angle_deg: 60,
+      school: "physical",
+      damage: { base: 95, atk: 0.75 },
+      CD_s: 7,
+      cast_s: 0.25,
+      slow: { pct: 0.3, duration_s: 0.8, school: "physical" },
+      special: ["primary always hits"],
+    },
+    W: {
+      name: "Slip Chain",
+      unlock: "L1",
+      shape: "streak",
+      range: 4.0,
+      school: "physical",
+      damage: { base: 65, atk: 0.5 },
+      CD_s: 11,
+      cast_s: 0.15,
+      shield: { base: 50, pow: 0, duration_s: 2.5, max_hp: 0.06 },
+      special: ["shield on arrival; %HP not skill-scaled"],
+    },
+    R: {
+      name: "Gallows Chain",
+      unlock: "L5",
+      shape: "target",
+      range: 4.5,
+      school: "physical",
+      damage: { base: 150, atk: 0.8 },
+      CD_s: 60,
+      cast_s: 0.35,
+      ballistic_missile: { speed: 18 },
+      pair_chain: {
+        duration_s: 3.2,
+        leash: 2.0,
+        mirror_pct: 0.1,
+        search_r: 4.0,
+        solo_root_s: 1.6,
+      },
+      special: ["missile arrival chooses 2nd target; 10% mirror"],
+    },
+  },
+
+  quill: {
+    passive: {
+      name: "Fold",
+      unlock: "L1",
+      off_under_break: true,
+      fold_count: 1,
+      fold_dur_s: 3.0,
+      fold_bonus: { base: 0, atk: 0.5 },
+    },
+    Q: {
+      name: "Paper Step",
+      unlock: "L1",
+      shape: "streak",
+      range: 5.5,
+      school: "physical",
+      damage: { base: 110, atk: 0.85 },
+      CD_s: 8,
+      cast_s: 0.15,
+      empower_autos: { count: 1, duration_s: 3.0, bonus: { base: 0, atk: 0.5 } },
+      special: ["path ignores units; starts Fold"],
+    },
+    W: {
+      name: "Ink Cloud",
+      unlock: "L1",
+      shape: "circle_self",
+      range: 0,
+      radius: 1.8,
+      school: "physical",
+      damage: { base: 60, atk: 0.45 },
+      CD_s: 13,
+      cast_s: 0.2,
+      cc: [{ kind: "blind", category: "Handicap", duration_s: 1.2, school: "physical" }],
+      empower_autos: { count: 1, duration_s: 3.0, bonus: { base: 0, atk: 0.5 } },
+      special: ["starts Fold"],
+    },
+    R: {
+      name: "Thousand Folds",
+      unlock: "L5",
+      shape: "circle_self",
+      range: 0,
+      radius: 2.6,
+      school: "physical",
+      damage: { base: 80, atk: 0.7 },
+      CD_s: 50,
+      cast_s: 0.2,
+      phased: { duration_s: 1.2, hit_delays_s: [0.6, 1.0, 1.4] },
+      empower_autos: { count: 1, duration_s: 3.0, bonus: { base: 0, atk: 0.5 } },
+      special: ["3 hits; phased ticks 2–13; starts Fold"],
+    },
+  },
+
+  yarrow: {
+    passive: {
+      name: "Gleaning",
+      unlock: "L1",
+      off_under_break: true,
+      gleaning_amp: 0.12,
+    },
+    Q: {
+      name: "Sheaf Volley",
+      unlock: "L1",
+      shape: "cone",
+      range: 5.8,
+      angle_deg: 40,
+      school: "physical",
+      damage: { base: 130, atk: 0.9 },
+      CD_s: 7.5,
+      cast_s: 0.3,
+      special: ["Aim per target"],
+    },
+    W: {
+      name: "Hedge Hop",
+      unlock: "L1",
+      shape: "self_dash",
+      range: 0,
+      dash_tiles: 2.0,
+      damage: "none",
+      CD_s: 13,
+      cast_s: 0.15,
+      empower_autos: { count: 1, duration_s: 3.0, bonus: { base: 0, atk: 0.4 } },
+      special: ["next auto +40% ATK"],
+    },
+    R: {
+      name: "Harvest Moon",
+      unlock: "L5",
+      shape: "self",
+      range: 0,
+      damage: "none",
+      CD_s: 60,
+      cast_s: 0.1,
+      harvest_moon: {
+        as_pct: 0.4,
+        duration_s: 3.0,
+        warded_duration_s: 4.0,
+        splash: { base: 20, atk: 0.15 },
+        splash_r: 1.2,
+      },
+      special: ["+40% AS; auto splash; ward extends to 4.0 s"],
+    },
+  },
+
+  teodric: {
+    passive: {
+      name: "Rust",
+      unlock: "L1",
+      off_under_break: true,
+      rust_as: 0.06,
+      rust_max: 3,
+      rust_dur_s: 3.0,
+    },
+    Q: {
+      name: "Rust Bite",
+      unlock: "L1",
+      shape: "target",
+      range: 2.0,
+      school: "physical",
+      damage: { base: 120, atk: 0.95 },
+      CD_s: 9,
+      cast_s: 0.2,
+      cc: [{ kind: "disarm", category: "Handicap", duration_s: 1.0, school: "physical" }],
+    },
+    W: {
+      name: "Oathguard",
+      unlock: "L1",
+      shape: "self",
+      range: 0,
+      damage: "none",
+      CD_s: 13,
+      cast_s: 0.1,
+      shield: { base: 45, pow: 0, duration_s: 3.0, max_hp: 0.1 },
+      slow_strip_only: true,
+      special: ["removes slows only; not a basic dispel"],
+    },
+    R: {
+      name: "Corrode",
+      unlock: "L5",
+      shape: "cone",
+      range: 4.0,
+      angle_deg: 70,
+      school: "physical",
+      damage: { base: 190, atk: 1.05 },
+      CD_s: 55,
+      cast_s: 0.4,
+      cc: [{ kind: "disarm", category: "Handicap", duration_s: 2.4, school: "physical" }],
+      special: ["Aim per target"],
+    },
+  },
+
+  tavi: {
+    passive: {
+      name: "Salt Circle",
+      unlock: "L1",
+      salt_tether: 5.0,
+      salt_circle_dr: 0.1,
+      off_under_break: true,
+      notes: "tether drawback always on; 10% DR inside own field off under Break",
+    },
+    Q: {
+      name: "Brine Lash",
+      unlock: "L1",
+      shape: "cone",
+      range: 4.6,
+      angle_deg: 60,
+      school: "magic",
+      damage: { base: 120, pow: 0.95 },
+      CD_s: 6.5,
+      cast_s: 0.28,
+      special: ["Aim per target"],
+    },
+    W: {
+      name: "Salt Ring",
+      unlock: "L1",
+      shape: "circle_point",
+      range: 5.0,
+      radius: 2.0,
+      school: "magic",
+      damage: { base: 22, pow: 0.15 },
+      CD_s: 12,
+      cast_s: 0.3,
+      damage_on_land: false,
+      fixed_pulse: true,
+      pulse_count: 3,
+      pulse_interval_s: 0.5,
+      field_duration_s: 1.5,
+      salt_tether: 5.0,
+      slow: { pct: 0.2, duration_s: 1.5, school: "magic" },
+      special: ["land visual+slow only; pulses at 800/1300/1800 ms"],
+    },
+    R: {
+      name: "Tide-Circle",
+      unlock: "L5",
+      shape: "circle_point",
+      range: 5.0,
+      radius: 2.8,
+      school: "magic",
+      damage: { base: 140, pow: 0.7 },
+      CD_s: 70,
+      cast_s: 0.5,
+      cage_leash: { duration_s: 2.4, radius: 2.8 },
+      salt_tether: 5.0,
+      field_duration_s: 2.4,
+      special: ["caged Bind at land; tether ends field"],
+    },
+  },
+
+  ves: {
+    passive: {
+      name: "Updraft",
+      unlock: "L1",
+      off_under_break: true,
+      updraft_r: 3.0,
+      updraft_ms: 0.08,
+    },
+    Q: {
+      name: "Gust",
+      unlock: "L1",
+      shape: "cone",
+      range: 5.0,
+      angle_deg: 70,
+      school: "magic",
+      damage: { base: 50, pow: 0.4 },
+      CD_s: 10,
+      cast_s: 0.28,
+      knockback: 1.5,
+      special: ["knockback away from Ves"],
+    },
+    W: {
+      name: "Tailwind",
+      unlock: "L1",
+      shape: "ally_target",
+      range: 6.5,
+      allow_self: true,
+      damage: "none",
+      CD_s: 13,
+      cast_s: 0.2,
+      heal: { base: 60, pow: 0.35 },
+      ally_ms_buff: { pct: 0.35, duration_s: 2.5, radius: 0 },
+      dispel: "basic",
+      special: ["heal + MS + basic dispel; self allowed"],
+    },
+    R: {
+      name: "Eye of the Gale",
+      unlock: "L5",
+      shape: "circle_point",
+      range: 8,
+      radius: 3.2,
+      school: "magic",
+      damage: { base: 7, pow: 0.035 },
+      CD_s: 70,
+      cast_s: 0.5,
+      fixed_pulse: true,
+      pulse_count: 8,
+      pulse_interval_s: 0.5,
+      field_duration_s: 4.0,
+      motor_drift: { speed: 1.0, duration_s: 4.0 },
+      slow: { pct: 0.2, duration_s: 4.0, school: "magic" },
+      special: ["8 pulses; drift is Motor velocity not displacement"],
+    },
+  },
+
+  fenwick: {
+    passive: {
+      name: "Lantern-Lit",
+      unlock: "L1",
+      off_under_break: true,
+      lantern_lit_r: 3.0,
+      lantern_lit_dur_s: 3.0,
+      lantern_lit_amp: 0.2,
+    },
+    Q: {
+      name: "Lantern Snap",
+      unlock: "L1",
+      shape: "circle_target",
+      range: 5.0,
+      radius: 1.2,
+      school: "magic",
+      damage: { base: 120, pow: 0.95 },
+      CD_s: 7,
+      cast_s: 0.25,
+      slow: { pct: 0.25, duration_s: 1.0, school: "magic" },
+      lit_slow: { pct: 0.4, duration_s: 1.0, school: "magic" },
+      special: ["primary always hits; 40% slow on Lit"],
+    },
+    W: {
+      name: "Reed Ring",
+      unlock: "L1",
+      shape: "ally_target",
+      range: 6.0,
+      allow_self: true,
+      damage: "none",
+      CD_s: 14,
+      cast_s: 0.2,
+      shield: { base: 130, pow: 0.45, duration_s: 3.0 },
+      reed_ring_snap: {
+        delay_s: 0.6,
+        radius: 1.8,
+        damage: { base: 40, pow: 0.25 },
+        knockback: 1.2,
+        slow: { pct: 0.25, duration_s: 1.0, school: "magic" },
+      },
+      special: ["shield then snap at +0.6 s"],
+    },
+    R: {
+      name: "Reed Curtain",
+      unlock: "L5",
+      shape: "circle_point",
+      range: 6.0,
+      radius: 0,
+      school: "magic",
+      damage: { base: 120, pow: 0.6 },
+      CD_s: 60,
+      cast_s: 0.4,
+      wall_segment: { length: 4.0, thickness: 0.5, duration_s: 3.0 },
+      field_duration_s: 3.0,
+      special: ["blocks enemy lines/missiles/ranged autos"],
+    },
+  },
 };
 
 export const KIT_IDS = [
   "brannoch",
   "calder",
+  "corvan",
+  "fenwick",
+  "garrow",
   "helvar",
   "hobb",
   "huntress",
@@ -1193,13 +1835,20 @@ export const KIT_IDS = [
   "maelis",
   "mirren",
   "mott",
+  "ostra",
   "pell",
+  "quill",
   "rhedan",
   "saelo",
   "sedge",
+  "tarq",
+  "tavi",
+  "teodric",
   "tolle",
   "torun",
   "vashti",
+  "ves",
   "wenna",
+  "yarrow",
   "ysol",
 ] as const;

@@ -35,6 +35,15 @@ export interface StatusInstance {
   slow?: number;
   petrify?: boolean;
   hex_from?: string; // Mirren unit id for Kiln-Cured
+  /** Wave 2: pair-chain partner id (Corvan R). */
+  leash_pair_id?: string;
+  /** Wave 2: fixed cage / pair leash radius. */
+  leash_radius?: number;
+  /** Wave 2: fixed world-point cage anchor (Tavi R). */
+  leash_anchor_x?: number;
+  leash_anchor_y?: number;
+  /** Wave 2: post-mitigation mirror fraction (Corvan R). */
+  leash_mirror_pct?: number;
 }
 
 export interface DrWindow {
@@ -151,6 +160,13 @@ export function applyCc(
     slow?: number;
     petrify?: boolean;
     hex_from?: string;
+    leash_pair_id?: string;
+    leash_radius?: number;
+    leash_anchor_x?: number;
+    leash_anchor_y?: number;
+    leash_mirror_pct?: number;
+    /** Wave 2: Quill phased — ignore new disables. */
+    reject_disables?: boolean;
   },
 ): ApplyCcResult {
   const category = kindCategory(opts.kind);
@@ -158,6 +174,10 @@ export function applyCc(
   // Spellward: immune to magic CC
   if (opts.now < st.spellward_until && opts.school === "magic") {
     return { applied_duration: 0, dr_factor: 1, lock_taper: false, rejected: true, reason: "spellward" };
+  }
+
+  if (opts.reject_disables) {
+    return { applied_duration: 0, dr_factor: 1, lock_taper: false, rejected: true, reason: "phased" };
   }
 
   const dr = drFactor(st, category, opts.now, opts.dr_window, opts.dr_factor, opts.dr_floor);
@@ -178,6 +198,11 @@ export function applyCc(
   if (existing) {
     existing.remaining = Math.max(existing.remaining, applied);
     existing.applied_duration = Math.max(existing.applied_duration, applied);
+    if (opts.leash_pair_id !== undefined) existing.leash_pair_id = opts.leash_pair_id;
+    if (opts.leash_radius !== undefined) existing.leash_radius = opts.leash_radius;
+    if (opts.leash_anchor_x !== undefined) existing.leash_anchor_x = opts.leash_anchor_x;
+    if (opts.leash_anchor_y !== undefined) existing.leash_anchor_y = opts.leash_anchor_y;
+    if (opts.leash_mirror_pct !== undefined) existing.leash_mirror_pct = opts.leash_mirror_pct;
   } else {
     st.effects.push({
       kind: opts.kind,
@@ -190,6 +215,11 @@ export function applyCc(
       slow: opts.slow,
       petrify: opts.petrify ?? opts.kind === "petrify",
       hex_from: opts.hex_from,
+      leash_pair_id: opts.leash_pair_id,
+      leash_radius: opts.leash_radius,
+      leash_anchor_x: opts.leash_anchor_x,
+      leash_anchor_y: opts.leash_anchor_y,
+      leash_mirror_pct: opts.leash_mirror_pct,
     });
   }
 

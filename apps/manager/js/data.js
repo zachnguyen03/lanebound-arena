@@ -7,13 +7,18 @@ const C = (name, role, cls, color) => ({ name, roles: [role], cls, color });
 export const CHAMPS = {
   rhedan: C('Rhedan', 'Top', 'Fighter', '#e0a060'),       brannoch: C('Brannoch', 'Top', 'Tank', '#9fb4c8'),
   vashti: C('Vashti', 'Top', 'Fighter', '#4a5a48'),       ivo: C('Ivo', 'Top', 'Fighter', '#5a3a52'),
+  garrow: C('Garrow', 'Top', 'Tank', '#6a7a88'),         teodric: C('Teodric', 'Top', 'Fighter', '#8a6040'),
   sedge: C('Sedge', 'Jungle', 'Mage', '#70a070'),          torun: C('Torun', 'Jungle', 'Tank', '#8090a0'),          tolle: C('Tolle', 'Jungle', 'Tank', '#a0b090'),
   mott: C('Mott', 'Jungle', 'Assassin', '#c4b07a'),
+  corvan: C('Corvan', 'Jungle', 'Fighter', '#7a6860'),    fenwick: C('Fenwick', 'Jungle', 'Mage', '#4a6a58'),
   helvar: C('Helvar', 'Mid', 'Mage', '#60b0f0'),           calder: C('Calder', 'Mid', 'Mage', '#ff6030'),           kerrig: C('Kerrig', 'Mid', 'Assassin', '#a070f0'),       mirren: C('Mirren', 'Mid', 'Mage', '#8050c0'),
+  tavi: C('Tavi', 'Mid', 'Mage', '#c8b090'),             quill: C('Quill', 'Mid', 'Assassin', '#3a3a48'),
   huntress: C('Huntress', 'Carry', 'Marksman', '#c0a050'), maelis: C('Maelis', 'Carry', 'Marksman', '#e0d090'),     isra: C('Isra', 'Carry', 'Marksman', '#70d090'),
   pell: C('Pell', 'Carry', 'Marksman', '#5a6570'),
+  tarq: C('Tarq', 'Carry', 'Marksman', '#a87850'),        yarrow: C('Yarrow', 'Carry', 'Marksman', '#688050'),
   ysol: C('Ysol', 'Support', 'Enchanter', '#f0e070'),      saelo: C('Saelo', 'Support', 'Mage', '#a0e0f0'),
   hobb: C('Hobb', 'Support', 'Tank', '#ac8650'),           wenna: C('Wenna', 'Support', 'Enchanter', '#3a5a3c'),
+  ves: C('Ves', 'Support', 'Enchanter', '#70a0c0'),        ostra: C('Ostra', 'Support', 'Tank', '#406878'),
 };
 export const CHAMP_IDS = Object.keys(CHAMPS);
 

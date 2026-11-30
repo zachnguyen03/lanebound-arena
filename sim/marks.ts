@@ -1,7 +1,7 @@
 import type { UnitId } from "./types.js";
 
 export interface MarkInstance {
-  kind: "huntress" | "kerrig";
+  kind: "huntress" | "kerrig" | "fenwick_lit";
   source_id: UnitId;
   expires_t: number;
 }

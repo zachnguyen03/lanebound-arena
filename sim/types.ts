@@ -425,6 +425,34 @@ export interface UnitState {
   /** Wenna Hedgegrowth resist buff. */
   hedge_res_until?: number;
   hedge_res_bonus?: number;
+  /** Wave 2: Garrow Breach travel window (Ballast). */
+  breach_travel_from?: number;
+  breach_travel_until?: number;
+  /** Wave 2: Quill phased untargetable window. */
+  phased_until?: number;
+  /** Wave 2: Corvan Links amp window on this victim. */
+  links_from?: UnitId;
+  links_until?: number;
+  /** Wave 2: empower autos (Tarq / Quill / Yarrow). */
+  empower_autos?: {
+    remaining: number;
+    until: number;
+    base: number;
+    atk: number;
+    pow: number;
+  };
+  /** Wave 2: Teodric Rust stacks. */
+  rust_stacks?: number;
+  rust_until?: number;
+  rust_from?: UnitId;
+  /** Wave 2: Yarrow Harvest Moon splash. */
+  harvest_moon_until?: number;
+  harvest_moon_splash?: { base: number; atk: number; pow: number; r: number };
+  /** Wave 2: temporary MS buff (Garrow R / Ves W). */
+  ms_buff_pct?: number;
+  ms_buff_until?: number;
+  /** Wave 2: Yarrow R ward snapshot at cast_start (flag d). */
+  harvest_ward_at_start?: boolean;
 }
 
 export interface Displacement {
@@ -451,6 +479,8 @@ export interface PendingDamage {
   crit: boolean;
   /** If set, apply this HP loss path directly (already skill_scale/amps/mit). */
   pre_mitigated?: number;
+  /** Wave 2: Corvan chain mirror packet — never re-mirrors. */
+  mirror?: boolean;
 }
 
 export interface PendingSkillLand {
@@ -480,6 +510,12 @@ export interface PendingStatus {
   hex_from?: string;
   /** Well-Fed / assist bookkeeping: skill that caused this CC. */
   skill_id?: string;
+  /** Wave 2 leash payloads. */
+  leash_pair_id?: UnitId;
+  leash_radius?: number;
+  leash_anchor_x?: number;
+  leash_anchor_y?: number;
+  leash_mirror_pct?: number;
 }
 
 export interface PendingHeal {
@@ -554,6 +590,12 @@ export interface MatchState {
   cards?: import("./cards.js").CardRuntime;
   /** exp/milestones runtime (only when MatchConfig.milestones is set). */
   milestones?: import("./milestones.js").MilestoneRuntime;
+  /** Wave 2 runtime registries. */
+  reed_curtains?: import("./wave2.js").ReedCurtain[];
+  ground_fields?: import("./wave2.js").GroundField[];
+  ballistic_missiles?: import("./wave2.js").BallisticMissile[];
+  reed_snaps?: import("./wave2.js").ReedSnap[];
+  phased_hits?: import("./wave2.js").PhasedHit[];
 }
 
 export type EventPayload = Record<string, unknown>;

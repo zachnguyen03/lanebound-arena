@@ -22,7 +22,7 @@ import {
 import { retreatImmobile, retreatSuppressesCombat } from "./retreat_combat.js";
 import type { AttrScaling, MatchState, UnitId, UnitState } from "./types.js";
 import {
-  damageTakenMult,
+  damageTakenMultFull,
   destroyDecoy,
   effectiveAs,
   isDecoyUnit,
@@ -31,6 +31,16 @@ import {
   undertowHeal,
 } from "./wave1.js";
 import { applyHeal } from "./heal.js";
+import {
+  applyRustStack,
+  consumeEmpowerBonus,
+  crossesEnemyCurtain,
+  isPhased,
+  tryApplyFenwickLit,
+} from "./wave2.js";
+import { unitsInCircle } from "./geometry.js";
+import { abilityBaseRaw } from "./formula.js";
+import { KITS } from "../data/champions/kits.js";
 
 /** Default MatchConfig.attr_scaling coefficients (tuned with apps/manager/test/attr-fit.mjs). */
 export const ATTR_SCALING: AttrScaling = {
@@ -107,6 +117,7 @@ export function canStartAuto(
   if (isDisarmed(st)) return false;
   if (isLocked(st)) return false;
   if (isBanished(st)) return false;
+  if (state && isPhased(u, state.t)) return false;
   // S2-R4-5 L1974: mobile Retreat/Regroup starts no new autos.
   if (state && c && retreatSuppressesCombat(u, state, c)) return false;
   return true;
@@ -172,11 +183,26 @@ export function tickAutos(
         continue;
       }
 
+      if (isPhased(target, state.t)) continue;
+
       const critChance = Math.min(c.CRIT_CAP, atk.stats.crit);
       const isCrit = rng.chance("combat", critChance, unitKeyFromId(atk.id));
       const mult = isCrit ? c.CRIT_MULT : 1.0;
-      const raw = atk.stats.atk * mult;
+      let raw = atk.stats.atk * mult;
+      // Empower autos (Tarq / Quill / Yarrow).
+      raw += consumeEmpowerBonus(atk, state.t);
       noteRhythmAuto(atk, target.id, state.t);
+      applyRustStack(target, atk, state.t);
+
+      // Yarrow Harvest Moon splash bonus on primary (splash AoE queued below).
+      if (
+        atk.harvest_moon_until !== undefined &&
+        state.t < atk.harvest_moon_until - 1e-12 &&
+        atk.harvest_moon_splash
+      ) {
+        const s = atk.harvest_moon_splash;
+        raw += s.base + s.atk * atk.stats.atk + s.pow * atk.stats.pow;
+      }
 
       if (atk.stats.range <= MELEE_RANGE_MAX) {
         state.pending_damage.push({
@@ -188,7 +214,19 @@ export function tickAutos(
           physical: true,
           crit: isCrit,
         });
+        queueHarvestSplash(state, atk, target, c.BODY_RADIUS);
       } else {
+        // Fenwick curtain absorbs enemy ranged autos whose path crosses it.
+        if (crossesEnemyCurtain(state, atk.team, atk.x, atk.y, target.x, target.y, state.t)) {
+          emit("curtain_absorb", {
+            source_id: atk.id,
+            target_id: target.id,
+            skill_id: "auto",
+            x: target.x,
+            y: target.y,
+          });
+          continue;
+        }
         const d = dist(atk.x, atk.y, target.x, target.y);
         const travel = d / c.MISSILE_SPEED;
         const land_t = state.t + travel;
@@ -253,6 +291,14 @@ export function landMissiles(
     const target = state.units.find((u) => u.id === m.target_id);
     if (!target || !target.alive) continue;
     if (isBanished(target.status)) continue;
+    if (isPhased(target, state.t)) continue;
+    // Curtain absorb at land (path may have crossed after spawn).
+    if (
+      source &&
+      crossesEnemyCurtain(state, source.team, source.x, source.y, target.x, target.y, state.t)
+    ) {
+      continue;
+    }
     // If the attacker is Locked / banished / disarmed when the missile lands, the auto does not apply.
     if (
       source &&
@@ -274,8 +320,47 @@ export function landMissiles(
       physical: true,
       crit: raw === 0 ? false : m.crit,
     });
+    if (source && raw > 0) queueHarvestSplash(state, source, target, 0.4);
   }
   return keep;
+}
+
+function queueHarvestSplash(
+  state: MatchState,
+  source: UnitState,
+  primary: UnitState,
+  bodyR: number,
+): void {
+  if (
+    source.harvest_moon_until === undefined ||
+    state.t >= source.harvest_moon_until - 1e-12 ||
+    !source.harvest_moon_splash
+  ) {
+    return;
+  }
+  const s = source.harvest_moon_splash;
+  const bonus = s.base + s.atk * source.stats.atk + s.pow * source.stats.pow;
+  const hits = unitsInCircle(
+    state.units.filter((u) => !u.is_decoy),
+    primary.x,
+    primary.y,
+    s.r,
+    bodyR,
+    (u) => u.team !== source.team && u.id !== primary.id,
+  );
+  for (const v of hits) {
+    state.pending_damage.push({
+      seq: state.event_seq,
+      source_id: source.id,
+      target_id: v.id,
+      skill_id: "Harvest Moon",
+      raw: bonus,
+      physical: true,
+      crit: false,
+    });
+  }
+  void abilityBaseRaw;
+  void KITS;
 }
 
 function pickAutoTarget(state: MatchState, atk: UnitState, c: Constants): UnitState | null {
@@ -371,13 +456,13 @@ export function resolvePendingDamage(
     } else {
       // Autos carry base raw (ATK * crit); apply kit amps here.
       // Skills already baked skill_scale+finisher into raw.
-      amp = kitAmps(state.units, source, target, state.t);
+      amp = kitAmps(state.units, source, target, state.t, !isAuto);
       // Autos: also get Long Sight via kitAmps; skills too.
       void longSightAmp;
       const flank =
         source.flank_buff_until > state.t + 1e-12 ? 1 + c.BUFF_DMG : 1;
       const petrify = hasPetrify(target.status) ? 1 - c.PETRIFY_DR : 1;
-      const step4 = damageTakenMult(target, state.t, isAuto);
+      const step4 = damageTakenMultFull(state, target, source, state.t, isAuto);
       // Straw-Stuffed is autos_only via dr_buff; also apply from passive if not buffed yet.
       let straw = 1;
       if (isAuto) {
@@ -424,6 +509,30 @@ export function resolvePendingDamage(
       while (taken.length > 0 && taken[0]!.t < cutoff) taken.shift();
       source.last_dealt_t = state.t;
       source.status.last_dealt_t = state.t;
+
+      tryApplyFenwickLit(state, target, source, state.t);
+
+      // Corvan R pair-chain mirror: 10% post-mitigation HP loss to partner (no mit, no crit, no on-hit, no re-mirror).
+      if (!p.mirror) {
+        for (const e of target.status.effects) {
+          if (e.kind !== "leash" || !e.leash_pair_id || !e.leash_mirror_pct) continue;
+          const partner = state.units.find((u) => u.id === e.leash_pair_id);
+          if (!partner || !partner.alive) continue;
+          const mirrorHp = abs.hpLoss * e.leash_mirror_pct;
+          if (mirrorHp <= 0) continue;
+          state.pending_damage.push({
+            seq: state.event_seq,
+            source_id: source.id,
+            target_id: partner.id,
+            skill_id: "Gallows Chain",
+            raw: 0,
+            physical: true,
+            crit: false,
+            pre_mitigated: mirrorHp,
+            mirror: true,
+          });
+        }
+      }
 
       // Vashti Undertow: heal from post-mitigation skill damage (not autos).
       if (!isAuto && !isDecoyUnit(target) && abs.hpLoss > 0) {

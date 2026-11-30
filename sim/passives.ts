@@ -8,6 +8,7 @@ import { dist } from "./math.js";
 import { underBreak, type StatusState } from "./status.js";
 import type { UnitState } from "./types.js";
 import { hedgeResistBonus, isolationAmp } from "./wave1.js";
+import { fenwickLitAmp, gleaningAmp, linksAmp } from "./wave2.js";
 
 export function kitPassive(champ: string) {
   return KITS[champ]?.passive;
@@ -50,17 +51,21 @@ export function kilnAmp(
   return 1 + p.kiln_amp;
 }
 
-/** Combined kit amp (Long Sight × Kiln × Isolation). */
+/** Combined kit amp (Long Sight × Kiln × Isolation × Links × Gleaning × Lit). */
 export function kitAmps(
   stateUnits: UnitState[],
   source: UnitState,
   target: UnitState,
   now: number,
+  isSkill = true,
 ): number {
   return (
     longSightAmp(source, target, now) *
     kilnAmp(stateUnits, target, source, now) *
-    isolationAmp(source, target, stateUnits, now)
+    isolationAmp(source, target, stateUnits, now) *
+    linksAmp(source, target, now) *
+    gleaningAmp(source, target, now) *
+    fenwickLitAmp(source, target, now, isSkill)
   );
 }
 

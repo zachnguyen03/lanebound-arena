@@ -23,6 +23,11 @@ import {
 import type { MatchState, Team, UnitId, UnitState } from "./types.js";
 import { computePacket } from "./packet.js";
 import { normalize as normAim } from "./math.js";
+import {
+  applyRustToAs,
+  garrowBallastActive,
+  wave2DamageTakenMult,
+} from "./wave2.js";
 
 export function decoyId(team: Team): UnitId {
   return `${team}:decoy`;
@@ -63,6 +68,17 @@ export function damageTakenMult(u: UnitState, now: number, isAuto: boolean): num
   return m;
 }
 
+/** Combined step-4 DR including wave-2 far-source / seawall / salt-circle. */
+export function damageTakenMultFull(
+  state: MatchState,
+  target: UnitState,
+  source: UnitState | null,
+  now: number,
+  isAuto: boolean,
+): number {
+  return damageTakenMult(target, now, isAuto) * wave2DamageTakenMult(state, target, source, now);
+}
+
 export function pruneDrBuffs(u: UnitState, now: number): void {
   if (!u.dr_buffs) return;
   u.dr_buffs = u.dr_buffs.filter((b) => now < b.until - 1e-12);
@@ -80,11 +96,16 @@ export function effectiveAs(u: UnitState, now: number): number {
     }
   }
   if (u.brace_until !== undefined && now < u.brace_until - 1e-12) {
-    const ab = KITS[u.champ]?.W?.as_buff;
+    // Pell Brace or Yarrow Harvest Moon (stores as_pct via harvest_moon / as_buff).
+    const ab = KITS[u.champ]?.W?.as_buff ?? KITS[u.champ]?.R?.as_buff;
+    const hm = KITS[u.champ]?.R?.harvest_moon;
     if (ab) bonus += ab.pct;
+    else if (hm && u.harvest_moon_until !== undefined && now < u.harvest_moon_until - 1e-12) {
+      bonus += hm.as_pct;
+    }
   }
-  // R8-8: Rhythm + Brace add (cap implied by max stacks + brace = 60%).
-  return u.stats.as * (1 + bonus);
+  // R8-8: Rhythm + Brace add. Wave 2 Rust subtracts; floor 0.5 × stat AS.
+  return applyRustToAs(u.stats.as, bonus, u, now);
 }
 
 export function noteRhythmAuto(u: UnitState, targetId: UnitId, now: number): void {
@@ -328,6 +349,11 @@ export function applySwap(
   c: Constants,
   emit: (type: string, payload: Record<string, unknown>) => void,
 ): void {
+  // Wave 2: Garrow Ballast ignores swap during Breach travel; root still applies separately.
+  if (garrowBallastActive(target, state.t)) {
+    emit("ballast_ignore", { unit_id: target.id, kind: "swap", source_id: source.id });
+    return;
+  }
   const sx = source.x;
   const sy = source.y;
   const tx = target.x;

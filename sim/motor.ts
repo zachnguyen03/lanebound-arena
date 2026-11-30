@@ -14,6 +14,52 @@ import {
 } from "./status.js";
 import type { MatchState, Team, UnitId, UnitState, Vec2 } from "./types.js";
 import { isBackliner } from "./ai/formation.js";
+import { underBreak } from "./status.js";
+import { KITS } from "../data/champions/kits.js";
+
+/** Inline wave-2 phased check (avoid motor↔wave2 import cycle). */
+function unitPhased(u: UnitState, now: number): boolean {
+  return u.phased_until !== undefined && now < u.phased_until - 1e-12;
+}
+
+function unitBallastActive(u: UnitState, now: number): boolean {
+  const p = KITS[u.champ]?.passive;
+  if (!p?.ballast) return false;
+  if (p.off_under_break && underBreak(u.status, now)) return false;
+  if (u.breach_travel_until === undefined || u.breach_travel_from === undefined) return false;
+  return now + 1e-12 >= u.breach_travel_from && now < u.breach_travel_until - 1e-12;
+}
+
+function localGaleDrift(u: UnitState, state: MatchState, now: number): Vec2 {
+  let dx = 0;
+  let dy = 0;
+  for (const f of state.ground_fields ?? []) {
+    if (f.kind !== "gale" || now >= f.end_t - 1e-12) continue;
+    if (u.team === f.team || !f.drift_speed) continue;
+    if (dist(u.x, u.y, f.x, f.y) > f.radius + 1e-9) continue;
+    if (now < u.status.spellward_until - 1e-12) continue;
+    const n = normalize(f.x - u.x, f.y - u.y);
+    if (n.len < 1e-12) continue;
+    dx += n.x * f.drift_speed;
+    dy += n.y * f.drift_speed;
+  }
+  return { x: dx, y: dy };
+}
+
+function localUpdraftMs(u: UnitState, state: MatchState, now: number): number {
+  let bonus = 0;
+  for (const ves of state.units) {
+    if (!ves.alive || ves.champ !== "ves" || ves.team !== u.team) continue;
+    const p = KITS[ves.champ]?.passive;
+    if (!p?.updraft_ms || p.updraft_r === undefined) continue;
+    if (p.off_under_break && underBreak(ves.status, now)) continue;
+    if (dist(u.x, u.y, ves.x, ves.y) <= p.updraft_r + 1e-9) bonus = Math.max(bonus, p.updraft_ms);
+  }
+  if (u.ms_buff_until !== undefined && now < u.ms_buff_until - 1e-12) {
+    bonus += u.ms_buff_pct ?? 0;
+  }
+  return bonus;
+}
 
 /** Pose snapshot at the start of the motor phase (L1899). */
 export interface PhasePose {
@@ -72,8 +118,10 @@ export function desiredVelocity(
   c: Constants,
   sep: Vec2,
   now = 0,
+  state?: MatchState,
 ): Vec2 {
-  const ms = unit.stats.ms * flankMsMult(unit, now, c);
+  const updraft = state ? localUpdraftMs(unit, state, now) : 0;
+  const ms = unit.stats.ms * flankMsMult(unit, now, c) * (1 + updraft);
   let dx = 0;
   let dy = 0;
   if (unit.waypoint) {
@@ -83,10 +131,14 @@ export function desiredVelocity(
   }
   dx += sep.x;
   dy += sep.y;
+  const drift = state ? localGaleDrift(unit, state, now) : { x: 0, y: 0 };
+  dx += drift.x;
+  dy += drift.y;
   const slow = strongestSlow(unit.status);
-  const maxMs = ms * (1 - slow);
+  const driftMag = hypot(drift.x, drift.y);
+  const maxMs = ms * (1 - slow) + driftMag;
   const speed = hypot(dx, dy);
-  if (speed > maxMs && speed > 0) {
+  if (speed > maxMs && speed > 0 && driftMag < 1e-9) {
     const s = maxMs / speed;
     dx *= s;
     dy *= s;
@@ -220,6 +272,13 @@ export function integrateSteering(
     return { unit, clipped: false, reason: null };
   }
 
+  // Quill phased: cannot move.
+  if (unitPhased(unit, state.t)) {
+    unit.vx = 0;
+    unit.vy = 0;
+    return { unit, clipped: false, reason: null };
+  }
+
   if (isRooted(unit.status)) {
     unit.vx = 0;
     unit.vy = 0;
@@ -287,22 +346,26 @@ export function integrateSteering(
   // Idle separation (no waypoint) starts after 1.0 s so early geometry casts
   // (OQ-4/5 at t≈0.8) keep authored poses; L1905 still separates by t=1.9.
   const idleSepOn = state.t >= 1.0 - 1e-12;
+  const drift = localGaleDrift(unit, state, state.t);
   const vel = unit.waypoint
-    ? desiredVelocity(unit, c, sep, state.t)
+    ? desiredVelocity(unit, c, sep, state.t, state)
     : idleSepOn
       ? (() => {
           const slow = strongestSlow(unit.status);
+          const updraft = localUpdraftMs(unit, state, state.t);
           const maxMs =
-            unit.stats.ms * flankMsMult(unit, state.t, c) * (1 - slow);
-          const speed = hypot(sep.x, sep.y);
-          if (speed <= 1e-12) return { x: 0, y: 0 };
-          if (speed > maxMs) {
-            const s = maxMs / speed;
-            return { x: sep.x * s, y: sep.y * s };
+            unit.stats.ms * flankMsMult(unit, state.t, c) * (1 + updraft) * (1 - slow);
+          let dx = sep.x + drift.x;
+          let dy = sep.y + drift.y;
+          if (hypot(dx, dy) <= 1e-12) return { x: 0, y: 0 };
+          if (hypot(sep.x, sep.y) > maxMs && hypot(sep.x, sep.y) > 0) {
+            const s = maxMs / hypot(sep.x, sep.y);
+            dx = sep.x * s + drift.x;
+            dy = sep.y * s + drift.y;
           }
-          return { x: sep.x, y: sep.y };
+          return { x: dx, y: dy };
         })()
-      : { x: 0, y: 0 };
+      : { x: drift.x, y: drift.y };
   unit.vx = vel.x;
   unit.vy = vel.y;
   if (!unit.waypoint && vel.x === 0 && vel.y === 0) {
@@ -313,14 +376,28 @@ export function integrateSteering(
   let ny = unit.y + vel.y * c.DT;
 
   if (isLeashed(unit.status)) {
-    const sid = leashSourceId(unit.status);
-    const src = sid ? state.units.find((u) => u.id === sid) : null;
-    if (src && src.alive) {
-      const d = dist(nx, ny, src.x, src.y);
-      if (d > LEASH_RADIUS) {
-        const n = normalize(nx - src.x, ny - src.y);
-        nx = src.x + n.x * LEASH_RADIUS;
-        ny = src.y + n.y * LEASH_RADIUS;
+    const leashFx = unit.status.effects.find((e) => e.kind === "leash" && e.remaining > 0);
+    if (leashFx?.leash_anchor_x !== undefined && leashFx.leash_anchor_y !== undefined) {
+      const r = leashFx.leash_radius ?? LEASH_RADIUS;
+      const d = dist(nx, ny, leashFx.leash_anchor_x, leashFx.leash_anchor_y);
+      if (d > r) {
+        const n = normalize(nx - leashFx.leash_anchor_x, ny - leashFx.leash_anchor_y);
+        nx = leashFx.leash_anchor_x + n.x * r;
+        ny = leashFx.leash_anchor_y + n.y * r;
+      }
+    } else if (leashFx?.leash_pair_id) {
+      // Pair chain: midpoint pull is applied in tickPairLeashes; skip source clamp.
+    } else {
+      const sid = leashSourceId(unit.status);
+      const src = sid ? state.units.find((u) => u.id === sid) : null;
+      if (src && src.alive) {
+        const r = leashFx?.leash_radius ?? LEASH_RADIUS;
+        const d = dist(nx, ny, src.x, src.y);
+        if (d > r) {
+          const n = normalize(nx - src.x, ny - src.y);
+          nx = src.x + n.x * r;
+          ny = src.y + n.y * r;
+        }
       }
     }
   }
@@ -343,9 +420,15 @@ export function applyDisplacement(
   dx: number,
   dy: number,
   c: Constants,
+  now?: number,
 ): SteerResult {
   if (!unit.alive) return { unit, clipped: false, reason: null };
   if (isRooted(unit.status)) return { unit, clipped: false, reason: null };
+  const t = now ?? 0;
+  if (now !== undefined) {
+    if (unitPhased(unit, t)) return { unit, clipped: false, reason: null };
+    if (unitBallastActive(unit, t)) return { unit, clipped: false, reason: null };
+  }
   const nx = unit.x + dx;
   const ny = unit.y + dy;
   const clipped = clipMove(unit.team, unit.x, unit.y, nx, ny, c);
