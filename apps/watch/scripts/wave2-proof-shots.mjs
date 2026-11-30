@@ -54,30 +54,48 @@ console.log("gallery options with wave2:", allOpts.filter((o) => WAVE2.some((c) 
 const missing = [];
 const shot = [];
 
+async function shootCast(champ, skill, wantTeam) {
+  const sel = `${champ}:${skill}`;
+  await page.goto(`${base}?vfx=${sel}`);
+  await waitGallery();
+  await page.getByTestId("vfx-skill").selectOption(sel).catch(() => {});
+  await page.locator('label:has-text("hitbox") input').uncheck().catch(() => {});
+  await page.waitForTimeout(150);
+  // Advance cast index until the requested team (blue/red dual matches).
+  for (let i = 0; i < 8; i++) {
+    const hint = (await page.getByTestId("vfx-cast").textContent()) ?? "";
+    if (hint.includes("0/0")) return null;
+    if (new RegExp(wantTeam, "i").test(hint)) break;
+    await page.getByRole("button", { name: "▶" }).click().catch(() => {});
+    await page.waitForTimeout(80);
+  }
+  const cast = (await page.getByTestId("vfx-cast").textContent()) ?? "";
+  if (cast.includes("0/0") || !new RegExp(wantTeam, "i").test(cast)) return null;
+  const hit = Number(await page.getByTestId("vfx-zoom").getAttribute("data-hit-rel"));
+  await setScrub(hit);
+  await page.waitForTimeout(120);
+  const file = `${champ}-${skill}-${wantTeam}-firing.png`;
+  await page.getByTestId("vfx-zoom").screenshot({ path: path.join(outDir, file) });
+  await page.screenshot({ path: path.join(outDir, `${champ}-${skill}-${wantTeam}-gallery-1280.png`), fullPage: false });
+  console.log("ok", file, "hitRel", hit, cast.trim());
+  return file;
+}
+
+// Primary: alternate coverage across the set (existing blue/red mix).
 for (const champ of WAVE2) {
   for (const skill of SKILLS) {
-    const sel = `${champ}:${skill}`;
-    await page.goto(`${base}?vfx=${sel}`);
-    await waitGallery();
-    await page.getByTestId("vfx-skill").selectOption(sel).catch(() => {});
-    await page.waitForTimeout(200);
-    const cast = (await page.getByTestId("vfx-cast").textContent()) ?? "";
-    if (cast.includes("0/0")) {
-      missing.push(sel);
-      console.log("MISSING cast", sel, cast);
-      continue;
+    // Prefer the side already used in prior mix; shoot both when available.
+    const teams =
+      champ === "ostra" || champ === "quill" || champ === "tarq"
+        ? ["blue", "red"]
+        : [WAVE2.indexOf(champ) % 2 === 0 ? "blue" : "red"];
+    for (const team of teams) {
+      const file = await shootCast(champ, skill, team);
+      if (!file) {
+        missing.push(`${champ}:${skill}:${team}`);
+        console.log("MISSING cast", champ, skill, team);
+      } else shot.push(file);
     }
-    const hit = Number(await page.getByTestId("vfx-zoom").getAttribute("data-hit-rel"));
-    await setScrub(hit);
-    await page.waitForTimeout(120);
-    const teamHint = (await page.getByTestId("vfx-cast").textContent()) ?? "";
-    const side = /red/i.test(teamHint) ? "red" : "blue";
-    const file = `${champ}-${skill}-${side}-firing.png`;
-    await page.getByTestId("vfx-zoom").screenshot({ path: path.join(outDir, file) });
-    // Also full page at 1280 for arena context
-    await page.screenshot({ path: path.join(outDir, `${champ}-${skill}-gallery-1280.png`), fullPage: false });
-    shot.push(file);
-    console.log("ok", file, "hitRel", hit, cast.trim());
   }
 }
 

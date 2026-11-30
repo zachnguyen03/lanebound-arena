@@ -877,8 +877,12 @@ function applyCastStartFx(
         radius,
       });
     }
-    // Tarq Free Fall: flight strip follows the caster; ground lands at aim.
+    // Tarq Free Fall: flight streak follows the caster only until landing.
+    // Contact: ticks 4–8 loop; after arrival the leap strip must die or the
+    // grey air squares sit on top of the landing target.
     if (recipe.groundFx === "tarq-free-fall") {
+      const travel = dist / 12.5;
+      const leapEnd = ev.t + 0.4 + travel + 0.05;
       state.effects.skillStrips.push({
         id: `strip:${id}:leap`,
         champ: "tarq",
@@ -889,12 +893,13 @@ function applyCastStartFx(
         x: u.x,
         y: u.y,
         startedAt: ev.t,
-        endsAt: strip.endsAt,
+        endsAt: leapEnd,
         aimX,
         aimY,
         windupScale: strip.windupScale,
+        radius: 0,
       });
-      // Grapple-Sure pips after W/R.
+      // Grapple-Sure pips after landing.
       state.effects.skillStrips.push({
         id: `strip:${id}:grapple`,
         champ: "tarq",
@@ -904,9 +909,10 @@ function applyCastStartFx(
         followId: u.id,
         x: u.x,
         y: u.y,
-        startedAt: ev.t,
-        endsAt: ev.t + 3,
+        startedAt: leapEnd,
+        endsAt: leapEnd + 3,
         airLayer: "air",
+        radius: 0,
       });
     }
     if (recipe.groundFx === "tarq-rope-swing") {
@@ -1018,14 +1024,29 @@ function wave2StripSpawn(
     strip.followId = null;
     strip.x = u.x;
     strip.y = u.y;
+    strip.radius = 0;
   }
 
-  // Reed curtain: rotate ground along wall tangent (perp to aim).
+  // Thin streaks / cables — never kitMin-fatten (radius comes from unrelated kit fields).
+  if (
+    slug === "tarq-hook-bolt" ||
+    slug === "corvan-slip-chain" ||
+    slug === "corvan-gallows-chain" ||
+    slug === "quill-paper-step"
+  ) {
+    strip.radius = 0;
+  }
+
+  // Reed curtain: rotate ground along wall tangent (perp to caster → aim).
+  // Authored cell is the 4.0-tile segment at integer 2× — no kitMin inflate.
   if (slug === "fenwick-reed-curtain") {
     strip.orient = "wall-ground";
     strip.followId = null;
     strip.x = base.aimX;
     strip.y = base.aimY;
+    strip.sourceId = u.id;
+    strip.radius = 0;
+    strip.authoredLengthTiles = 4.0;
   }
 
   // Point fields / leaps: strip sits at aim, not on caster.
@@ -1552,7 +1573,6 @@ function applyStatusApplyFx(state: MatchViewState, ev: SimEvent): void {
       );
     const cx = field?.x ?? source.x;
     const cy = field?.y ?? source.y;
-    const dist = Math.hypot(target.x - cx, target.y - cy);
     state.effects.skillStrips.push({
       id: `strip:tavi-caged:${ev.seq}`,
       champ: "tavi",
@@ -1567,7 +1587,10 @@ function applyStatusApplyFx(state: MatchViewState, ev: SimEvent): void {
       aimX: cx,
       aimY: cy,
       orient: "toward-aim",
-      authoredLengthTiles: Math.max(0.5, dist),
+      // Authored leash cell is 40 px @ 22 px/tile ≈ 1.82 tiles; clip to real
+      // feet→centre distance (never set authoredLength = dist, which disabled clip).
+      authoredLengthTiles: 40 / 22,
+      radius: 0,
     });
   }
   // Ves Eye drift: chevrons on the victim point at the field centre.
@@ -1597,6 +1620,7 @@ function applyStatusApplyFx(state: MatchViewState, ev: SimEvent): void {
         aimY: field.y,
         sourceId: null,
         orient: "toward-aim",
+        radius: 0,
       });
     }
   }
