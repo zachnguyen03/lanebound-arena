@@ -7,7 +7,7 @@ import {
   START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters,
 } from './world.js';
 import { newPatch } from './meta.js';
-import { poolOf, bestLoadout, cardSpec, CARDS, RARITY } from './cards.js';
+import { poolOf, bestLoadout, cardSpec, grantSignature, CARDS, RARITY } from './cards.js';
 import { newsSeries, newsChampion, newsIntlStart, newsAward } from './news.js';
 import { chemBonus, chemAfterGame, has, isRivalry, addRivalry, coolRivalries, pruneChem } from './people.js';
 import { initManager, boardSeries, boardSplit, boardWeekly, boardReview, setGoals } from './board.js';
@@ -131,6 +131,10 @@ function finishCup(W, c, final) {
   const loser = final.winner === final.a ? final.b : final.a;
   c.final = { loser, score: [final.wins[final.winner], final.wins[loser]], roster: [...champ.starters] };
   finalsMvp(W, c, final);
+  // Award Signatures, in this order so the Finals MVP keeps Finals Poise over a title crown.
+  const crown = c.kind === 'playoffs' || c.event === 'vernal' ? 'crown-of-the-split' : c.event === 'convergence' ? 'convergence-crown' : null;
+  if (crown) for (const pid of c.final.roster) signature(W, pid, crown, c);
+  if (c.finalsMvp && c.kind !== 'promo') signature(W, c.finalsMvp, 'finals-poise', c);
   if (c.kind === 'intl') c.awards = awardTable(W, c, 3); // event MVP and All-Event team (not added to player honours)
   if (c.placements.includes(W.userTeamId) && c.kind !== 'promo') {
     const place = c.placements.indexOf(W.userTeamId) + 1;
@@ -408,9 +412,17 @@ function splitAwards(W, c) {
   const mvp = W.players[a.mvp], { allPro1, allPro2 } = a;
   const tag = `${c.name} ${W.year}`;
   mvp.awards.push(`${tag} MVP`);
+  signature(W, mvp.id, 'pillar-of-the-split', c);
   allPro1.forEach(id => id && W.players[id].awards.push(`${tag} All-Pro 1st team`));
   allPro2.forEach(id => id && W.players[id].awards.push(`${tag} All-Pro 2nd team`));
   newsAward(W, c, mvp, avgRating(mvp, c.key, minGp));
+}
+function signature(W, pid, id, c) {
+  const p = W.players[pid];
+  if (!p || W.classic || p.sig === id) return;
+  const old = p.sig && CARDS[p.sig].name;
+  grantSignature(p, id);
+  if (team(W, W.userTeamId)?.players.includes(pid)) mail(W, `Signature card: ${CARDS[id].name}`, `${p.name} earned ${CARDS[id].name} (${CARDS[id].award}, ${c.name} ${W.year}).${old ? ` It replaces ${old}: a player holds one Signature card.` : ''}`, 'news');
 }
 function finalsMvp(W, c, final) {
   const games = final.games.map(id => W.games.find(g => g.id === id)).filter(g => g?.winner === final.winner);

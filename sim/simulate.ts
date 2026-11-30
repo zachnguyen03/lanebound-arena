@@ -1027,7 +1027,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
 
     publishArena(state, arena, rng);
     if (msRt && tickMilestones(state, msRt, events, emit)) scoredThisTick = true;
-    if (cardRt && tickCards(state, cardRt, events, emit)) scoredThisTick = true;
+    if (cardRt && tickCards(state, c, cardRt, events, emit)) scoredThisTick = true;
 
     if (clockEndFlag) {
       endMatch(state, emit, "clock");

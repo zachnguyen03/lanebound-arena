@@ -7,13 +7,15 @@
  * read by combat, motor, cast cooldowns, objectives and the death phase.
  */
 import { CHAMPIONS } from "../data/champions/defs.js";
+import { evaluateFight } from "./ai/fight.js";
+import type { Constants } from "./constants.js";
 import { addShield } from "./status.js";
 import type { MatchState, SimEvent, Slot, Tactics, Team, UnitId, UnitState } from "./types.js";
 
 /** One trigger: `on` plus the fields that trigger reads. */
 export interface CardTrigger {
   on:
-    | "first_capture" // we make the game's first point capture
+    | "first_capture" // we make the game's first point capture (enemy: true = they do)
     | "majority" //      we own 2 of the 3 points
     | "point_lost" //    the enemy captures a point we owned
     | "hold" //          we hold majority for s seconds straight
@@ -26,6 +28,7 @@ export interface CardTrigger {
     | "deaths" //        the owner (or our / their `role`) has died n times
     | "multikill" //     an ally gets n kills within 10 s
     | "alive" //         the owner has not died by t
+    | "fight" //         from t on, the owner is in a teamfight (2+ per side, sim/ai/fight.ts)
     | "enemy_class" //   draft: the enemy fields n+ champions of class cls (checked at 0:00)
     | "owner_champ"; //  draft: the owner plays champ (checked at 0:00)
   n?: number;
@@ -43,9 +46,10 @@ export interface CardTrigger {
  * shield: v × max HP, one-shot (lasts dur s). score: +v points now. tactic: override the side's tactics for dur s.
  * Personal (per unit, for dur s): execute (a hit leaving an enemy under v of max HP kills it), lifesteal (heal v of
  * damage dealt), refund (each takedown cuts current cooldowns by v), tenacity (incoming CC durations × 1 − v),
- * vs_class (+v damage against enemies of class `cls`). */
+ * vs_class (+v damage against enemies of class `cls`).
+ * contest (team, for dur s): the side's capture bars keep filling while enemies stand on the point. */
 export interface CardEffect {
-  stat: "dmg" | "taken" | "ms" | "cd" | "cap" | "respawn" | "shield" | "score" | "tactic" | "execute" | "lifesteal" | "refund" | "tenacity" | "vs_class";
+  stat: "dmg" | "taken" | "ms" | "cd" | "cap" | "respawn" | "shield" | "score" | "tactic" | "execute" | "lifesteal" | "refund" | "tenacity" | "vs_class" | "contest";
   v?: number;
   cls?: string;
   target?: "owner" | "team" | "enemy";
@@ -82,7 +86,7 @@ export interface CardRuntime {
   active: Active[];
   tactics: Record<Team, Tactics>;
   /** Per-team capture-speed and respawn-time multipliers, read by objectives and the death phase. */
-  team: Record<Team, { cap: number; respawn: number }>;
+  team: Record<Team, { cap: number; respawn: number; contest: boolean }>;
 }
 
 const other = (t: Team): Team => (t === "blue" ? "red" : "blue");
@@ -94,7 +98,7 @@ export function createCardRuntime(state: MatchState): CardRuntime {
     seen: 0, fired: { blue: n("blue"), red: n("red") }, was: { blue: n("blue"), red: n("red") }, owner: {}, firstCap: null, fb: null,
     kills: {}, deaths: {}, holdSince: { blue: null, red: null }, active: [],
     tactics: { blue: { ...cfg.blue.tactics }, red: { ...cfg.red.tactics } },
-    team: { blue: { cap: 1, respawn: 1 }, red: { cap: 1, respawn: 1 } },
+    team: { blue: { cap: 1, respawn: 1, contest: false }, red: { cap: 1, respawn: 1, contest: false } },
   };
 }
 
@@ -126,13 +130,13 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[]) {
   return { lost, multi };
 }
 
-function holds(state: MatchState, rt: CardRuntime, team: Team, owner: UnitId, tr: CardTrigger, f: ReturnType<typeof scan>): boolean {
+function holds(state: MatchState, c: Constants, rt: CardRuntime, team: Team, owner: UnitId, tr: CardTrigger, f: ReturnType<typeof scan>): boolean {
   const us = team === "blue" ? state.score_blue : state.score_red;
   const them = team === "blue" ? state.score_red : state.score_blue;
   const owned = Object.values(rt.owner).filter((t) => t === team).length;
   const foe = team === "blue" ? state.config.red : state.config.blue;
   switch (tr.on) {
-    case "first_capture": return rt.firstCap === team;
+    case "first_capture": return rt.firstCap === (tr.enemy ? other(team) : team);
     case "majority": return owned >= 2;
     case "point_lost": return f.lost[team];
     case "hold": { const s = rt.holdSince[team]; return s !== null && state.t - s >= (tr.s ?? 0) - 1e-9; }
@@ -148,6 +152,11 @@ function holds(state: MatchState, rt: CardRuntime, team: Team, owner: UnitId, tr
     }
     case "multikill": return state.units.some((u) => u.team === team && (f.multi[u.id] ?? 0) >= (tr.n ?? 2));
     case "alive": return state.t >= (tr.t ?? 0) - 1e-9 && state.t < (tr.t ?? 0) + 0.05 && !rt.deaths[owner];
+    case "fight": {
+      if (state.t < (tr.t ?? 0) - 1e-9) return false;
+      const fight = evaluateFight(state.units, c, null);
+      return fight.exists && fight.participants.includes(owner);
+    }
     case "enemy_class": return state.tick === 1 && foe.picks.filter((c) => CHAMPIONS[c]?.class === tr.cls).length >= (tr.n ?? 1);
     case "owner_champ": return state.tick === 1 && state.units.find((u) => u.id === owner)?.champ === tr.champ;
   }
@@ -179,12 +188,13 @@ function fire(state: MatchState, rt: CardRuntime, team: Team, card: CardSpec, em
 function apply(state: MatchState, rt: CardRuntime): void {
   rt.active = rt.active.filter((a) => a.until > state.t + 1e-9);
   for (const team of ["blue", "red"] as Team[]) {
-    rt.team[team] = { cap: 1, respawn: 1 };
+    rt.team[team] = { cap: 1, respawn: 1, contest: false };
     Object.assign(team === "blue" ? state.config.blue.tactics : state.config.red.tactics, rt.tactics[team]);
   }
   for (const u of state.units) u.card = undefined;
   for (const a of rt.active) {
     if (a.stat === "tactic") Object.assign(a.team === "blue" ? state.config.blue.tactics : state.config.red.tactics, a.tactic);
+    else if (a.stat === "contest") rt.team[a.team].contest = true;
     else if (a.stat === "cap" || a.stat === "respawn") rt.team[a.team][a.stat] *= 1 + a.v;
     else for (const u of state.units) {
       if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
@@ -200,7 +210,7 @@ function apply(state: MatchState, rt: CardRuntime): void {
 }
 
 /** One tick of the card runtime. Returns true when a card scored. */
-export function tickCards(state: MatchState, rt: CardRuntime, events: SimEvent[], emit: (type: string, p: Record<string, unknown>) => void): boolean {
+export function tickCards(state: MatchState, c: Constants, rt: CardRuntime, events: SimEvent[], emit: (type: string, p: Record<string, unknown>) => void): boolean {
   const f = scan(state, rt, events);
   let scored = false;
   for (const team of ["blue", "red"] as Team[]) {
@@ -210,7 +220,8 @@ export function tickCards(state: MatchState, rt: CardRuntime, events: SimEvent[]
   }
   for (const team of ["blue", "red"] as Team[]) {
     state.config.cards![team].forEach((card, i) => {
-      const now = holds(state, rt, team, `${team}:${card.owner}` as UnitId, card.trigger, f);
+      if (rt.fired[team][i] && !card.repeat) return; // spent: skip the trigger check (the fight scan is not free)
+      const now = holds(state, c, rt, team, `${team}:${card.owner}` as UnitId, card.trigger, f);
       const edge = now && !rt.was[team][i];
       rt.was[team][i] = now;
       if (!edge || (rt.fired[team][i] && !card.repeat)) return;

@@ -2,7 +2,7 @@
 // the fast engine's card edge and events, and a full-engine game that fires a card.
 import assert from 'node:assert/strict';
 import { createWorld, newSeason, setUserTeam, simTo, team, cardPool, aiLoadout, gameJob, overall } from '../js/career.js';
-import { CARDS, CARD_IDS, playerCards, loadoutError, costOf, cardView, cardSpec, LOADOUT } from '../js/cards.js';
+import { CARDS, CARD_IDS, playerCards, grantSignature, loadoutError, costOf, cardView, cardSpec, LOADOUT } from '../js/cards.js';
 import { runPayload, fastMatch } from '../js/fastsim.js';
 import { runFull } from '../js/engine.ts';
 import { game } from './fit.mjs';
@@ -16,7 +16,7 @@ for (const t of W.teams) for (const id of t.starters) {
   const p = W.players[id], cs = playerCards(p), ov = overall(p);
   assert.ok(cs.length === (ov >= 70 ? 3 : 2), `${p.name} ${ov}: ${cs.length} cards`);
   assert.equal(CARDS[cs[0].id].role, p.role);
-  assert.ok(cs.filter(c => c.rarity === 'signature').length <= 1);
+  assert.ok(cs.every(c => c.rarity !== 'signature'), 'no Signature before any award');
   if (ov < 60) assert.ok(cs.every(c => c.rarity === 'common'));
   for (const c of cs) { const v = cardView(c); assert.ok(v.when && v.then && !/undefined|NaN/.test(v.when + v.then), `${c.id}: ${v.when} / ${v.then}`); }
 }
@@ -72,10 +72,22 @@ assert.ok(evs > 2000, `card events ${evs}`);
 assert.ok(withCards > without, `cards help in the fast engine: ${withCards} vs ${without}`);
 
 // Full engine: a loaded card fires and shows in the summary; the config replays it.
-const t1 = { ...a, cards: [cardSpec({ id: 'franchise', rarity: 'signature', slot: 3, pid: a.lineup[3].id })] };
+const t1 = { ...a, cards: [cardSpec({ id: 'long-game', rarity: 'common', slot: 3, pid: a.lineup[3].id })] };
 const full = runFull(t1, b, 3), fired = full.events.filter(e => e.type === 'card');
 assert.equal(fired.length, 1);
-assert.deepEqual([fired[0].id, fired[0].pid, fired[0].side], ['franchise', a.lineup[3].id, 0]);
+assert.deepEqual([fired[0].id, fired[0].pid, fired[0].side], ['long-game', a.lineup[3].id, 0]);
+
+// Award Signatures: one per player, the newest replaces the old; each one fires in some full-engine games.
+const sp = W.players[W.teams[0].starters[0]], n0 = playerCards(sp).length;
+grantSignature(sp, 'pillar-of-the-split'); grantSignature(sp, 'finals-poise');
+assert.deepEqual(playerCards(sp).filter(c => c.rarity === 'signature'), [{ id: 'finals-poise', rarity: 'signature' }]);
+assert.equal(playerCards(sp).length, n0 + 1);
+delete sp.sig;
+for (const id of CARD_IDS.filter(id => CARDS[id].award)) {
+  let n = 0;
+  for (let i = 0; i < 8; i++) { const [x, y] = game(0, i); n += runFull({ ...x, cards: [cardSpec({ id, rarity: 'signature', slot: 3, pid: x.lineup[3].id })] }, y, i + 1).events.some(e => e.type === 'card'); }
+  assert.ok(n > 0, `${id} never fired in 8 games`);
+}
 assert.equal(full.config.cards.blue.length, 1);
 assert.equal(runFull(a, b, 3).config.cards, undefined, 'no cards: no MatchConfig.cards');
 

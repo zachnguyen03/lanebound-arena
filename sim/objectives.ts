@@ -89,6 +89,10 @@ export function tickObjectives(
     } else if (r > 0 && b === 0) {
       if (p.owner !== "red") p.bar_red += capRate("red");
       p.bar_blue = Math.max(0, p.bar_blue - 1);
+    } else if (b > 0 && r > 0) {
+      // Contested: frozen, unless a card lets a side capture through it.
+      if (state.cards?.team.blue.contest && p.owner !== "blue") p.bar_blue += capRate("blue");
+      if (state.cards?.team.red.contest && p.owner !== "red") p.bar_red += capRate("red");
     } else if (b === 0 && r === 0) {
       p.bar_blue = Math.max(0, p.bar_blue - 1);
       p.bar_red = Math.max(0, p.bar_red - 1);

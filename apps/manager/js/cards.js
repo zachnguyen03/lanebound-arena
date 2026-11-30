@@ -76,33 +76,37 @@ export const CARDS = {
     trigger: { on: 'behind', x: 4 }, effects: [{ stat: 'taken', v: -0.15, ...T('owner', 60) }, { stat: 'tenacity', v: 0.5, ...T('owner', 60) }] },
   'giant-slayer': { name: 'Giant Slayer', cost: 1, tags: ['draft'], art: 'crosshair', sky: 'moss',
     trigger: { on: 'enemy_class', cls: 'Tank', n: 1 }, effects: [{ stat: 'vs_class', v: 0.15, cls: 'Tank', target: 'owner' }] },
-  // Signature cards (slot 3, one per player)
-  specialist: { name: 'Specialist', cost: 3, signature: true, tags: ['draft', 'scale'], art: 'holder', sky: 'forest',
-    trigger: { on: 'owner_champ' }, effects: [{ stat: 'dmg', v: 0.04, target: 'owner' }, { stat: 'cd', v: 0.06, target: 'owner' }] },
-  franchise: { name: 'Franchise', cost: 3, signature: true, tags: ['fight'], art: 'holder', sky: 'dusk',
-    trigger: { on: 'time', t: 60 }, effects: [{ stat: 'dmg', v: 0.05, ...T('owner', 90) }, { stat: 'taken', v: -0.05, ...T('owner', 90) }] },
+  // Signature cards: won with an award (grantSignature), one per player, the newest replaces the old (packages/career C-R-6).
+  'pillar-of-the-split': { name: 'Pillar of the Split', cost: 3, signature: true, award: 'Split MVP', tags: ['fight'], art: 'holder', sky: 'forest',
+    trigger: { on: 'fight', t: 90 }, effects: [{ stat: 'dmg', v: 0.4, ...T('owner', 45) }, { stat: 'taken', v: -0.15, ...T('owner', 45) }, { stat: 'dmg', v: 0.05, ...T('team', 45) }] },
+  'finals-poise': { name: 'Finals Poise', cost: 3, signature: true, award: 'Finals MVP', tags: ['comeback'], art: 'shield', sky: 'ember',
+    trigger: { on: 'first_capture', enemy: true }, effects: [{ stat: 'dmg', v: 0.16, ...T('team', 45) }] },
+  'crown-of-the-split': { name: 'Crown of the Split', cost: 3, signature: true, award: 'Split or Vernal title', tags: ['objective'], art: 'ward', sky: 'teal',
+    trigger: { on: 'first_capture' }, effects: [{ stat: 'dmg', v: 0.12, ...T('team', 45) }, { stat: 'contest', ...T('team', 45) }] },
+  'convergence-crown': { name: 'Convergence Crown', cost: 3, signature: true, award: 'Convergence title', tags: ['fight'], art: 'crosshair', sky: 'dusk',
+    trigger: { on: 'close', t: 120, x: 2 }, effects: [{ stat: 'dmg', v: 0.1, ...T('team', 45) }, { stat: 'respawn', v: 0.3, ...T('enemy', 45) }] },
 };
 export const CARD_IDS = Object.keys(CARDS);
 
-// ---------- Ownership (CARD_PLAN §8): role card, then trait › best attribute, a third card at 70+ ----------
+// ---------- Ownership (CARD_PLAN §8): role card, then trait › best attribute, a third card at 70+, plus an award Signature ----------
 const ROLE_CARDS = { Top: ['island-lord', 'stubborn'], Jungle: ['clear-speed', 'bounty-hunter'], Mid: ['triple-threat', 'called-shot'], Carry: ['hypercarry', 'second-wind'], Support: ['hold-the-line', 'peel'] };
 const TRAIT_CARD = { Aggressive: 'spoils-of-war', 'Hot-headed': 'blood-in-the-water', 'Clutch performer': 'never-say-die', Shotcaller: 'call-it', 'Team player': 'press-the-claim', 'Ice cold': 'dead-heat', Professional: 'long-game', Sharpshooter: 'closing-time' };
 const ATTR_CARDS = { aim: ['first-claim', 'triple-threat', 'giant-slayer'], reflexes: ['shake-it-off', 'unshakeable'], execution: ['executioner', 'closing-argument'], decision: ['can-opener', 'mage-hunter', 'giant-slayer', 'dead-heat'], positioning: ['last-stand', 'bloodthirst'], teamwork: ['press-the-claim'], aggression: ['spoils-of-war', 'blood-in-the-water', 'momentum'], resilience: ['long-game', 'unshakeable', 'hold-the-line'], clutch: ['never-say-die'] };
 const hash = s => [...s].reduce((h, ch) => (Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0), 2166136261);
 
-/** A player's cards: [{ id, rarity, champ? }]. Derived from role, traits, attributes and overall, so they change as the player does. */
+/** A player's cards: [{ id, rarity }]. Derived from role, traits, attributes and overall, so they change as the player does; p.sig is the award Signature. */
 export function playerCards(p) {
   const ov = overall(p), first = ROLE_CARDS[p.role][hash(p.id) % 2];
   const sources = [...p.traits.map(t => TRAIT_CARD[t]), ...[...ATTRS].sort((a, b) => p[b] - p[a]).flatMap(a => ATTR_CARDS[a])].filter(id => id && id !== first);
   const [second, third] = [...new Set(sources)];
-  const best = Object.entries(p.prof ?? {}).filter(([id]) => CHAMPS[id]?.roles.includes(p.role)).sort((a, b) => b[1] - a[1])[0];
   const rar = (isBest) => (ov >= 80 ? 'epic' : ov >= 70 ? (isBest ? 'epic' : 'rare') : ov >= 60 && isBest ? 'rare' : 'common');
   const out = [{ id: first, rarity: rar(false) }, { id: second, rarity: rar(true) }];
-  if (ov >= 80) out.push({ id: 'franchise', rarity: 'signature' });
-  else if (ov >= 75 && best?.[1] >= 1.1) out.push({ id: 'specialist', rarity: 'signature', champ: best[0] });
-  else if (ov >= 70) out.push({ id: third, rarity: rar(false) });
+  if (ov >= 70) out.push({ id: third, rarity: rar(false) });
+  if (p.sig) out.push({ id: p.sig, rarity: 'signature' });
   return out;
 }
+/** Award a Signature card: a player holds one, the newest award replaces the old. */
+export const grantSignature = (p, id) => { p.sig = id; };
 
 /** Every card a lineup brings: [{ key, pid, slot, ...held }]. key = pid:id, unique in a squad. */
 export const poolOf = players => players.flatMap((p, slot) => playerCards(p).map(c => ({ ...c, key: `${p.id}:${c.id}`, pid: p.id, slot })));
@@ -137,9 +141,9 @@ export function bestLoadout(pool, used = [], plan) {
 
 // ---------- Measured effects (apps/manager/test/card-fit.mjs; even teams, the card on one side) ----------
 // [fire rate, win-chance gain at Common, at Epic]: one slope per card fitted from both rarities (Epic = 1.6 x Common),
-// clamped to 0.5-2.5 points (Signature 0.5-4), since single measurements are +-4 points. Rare is interpolated.
+// clamped to 0.5-2.5 points, since single measurements are +-4 points. Rare is interpolated. Award Signatures: measured as is (1600 games, +-2.5).
 export const CARD_STATS = {
-  "island-lord": [0.6, 0.009, 0.015], "stubborn": [0.95, 0.011, 0.017], "clear-speed": [0.5, 0.02, 0.032], "bounty-hunter": [0.63, 0.015, 0.024], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "hypercarry": [0.8, 0.005, 0.008], "second-wind": [0.62, 0.016, 0.026], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "spoils-of-war": [0.51, 0.012, 0.019], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "press-the-claim": [0.99, 0.01, 0.017], "blood-in-the-water": [0.88, 0.008, 0.012], "dead-heat": [0.43, 0.019, 0.031], "long-game": [1.0, 0.013, 0.021], "closing-argument": [0.49, 0.019, 0.03], "last-stand": [0.3, 0.014, 0.022], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028], "giant-slayer": [0.82, 0.024, 0.038], "specialist": [1.0, 0.04, 0.04], "franchise": [1.0, 0.04, 0.04]
+  "island-lord": [0.6, 0.009, 0.015], "stubborn": [0.95, 0.011, 0.017], "clear-speed": [0.5, 0.02, 0.032], "bounty-hunter": [0.63, 0.015, 0.024], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "hypercarry": [0.8, 0.005, 0.008], "second-wind": [0.62, 0.016, 0.026], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "spoils-of-war": [0.51, 0.012, 0.019], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "press-the-claim": [0.99, 0.01, 0.017], "blood-in-the-water": [0.88, 0.008, 0.012], "dead-heat": [0.43, 0.019, 0.031], "long-game": [1.0, 0.013, 0.021], "closing-argument": [0.49, 0.019, 0.03], "last-stand": [0.3, 0.014, 0.022], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028], "giant-slayer": [0.82, 0.024, 0.038], "pillar-of-the-split": [1.0, 0.125, 0.125], "finals-poise": [0.5, 0.04, 0.04], "crown-of-the-split": [0.5, 0.015, 0.015], "convergence-crown": [0.27, 0.06, 0.06]
 };
 export function winGain(c) {
   const [, lo, hi] = CARD_STATS[c.id];
@@ -148,24 +152,20 @@ export function winGain(c) {
 
 // ---------- Sim spec ----------
 const scaleV = (e, m) => (e.v == null || e.stat === 'score' ? e : { ...e, v: +(e.v * m).toFixed(3) });
-/** Held card -> rarity-scaled effects (and the Specialist's champion). */
+/** Held card -> rarity-scaled effects. */
 function scaled(c) {
   const d = CARDS[c.id], m = RARITY[d.signature ? 'signature' : c.rarity].mult;
-  return { trigger: d.trigger.on === 'owner_champ' ? { ...d.trigger, champ: c.champ ?? 'huntress' } : d.trigger, effects: d.effects.map(e => scaleV(e, m)) };
+  return { trigger: d.trigger, effects: d.effects.map(e => scaleV(e, m)) };
 }
 /** Pool entry -> sim CardSpec (sim/cards.ts) plus the career fields the fast engine reads (rarity, pid). */
 export const cardSpec = c => ({ id: c.id, owner: SLOTS[c.slot], ...scaled(c), ...(CARDS[c.id].repeat ? { repeat: true } : {}), rarity: c.rarity, pid: c.pid });
 
 /** Draft-time hint for a loaded card: Live (draft trigger met), Dead (can't fire), or Likely with the measured fire rate. */
 export function triggerStatus(c, d, side) {
-  const tr = CARDS[c.id].trigger, theirs = d.picks[1 - side], mine = d.picks[side];
+  const tr = CARDS[c.id].trigger, theirs = d.picks[1 - side];
   if (tr.on === 'enemy_class') {
     const have = theirs.filter(id => id && CHAMPS[id].cls === tr.cls).length, open = theirs.filter(id => !id).length;
     return have >= tr.n ? 'Live' : have + open < tr.n ? 'Dead' : 'Pending';
-  }
-  if (tr.on === 'owner_champ') {
-    const champ = c.champ ?? 'huntress';
-    return mine[c.slot] === champ ? 'Live' : mine[c.slot] || d.bans.flat().includes(champ) || d.picks.flat().includes(champ) ? 'Dead' : 'Pending';
   }
   return `Likely · ${Math.round(CARD_STATS[c.id][0] * 100)}%`;
 }
@@ -175,27 +175,28 @@ export function triggerStatus(c, d, side) {
 export const GLOSSARY = {
   majority: 'Owning 2 of the 3 capture points. The majority holder scores 1 point every 15 s.',
   Repeat: 'Fires every time the trigger happens, not just once a game.',
+  teamfight: 'At least 2 champions from each side fighting within 8 tiles of each other.',
 };
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const pct = v => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
 const ROLE_OF = { top: 'Top', jungle: 'Jungle', mid: 'Mid', adc: 'Carry', support: 'Support' };
-function whenText(t, c) {
+function whenText(t) {
   switch (t.on) {
-    case 'first_capture': return 'We make the first capture';
+    case 'first_capture': return t.enemy ? 'The enemy makes the first capture' : 'We make the first capture';
     case 'majority': return 'We take the [[majority]]';
     case 'point_lost': return 'The enemy takes a point we held';
     case 'hold': return `We hold the [[majority]] for ${t.s} s`;
     case 'behind': return `We trail by ${t.x}+ points`;
     case 'ahead': return `We lead by ${t.x}+ points`;
-    case 'close': return `The score is within ${t.x} at ${clock(t.t)}`;
+    case 'close': return `The score is within ${t.x} points at ${clock(t.t)}`;
     case 'time': return `The clock reaches ${clock(t.t)}`;
     case 'first_blood': return t.us ? 'We draw first blood' : 'The enemy draws first blood';
     case 'kills': return `Holder reaches ${t.n} kills`;
     case 'deaths': return t.role ? `${t.enemy ? 'Their' : 'Our'} ${ROLE_OF[t.role]} has died${t.n > 1 ? ` ${t.n} times` : ''}` : `Holder has died ${t.n} times`;
     case 'multikill': return `An ally scores ${t.n} kills within 10 s`;
     case 'alive': return `Holder hasn't died by ${clock(t.t)}`;
+    case 'fight': return `Holder joins a [[teamfight]] after ${clock(t.t)}`;
     case 'enemy_class': return `The enemy drafts ${t.n}+ ${t.cls}s`;
-    case 'owner_champ': return `Holder plays ${CHAMPS[c.champ ?? 'huntress'].name}`;
   }
   return '';
 }
@@ -215,6 +216,7 @@ function effText(e) {
     case 'refund': return `refunds ${Math.round(e.v * 100)}% of cooldowns on each takedown`;
     case 'tenacity': return `suffers ${Math.round(e.v * 100)}% shorter crowd control`;
     case 'vs_class': return `${pct(e.v)} damage to ${e.cls}s`;
+    case 'contest': return 'captures through contested points';
     case 'tactic': return `switches to ${[e.tactic.preset && TACTIC[e.tactic.preset], e.tactic.aggression > 0 && 'aggressive', e.tactic.focus && `focus the enemy ${ROLE_OF[e.tactic.focus]}`].filter(Boolean).join(', ')}`;
   }
   return '';
@@ -236,7 +238,6 @@ function thenText(effects) {
 export function cardView(c) {
   const d = CARDS[c.id], rarity = d.signature ? 'signature' : c.rarity, R = RARITY[rarity], s = scaled(c);
   const targets = [...new Set(s.effects.map(e => (e.target === 'owner' ? 'holder' : e.target)))];
-  const name = c.id === 'specialist' ? `${CHAMPS[c.champ ?? 'huntress'].name} Specialist` : d.name;
-  return { ...d, id: c.id, name, rarity, R, lv: c.lv ?? 1, cost: costOf({ ...c, rarity }), effects: s.effects, targets,
-    when: whenText(d.trigger, c), then: thenText(s.effects) + (d.repeat ? '. [[Repeat]]' : '') };
+  return { ...d, id: c.id, rarity, R, lv: c.lv ?? 1, cost: costOf({ ...c, rarity }), effects: s.effects, targets,
+    when: whenText(d.trigger), then: thenText(s.effects) + (d.repeat ? '. [[Repeat]]' : '') };
 }

@@ -213,6 +213,7 @@ a.bx-wrap:hover .bx{border-color:var(--c-text)}
 .tc-signature .tc-rar,.tc-common .tc-rar{color:var(--c-dim)}
 .tc-rule{margin:6px 0 0;font-size:12px;line-height:1.4;color:var(--c-dim)}
 .tc-rule b{font:700 10px/1 var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--c-text);margin-right:4px}
+.tc-dense .tc-body{padding-top:7px} .tc-dense .tc-rule{margin-top:4px;font-size:11px;line-height:1.35} /* long rules text: keep the footer inside the fixed height */
 .tc-rule .kw{color:var(--c-text);text-decoration-color:var(--c-faint);text-underline-offset:2px;cursor:help}
 .tc-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border-top:1px solid var(--c-line);font-size:11px;color:var(--c-dim)}
 .tc-tags{display:flex;gap:4px}
