@@ -1,0 +1,185 @@
+{
+ "effect": "Stand Guard taunt (W)",
+ "champion": "Ostra",
+ "slug": "ostra-taunt",
+ "kind": "status",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Overhead taunt mark on each taunted enemy (ticks 2-11): two Hobb-style 2 px chevrons pointing AT Ostra; the engine mirrors the cell so they point toward her. The roster taunt-plate (champions/torun/vfx/taunt-plate.png) still shows on the status bar.",
+ "layers": {
+  "air": {
+   "files": {
+    "blue": "ostra-taunt-air-blue-1x.png",
+    "red": "ostra-taunt-air-red-1x.png"
+   },
+   "cell": [
+    22,
+    40
+   ],
+   "anchor": [
+    11,
+    38
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "apply",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      22,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "apply",
+     "phase_i": 1,
+     "rect": [
+      24,
+      1,
+      22,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "apply",
+     "phase_i": 2,
+     "rect": [
+      47,
+      1,
+      22,
+      40
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      70,
+      1,
+      22,
+      40
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      93,
+      1,
+      22,
+      40
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      116,
+      1,
+      22,
+      40
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 6,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      139,
+      1,
+      22,
+      40
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 7,
+     "phase": "off",
+     "phase_i": 0,
+     "rect": [
+      162,
+      1,
+      22,
+      40
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "off",
+     "phase_i": 1,
+     "rect": [
+      185,
+      1,
+      22,
+      40
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "off",
+     "phase_i": 2,
+     "rect": [
+      208,
+      1,
+      22,
+      40
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 960
+  }
+ },
+ "states": {
+  "apply": "once when applied",
+  "loop": "loop frames while the status lasts",
+  "off": "once when it ends or is cleansed"
+ }
+}

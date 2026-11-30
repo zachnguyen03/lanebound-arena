@@ -1,0 +1,532 @@
+{
+ "effect": "Anchor Drop (W)",
+ "champion": "Garrow",
+ "slug": "garrow-anchor-drop",
+ "kind": "self-aoe",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Self circle r2.0 (88x64 at 1x). Wind-up 5x48 ms: dashed team ring + sparse hollow-centre fill. Hit tick 3 (300 ms): zinc floor cracks radiate from the planted anchor (straight shank + straight T flukes, no curves = skill shape); cream impact + red-lead pin on struck units. Enemies get garrow-slow 35% for 1.5 s (ticks 3-17); Garrow gets garrow-zinc-shell for 2.5 s (ticks 3-27).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "garrow-anchor-drop-ground-blue-1x.png",
+    "red": "garrow-anchor-drop-ground-red-1x.png"
+   },
+   "cell": [
+    94,
+    70
+   ],
+   "anchor": [
+    47,
+    35
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      94,
+      70
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      96,
+      1,
+      94,
+      70
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      191,
+      1,
+      94,
+      70
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      286,
+      1,
+      94,
+      70
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      381,
+      1,
+      94,
+      70
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      476,
+      1,
+      94,
+      70
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      571,
+      1,
+      94,
+      70
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      666,
+      1,
+      94,
+      70
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      761,
+      1,
+      94,
+      70
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      856,
+      1,
+      94,
+      70
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      951,
+      1,
+      94,
+      70
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      1046,
+      1,
+      94,
+      70
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      1141,
+      1,
+      94,
+      70
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      1236,
+      1,
+      94,
+      70
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      1331,
+      1,
+      94,
+      70
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "linger",
+     "phase_i": 3,
+     "rect": [
+      1426,
+      1,
+      94,
+      70
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1520
+  },
+  "air": {
+   "files": {
+    "blue": "garrow-anchor-drop-air-blue-1x.png",
+    "red": "garrow-anchor-drop-air-red-1x.png"
+   },
+   "cell": [
+    26,
+    24
+   ],
+   "anchor": [
+    13,
+    20
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      26,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      28,
+      1,
+      26,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      55,
+      1,
+      26,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      82,
+      1,
+      26,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      109,
+      1,
+      26,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      136,
+      1,
+      26,
+      24
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      163,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      190,
+      1,
+      26,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      217,
+      1,
+      26,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      244,
+      1,
+      26,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      271,
+      1,
+      26,
+      24
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      298,
+      1,
+      26,
+      24
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      325,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      352,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      379,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1120
+  }
+ },
+ "template": {
+  "windup_ms": 48,
+  "windup_frames": 5,
+  "windup_loops": true,
+  "impact_ms": [
+   60,
+   100,
+   80,
+   80,
+   80,
+   90,
+   90
+  ],
+  "hit_frame": "impact f1",
+  "hit_ms_from_cast": 300,
+  "hit_tick": 3,
+  "ground_linger_ms": [
+   200,
+   200,
+   150,
+   150
+  ],
+  "air_linger_ms": [
+   100,
+   100,
+   100
+  ]
+ },
+ "mechanics": {
+  "radius_tiles": 2.0,
+  "hit_tick": 3,
+  "slow": 0.35,
+  "slow_ticks": [
+   3,
+   17
+  ],
+  "shield_ticks": [
+   3,
+   27
+  ]
+ }
+}

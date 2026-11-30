@@ -1,0 +1,139 @@
+{
+ "effect": "Breach arrival (R)",
+ "champion": "Garrow",
+ "slug": "garrow-breach-arrival",
+ "kind": "event",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Arrival tick 8 (800 ms). Impact f1 = the arrival tick. Stamp cracks at Garrow's feet + dashed team ring flash at r3.0 (132x96 at 1x) showing who gets the haste; allies inside get garrow-haste (+20% MS, ticks 8-32). Starts 60 ms before arrival.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "garrow-breach-arrival-ground-blue-1x.png",
+    "red": "garrow-breach-arrival-ground-red-1x.png"
+   },
+   "cell": [
+    138,
+    102
+   ],
+   "anchor": [
+    69,
+    51
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      138,
+      102
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      140,
+      1,
+      138,
+      102
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      279,
+      1,
+      138,
+      102
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      418,
+      1,
+      138,
+      102
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      557,
+      1,
+      138,
+      102
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      696,
+      1,
+      138,
+      102
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      835,
+      1,
+      138,
+      102
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 580
+  }
+ },
+ "timeline": "starts 740 ms after cast so impact f1 = 800 ms (tick 8)"
+}

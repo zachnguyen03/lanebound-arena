@@ -1,0 +1,192 @@
+{
+ "effect": "Breakwater (P)",
+ "champion": "Ostra",
+ "slug": "ostra-breakwater",
+ "kind": "status",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Self aura r2.0 (88x64 px at 1x outer, 176x128 at 2x). Shown ONLY while at least one ally champion stands inside. Pearl dashed 2 px rim + caster-team dashes + 4 pier stones (the skill shape). No fill (hollow) so it never hides feet. Mechanics (v1.3): Ostra and allies within 2.0 take 8% less damage from enemies more than 4.0 tiles away (all damage). Each reduced hit plays ostra-breakwater-splash on the protected unit (cosmetic cap once per 2.0 s per unit).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "ostra-breakwater-ground-blue-1x.png",
+    "red": "ostra-breakwater-ground-red-1x.png"
+   },
+   "cell": [
+    94,
+    70
+   ],
+   "anchor": [
+    47,
+    35
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "apply",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      94,
+      70
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "apply",
+     "phase_i": 1,
+     "rect": [
+      96,
+      1,
+      94,
+      70
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "apply",
+     "phase_i": 2,
+     "rect": [
+      191,
+      1,
+      94,
+      70
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      286,
+      1,
+      94,
+      70
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      381,
+      1,
+      94,
+      70
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      476,
+      1,
+      94,
+      70
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 6,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      571,
+      1,
+      94,
+      70
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 7,
+     "phase": "off",
+     "phase_i": 0,
+     "rect": [
+      666,
+      1,
+      94,
+      70
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "off",
+     "phase_i": 1,
+     "rect": [
+      761,
+      1,
+      94,
+      70
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "off",
+     "phase_i": 2,
+     "rect": [
+      856,
+      1,
+      94,
+      70
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 960
+  }
+ },
+ "states": {
+  "apply": "once when applied",
+  "loop": "loop frames while the status lasts",
+  "off": "once when it ends or is cleansed"
+ },
+ "mechanics": {
+  "radius_tiles": 2.0,
+  "far_tiles": 4.0,
+  "dr": 0.08,
+  "applies_to": "Ostra and allies within 2.0",
+  "distance": "source to damaged unit, when the damage applies"
+ }
+}

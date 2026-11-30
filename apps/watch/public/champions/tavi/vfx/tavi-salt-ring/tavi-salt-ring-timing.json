@@ -1,0 +1,810 @@
+{
+ "effect": "Salt Ring (W)",
+ "champion": "Tavi",
+ "slug": "tavi-salt-ring",
+ "kind": "field",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Circle at a point, range 5.0, r2.0 (88x64 at 1x), 1.5 s. Cast 0.3 s: wind-up 5x48 ms = salt POURED round the dashed team ring (the arc grows each frame) + a 60 ms bridge; LANDS on tick 3 (300 ms) = a solid salt rim + dashed crust inner ring, sparse team fill in the outer band only, drag lines inside (20% slow). PULSES on ticks 8 / 13 / 18 (800 / 1300 / 1800 ms): a ring of salt crystals flashes at the rim and steps inward on the next tick, each started on its tick, never a free loop; cream spark on struck units (air). The field is live on ticks 3-17 (1.5 s) and gone at 1800 ms; pulse 3 lands on tick 18, the end instant, and is drawn on the dissolving ring (2x2 dither) before the linger. Tick 3 (land) is rim + slow only, no damage.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "tavi-salt-ring-ground-blue-1x.png",
+    "red": "tavi-salt-ring-ground-red-1x.png"
+   },
+   "cell": [
+    98,
+    76
+   ],
+   "anchor": [
+    49,
+    39
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      98,
+      76
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      100,
+      1,
+      98,
+      76
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      199,
+      1,
+      98,
+      76
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      298,
+      1,
+      98,
+      76
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      397,
+      1,
+      98,
+      76
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "bridge",
+     "phase_i": 0,
+     "rect": [
+      496,
+      1,
+      98,
+      76
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "run",
+     "phase_i": 0,
+     "rect": [
+      595,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "run",
+     "phase_i": 1,
+     "rect": [
+      694,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "run",
+     "phase_i": 2,
+     "rect": [
+      793,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "run",
+     "phase_i": 3,
+     "rect": [
+      892,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "run",
+     "phase_i": 4,
+     "rect": [
+      991,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "run",
+     "phase_i": 5,
+     "rect": [
+      1090,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "run",
+     "phase_i": 6,
+     "rect": [
+      1189,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "run",
+     "phase_i": 7,
+     "rect": [
+      1288,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "run",
+     "phase_i": 8,
+     "rect": [
+      1387,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "run",
+     "phase_i": 9,
+     "rect": [
+      1486,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 16,
+     "phase": "run",
+     "phase_i": 10,
+     "rect": [
+      1585,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 17,
+     "phase": "run",
+     "phase_i": 11,
+     "rect": [
+      1684,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 18,
+     "phase": "run",
+     "phase_i": 12,
+     "rect": [
+      1783,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 19,
+     "phase": "run",
+     "phase_i": 13,
+     "rect": [
+      1882,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 20,
+     "phase": "run",
+     "phase_i": 14,
+     "rect": [
+      1981,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 21,
+     "phase": "end-pulse",
+     "phase_i": 0,
+     "rect": [
+      2080,
+      1,
+      98,
+      76
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 22,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      2179,
+      1,
+      98,
+      76
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 23,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      2278,
+      1,
+      98,
+      76
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 24,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      2377,
+      1,
+      98,
+      76
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 25,
+     "phase": "linger",
+     "phase_i": 3,
+     "rect": [
+      2476,
+      1,
+      98,
+      76
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 2600
+  },
+  "air": {
+   "files": {
+    "blue": "tavi-salt-ring-air-blue-1x.png",
+    "red": "tavi-salt-ring-air-red-1x.png"
+   },
+   "cell": [
+    26,
+    24
+   ],
+   "anchor": [
+    13,
+    20
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      26,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      28,
+      1,
+      26,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      55,
+      1,
+      26,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      82,
+      1,
+      26,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      109,
+      1,
+      26,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "bridge",
+     "phase_i": 0,
+     "rect": [
+      136,
+      1,
+      26,
+      24
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "run",
+     "phase_i": 0,
+     "rect": [
+      163,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "run",
+     "phase_i": 1,
+     "rect": [
+      190,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "run",
+     "phase_i": 2,
+     "rect": [
+      217,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "run",
+     "phase_i": 3,
+     "rect": [
+      244,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "run",
+     "phase_i": 4,
+     "rect": [
+      271,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "run",
+     "phase_i": 5,
+     "rect": [
+      298,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "run",
+     "phase_i": 6,
+     "rect": [
+      325,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "run",
+     "phase_i": 7,
+     "rect": [
+      352,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "run",
+     "phase_i": 8,
+     "rect": [
+      379,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "run",
+     "phase_i": 9,
+     "rect": [
+      406,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 16,
+     "phase": "run",
+     "phase_i": 10,
+     "rect": [
+      433,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 17,
+     "phase": "run",
+     "phase_i": 11,
+     "rect": [
+      460,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 18,
+     "phase": "run",
+     "phase_i": 12,
+     "rect": [
+      487,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 19,
+     "phase": "run",
+     "phase_i": 13,
+     "rect": [
+      514,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 20,
+     "phase": "run",
+     "phase_i": 14,
+     "rect": [
+      541,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 21,
+     "phase": "end-pulse",
+     "phase_i": 0,
+     "rect": [
+      568,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 22,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      595,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 23,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      622,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 24,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      649,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 2200
+  }
+ },
+ "template": null,
+ "hit_ms": [
+  800,
+  1300,
+  1800
+ ],
+ "timeline": {
+  "windup_ms": 48,
+  "windup_frames": 5,
+  "bridge_ms": 60,
+  "land_ms": 300,
+  "run_frame_ms": 100,
+  "last_run_frame_ms": 1800,
+  "linger_ms": [
+   200,
+   200,
+   150,
+   150
+  ]
+ },
+ "mechanics": {
+  "shape": "circle-point",
+  "range_tiles": 5.0,
+  "radius_tiles": 2.0,
+  "land_tick": 3,
+  "pulse_ticks": [
+   8,
+   13,
+   18
+  ],
+  "damage_on_land": false,
+  "live_ticks": [
+   3,
+   17
+  ],
+  "end_ms": 1800,
+  "last_pulse_on_end_tick": true,
+  "slow": 0.2
+ }
+}

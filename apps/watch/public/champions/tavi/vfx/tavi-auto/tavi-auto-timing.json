@@ -1,0 +1,52 @@
+{
+ "effect": "Tavi auto-attack projectile",
+ "champion": "Tavi",
+ "slug": "tavi-auto",
+ "kind": "auto-projectile",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "note": "salt clump with a crust fleck and a 2 px salt trail. One frame, drawn facing RIGHT = the travel direction: flip horizontally for leftward travel (no rotation; wave-1 precedent, e.g. maelis shard-left/right). Team-neutral: blue and red files are identical (no team pixel), so no swap. Spawns at the auto release and flies at the sim auto-missile speed (MISSILE_SPEED 18 tiles/s) to the target; on landing use the existing generic hit spark (impact cream is for the hit spark only). Absorbed by Fenwick Reed Curtain like any enemy ranged auto: play fenwick-reed-burst.",
+ "team_swap": "none (team-neutral)",
+ "clock": "single frame, held for the flight",
+ "layers": {
+  "air": {
+   "files": {
+    "blue": "tavi-auto-air-blue-1x.png",
+    "red": "tavi-auto-air-red-1x.png"
+   },
+   "cell": [
+    9,
+    6
+   ],
+   "anchor": [
+    4,
+    3
+   ],
+   "facing": "right",
+   "frames": [
+    {
+     "i": 0,
+     "phase": "flight",
+     "phase_i": 0,
+     "rect": [
+      0,
+      0,
+      9,
+      6
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    }
+   ]
+  }
+ },
+ "mechanics": {
+  "speed_tiles_per_s": 18.0,
+  "source": "sim MISSILE_SPEED"
+ },
+ "colours": {
+  "Z": "#E6E0D6",
+  "h": "#AAACA8"
+ },
+ "gold4_min": 29.3
+}
