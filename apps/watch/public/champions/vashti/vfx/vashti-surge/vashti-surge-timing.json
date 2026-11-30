@@ -1,0 +1,281 @@
+{
+ "effect": "Surge (W)",
+ "champion": "Vashti",
+ "slug": "vashti-surge",
+ "kind": "streak",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Dash 4 tiles (88 px) hook-first, then strike. Anchor = Vashti start foot; authored facing right, engine mirrors/rotates like other streaks. Ground: V-wake in silt + three team chevrons; air: spray at the front, hook-strike star at the end on f4.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "vashti-surge-ground-blue-1x.png",
+    "red": "vashti-surge-ground-red-1x.png"
+   },
+   "cell": [
+    116,
+    22
+   ],
+   "anchor": [
+    12,
+    11
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "dash",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      116,
+      22
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "dash",
+     "phase_i": 1,
+     "rect": [
+      118,
+      1,
+      116,
+      22
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "dash",
+     "phase_i": 2,
+     "rect": [
+      235,
+      1,
+      116,
+      22
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "dash",
+     "phase_i": 3,
+     "rect": [
+      352,
+      1,
+      116,
+      22
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      469,
+      1,
+      116,
+      22
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      586,
+      1,
+      116,
+      22
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      703,
+      1,
+      116,
+      22
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      820,
+      1,
+      116,
+      22
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 560
+  },
+  "air": {
+   "files": {
+    "blue": "vashti-surge-air-blue-1x.png",
+    "red": "vashti-surge-air-red-1x.png"
+   },
+   "cell": [
+    116,
+    40
+   ],
+   "anchor": [
+    12,
+    36
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "dash",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      116,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "dash",
+     "phase_i": 1,
+     "rect": [
+      118,
+      1,
+      116,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "dash",
+     "phase_i": 2,
+     "rect": [
+      235,
+      1,
+      116,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "dash",
+     "phase_i": 3,
+     "rect": [
+      352,
+      1,
+      116,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      469,
+      1,
+      116,
+      40
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      586,
+      1,
+      116,
+      40
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      703,
+      1,
+      116,
+      40
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      820,
+      1,
+      116,
+      40
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 560
+  }
+ }
+}

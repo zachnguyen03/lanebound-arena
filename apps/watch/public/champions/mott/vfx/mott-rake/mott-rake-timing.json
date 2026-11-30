@@ -1,0 +1,281 @@
+{
+ "effect": "Rake (W)",
+ "champion": "Mott",
+ "slug": "mott-rake",
+ "kind": "area",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Circle r1.4 = 62x44 px footprint at 1x, cast at range 1.8. Family: circle = team checker wash + rim with lt dots; hit = white rim flash + three peat furrows; air = three cream claw slashes. Frames match the rake anim (hit f4 = 200 ms = sim tick 2).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "mott-rake-ground-blue-1x.png",
+    "red": "mott-rake-ground-red-1x.png"
+   },
+   "cell": [
+    78,
+    60
+   ],
+   "anchor": [
+    39,
+    30
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "tele",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      78,
+      60
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "tele",
+     "phase_i": 1,
+     "rect": [
+      80,
+      1,
+      78,
+      60
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "tele",
+     "phase_i": 2,
+     "rect": [
+      159,
+      1,
+      78,
+      60
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "tele",
+     "phase_i": 3,
+     "rect": [
+      238,
+      1,
+      78,
+      60
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      317,
+      1,
+      78,
+      60
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      396,
+      1,
+      78,
+      60
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      475,
+      1,
+      78,
+      60
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      554,
+      1,
+      78,
+      60
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 560
+  },
+  "air": {
+   "files": {
+    "blue": "mott-rake-air-blue-1x.png",
+    "red": "mott-rake-air-red-1x.png"
+   },
+   "cell": [
+    76,
+    96
+   ],
+   "anchor": [
+    38,
+    68
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "tele",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      76,
+      96
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "tele",
+     "phase_i": 1,
+     "rect": [
+      78,
+      1,
+      76,
+      96
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "tele",
+     "phase_i": 2,
+     "rect": [
+      155,
+      1,
+      76,
+      96
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "tele",
+     "phase_i": 3,
+     "rect": [
+      232,
+      1,
+      76,
+      96
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      309,
+      1,
+      76,
+      96
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      386,
+      1,
+      76,
+      96
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      463,
+      1,
+      76,
+      96
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      540,
+      1,
+      76,
+      96
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 560
+  }
+ }
+}

@@ -1,0 +1,115 @@
+{
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "order": [
+  "idle",
+  "walk",
+  "attack",
+  "lash",
+  "ward",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 150,
+   "fps": 7,
+   "loop": true,
+   "note": "breath 1 px; crook on her back, hook behind the head"
+  },
+  "walk": {
+   "n": 6,
+   "ms": 110,
+   "fps": 9,
+   "loop": true,
+   "note": "steady stride"
+  },
+  "attack": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    83,
+    83,
+    100,
+    100
+   ],
+   "note": "thorn-seed flick from the hand; hit f2 = 200 ms (range 5.4, engine adds projectile travel)"
+  },
+  "lash": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 3,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    90,
+    90,
+    120
+   ],
+   "note": "Q Thornlash: 0.3 s cast = f0-f2; lash lands f3 = tick 3 (300 ms). Root 0.8 s if the target is within 2.5 tiles of a Wenna ally, else slow 35% 1.2 s"
+  },
+  "ward": {
+   "n": 5,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "note": "W Hedge Ward: 0.15 s cast -> ceil(1.5) = tick 2 (200 ms) = f2; Spellward 1.2 s + strong dispel"
+  },
+  "ult": {
+   "n": 8,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 4,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    150
+   ],
+   "note": "R Bramble Sanctuary: 0.35 s cast -> tick 4 (400 ms) = f4; heal + 20% DR 3 s, enemies slowed 30% 1.5 s"
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "note": "recoil, flash f1"
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "note": "kneels, crook falls flat; last frame holds"
+  }
+ }
+}

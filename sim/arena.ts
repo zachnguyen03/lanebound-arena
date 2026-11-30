@@ -186,7 +186,7 @@ export function zoneOccupants(units: UnitState[], c: Constants): UnitState[] {
   const cy = c.ZONE_CENTER[1]!;
   const out: UnitState[] = [];
   for (const u of units) {
-    if (!u.alive || isBanished(u.status)) continue;
+    if (!u.alive || u.is_decoy || isBanished(u.status)) continue;
     if (dist(u.x, u.y, cx, cy) <= c.ZONE_RADIUS + 1e-12) out.push(u);
   }
   return out;

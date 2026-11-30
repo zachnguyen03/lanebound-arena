@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { WatchShell } from "./components/WatchShell";
 import { LabShell } from "./components/lab/LabShell";
+import { WatchPhoneRoot } from "./phone/WatchPhoneRoot";
 
 type AppMode = "watch" | "lab";
 
@@ -14,6 +15,14 @@ export default function App() {
     [stagedOverrides],
   );
 
+  const desktopWatch = (
+    <WatchShell
+      stagedConstants={stagedOverrides}
+      onOpenLab={() => setMode("lab")}
+      dirty={dirty}
+    />
+  );
+
   return (
     <>
       {/* Keep Watch mounted (hidden) while Lab is open so a live match survives. */}
@@ -22,11 +31,7 @@ export default function App() {
         style={{ display: mode === "watch" ? "contents" : "none" }}
         aria-hidden={mode !== "watch"}
       >
-        <WatchShell
-          stagedConstants={stagedOverrides}
-          onOpenLab={() => setMode("lab")}
-          dirty={dirty}
-        />
+        <WatchPhoneRoot desktop={desktopWatch} />
       </div>
       {mode === "lab" ? (
         <LabShell

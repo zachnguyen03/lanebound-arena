@@ -1,0 +1,3087 @@
+{
+ "champion": "Wenna, Hedge-Layer",
+ "slug": "wenna",
+ "role": "Support",
+ "class": "Enchanter",
+ "faction": "Lowfen",
+ "lean": "Utility (peel / sustain)",
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "outline": "#0E1018",
+ "sheet": "sheets/wenna.png",
+ "note": "Blue faces right, red faces left. Blit at (round(sx)-9, round(sy)-23). Team tint only on the collar. Thorn crown with one dog-rose; crook slung on her back with the hook tucked behind the head.",
+ "animations_order": [
+  "idle",
+  "walk",
+  "attack",
+  "lash",
+  "ward",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 150,
+   "fps": 7,
+   "loop": true,
+   "note": "breath 1 px; crook on her back, hook behind the head"
+  },
+  "walk": {
+   "n": 6,
+   "ms": 110,
+   "fps": 9,
+   "loop": true,
+   "note": "steady stride"
+  },
+  "attack": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    83,
+    83,
+    100,
+    100
+   ],
+   "note": "thorn-seed flick from the hand; hit f2 = 200 ms (range 5.4, engine adds projectile travel)"
+  },
+  "lash": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 3,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    90,
+    90,
+    120
+   ],
+   "note": "Q Thornlash: 0.3 s cast = f0-f2; lash lands f3 = tick 3 (300 ms). Root 0.8 s if the target is within 2.5 tiles of a Wenna ally, else slow 35% 1.2 s"
+  },
+  "ward": {
+   "n": 5,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "note": "W Hedge Ward: 0.15 s cast -> ceil(1.5) = tick 2 (200 ms) = f2; Spellward 1.2 s + strong dispel"
+  },
+  "ult": {
+   "n": 8,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 4,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    150
+   ],
+   "note": "R Bramble Sanctuary: 0.35 s cast -> tick 4 (400 ms) = f4; heal + 20% DR 3 s, enemies slowed 30% 1.5 s"
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "note": "recoil, flash f1"
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "note": "kneels, crook falls flat; last frame holds"
+  }
+ },
+ "skills": {
+  "p": {
+   "name": "Hedgegrowth",
+   "shape": "ally buff: +10 PRes/MRes 3 s on warded or healed allies",
+   "file": "icons/p-hedgegrowth.png"
+  },
+  "q": {
+   "anim": "lash",
+   "name": "Thornlash",
+   "shape": "line 6.5 x 0.5: slow 35% 1.2 s, or root 0.8 s if the target is within 2.5 of a Wenna ally",
+   "file": "icons/q-thornlash.png"
+  },
+  "w": {
+   "anim": "ward",
+   "name": "Hedge Ward",
+   "shape": "ally range 6.5: Spellward 1.2 s + strong dispel",
+   "file": "icons/w-hedge-ward.png"
+  },
+  "r": {
+   "anim": "ult",
+   "name": "Bramble Sanctuary",
+   "shape": "circle r2.6 at ally point (range 7): heal + 20% DR 3 s; enemies slowed 30% 1.5 s",
+   "file": "icons/r-bramble-sanctuary.png"
+  }
+ },
+ "animations": {
+  "idle": {
+   "blue-right": {
+    "n": 4,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       1,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       1,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       1,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       1,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     }
+    ]
+   },
+   "blue-left": {
+    "n": 4,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       201,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       201,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       201,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       201,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     }
+    ]
+   },
+   "red-right": {
+    "n": 4,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       401,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       401,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       401,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       401,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     }
+    ]
+   },
+   "red-left": {
+    "n": 4,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       601,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       601,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       601,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       601,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     }
+    ]
+   }
+  },
+  "walk": {
+   "blue-right": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       26,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       26,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       26,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       26,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       26,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       26,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     }
+    ]
+   },
+   "blue-left": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       226,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       226,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       226,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       226,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       226,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       226,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     }
+    ]
+   },
+   "red-right": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       426,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       426,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       426,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       426,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       426,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       426,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     }
+    ]
+   },
+   "red-left": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       626,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       626,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       626,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       626,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       626,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       626,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 110
+     }
+    ]
+   }
+  },
+  "attack": {
+   "blue-right": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       51,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       51,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       51,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 83
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       51,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       51,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       51,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     }
+    ]
+   },
+   "blue-left": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       251,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       251,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       251,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 83
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       251,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       251,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       251,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     }
+    ]
+   },
+   "red-right": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       451,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       451,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       451,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 83
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       451,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       451,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       451,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     }
+    ]
+   },
+   "red-left": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       651,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       651,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       651,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 83
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       651,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       651,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       651,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     }
+    ]
+   }
+  },
+  "lash": {
+   "blue-right": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       76,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       76,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       76,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       76,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 90
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       76,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 90
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       76,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 120
+     }
+    ]
+   },
+   "blue-left": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       276,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       276,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       276,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       276,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 90
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       276,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 90
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       276,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 120
+     }
+    ]
+   },
+   "red-right": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       476,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       476,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       476,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       476,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 90
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       476,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 90
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       476,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 120
+     }
+    ]
+   },
+   "red-left": {
+    "n": 6,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       676,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       676,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       676,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       676,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 90
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       676,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 90
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       676,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 120
+     }
+    ]
+   }
+  },
+  "ward": {
+   "blue-right": {
+    "n": 5,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       101,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       101,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       101,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       101,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       101,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     }
+    ]
+   },
+   "blue-left": {
+    "n": 5,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       301,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       301,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       301,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       301,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       301,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     }
+    ]
+   },
+   "red-right": {
+    "n": 5,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       501,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       501,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       501,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       501,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       501,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     }
+    ]
+   },
+   "red-left": {
+    "n": 5,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       701,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       701,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       701,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       701,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       701,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     }
+    ]
+   }
+  },
+  "ult": {
+   "blue-right": {
+    "n": 8,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       126,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       126,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       126,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       126,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       126,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 100
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       126,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 6,
+      "rect": [
+       115,
+       126,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 7,
+      "rect": [
+       134,
+       126,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     }
+    ]
+   },
+   "blue-left": {
+    "n": 8,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       326,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       326,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       326,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       326,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       326,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 100
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       326,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 6,
+      "rect": [
+       115,
+       326,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 7,
+      "rect": [
+       134,
+       326,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     }
+    ]
+   },
+   "red-right": {
+    "n": 8,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       526,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       526,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       526,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       526,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       526,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 100
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       526,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 6,
+      "rect": [
+       115,
+       526,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 7,
+      "rect": [
+       134,
+       526,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     }
+    ]
+   },
+   "red-left": {
+    "n": 8,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       726,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       726,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       726,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       726,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       726,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": true,
+      "ms": 100
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       726,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 6,
+      "rect": [
+       115,
+       726,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 100
+     },
+     {
+      "i": 7,
+      "rect": [
+       134,
+       726,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 150
+     }
+    ]
+   }
+  },
+  "hit": {
+   "blue-right": {
+    "n": 3,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       151,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       151,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       151,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     }
+    ]
+   },
+   "blue-left": {
+    "n": 3,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       351,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       351,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       351,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     }
+    ]
+   },
+   "red-right": {
+    "n": 3,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       551,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       551,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       551,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     }
+    ]
+   },
+   "red-left": {
+    "n": 3,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       751,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       751,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       751,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 83
+     }
+    ]
+   }
+  },
+  "death": {
+   "blue-right": {
+    "n": 8,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       176,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       176,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       176,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       176,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       176,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       176,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 6,
+      "rect": [
+       115,
+       176,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 7,
+      "rect": [
+       134,
+       176,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     }
+    ]
+   },
+   "blue-left": {
+    "n": 8,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       376,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       376,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       376,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       376,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       376,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       376,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 6,
+      "rect": [
+       115,
+       376,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 7,
+      "rect": [
+       134,
+       376,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     }
+    ]
+   },
+   "red-right": {
+    "n": 8,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       576,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       576,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       576,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       576,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       576,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       576,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 6,
+      "rect": [
+       115,
+       576,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 7,
+      "rect": [
+       134,
+       576,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     }
+    ]
+   },
+   "red-left": {
+    "n": 8,
+    "frames": [
+     {
+      "i": 0,
+      "rect": [
+       1,
+       776,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 1,
+      "rect": [
+       20,
+       776,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 2,
+      "rect": [
+       39,
+       776,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 3,
+      "rect": [
+       58,
+       776,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 4,
+      "rect": [
+       77,
+       776,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 5,
+      "rect": [
+       96,
+       776,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 6,
+      "rect": [
+       115,
+       776,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     },
+     {
+      "i": 7,
+      "rect": [
+       134,
+       776,
+       18,
+       24
+      ],
+      "anchor": [
+       9,
+       23
+      ],
+      "hit": false,
+      "ms": 125
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,141 @@
+{
+ "effect": "Skip Shot ricochet (Q)",
+ "champion": "Pell",
+ "slug": "pell-skip-shot-ricochet",
+ "kind": "line",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Bounce from the first target to the nearest enemy within 3 tiles (66 px at 1x), 60% damage, same tick as the main hit (travel 0). Anchor = first target foot; authored facing right, engine rotates toward the bounce target and crops at it. Smaller star than the main hit.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "pell-skip-shot-ricochet-ground-blue-1x.png",
+    "red": "pell-skip-shot-ricochet-ground-red-1x.png"
+   },
+   "cell": [
+    90,
+    22
+   ],
+   "anchor": [
+    8,
+    11
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      90,
+      22
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      92,
+      1,
+      90,
+      22
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      183,
+      1,
+      90,
+      22
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 300
+  },
+  "air": {
+   "files": {
+    "blue": "pell-skip-shot-ricochet-air-blue-1x.png",
+    "red": "pell-skip-shot-ricochet-air-red-1x.png"
+   },
+   "cell": [
+    90,
+    30
+   ],
+   "anchor": [
+    8,
+    29
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      90,
+      30
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      92,
+      1,
+      90,
+      30
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      183,
+      1,
+      90,
+      30
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 300
+  }
+ }
+}

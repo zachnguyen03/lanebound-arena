@@ -1,0 +1,309 @@
+{
+ "effect": "Riptide Spin (Q)",
+ "champion": "Vashti",
+ "slug": "vashti-riptide-spin",
+ "kind": "area-self",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "One-shot arc: self-centred circle r2.0 = 88x64 at 1x, single damage instance on f2. Anchor = Vashti foot; follows her for its 0.9 s. Ground: telegraph, then a silt water band with foam crest and swirl; air: one hooked cream arc sweep over the front, then spray. Frames match the spin anim (hit f2).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "vashti-riptide-spin-ground-blue-1x.png",
+    "red": "vashti-riptide-spin-ground-red-1x.png"
+   },
+   "cell": [
+    104,
+    80
+   ],
+   "anchor": [
+    52,
+    40
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "tele",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      104,
+      80
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "tele",
+     "phase_i": 1,
+     "rect": [
+      106,
+      1,
+      104,
+      80
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      211,
+      1,
+      104,
+      80
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      316,
+      1,
+      104,
+      80
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      421,
+      1,
+      104,
+      80
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      526,
+      1,
+      104,
+      80
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      631,
+      1,
+      104,
+      80
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      736,
+      1,
+      104,
+      80
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      841,
+      1,
+      104,
+      80
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      946,
+      1,
+      104,
+      80
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 930
+  },
+  "air": {
+   "files": {
+    "blue": "vashti-riptide-spin-air-blue-1x.png",
+    "red": "vashti-riptide-spin-air-red-1x.png"
+   },
+   "cell": [
+    110,
+    120
+   ],
+   "anchor": [
+    55,
+    80
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "tele",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      110,
+      120
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "tele",
+     "phase_i": 1,
+     "rect": [
+      112,
+      1,
+      110,
+      120
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      223,
+      1,
+      110,
+      120
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      334,
+      1,
+      110,
+      120
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      445,
+      1,
+      110,
+      120
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      556,
+      1,
+      110,
+      120
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      667,
+      1,
+      110,
+      120
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      778,
+      1,
+      110,
+      120
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 630
+  }
+ }
+}

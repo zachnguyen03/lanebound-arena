@@ -1,0 +1,225 @@
+{
+ "effect": "Floodgate collapse on Lock (R)",
+ "champion": "Vashti",
+ "slug": "vashti-floodgate-collapse",
+ "kind": "ult-break",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Plays the moment any Lock lands on Vashti during Floodgate; remaining pulses are lost. The band rushes inward, the gate posts fall flat, a splash column bursts at her feet, and a sprung brass lock pops over her head. Starts on the Lock tick; hit (collapse burst) on f1 at +100 ms (next sim tick).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "vashti-floodgate-collapse-ground-blue-1x.png",
+    "red": "vashti-floodgate-collapse-ground-red-1x.png"
+   },
+   "cell": [
+    122,
+    92
+   ],
+   "anchor": [
+    61,
+    46
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "collapse",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      122,
+      92
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "collapse",
+     "phase_i": 1,
+     "rect": [
+      124,
+      1,
+      122,
+      92
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "collapse",
+     "phase_i": 2,
+     "rect": [
+      247,
+      1,
+      122,
+      92
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "collapse",
+     "phase_i": 3,
+     "rect": [
+      370,
+      1,
+      122,
+      92
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "collapse",
+     "phase_i": 4,
+     "rect": [
+      493,
+      1,
+      122,
+      92
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "collapse",
+     "phase_i": 5,
+     "rect": [
+      616,
+      1,
+      122,
+      92
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 610
+  },
+  "air": {
+   "files": {
+    "blue": "vashti-floodgate-collapse-air-blue-1x.png",
+    "red": "vashti-floodgate-collapse-air-red-1x.png"
+   },
+   "cell": [
+    132,
+    136
+   ],
+   "anchor": [
+    66,
+    88
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "collapse",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "collapse",
+     "phase_i": 1,
+     "rect": [
+      134,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "collapse",
+     "phase_i": 2,
+     "rect": [
+      267,
+      1,
+      132,
+      136
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "collapse",
+     "phase_i": 3,
+     "rect": [
+      400,
+      1,
+      132,
+      136
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "collapse",
+     "phase_i": 4,
+     "rect": [
+      533,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "collapse",
+     "phase_i": 5,
+     "rect": [
+      666,
+      1,
+      132,
+      136
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 610
+  }
+ }
+}

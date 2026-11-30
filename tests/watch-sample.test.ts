@@ -21,7 +21,7 @@ describe("bundled Watch sample", () => {
     expect(jsonl).toBe(built.jsonl);
     expect(meta).toBe(built.meta);
     expect(built.digest).toBe(
-      "7e6516f4fad170ab9893de7d8a225271c42b19d837a5dfedefeda6bdd97aee1f",
+      "5236bbfb2ab9b1d20c79b6bbd23e8fddbd6783e5aec2a9790ff6fa9ced651522",
     );
   });
 });

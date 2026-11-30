@@ -1,0 +1,127 @@
+{
+  "vashti-blue": {
+    "file": "vashti-blue.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "vashti-red": {
+    "file": "vashti-red.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "ivo-blue": {
+    "file": "ivo-blue.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "ivo-red": {
+    "file": "ivo-red.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "mott-blue": {
+    "file": "mott-blue.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "mott-red": {
+    "file": "mott-red.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "pell-blue": {
+    "file": "pell-blue.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "pell-red": {
+    "file": "pell-red.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "hobb-blue": {
+    "file": "hobb-blue.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "hobb-red": {
+    "file": "hobb-red.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "wenna-blue": {
+    "file": "wenna-blue.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "wenna-red": {
+    "file": "wenna-red.jsonl",
+    "casts": {
+      "Q": 5,
+      "W": 25,
+      "R": 45
+    }
+  },
+  "ivo-twofaces": {
+    "file": "ivo-twofaces.jsonl",
+    "ticks": {
+      "R": 5,
+      "faces": 10
+    }
+  },
+  "status-stack": {
+    "file": "status-stack.jsonl",
+    "ticks": {
+      "stack": 14
+    }
+  },
+  "hobb-decoy": {
+    "file": "hobb-decoy.jsonl",
+    "ticks": {
+      "W": 5,
+      "R": 25,
+      "decoy": 8
+    }
+  },
+  "wenna-root": {
+    "file": "wenna-root.jsonl",
+    "ticks": {
+      "R": 5,
+      "Q": 20,
+      "root": 23
+    }
+  }
+}

@@ -7,7 +7,7 @@ import {
 } from "./champ-atlas";
 import { sortDrawItems } from "./draw-order";
 import { ARENA_INTRINSIC } from "./hud-layout";
-import { renderVfx, ultShakeAt } from "./render-vfx";
+import { renderVfx, renderWave1StripPass, ultShakeAt } from "./render-vfx";
 import { padGroundPx } from "./spawn";
 import { renderUltPass, type SanctuaryRect } from "./ult-vfx";
 import type { MatchViewState, UnitView } from "./types";
@@ -88,6 +88,8 @@ export interface RenderArenaOpts {
   overlays?: boolean;
   /** Skill cast VFX from atlas art. Default on. */
   vfx?: boolean;
+  /** Status-icon row scale (handoff §5). */
+  artScale?: 1 | 2;
 }
 
 /**
@@ -162,7 +164,11 @@ export function renderArena(
 
   // Signature ult ground layers (and Helvar air-back) sit under the bodies.
   const sanctuaries = sanctuaryRects(assets);
-  if (showVfx) renderUltPass(ctx, assets.ults, state, "ground", sanctuaries);
+  if (showVfx) {
+    renderUltPass(ctx, assets.ults, state, "ground", sanctuaries);
+    // Wave-1 skill ground strips under bodies.
+    renderWave1StripPass(ctx, assets, state, "ground");
+  }
 
   const units = Object.values(state.units);
   const items = sortDrawItems([
@@ -293,7 +299,7 @@ export function renderArena(
   // (status plates last, so ult CC plates stay on top).
   if (showVfx) {
     renderUltPass(ctx, assets.ults, state, "air", sanctuaries);
-    renderVfx(ctx, assets, state, { height: H });
+    renderVfx(ctx, assets, state, { height: H, artScale: opts.artScale });
   }
 
   ctx.restore();
@@ -328,14 +334,20 @@ function findClip(
   const aliases: Record<string, string[]> = {
     move: ["move", "walk"],
     walk: ["walk", "move"],
-    cast: ["cast", "skill"],
-    skill: ["skill", "cast"],
+    cast: ["cast", "skill", "spawn"],
+    skill: ["skill", "cast", "spawn"],
     dash: ["dash", "skill", "cast"],
     attack: ["attack"],
+    death: ["death", "burst"],
   };
   const names = aliases[name] ?? [name];
+  const teamOnly = variant.includes("-") ? variant.split("-")[0]! : variant;
   for (const n of names) {
-    const clip = animations[n]?.[variant];
+    const clip =
+      animations[n]?.[variant] ??
+      animations[n]?.[teamOnly] ??
+      animations[n]?.[`${teamOnly}-right`] ??
+      animations[n]?.[`${teamOnly}-left`];
     if (clip && clip.frames.length > 0) return clip;
   }
   return undefined;

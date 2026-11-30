@@ -1,0 +1,169 @@
+{
+ "effect": "Lights Out leap (R)",
+ "champion": "Mott",
+ "slug": "mott-lights-out-leap",
+ "kind": "streak",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Leap trail for Lights Out, 5.5 tiles (121 px). Plays on ult anim f4-f5 (300-400 ms, inside the 0.4 s windup), then fades; the clamp itself is mott-lights-out. Soot drag lines (not reed) mark it as the ult.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "mott-lights-out-leap-ground-blue-1x.png",
+    "red": "mott-lights-out-leap-ground-red-1x.png"
+   },
+   "cell": [
+    149,
+    20
+   ],
+   "anchor": [
+    12,
+    10
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "leap",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      149,
+      20
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "leap",
+     "phase_i": 1,
+     "rect": [
+      151,
+      1,
+      149,
+      20
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "leap",
+     "phase_i": 2,
+     "rect": [
+      301,
+      1,
+      149,
+      20
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "leap",
+     "phase_i": 3,
+     "rect": [
+      451,
+      1,
+      149,
+      20
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 260
+  },
+  "air": {
+   "files": {
+    "blue": "mott-lights-out-leap-air-blue-1x.png",
+    "red": "mott-lights-out-leap-air-red-1x.png"
+   },
+   "cell": [
+    149,
+    40
+   ],
+   "anchor": [
+    12,
+    36
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "leap",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      149,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "leap",
+     "phase_i": 1,
+     "rect": [
+      151,
+      1,
+      149,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "leap",
+     "phase_i": 2,
+     "rect": [
+      301,
+      1,
+      149,
+      40
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "leap",
+     "phase_i": 3,
+     "rect": [
+      451,
+      1,
+      149,
+      40
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 260
+  }
+ }
+}
