@@ -1203,36 +1203,47 @@ function blitWave1Layer(
     ay *= 2;
   }
   // Integer nearest-neighbour only. Base: 2× of 1× art (or 1× of native 2×).
-  // Kit footprint: diameter ≈ 2·r tiles; min on-screen dim 48 px.
+  // Kit footprint upscale ONLY when the strip carries a kit radius (AoE rings).
+  // radius=0 thin lines / walls / leashes stay at authored integer scale —
+  // a blanket min-48 used to fatten Fenwick's reed ground into a full-width bar.
   // Draw authored pixels once — no opacity reinforce / self-composite.
   const base = use2x ? 1 : VFX_SCALE;
+  const orient = opts.orient ?? "none";
   const kitRadius = opts.kitRadius ?? 0;
-  const kitMin = kitRadius > 0
-    ? Math.max(48, Math.ceil(2 * kitRadius * Math.min(TILE_W, TILE_H)))
-    : 48;
   let scale = base;
-  if (Math.min(sw, sh) * scale < kitMin) {
-    scale = Math.max(scale, Math.ceil(kitMin / Math.min(sw, sh)));
+  if (kitRadius > 0) {
+    const kitMin = Math.max(48, Math.ceil(2 * kitRadius * Math.min(TILE_W, TILE_H)));
+    if (Math.min(sw, sh) * scale < kitMin) {
+      scale = Math.max(scale, Math.ceil(kitMin / Math.min(sw, sh)));
+    }
   }
   const dw = sw * scale;
   const dh = sh * scale;
 
-  const orient = opts.orient ?? "none";
   let angle = 0;
   let mirrorX = false;
-  if (
-    (orient === "along-aim" || orient === "toward-aim" || orient === "wall-ground") &&
+  if (orient === "wall-ground" && opts.wallRotate) {
+    // Foot is the wall centre (aim). Tangent is perpendicular to caster → centre.
+    const fromX = opts.sourcePx ?? opts.aimPx;
+    const fromY = opts.sourcePy ?? opts.aimPy;
+    if (fromX != null && fromY != null) {
+      const dx = footX - fromX;
+      const dy = footY - fromY;
+      if (Math.hypot(dx, dy) > 0.5) {
+        angle = Math.atan2(dy, dx) + Math.PI / 2;
+      }
+    }
+  } else if (
+    (orient === "along-aim" || orient === "toward-aim") &&
     opts.aimPx != null &&
     opts.aimPy != null
   ) {
     const dx = opts.aimPx - footX;
     const dy = opts.aimPy - footY;
     if (Math.hypot(dx, dy) > 0.5) {
-      angle = Math.atan2(dy, dx);
-      if (orient === "wall-ground" && opts.wallRotate) {
-        // Wall is perpendicular to caster → point.
-        angle += Math.PI / 2;
-      }
+      // along-aim: authored +X points at aim (hook / streak).
+      // toward-aim: authored faces left (−X) — point −X at aim (tavi-caged / ves-drift).
+      angle = Math.atan2(dy, dx) + (orient === "toward-aim" ? Math.PI : 0);
     }
   }
   if (
@@ -1348,8 +1359,22 @@ export function renderWave1StripPass(
     }
 
     const orient = s.orient ?? "none";
+    // Wall centre sits on aim; still need the caster for wall tangent.
+    if (orient === "wall-ground" && (sourcePx == null || sourcePy == null)) {
+      const caster = state.units[s.unitId as keyof typeof state.units] as
+        | UnitView
+        | undefined;
+      if (caster) {
+        const sp = world(caster.x, caster.y);
+        sourcePx = sp.px;
+        sourcePy = sp.py;
+      }
+    }
+    // Kit footprint upscale is for ground rings only — air accents are tiny
+    // authored cells (often 26×24); feeding them kitRadius fattened them into
+    // huge grey blocks over AoE casts (tavi R cage, ves eye, reed-ring, etc.).
     blitWave1Layer(ctx, assets, s.champ, s.team, L, px, py, elapsedMs, {
-      kitRadius: s.radius ?? 0,
+      kitRadius: layer === "ground" ? (s.radius ?? 0) : 0,
       orient,
       aimPx: aim?.px,
       aimPy: aim?.py,

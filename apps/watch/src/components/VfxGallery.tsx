@@ -76,31 +76,34 @@ function buildEngines(assets: WatchAssets): ReplayEngine[] {
     c.blue = { ...c.blue, picks: picks.slice() };
     return c;
   });
-  // Solo matches: alternate blue/red, scripted Q/W/R at L7 in melee range.
-  const wave2 = WAVE2_CHAMPS.map((champ, i) => {
-    const c = canonicalConfig(20261210 + i);
-    const team = i % 2 === 0 ? "blue" : "red";
-    const picks = ["huntress", "sedge", champ, "ysol", "saelo"];
-    if (team === "blue") c.blue = { ...c.blue, picks: picks.slice() };
-    else c.red = { ...c.red, picks: picks.slice() };
-    const mid = `${team}:mid` as import("@sim/types").UnitId;
-    const foe = (team === "blue" ? "red:mid" : "blue:mid") as import("@sim/types").UnitId;
-    const ally = `${team}:adc` as import("@sim/types").UnitId;
-    c.unit_overrides = {
-      [mid]: { champ, level: 7, spawn_shield_until: 0, x: 12.8, y: 8, auto_next_start_t: 999 },
-      [foe]: { level: 7, spawn_shield_until: 0, x: 14.0, y: 8, hp: 9000, auto_next_start_t: 999 },
-      [ally]: { level: 7, spawn_shield_until: 0, x: 12.0, y: 8.4, auto_next_start_t: 999 },
-    };
-    // Hold the dummy so Q knockbacks cannot walk them out of W/R range.
-    c.scripted_motor = {
-      [foe]: { waypoints: [{ x: 14, y: 8 }], hold_at_end: true },
-    };
-    c.scripted_casts = wave2SoloCasts(team, champ);
-    c.forced_clock_end = true;
-    c.constants = { ...(c.constants ?? {}), MATCH_T: 12 };
-    c.ai_enabled = false;
-    return c;
-  });
+  // Solo matches per champ × team so gallery / proof shots cover blue and red.
+  const wave2: import("@sim/types").MatchConfig[] = [];
+  let seed = 20261210;
+  for (const champ of WAVE2_CHAMPS) {
+    for (const team of ["blue", "red"] as const) {
+      const c = canonicalConfig(seed++);
+      const picks = ["huntress", "sedge", champ, "ysol", "saelo"];
+      if (team === "blue") c.blue = { ...c.blue, picks: picks.slice() };
+      else c.red = { ...c.red, picks: picks.slice() };
+      const mid = `${team}:mid` as import("@sim/types").UnitId;
+      const foe = (team === "blue" ? "red:mid" : "blue:mid") as import("@sim/types").UnitId;
+      const ally = `${team}:adc` as import("@sim/types").UnitId;
+      c.unit_overrides = {
+        [mid]: { champ, level: 7, spawn_shield_until: 0, x: 12.8, y: 8, auto_next_start_t: 999 },
+        [foe]: { level: 7, spawn_shield_until: 0, x: 14.0, y: 8, hp: 9000, auto_next_start_t: 999 },
+        [ally]: { level: 7, spawn_shield_until: 0, x: 12.0, y: 8.4, auto_next_start_t: 999 },
+      };
+      // Hold the dummy so Q knockbacks cannot walk them out of W/R range.
+      c.scripted_motor = {
+        [foe]: { waypoints: [{ x: 14, y: 8 }], hold_at_end: true },
+      };
+      c.scripted_casts = wave2SoloCasts(team, champ);
+      c.forced_clock_end = true;
+      c.constants = { ...(c.constants ?? {}), MATCH_T: 12 };
+      c.ai_enabled = false;
+      wave2.push(c);
+    }
+  }
   return [a, b, ...wave1, ...wave2].map((c) => new ReplayEngine(runFromConfig(c).result.events, known));
 }
 
@@ -203,7 +206,8 @@ export function VfxGallery() {
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(0.5);
   const [only, setOnly] = useState(true);
-  const [hitbox, setHitbox] = useState(true);
+  /** Debug kit hitbox — off by default so gallery matches shipped Watch. */
+  const [hitbox, setHitbox] = useState(false);
   const [rel, setRel] = useState(0); // seconds since window start
   const [, bump] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
