@@ -169,7 +169,7 @@ function newCareer(region) {
   if (!pending) { pending = createWorld(); newSeason(pending); }
   const W = pending;
   if (!region) {
-    app.innerHTML = `<main class="focus"><div class="focus-head"><span class="caps">New career · step 1 of 2</span><h1 class="disp">Choose a region</h1><p class="dim">Each region has a top league, the Crown Challengers (Tier 2) and the Open Circuit. Finish high to qualify for the Vernal Invitational (May) and the Grand Convergence (October).</p></div>
+    app.innerHTML = `<main class="focus"><div class="focus-head"><span class="caps">New career · step 1 of 2</span><h1 class="disp">Choose a league</h1><p class="dim">Each region has a top league plus Challengers and Academy tiers. Finish high to qualify for the Vernal Invitational (May) and the Grand Convergence (October).</p></div>
       <div class="region-grid">${REGIONS.map(r => { const info = REGION_INFO[r], top = leagueTeams(W, r, 0); return `<a class="card region" href="#/new/${encodeURIComponent(r)}"><div class="ch"><h3>${esc(info.league)}</h3><span class="pill">${top.length} clubs</span></div><div class="pad-s"><p class="dim">${esc(info.blurb)}</p><div class="kv"><span>Sponsor market</span><b>${'●'.repeat(Math.round(info.sponsor * 3))}</b></div><div class="kv"><span>Talent</span><b>${'●'.repeat(Math.round(info.talent * 3))}</b></div><div class="kv"><span>Grand Convergence spots</span><b>${{ 'Eastern Crown': 4, 'Jade Delta': 4, Westmark: 3, Frontier: 2, Sunward: 2 }[r]}</b></div></div></a>`; }).join('')}</div>
       <div class="focus-foot"><a class="btn btn-ghost" href="#/menu">◂ Back</a></div></main>`;
     return;
@@ -181,7 +181,7 @@ function newCareer(region) {
     const t = team(W, sel);
     app.innerHTML = `<main class="focus"><div class="focus-head"><span class="caps">New career · step 2 of 2 · ${esc(REGION_INFO[region].league)}</span><h1 class="disp">Choose your club</h1></div>
       <div class="split2">
-        <section class="card"><div class="ch"><h3>Clubs</h3>${seg('tier', [[0, 'Top league'], [1, TIERS[1]], [2, TIERS[2]]], tierSel)}</div>
+        <section class="card"><div class="ch"><h3>Clubs</h3>${seg('tier', [[0, REGION_INFO[region].league], [1, REGION_INFO[region].tiers[1]], [2, REGION_INFO[region].tiers[2]]], tierSel)}</div>
           <table><thead><tr><th>Club</th><th class="n">Strength</th><th class="n">Rep</th><th class="n">Budget</th><th>Expectation</th></tr></thead><tbody>
           ${tiers[tierSel].map(c => `<tr class="link ${c.id === sel ? 'me' : ''}" data-club="${c.id}"><td><span class="tm">${crest(c, 20)} ${esc(c.name)}</span></td><td class="n">${strength(W, c)}</td><td class="n">${c.rep}</td><td class="n">${money(c.cash)}</td><td class="dim">${esc(c.target)}</td></tr>`).join('')}</tbody></table></section>
         <section class="card"><div class="ch"><h3>${esc(t.name)}</h3><span class="meta">${esc(tierName(region, t.tier))}</span></div>
@@ -305,7 +305,7 @@ function rollover() {
     ${r.review ? `<p class="${r.review.met ? 'good' : 'warn'}">Board target: ${esc(r.review.target)} · ${r.review.met ? 'met' : 'missed'} · best finish ${r.review.best < 99 ? ordinal(r.review.best) : '—'}${u ? ` · reputation ${u.rep}` : ''}${r.review.conf != null ? ` · board confidence ${Math.round(r.review.conf)} (${confLabel(r.review.conf)})` : ''}</p>${(r.review.goals ?? []).map(g => `<p class="${g.startsWith('Met') ? 'good' : 'bad'}">${esc(g)}</p>`).join('')}${r.review.sacked ? '<p class="bad"><b>The board has dismissed you.</b> Continue to look for a new club.</p>' : ''}` : ''}</div>
     <div class="g3">
       ${card('Champions', '', `<table><tbody>${r.champions.map(c => `<tr class="${c.teamId === u.id ? 'me' : ''}"><td>${esc(c.comp)}</td><td><span class="tm">${crest(team(W, c.teamId), 18)} ${esc(c.team)}</span></td></tr>`).join('')}</tbody></table>`)}
-      ${card('Promotion and relegation', '', `<table><tbody>${r.moves.map(m => `<tr class="${m.id === u.id ? 'me' : ''}"><td>${esc(m.name)}</td><td class="dim">${esc(m.region)}</td><td>→ ${esc(TIERS[m.to])}</td></tr>`).join('') || '<tr><td class="dim">None</td></tr>'}</tbody></table>`)}
+      ${card('Promotion and relegation', '', `<table><tbody>${r.moves.map(m => `<tr class="${m.id === u.id ? 'me' : ''}"><td>${esc(m.name)}</td><td class="dim">${esc(REGION_INFO[m.region]?.tag ?? m.region)}</td><td>→ ${esc(tierName(m.region, m.to))}</td></tr>`).join('') || '<tr><td class="dim">None</td></tr>'}</tbody></table>`)}
       ${card('Your club', '', `<div class="pad-s"><div class="kv"><span>Rookies of the Year</span><b>${Object.entries(r.roy).map(([reg, pid]) => `${esc(W.players[pid]?.name ?? '?')} <span class="dim">(${esc(reg)})</span>`).join(', ') || '—'}</b></div>
         <div class="kv"><span>Contracts expired</span><b>${r.left.map(esc).join(', ') || 'none'}</b></div><div class="kv"><span>Retired</span><b>${r.retired.map(esc).join(', ') || 'none'}</b></div>
         <div class="kv"><span>Newgens in the pool</span><b>${r.newgens}</b></div><div class="kv"><span>Next season</span><b>${esc(tierName(u.region, u.tier))}</b></div><div class="kv"><span>Board target</span><b>${esc(u.target)}</b></div></div>`)}

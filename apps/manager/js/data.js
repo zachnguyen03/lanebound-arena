@@ -13,18 +13,73 @@ export const CHAMPS = {
 };
 export const CHAMP_IDS = Object.keys(CHAMPS);
 
-// ---- World (all names invented; see designs/handoff.md §7) ----
+// ---- World regions (internal keys kept; user-facing names are real LoL leagues) ----
 export const REGIONS = ['Eastern Crown', 'Jade Delta', 'Westmark', 'Frontier', 'Sunward'];
+// league/tag: real league short name. tiers[1]/tiers[2]: per-region lower-tier names when known.
 export const REGION_INFO = {
-  'Eastern Crown': { league: 'Eastern Crown League', tag: 'ECL', clubs: 10, sponsor: 1.2, talent: 1.15, blurb: 'Fast, high-skill meta' },
-  'Jade Delta':    { league: 'Jade Delta League',    tag: 'JDL', clubs: 14, sponsor: 1.1, talent: 1.1,  blurb: 'Most clubs, deepest talent' },
-  'Westmark':      { league: 'Westmark League',      tag: 'WML', clubs: 10, sponsor: 1.0, talent: 1.0,  blurb: 'Slow, objective-driven' },
-  'Frontier':      { league: 'Frontier Series',      tag: 'FRS', clubs: 8,  sponsor: 1.05, talent: 0.9, blurb: 'Top-heavy market' },
-  'Sunward':       { league: 'Sunward League',       tag: 'SWL', clubs: 8,  sponsor: 0.85, talent: 1.0, blurb: 'Young players, fast growth' },
+  'Eastern Crown': { league: 'LCK', tag: 'LCK', clubs: 10, sponsor: 1.2, talent: 1.15, blurb: 'Korea — League of Legends Champions Korea', tiers: [null, 'LCK CL', 'LCK Academy'] },
+  'Jade Delta':    { league: 'LPL', tag: 'LPL', clubs: 14, sponsor: 1.1, talent: 1.1,  blurb: 'China — Tencent LoL Pro League', tiers: [null, 'LPL Youth Academy', 'LPL Challengers'] },
+  'Westmark':      { league: 'LEC', tag: 'LEC', clubs: 10, sponsor: 1.0, talent: 1.0,  blurb: 'EMEA — LoL EMEA Championship', tiers: [null, 'EMEA Masters', 'EMEA Challengers'] },
+  'Frontier':      { league: 'LCS', tag: 'LCS', clubs: 8,  sponsor: 1.05, talent: 0.9, blurb: 'North America — League of Legends Championship Series', tiers: [null, 'NACL', 'NACL Challengers'] },
+  'Sunward':       { league: 'LCP', tag: 'LCP', clubs: 8,  sponsor: 0.85, talent: 1.0, blurb: 'Pacific — League of Legends Championship Pacific', tiers: [null, 'PCS', 'VCS'] },
 };
-export const TIERS = ['Top league', 'Crown Challengers', 'Open Circuit']; // tier 0, 1 (Tier 2, 8 clubs), 2 (Amateur, 6 clubs)
+export const TIERS = ['Top league', 'Challengers', 'Academy']; // generic labels when a screen has no region context
 export const TIER_SIZE = [null, 8, 6];
 export const EVENTS = { vernal: 'Vernal Invitational', convergence: 'Grand Convergence' };
+
+// Well-known club primary colours (hand-picked; others keep TEAM_COLORS).
+export const REAL_TEAM_COLORS = {
+  'T1': '#E2012D',
+  'Gen.G': '#AA8B2B',
+  'Hanwha Life Esports': '#F37321',
+  'Dplus Kia': '#1BA0E3',
+  'KT Rolster': '#FF0A07',
+  'BNK FEARX': '#6CFA4B',
+  'HANJIN BRION': '#F0E68C',
+  'Nongshim RedForce': '#E60012',
+  'Kiwoom DRX': '#2D3A8C',
+  'DN SOOPers': '#00A0E9',
+  'Bilibili Gaming': '#00A1E0',
+  "Anyone's Legend": '#C9A227',
+  'Invictus Gaming': '#181818',
+  'JD Gaming': '#C8102E',
+  'Top Esports': '#E6C200',
+  'EDward Gaming': '#5B2C8A',
+  'Weibo Gaming': '#E31C25',
+  'LNG Esports': '#00B5E2',
+  'LGD Gaming': '#C41230',
+  'Team WE': '#E60012',
+  'Oh My God': '#1E90FF',
+  'Ninjas in Pyjamas.CN': '#AADD00',
+  'ThunderTalk Gaming': '#FF6A00',
+  'Ultra Prime': '#7B2D8E',
+  'G2 Esports': '#F22233',
+  'Fnatic': '#FF5900',
+  'Movistar KOI': '#00A0E3',
+  'Karmine Corp': '#0055FF',
+  'Natus Vincere': '#FFEE00',
+  'Team Vitality': '#FFED00',
+  'GIANTX': '#7C3AED',
+  'SK Gaming': '#E31C25',
+  'Team Heretics': '#8B0000',
+  'Shifters': '#20B2AA',
+  'Team Liquid': '#60C7EB',
+  'Cloud9': '#1C9AD6',
+  'FlyQuest': '#00B274',
+  'Shopify Rebellion': '#96BF48',
+  'Sentinels': '#CE0430',
+  'Dignitas': '#F5A623',
+  'LYON': '#6C2EB9',
+  'Disguised': '#FF4D00',
+  'CTBC Flying Oyster': '#F7A800',
+  'GAM Esports': '#C4A35A',
+  'Team Secret Whales': '#1B2A4A',
+  'MVK Esports': '#E85D04',
+  'DetonatioN FocusMe': '#E60012',
+  'Deep Cross Gaming': '#2E86AB',
+  'Ground Zero Gaming': '#111111',
+  'Fukuoka SoftBank HAWKS gaming': '#FFD700',
+};
 
 const CLUB_A = ['Hanok', 'Neon', 'Iron', 'Coral Bay', 'Vanta', 'Sable', 'Northgate', 'Juniper', 'Plum', 'Velum', 'Gilded', 'Harbor', 'Ashen', 'Cobalt', 'Saffron', 'Granite', 'Willow', 'Ember', 'Quartz', 'Lumen', 'Cinder', 'Mistral', 'Onyx', 'Tidal', 'Copper', 'Verdant', 'Basalt', 'Indigo', 'Marble', 'Thistle', 'Cedar', 'Hollow', 'Brass', 'Pale', 'Scarlet', 'Silver', 'Kestrel', 'Lantern', 'Moss', 'Rune'];
 const CLUB_B = ['Wolves', 'Tide', 'Lotus', 'Ravens', 'Owls', 'Comets', 'Foxes', 'Rush', 'Ward', 'Knights', 'Tern', 'Nine', 'Union', 'Herons', 'Lynx', 'Pilots', 'Vipers', 'Guard', 'Monarchs', 'Drift', 'Spark', 'Bastion', 'Hounds', 'Crows', 'Rangers', 'Order', 'Stags', 'Harriers', 'Lancers', 'Wardens', 'Sharks', 'Echo', 'Collective', 'Gale', 'Sentinels', 'Embers', 'Orbit', 'Crowns', 'Falcons', 'Saints'];
@@ -65,3 +120,23 @@ export const NAME_A = ['Ka', 'Ze', 'Vo', 'Mi', 'Ru', 'Ny', 'Sol', 'Tor', 'Ax', '
 export const NAME_B = ['ro', 'ph', 'x', 'ne', 'ka', 'vin', 'ra', 'lo', 'zen', 'ix', 'mo', 'sa', 'th', 'ky', 'rin', 'dan', 'us', 'el', 'on', 'ia', 'ek', 'ar', 'is', 'um'];
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Nationality → nearest game region (for real LoL players).
+export const NAT_REGION = {
+  'South Korea': 'Eastern Crown', Korea: 'Eastern Crown',
+  China: 'Jade Delta',
+  Taiwan: 'Sunward', 'Hong Kong': 'Sunward', Macao: 'Sunward', 'Macau': 'Sunward',
+  Vietnam: 'Sunward', Japan: 'Sunward', Australia: 'Sunward', 'New Zealand': 'Sunward', Singapore: 'Sunward',
+  Philippines: 'Sunward', Indonesia: 'Sunward', Malaysia: 'Sunward', Thailand: 'Sunward',
+  'United States': 'Frontier', Canada: 'Frontier', Mexico: 'Frontier', Argentina: 'Frontier', Brazil: 'Frontier',
+  Chile: 'Frontier', Colombia: 'Frontier', Peru: 'Frontier',
+  France: 'Westmark', Germany: 'Westmark', Spain: 'Westmark', Poland: 'Westmark', Sweden: 'Westmark',
+  Denmark: 'Westmark', 'Czech Republic': 'Westmark', Greece: 'Westmark', Ukraine: 'Westmark',
+  Lithuania: 'Westmark', Croatia: 'Westmark', Italy: 'Westmark', Egypt: 'Westmark', Serbia: 'Westmark',
+  Portugal: 'Westmark', Bulgaria: 'Westmark', Israel: 'Westmark', Slovenia: 'Westmark', Lebanon: 'Westmark',
+  Turkey: 'Westmark', Netherlands: 'Westmark', Belgium: 'Westmark', 'United Kingdom': 'Westmark',
+  England: 'Westmark', Romania: 'Westmark', Hungary: 'Westmark', Norway: 'Westmark', Finland: 'Westmark',
+  Austria: 'Westmark', Switzerland: 'Westmark', Slovakia: 'Westmark', Latvia: 'Westmark', Estonia: 'Westmark',
+  Ireland: 'Westmark', Iceland: 'Westmark', Belarus: 'Westmark', Russia: 'Westmark',
+};
+export const regionOfNationality = (nat, fallback = 'Westmark') => (nat && NAT_REGION[nat]) || fallback;
