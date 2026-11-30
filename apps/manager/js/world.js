@@ -6,7 +6,10 @@ import PLAYERS_DATA from '../data/lol-2026/players.json';
 export const SAVE_VERSION = 6; // v6: real LoL 2026 clubs and players (older saves can't be converted)
 export const START_YEAR = 2027;
 export const FIRST_TEAM_MAX = 10, ACADEMY_MAX = 10, ROSTER_MIN = 5;
-export const WAGE_CAP = [1_000_000, 500_000, 250_000]; // per tier, covers first team + academy
+// Per-tier wage caps sized for real 2026 payrolls: max club in tier + ~15% headroom, rounded clean.
+// ECONOMY_SCALE lifts starting cash, sponsors and prizes by the same top-league factor so the books still close.
+export const WAGE_CAP = [3_800_000, 650_000, 200_000]; // per tier, covers first team + academy
+export const ECONOMY_SCALE = WAGE_CAP[0] / 1_000_000; // 3.8 — was $1M top-league cap before real rosters
 
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const randInt = (a, b) => Math.floor(rand(a, b + 1));
@@ -179,7 +182,7 @@ export function makeStaff(W, level) {
 function emptyClub(W, { id, name, tag, region, tier, color, rep }) {
   const t = {
     id, name, tag, region, tier, color, rep,
-    cash: tier === 0 ? 800000 + rep * 25000 : tier === 1 ? 250000 + rep * 6000 : 80000 + rep * 2000,
+    cash: Math.round((tier === 0 ? 800000 + rep * 25000 : tier === 1 ? 250000 + rep * 6000 : 80000 + rep * 2000) * ECONOMY_SCALE),
     players: [], academy: [], starters: [], plan: clonePlan(PLAN_PRESETS[pick(Object.keys(PLAN_PRESETS))]),
     facilities: { training: 1 + Math.floor(rep / 30), analytics: 1 + Math.floor(rep / 35), academy: 1 + Math.floor(rep / 35), media: 1 + Math.floor(rep / 30) },
     build: null, sponsors: [], staff: {}, fin: {}, trophies: [], history: [], season: {}, target: '', targetPlace: 6,
@@ -267,7 +270,7 @@ export function assignStarters(W, t) {
 const SPONSOR_A = ['Lumacore', 'Brightway', 'Kestrel', 'Northlight', 'Velo', 'Quanta', 'Halcyon', 'Ridgeline', 'Ostra', 'Pinecrest', 'Sola', 'Arcwell'];
 const SPONSOR_B = ['Energy', 'Telecom', 'Snacks', 'Hardware', 'Bank', 'Apparel', 'Mobility', 'Cloud', 'Drinks', 'Peripherals'];
 export const sponsorName = () => `${pick(SPONSOR_A)} ${pick(SPONSOR_B)}`;
-export const sponsorBase = t => Math.round(t.rep * 300 * REGION_INFO[t.region].sponsor * [1, 0.35, 0.12][t.tier] * (1 + 0.06 * ((t.facilities?.media ?? 1) - 1)) / 100) * 100;
+export const sponsorBase = t => Math.round(t.rep * 300 * REGION_INFO[t.region].sponsor * [1, 0.35, 0.12][t.tier] * (1 + 0.06 * ((t.facilities?.media ?? 1) - 1)) * ECONOMY_SCALE / 100) * 100;
 
 // ---------------- World ----------------
 export function createWorld() {

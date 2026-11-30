@@ -2,7 +2,7 @@
 // main menu, new career, settings, season rollover and inbox.
 import {
   createWorld, newSeason, setUserTeam, userTeam, team, unread, fmtDate, playDay, endDay, simTo, userSeriesToday, nextUserSeries, currentSplit,
-  REGIONS, REGION_INFO, TIERS, leagueTeams, strength, D, overall, teamPlayers, tierName, acceptOffer, rejectOffer, acceptSponsor, ordinal, money as addMoney,
+  REGIONS, REGION_INFO, TIERS, WAGE_CAP, leagueTeams, strength, D, overall, teamPlayers, tierName, acceptOffer, rejectOffer, acceptSponsor, ordinal, money as addMoney,
   takeJob, confLabel, applyChoice, gameSummary,
 } from '../career.js';
 import { state, go, run, save, autosave, applySettings } from './state.js';
@@ -187,7 +187,7 @@ function newCareer(region) {
         <section class="card"><div class="ch"><h3>${esc(t.name)}</h3><span class="meta">${esc(tierName(region, t.tier))}</span></div>
           <div class="pad-s">${crest(t, 64)}
             <div class="kv"><span>Board expects</span><b>${esc(t.target)}</b></div><div class="kv"><span>Cash</span><b>${money(t.cash)}</b></div>
-            <div class="kv"><span>Wage cap</span><b>${money([1e6, 5e5, 2.5e5][t.tier])}</b></div>
+            <div class="kv"><span>Wage cap</span><b>${money(WAGE_CAP[t.tier])}</b></div>
             <h4 class="caps mt">Starting five</h4>
             ${t.starters.map(id => W.players[id]).map(p => `<div class="kv"><span>${p.role} · ${esc(p.name)}</span><b>${overall(p)}</b></div>`).join('')}
           </div>
