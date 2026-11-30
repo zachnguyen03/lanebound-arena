@@ -199,7 +199,7 @@ function startIntlKnockouts(W, c) {
 
 // ---------------- Promotion and relegation ----------------
 // Per region, decided on the summer tables: Top league last <-> Tier 2 first (direct); Top league 2nd-last v
-// Tier 2 second (Bo5 play-in); Tier 2 last <-> Open Circuit first (direct).
+// Tier 2 second (Bo5 play-in); Tier 2 last <-> Academy first (direct).
 function startPromotion(W) {
   W.promo = [];
   REGIONS.forEach((region, r) => {
