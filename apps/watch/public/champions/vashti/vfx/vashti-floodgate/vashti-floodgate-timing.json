@@ -1,0 +1,668 @@
+{
+ "effect": "Floodgate (R)",
+ "champion": "Vashti",
+ "slug": "vashti-floodgate",
+ "kind": "ult-self-moving",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Self-centred whirl r2.4 = 106x76 at 1x, re-anchored on Vashti's foot at each pulse tick (it moves with her in 0.5 s steps). 5 pulses 0.5 s apart, each started by its sim pulse event and centred on her foot at that tick. Pulse 1 = wind-up 5x48 + impact (hit at 300 ms = tick 3; pulses at 300/800/1300/1800/2300 ms); pulses 2-5 = the 5x100 pulse strip, one play per event; then linger. A Lock stops everything: no further pulse strips, only vashti-floodgate-collapse.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "vashti-floodgate-ground-blue-1x.png",
+    "red": "vashti-floodgate-ground-red-1x.png"
+   },
+   "cell": [
+    122,
+    92
+   ],
+   "anchor": [
+    61,
+    46
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      122,
+      92
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      124,
+      1,
+      122,
+      92
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      247,
+      1,
+      122,
+      92
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      370,
+      1,
+      122,
+      92
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      493,
+      1,
+      122,
+      92
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      616,
+      1,
+      122,
+      92
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      739,
+      1,
+      122,
+      92
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      862,
+      1,
+      122,
+      92
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      985,
+      1,
+      122,
+      92
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      1108,
+      1,
+      122,
+      92
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      1231,
+      1,
+      122,
+      92
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      1354,
+      1,
+      122,
+      92
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "pulse",
+     "phase_i": 0,
+     "rect": [
+      1477,
+      1,
+      122,
+      92
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "pulse",
+     "phase_i": 1,
+     "rect": [
+      1600,
+      1,
+      122,
+      92
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "pulse",
+     "phase_i": 2,
+     "rect": [
+      1723,
+      1,
+      122,
+      92
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "pulse",
+     "phase_i": 3,
+     "rect": [
+      1846,
+      1,
+      122,
+      92
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 16,
+     "phase": "pulse",
+     "phase_i": 4,
+     "rect": [
+      1969,
+      1,
+      122,
+      92
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 17,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      2092,
+      1,
+      122,
+      92
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 18,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      2215,
+      1,
+      122,
+      92
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 19,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      2338,
+      1,
+      122,
+      92
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 20,
+     "phase": "linger",
+     "phase_i": 3,
+     "rect": [
+      2461,
+      1,
+      122,
+      92
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 2020
+  },
+  "air": {
+   "files": {
+    "blue": "vashti-floodgate-air-blue-1x.png",
+    "red": "vashti-floodgate-air-red-1x.png"
+   },
+   "cell": [
+    132,
+    136
+   ],
+   "anchor": [
+    66,
+    88
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      132,
+      136
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      134,
+      1,
+      132,
+      136
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      267,
+      1,
+      132,
+      136
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      400,
+      1,
+      132,
+      136
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      533,
+      1,
+      132,
+      136
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      666,
+      1,
+      132,
+      136
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      799,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      932,
+      1,
+      132,
+      136
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      1065,
+      1,
+      132,
+      136
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      1198,
+      1,
+      132,
+      136
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      1331,
+      1,
+      132,
+      136
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      1464,
+      1,
+      132,
+      136
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "pulse",
+     "phase_i": 0,
+     "rect": [
+      1597,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "pulse",
+     "phase_i": 1,
+     "rect": [
+      1730,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "pulse",
+     "phase_i": 2,
+     "rect": [
+      1863,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "pulse",
+     "phase_i": 3,
+     "rect": [
+      1996,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 16,
+     "phase": "pulse",
+     "phase_i": 4,
+     "rect": [
+      2129,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 17,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      2262,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 18,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      2395,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 19,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      2528,
+      1,
+      132,
+      136
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1620
+  }
+ },
+ "events": {
+  "pulses": [
+   {
+    "n": 1,
+    "t_ms_after_cast": 300,
+    "plays": "impact frames 5-11 (frame 6 = hit); cut whatever is left when pulse 2 fires (impact runs 520 ms after the hit, so its last 20 ms are cut)"
+   },
+   {
+    "n": 2,
+    "t_ms_after_cast": 800,
+    "plays": "pulse frames 12-16 once (frame 12 = hit)"
+   },
+   {
+    "n": 3,
+    "t_ms_after_cast": 1300,
+    "plays": "pulse frames 12-16 once"
+   },
+   {
+    "n": 4,
+    "t_ms_after_cast": 1800,
+    "plays": "pulse frames 12-16 once"
+   },
+   {
+    "n": 5,
+    "t_ms_after_cast": 2300,
+    "plays": "pulse frames 12-16 once, then linger frames 17+"
+   }
+  ],
+  "anchor": "on each pulse event, read Vashti's foot position on that sim tick and place the strip there; hold that anchor for the strip's frames. The next event re-centres it. The whirl therefore steps with her every 0.5 s.",
+  "start_rule": "pulse strips never free-loop. A strip starts only on its sim pulse event; if an event arrives while the previous strip is still playing, cut the previous strip and start the new one.",
+  "lock": "any Lock on Vashti: stop the current strip on that tick, play vashti-floodgate-collapse at her foot, and drop every remaining pulse event (no pulse strips and no linger after the collapse)."
+ },
+ "notes": {
+  "slow": "enemies inside at a pulse get the existing slow plate (e.g. champions/brannoch/vfx/slow-plate.png) with the caster ring; no snap line (slow is not hard CC)",
+  "hardening": "her body shows a silt rim during the whirl (ult anim loop frames 4-7); 15% DR has no separate VFX",
+  "body_loop": "the body anim may free-loop f4-f7; only the VFX is event-driven"
+ }
+}

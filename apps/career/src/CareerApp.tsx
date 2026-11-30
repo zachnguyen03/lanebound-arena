@@ -37,7 +37,7 @@ function clubTag(clubs: readonly Club[], id: string): string {
   return clubs.find((club) => club.id === id)?.tag ?? id;
 }
 
-export function CareerApp() {
+export function CareerApp({ phone = false }: { phone?: boolean } = {}) {
   const [screen, setScreenState] = useState<Screen>("menu");
   const screenRef = useRef<Screen>("menu");
 
@@ -148,8 +148,8 @@ export function CareerApp() {
   }
 
   return (
-    <>
-      {screen !== "menu" && screen !== "pick" ? (
+    <div className={phone ? "career-root phone-layout" : "career-root"} data-phone={phone ? "1" : "0"}>
+      {screen !== "menu" && screen !== "pick" && !phone ? (
         <header className="top" data-composed="trimmed-nav">
           <div className="wm">
             LANE<i>/</i>BOUND
@@ -242,6 +242,7 @@ export function CareerApp() {
         <MatchDeck
           session={session}
           mode={screen}
+          phone={phone}
           onSession={(next) => setView({ kind: "session", session: next })}
           onMode={setScreen}
         />
@@ -439,7 +440,7 @@ export function CareerApp() {
           </div>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }
 

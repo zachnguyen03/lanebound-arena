@@ -2,7 +2,8 @@
 
 export type Team = "blue" | "red";
 export type Slot = "top" | "jungle" | "mid" | "adc" | "support";
-export type UnitId = `${Team}:${Slot}`;
+/** Champion slots, plus one decoy id per team for Hobb Straw Double. */
+export type UnitId = `${Team}:${Slot}` | `${Team}:decoy`;
 
 export type StreamId =
   | "combat"
@@ -385,6 +386,45 @@ export interface UnitState {
    * Not an event field; omitted from the digest.
    */
   recent_taken?: Array<{ t: number; hp: number }>;
+  /** Wave 1: non-champion decoy (Hobb Straw Double). */
+  is_decoy?: boolean;
+  decoy_owner?: UnitId;
+  decoy_expires_at?: number;
+  /** Wave 1: active channel after windup (Pell Lockstep Barrage). */
+  channel?: {
+    skill: "Q" | "W" | "R";
+    skill_id: string;
+    end_t: number;
+    next_volley_t: number;
+    volleys_left: number;
+    aim_x: number;
+    aim_y: number;
+    force_hit: boolean;
+  } | null;
+  /** Wave 1: caster-following pulse aura (Vashti Floodgate). */
+  pulse_aura?: {
+    skill_id: string;
+    end_t: number;
+    next_pulse_t: number;
+    pulses_left: number;
+    radius: number;
+    school: "physical" | "magic";
+    force_hit: boolean;
+  } | null;
+  /** Generic step-4 damage reduction buffs (Floodgate / Two Faces / Bramble). */
+  dr_buffs?: Array<{ pct: number; until: number; source: string; autos_only?: boolean }>;
+  /** Additive attack-speed fraction from Rhythm + Brace (R8-8). */
+  as_bonus?: number;
+  as_bonus_until?: number;
+  brace_until?: number;
+  rhythm_stacks?: number;
+  rhythm_target?: UnitId | null;
+  rhythm_last_t?: number;
+  /** Ivo Two Faces overlay window. */
+  twofaces_until?: number;
+  /** Wenna Hedgegrowth resist buff. */
+  hedge_res_until?: number;
+  hedge_res_bonus?: number;
 }
 
 export interface Displacement {

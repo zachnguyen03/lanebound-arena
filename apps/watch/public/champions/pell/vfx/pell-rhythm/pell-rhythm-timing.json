@@ -1,0 +1,160 @@
+{
+ "effect": "Rhythm (P)",
+ "champion": "Pell",
+ "slug": "pell-rhythm",
+ "kind": "stacks",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Self stack counter at her feet: 5 brass beats on the front arc; lit beats = stacks (caster-team mid), all five go team-light with cream tips at max. One frame per stack count (engine picks by count, no clock); reset plays when she switches target or 2.5 s pass without an auto.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "pell-rhythm-ground-blue-1x.png",
+    "red": "pell-rhythm-ground-red-1x.png"
+   },
+   "cell": [
+    34,
+    14
+   ],
+   "anchor": [
+    17,
+    7
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "stack1",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      34,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "stack2",
+     "phase_i": 0,
+     "rect": [
+      36,
+      1,
+      34,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "stack3",
+     "phase_i": 0,
+     "rect": [
+      71,
+      1,
+      34,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "stack4",
+     "phase_i": 0,
+     "rect": [
+      106,
+      1,
+      34,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "stack5",
+     "phase_i": 0,
+     "rect": [
+      141,
+      1,
+      34,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "reset",
+     "phase_i": 0,
+     "rect": [
+      176,
+      1,
+      34,
+      14
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "reset",
+     "phase_i": 1,
+     "rect": [
+      211,
+      1,
+      34,
+      14
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "reset",
+     "phase_i": 2,
+     "rect": [
+      246,
+      1,
+      34,
+      14
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 700
+  }
+ },
+ "states": {
+  "stack1": "held while she has 1 stack(s)",
+  "stack2": "held while she has 2 stack(s)",
+  "stack3": "held while she has 3 stack(s)",
+  "stack4": "held while she has 4 stack(s)",
+  "stack5": "held while she has 5 stack(s)",
+  "reset": "once on target switch or 2.5 s timeout"
+ }
+}

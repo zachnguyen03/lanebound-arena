@@ -20,10 +20,19 @@ import {
   cancelCastsInterruptedByStatus,
   landPendingSkills,
   processScriptedCasts,
+  queueFloodgatePulse,
   runScriptedSkillshots,
   tickCasts,
+  tickChannels,
+  tickDecoys,
+  tickPulseAuras,
   type PendingSkillLand,
 } from "./cast.js";
+import { fireConeVolley, isDecoyUnit } from "./wave1.js";
+import { rollSkillshotHit } from "./cast.js";
+import { effAim } from "./stats.js";
+import { isSkillshotDisabled } from "./status.js";
+import { unitKeyFromId } from "./rng.js";
 import { dataHash } from "./data_hash.js";
 import { CHAMPIONS } from "../data/champions/defs.js";
 import { inEnemySanctuary } from "./map.js";
@@ -808,6 +817,24 @@ function simulateInner(config: MatchConfig): SimulateResult {
     processScriptedCasts(state, config.scripted_casts, c, emit);
     pendingLands = landPendingSkills(state, pendingLands, c, rng, emit);
 
+    // Wave 1: channels / pulse auras / decoy expiry (after cast_end can start them).
+    tickPulseAuras(state, c, emit, (source, ab, hits) => {
+      queueFloodgatePulse(state, source, ab, hits, c);
+    });
+    tickChannels(state, c, emit, (source, ab, aim_x, aim_y, forceHit) => {
+      fireConeVolley(state, source, ab, aim_x, aim_y, c, forceHit, emit, (src, tgt) =>
+        rollSkillshotHit(
+          rng,
+          effAim(src.attrs.aim, src.mastery),
+          tgt.attrs.reflexes,
+          c,
+          unitKeyFromId(src.id),
+          isSkillshotDisabled(tgt.status),
+        ),
+      );
+    });
+    tickDecoys(state, emit);
+
     if (config.scripted_skillshots) {
       for (const ss of config.scripted_skillshots) {
         if (ss.tick !== tick) continue;
@@ -899,6 +926,12 @@ function simulateInner(config: MatchConfig): SimulateResult {
     // 10. Deaths / kill+assist XP / time XP / level-ups (G2)
     for (const u of state.units) {
       if (!(u.alive && u.hp <= 0)) continue;
+      // Decoys are not champions (R8-1): no kill/assist/XP/takedown.
+      if (isDecoyUnit(u)) {
+        u.alive = false;
+        u.hp = 0;
+        continue;
+      }
       u.alive = false;
       deathThisTick = true;
       u.hp = 0;
@@ -988,7 +1021,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
 
     const timeXpBase = c.TIME_XP_PER_S * c.DT;
     for (const u of state.units) {
-      if (!u.alive) continue;
+      if (!u.alive || isDecoyUnit(u)) continue;
       const amt =
         s3Live && catchupEligible(u, state.units, arena, c)
           ? timeXpBase * (1 + c.CATCHUP_BONUS)

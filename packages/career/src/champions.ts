@@ -7,9 +7,12 @@ import type { Slot } from "@lanebound/match-contract";
 export const CHAMPION_SLOT: Record<string, Slot> = {
   brannoch: "top",
   rhedan: "top",
+  vashti: "top",
+  ivo: "top",
   sedge: "jungle",
   tolle: "jungle",
   torun: "jungle",
+  mott: "jungle",
   calder: "mid",
   helvar: "mid",
   kerrig: "mid",
@@ -17,8 +20,11 @@ export const CHAMPION_SLOT: Record<string, Slot> = {
   huntress: "adc",
   isra: "adc",
   maelis: "adc",
+  pell: "adc",
   saelo: "support",
   ysol: "support",
+  hobb: "support",
+  wenna: "support",
 };
 
 export function championsForSlot(slot: Slot): string[] {

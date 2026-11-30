@@ -1,6 +1,6 @@
 import type { Constants } from "./constants.js";
 import { dist } from "./math.js";
-import { effectiveResist, kitAmps, longSightAmp, tryRewoundMoment } from "./passives.js";
+import { effectiveResist, kitAmps, kitPassive, longSightAmp, tryRewoundMoment } from "./passives.js";
 import type { RngBank } from "./rng.js";
 import { unitKeyFromId } from "./rng.js";
 import {
@@ -15,11 +15,22 @@ import {
   isTaunted,
   isTimeStopped,
   tauntSourceId,
+  underBreak,
   type StatusState,
 } from "./status.js";
 // isLocked covers Lock category (stun/fear/hex/…) — cancel windups under Lock.
 import { retreatImmobile, retreatSuppressesCombat } from "./retreat_combat.js";
 import type { AttrScaling, MatchState, UnitId, UnitState } from "./types.js";
+import {
+  damageTakenMult,
+  destroyDecoy,
+  effectiveAs,
+  isDecoyUnit,
+  noteRhythmAuto,
+  pruneDrBuffs,
+  undertowHeal,
+} from "./wave1.js";
+import { applyHeal } from "./heal.js";
 
 /** Default MatchConfig.attr_scaling coefficients (tuned with apps/manager/test/attr-fit.mjs). */
 export const ATTR_SCALING: AttrScaling = {
@@ -92,6 +103,7 @@ export function canStartAuto(
   c?: Constants,
 ): boolean {
   if (u.attack_reset_pending) return false;
+  if (u.channel) return false;
   if (isDisarmed(st)) return false;
   if (isLocked(st)) return false;
   if (isBanished(st)) return false;
@@ -118,7 +130,8 @@ export function tickAutos(
 ): void {
   void emit;
   for (const atk of state.units) {
-    if (!atk.alive) continue;
+    if (!atk.alive || isDecoyUnit(atk)) continue;
+    pruneDrBuffs(atk, state.t);
     // Time-stop pauses windup countdown (§6.5).
     if (isTimeStopped(atk.status)) continue;
 
@@ -163,6 +176,7 @@ export function tickAutos(
       const isCrit = rng.chance("combat", critChance, unitKeyFromId(atk.id));
       const mult = isCrit ? c.CRIT_MULT : 1.0;
       const raw = atk.stats.atk * mult;
+      noteRhythmAuto(atk, target.id, state.t);
 
       if (atk.stats.range <= MELEE_RANGE_MAX) {
         state.pending_damage.push({
@@ -208,11 +222,12 @@ export function tickAutos(
     const target = pickAutoTarget(state, atk, c);
     if (!target) continue;
 
-    const windup = c.AUTO_WINDUP / atk.stats.as;
+    const as = Math.max(0.05, effectiveAs(atk, state.t));
+    const windup = c.AUTO_WINDUP / as;
     atk.auto_windup_left = windup;
     atk.auto_windup_target = target.id;
     // Next start is 1/AS from this windup's start (§6.9).
-    atk.auto_next_start_t = state.t + 1 / atk.stats.as;
+    atk.auto_next_start_t = state.t + 1 / as;
   }
 }
 
@@ -350,6 +365,7 @@ export function resolvePendingDamage(
     const resist = effectiveResist(target, p.physical, state.t);
     let amp = 1;
     let mitigated: number;
+    const isAuto = p.skill_id === "auto";
     if (p.pre_mitigated !== undefined) {
       mitigated = p.pre_mitigated;
     } else {
@@ -360,7 +376,21 @@ export function resolvePendingDamage(
       void longSightAmp;
       const flank =
         source.flank_buff_until > state.t + 1e-12 ? 1 + c.BUFF_DMG : 1;
-      const taken = hasPetrify(target.status) ? 1 - c.PETRIFY_DR : 1;
+      const petrify = hasPetrify(target.status) ? 1 - c.PETRIFY_DR : 1;
+      const step4 = damageTakenMult(target, state.t, isAuto);
+      // Straw-Stuffed is autos_only via dr_buff; also apply from passive if not buffed yet.
+      let straw = 1;
+      if (isAuto) {
+        const pp = kitPassive(target.champ);
+        if (
+          pp?.straw_dr !== undefined &&
+          !(pp.off_under_break && underBreak(target.status, state.t)) &&
+          !(target.dr_buffs ?? []).some((b) => b.source === "straw" && state.t < b.until - 1e-12)
+        ) {
+          straw = 1 - pp.straw_dr;
+        }
+      }
+      const taken = petrify * step4 * straw;
       const rawFlank = p.raw * flank;
       mitigated = rawFlank * amp * taken * mit(resist);
       amp = amp * flank * taken;
@@ -382,8 +412,10 @@ export function resolvePendingDamage(
         emit("status_expire", { target_id: target.id, kind: "sleep" });
       }
       target.last_hit_by = p.source_id;
-      target.damage_log.push({ source_id: p.source_id, t: state.t });
-      target.assist_log.push({ source_id: p.source_id, t: state.t, kind: "damage" });
+      if (!isDecoyUnit(target)) {
+        target.damage_log.push({ source_id: p.source_id, t: state.t });
+        target.assist_log.push({ source_id: p.source_id, t: state.t, kind: "damage" });
+      }
       target.last_damage_t = state.t;
       target.status.last_damage_t = state.t;
       const taken = (target.recent_taken ??= []);
@@ -392,6 +424,31 @@ export function resolvePendingDamage(
       while (taken.length > 0 && taken[0]!.t < cutoff) taken.shift();
       source.last_dealt_t = state.t;
       source.status.last_dealt_t = state.t;
+
+      // Vashti Undertow: heal from post-mitigation skill damage (not autos).
+      if (!isAuto && !isDecoyUnit(target) && abs.hpLoss > 0) {
+        const inPit = !!(state.zone && state.zone.occupied.includes(source.id));
+        const healRaw = undertowHeal(source, abs.hpLoss, state.t, inPit);
+        if (healRaw > 0 && source.alive) {
+          const scale = kitPassive(source.champ)?.combat_heal_multiplier ?? c.COMBAT_HEAL_SCALE;
+          const r = applyHeal(healRaw, {
+            now: state.t,
+            last_damage_t: source.last_damage_t,
+            last_dealt_t: source.last_dealt_t,
+            combat_window_s: c.COMBAT_HEAL_WINDOW_S,
+            combat_heal_scale: scale,
+          });
+          source.hp = Math.min(source.max_hp, source.hp + r.applied);
+          emit("heal", {
+            source_id: source.id,
+            target_id: source.id,
+            skill_id: "Undertow",
+            raw: healRaw,
+            applied: r.applied,
+            combat_scaled: r.in_combat,
+          });
+        }
+      }
     }
     emit("hit", {
       source_id: p.source_id,
@@ -405,6 +462,11 @@ export function resolvePendingDamage(
       hp_after: Math.floor(exactHp),
     });
     if (source.card) cardOnHit(state, source, target, abs.hpLoss + abs.shieldAbsorbed, emit);
+
+    // Decoy death.
+    if (isDecoyUnit(target) && target.hp <= 0) {
+      destroyDecoy(state, target, "destroyed", emit);
+    }
 
     // Rewound Moment after HP drop
     const rw = tryRewoundMoment(target, state.t);

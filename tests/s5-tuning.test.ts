@@ -83,7 +83,7 @@ describe("S5 tuning T1–T4", () => {
     const rStill = simulate(cfg);
     expect(rStill.digest).toBe(r0.digest);
     expect(r0.digest).toBe(
-      "1664977f37e03fec75e5aafc5987103cb02c883b29194d5428d2ec980ab77bef",
+      "ba39c9fda652aa6f4571e7377df5464c8cd956798cb1b98bb1f1a21046315886",
     );
     // Next run with staged constants → new hash + digest
     const next = withConstants(cfg, staged);

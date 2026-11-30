@@ -162,6 +162,36 @@ const RECIPES: Record<string, Partial<Record<SkillKey, SkillVfxRecipe>>> = {
       ultEmphasis: true,
     },
   },
+  vashti: {
+    Q: { telegraph: "aoe", groundFx: "vashti-riptide-spin" },
+    W: { telegraph: "dash", groundFx: "vashti-surge" },
+    R: { telegraph: "aoe", groundFx: "vashti-floodgate", ultEmphasis: true },
+  },
+  ivo: {
+    Q: { telegraph: "cone", groundFx: "ivo-double-cut" },
+    W: { telegraph: "dash", groundFx: "ivo-feint-step" },
+    R: { telegraph: "aoe", groundFx: "ivo-turncoat", ultEmphasis: true },
+  },
+  mott: {
+    Q: { telegraph: "dash", groundFx: "mott-pounce" },
+    W: { telegraph: "aoe", groundFx: "mott-rake" },
+    R: { telegraph: "dash", groundFx: "mott-lights-out", ultEmphasis: true },
+  },
+  pell: {
+    Q: { telegraph: "line", projectile: "pell-skip-shot", groundFx: "pell-skip-shot" },
+    W: { telegraph: "self", groundFx: "pell-brace" },
+    R: { telegraph: "cone", groundFx: "pell-lockstep-barrage", ultEmphasis: true },
+  },
+  hobb: {
+    Q: { telegraph: "line", projectile: "hobb-pitchfork-toss", groundFx: "hobb-pitchfork-toss" },
+    W: { telegraph: "aoe", groundFx: "hobb-straw-double" },
+    R: { telegraph: "aoe", groundFx: "hobb-reaping-ring", ultEmphasis: true },
+  },
+  wenna: {
+    Q: { telegraph: "line", projectile: "wenna-thornlash", groundFx: "wenna-thornlash" },
+    W: { telegraph: "self", groundFx: "wenna-hedge-ward" },
+    R: { telegraph: "aoe", groundFx: "wenna-bramble-sanctuary", ultEmphasis: true },
+  },
 };
 
 export function skillVfxRecipe(
@@ -187,6 +217,8 @@ export function autoProjectileKey(champ: string): string | null {
     sedge: "tick-mote",
     helvar: "chip",
     isra: "mortar-shell",
+    pell: "pell-skip-shot",
+    wenna: "wenna-thornlash",
   };
   return map[champ] ?? null;
 }

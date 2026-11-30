@@ -33,11 +33,13 @@ const MARK_TAB: Record<number, MatchPane> = { 1: "recap", 2: "recap", 3: "draft"
 export function MatchDeck({
   session,
   mode,
+  phone = false,
   onSession,
   onMode,
 }: {
   session: CareerSession;
   mode: MatchPane;
+  phone?: boolean;
   onSession: (session: CareerSession) => void;
   onMode: (mode: MatchPane) => void;
 }) {
@@ -64,7 +66,7 @@ export function MatchDeck({
     step >= 1 && step <= 5 && MARK_TAB[step] === mode && !session.coach_dismissed.includes(step) ? COACH[step - 1] : null;
 
   return (
-    <main className="wrap matchdeck" data-screen="match">
+    <main className={`wrap matchdeck${phone ? " matchdeck-phone" : ""}`} data-screen="match" data-phone={phone ? "1" : "0"}>
       <div className="matchscroll">
       <div className="ch">
         <h2 className="disp">{club?.name}</h2>
@@ -143,13 +145,42 @@ export function MatchDeck({
                   <th>Role</th>
                   <th>Player</th>
                   <th>Champion</th>
+                  <th>Card</th>
                   <th>Status</th>
                 </tr>
                 {draft.blue.map((slot, index) => (
                   <tr key={slot.player_id} data-coach-avoid={index === 0 ? "" : undefined}>
                     <td>{ROLE[slot.slot as keyof typeof ROLE]}</td>
                     <td>{slot.name}</td>
-                    <td>{championName(slot.champion)}</td>
+                    <td>
+                      <span className="draft-champ">
+                        <img
+                          src={`/champions/portraits/painted/${slot.champion}/${slot.champion}-64.png`}
+                          alt=""
+                          width={44}
+                          height={44}
+                        />
+                        {championName(slot.champion)}
+                      </span>
+                    </td>
+                    <td>
+                      {/* Wave-1 ships 222×102 windows; original 14 use portrait placeholder until windows exist. */}
+                      <img
+                        className="draft-card"
+                        data-card-placeholder="0"
+                        src={`/champions/${slot.champion}/card/card-window-222x102.png`}
+                        alt=""
+                        width={148}
+                        height={68}
+                        onError={(e) => {
+                          const el = e.currentTarget;
+                          if (el.dataset.cardPlaceholder === "1") return;
+                          el.dataset.cardPlaceholder = "1";
+                          el.src = `/champions/${slot.champion}/portrait.png`;
+                          el.classList.add("draft-card-placeholder");
+                        }}
+                      />
+                    </td>
                     <td>{draft.locked_champions.includes(slot.champion) ? "Fearless lock" : "In the pool"}</td>
                   </tr>
                 ))}

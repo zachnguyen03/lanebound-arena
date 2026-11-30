@@ -1,0 +1,342 @@
+{
+ "effect": "Isolation (P)",
+ "champion": "Mott",
+ "slug": "mott-isolation",
+ "kind": "mark",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Passive mark on the isolated enemy only (no ally within 3 tiles). No 3-tile ellipse is drawn. apply 3f -> loop 4f while isolated -> off 3f when an ally steps in. Ground ring at feet, air brackets at waist.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "mott-isolation-ground-blue-1x.png",
+    "red": "mott-isolation-ground-red-1x.png"
+   },
+   "cell": [
+    32,
+    14
+   ],
+   "anchor": [
+    16,
+    7
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "apply",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      32,
+      14
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "apply",
+     "phase_i": 1,
+     "rect": [
+      34,
+      1,
+      32,
+      14
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "apply",
+     "phase_i": 2,
+     "rect": [
+      67,
+      1,
+      32,
+      14
+     ],
+     "ms": 50,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      100,
+      1,
+      32,
+      14
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      133,
+      1,
+      32,
+      14
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      166,
+      1,
+      32,
+      14
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 6,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      199,
+      1,
+      32,
+      14
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 7,
+     "phase": "off",
+     "phase_i": 0,
+     "rect": [
+      232,
+      1,
+      32,
+      14
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "off",
+     "phase_i": 1,
+     "rect": [
+      265,
+      1,
+      32,
+      14
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "off",
+     "phase_i": 2,
+     "rect": [
+      298,
+      1,
+      32,
+      14
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 950
+  },
+  "air": {
+   "files": {
+    "blue": "mott-isolation-air-blue-1x.png",
+    "red": "mott-isolation-air-red-1x.png"
+   },
+   "cell": [
+    30,
+    26
+   ],
+   "anchor": [
+    15,
+    25
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "apply",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      30,
+      26
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "apply",
+     "phase_i": 1,
+     "rect": [
+      32,
+      1,
+      30,
+      26
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "apply",
+     "phase_i": 2,
+     "rect": [
+      63,
+      1,
+      30,
+      26
+     ],
+     "ms": 50,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      94,
+      1,
+      30,
+      26
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      125,
+      1,
+      30,
+      26
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      156,
+      1,
+      30,
+      26
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 6,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      187,
+      1,
+      30,
+      26
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 7,
+     "phase": "off",
+     "phase_i": 0,
+     "rect": [
+      218,
+      1,
+      30,
+      26
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "off",
+     "phase_i": 1,
+     "rect": [
+      249,
+      1,
+      30,
+      26
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "off",
+     "phase_i": 2,
+     "rect": [
+      280,
+      1,
+      30,
+      26
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 950
+  }
+ },
+ "states": {
+  "apply": "plays once when the target becomes isolated",
+  "loop": "loop while isolated (frames 3-6)",
+  "off": "plays once when an ally enters 3 tiles or the mark is consumed by a hit"
+ }
+}

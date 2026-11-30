@@ -1,0 +1,472 @@
+{
+ "effect": "Two Faces (P)",
+ "champion": "Ivo",
+ "slug": "ivo-two-faces",
+ "kind": "status-overlay",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Self buff for 3.0 s after Turncoat lands (20% less damage). Overlay on the NORMAL sprite (no second sprite set). Air: a mirrored ghost-cloak flares forward off his front shoulder (lining out, plum trim, one caster-team core spine) + split-face outline above the head, so his 1x outline becomes a two-cloak bell. Ground: split ring 49x18 (plum behind / reed in front). Starts on the Turncoat hit tick.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "ivo-two-faces-ground-blue-1x.png",
+    "red": "ivo-two-faces-ground-red-1x.png"
+   },
+   "cell": [
+    56,
+    24
+   ],
+   "anchor": [
+    28,
+    12
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      56,
+      24
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      58,
+      1,
+      56,
+      24
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      115,
+      1,
+      56,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      172,
+      1,
+      56,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      229,
+      1,
+      56,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      286,
+      1,
+      56,
+      24
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      343,
+      1,
+      56,
+      24
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      400,
+      1,
+      56,
+      24
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 8,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      457,
+      1,
+      56,
+      24
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 9,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      514,
+      1,
+      56,
+      24
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 10,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      571,
+      1,
+      56,
+      24
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 11,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      628,
+      1,
+      56,
+      24
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      685,
+      1,
+      56,
+      24
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      742,
+      1,
+      56,
+      24
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 3,
+     "rect": [
+      799,
+      1,
+      56,
+      24
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1880
+  },
+  "air": {
+   "files": {
+    "blue": "ivo-two-faces-air-blue-1x.png",
+    "red": "ivo-two-faces-air-red-1x.png"
+   },
+   "cell": [
+    48,
+    42
+   ],
+   "anchor": [
+    16,
+    39
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      48,
+      42
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      50,
+      1,
+      48,
+      42
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      99,
+      1,
+      48,
+      42
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      148,
+      1,
+      48,
+      42
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      197,
+      1,
+      48,
+      42
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      246,
+      1,
+      48,
+      42
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      295,
+      1,
+      48,
+      42
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      344,
+      1,
+      48,
+      42
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 8,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      393,
+      1,
+      48,
+      42
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 9,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      442,
+      1,
+      48,
+      42
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 10,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      491,
+      1,
+      48,
+      42
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 11,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      540,
+      1,
+      48,
+      42
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      589,
+      1,
+      48,
+      42
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      638,
+      1,
+      48,
+      42
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1480
+  }
+ },
+ "hit_ms": 0,
+ "sim_tick": "same tick as the Turncoat hit (tick 5 of R)",
+ "events": {
+  "start": "on the Turncoat hit tick (R 500 ms); impact f1 (biggest) at +60..160 ms",
+  "loop_until_ms": 3000,
+  "rule": "impact (580 ms) -> loop frames until 3000 ms after the start -> linger; ends early (straight to linger) under Break or death",
+  "wind_up": "none of its own: Turncoat's 5-frame wind-up is the tell",
+  "overlay": "draw the air layer over Ivo's normal sprite, anchored at his foot; mirror with his facing"
+ }
+}

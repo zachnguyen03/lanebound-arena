@@ -7,9 +7,12 @@ import type { CompArchetype } from "@lanebound/match-contract";
 const CLASS = {
   brannoch: "tank",
   rhedan: "fighter",
+  vashti: "fighter",
+  ivo: "fighter",
   sedge: "mage",
   tolle: "tank",
   torun: "tank",
+  mott: "assassin",
   calder: "mage",
   helvar: "mage",
   kerrig: "assassin",
@@ -17,8 +20,11 @@ const CLASS = {
   huntress: "marksman",
   isra: "marksman",
   maelis: "marksman",
+  pell: "marksman",
   saelo: "utility",
   ysol: "enchanter",
+  hobb: "tank",
+  wenna: "enchanter",
 } as const;
 
 type Kind = (typeof CLASS)[keyof typeof CLASS];

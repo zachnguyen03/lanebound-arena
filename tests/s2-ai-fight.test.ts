@@ -226,12 +226,12 @@ describe("S2 peel geometry", () => {
 describe("S2 simulate digests", () => {
   it("AI-off quiet match matches S1 digest for seed 20261122", () => {
     const r = simulate({ ...defaultEvenConfig(20261122), ai_enabled: false });
-    expect(r.digest).toBe("7e6516f4fad170ab9893de7d8a225271c42b19d837a5dfedefeda6bdd97aee1f");
+    expect(r.digest).toBe("5236bbfb2ab9b1d20c79b6bbd23e8fddbd6783e5aec2a9790ff6fa9ced651522");
   });
 
   it("AI-off quiet match matches S1 digest for seed 20261123", () => {
     const r = simulate({ ...defaultEvenConfig(20261123), ai_enabled: false });
-    expect(r.digest).toBe("f3946e13929209cf9fd179cf20b147b050a6402ab09a83d2bdf6306e3c744cd0");
+    expect(r.digest).toBe("d0a53a51508e62f28095a1efe1144c5a5191470b35e8b551d061de1801adb614");
   });
 
   it("AI-on same seed is deterministic across two runs", () => {
@@ -243,7 +243,7 @@ describe("S2 simulate digests", () => {
 
   it("explicit ai_enabled: false matches S1 quiet digest for 20261122", () => {
     expect(simulate({ ...defaultEvenConfig(20261122), ai_enabled: false }).digest).toBe(
-      "7e6516f4fad170ab9893de7d8a225271c42b19d837a5dfedefeda6bdd97aee1f",
+      "5236bbfb2ab9b1d20c79b6bbd23e8fddbd6783e5aec2a9790ff6fa9ced651522",
     );
   });
 
