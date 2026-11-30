@@ -475,8 +475,7 @@ describe("Corvan R arrival tick", () => {
   it("lands at cast_start + 4 + ceil(distance/1.8)", () => {
     const corvan = "blue:jungle" as UnitId;
     const tgt = "red:adc" as UnitId;
-    // Distances that avoid the speed*DT floating-point edge (exact 1.8).
-    for (const d of [0.9, 2.0, 3.6, 4.0]) {
+    for (const d of [0.9, 1.8, 2.0, 3.6, 4.0]) {
       const r = simulate(
         cfg({
           constants: { MATCH_T: 4.0 },
@@ -492,28 +491,6 @@ describe("Corvan R arrival tick", () => {
       const expectTick = (start.tick as number) + 4 + Math.ceil(d / 1.8);
       expect(land.tick).toBe(expectTick);
     }
-  });
-
-  it("DISAGREEMENT: exact distance 1.8 arrives one tick late vs brief formula", () => {
-    // Brief: arrival = 4 + ceil(d/1.8). Code: ceil(d/(speed*DT)) with speed=18, DT=0.1.
-    // At d=1.8, 18*0.1 is slightly under 1.8 in IEEE, so ceil bumps travel from 1 → 2.
-    const corvan = "blue:jungle" as UnitId;
-    const tgt = "red:adc" as UnitId;
-    const d = 1.8;
-    const r = simulate(
-      cfg({
-        constants: { MATCH_T: 4.0 },
-        unit_overrides: {
-          [corvan]: { x: 10, y: 8, level: 7, champ: "corvan", spawn_shield_until: 0, auto_next_start_t: 999 },
-          [tgt]: { x: 10 + d, y: 8, level: 7, champ: "huntress", spawn_shield_until: 0, auto_next_start_t: 999, hp: 9000 },
-        },
-        scripted_casts: [{ tick: 1, source_id: corvan, skill: "R", target_id: tgt, force_hit: true }],
-      }),
-    );
-    const start = r.events.find((e) => e.type === "cast_start" && e.unit_id === corvan)!;
-    const land = r.events.find((e) => e.type === "projectile_land")!;
-    const briefTick = (start.tick as number) + 4 + Math.ceil(d / 1.8);
-    expect(land.tick).toBe(briefTick + 1); // documents the FP disagreement
   });
 
   it("chain Bind 3.2 s with a second target; solo root 1.6 s without", () => {

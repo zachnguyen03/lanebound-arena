@@ -85,7 +85,11 @@ export interface AbilityDef {
   mark_kind?: "huntress" | "kerrig" | "fenwick_lit";
   needs_mark?: boolean;
   hits_allies?: boolean;
-  /** Ally-targeted skills that also allow self (Ves W, Fenwick W). */
+  /**
+   * Ally-targeted skills that may centre on the caster.
+   * Wave-1 Saelo W / Wenna W already self-cast; Ves W / Fenwick W opt in.
+   * Ostra W Stand Guard omits this (ally peel only).
+   */
   allow_self?: boolean;
   dispel?: "basic" | "strong";
   /** Mirren sets hex_from to caster id when applying hex */
@@ -948,6 +952,7 @@ export const KITS: Record<string, ChampKit> = {
       damage: "none",
       CD_s: 14,
       cast_s: 0.25,
+      allow_self: true,
       heal: { base: 65, pow: 0.35 },
       dispel: "basic",
       special: ["heal 65 + 35% POW (skill-scaled, combat ×0.75)", "basic dispel on target"],
@@ -1266,6 +1271,7 @@ export const KITS: Record<string, ChampKit> = {
       damage: "none",
       CD_s: 24,
       cast_s: 0.15,
+      allow_self: true,
       spellward_s: 1.2,
       dispel: "strong",
       special: ["Spellward 1.2 s (R8-7); strong dispel on apply"],

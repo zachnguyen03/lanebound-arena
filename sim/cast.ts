@@ -213,7 +213,9 @@ export function canCast(
   // Enemy sanctuary: cannot affect enemy standing in their own pad with targeted skills
   if (target.team !== unit.team && inOwnSanctuary(target.team, target.x, target.y, c)) return false;
   if (isAllyShape(ab.shape) && target.team !== unit.team) return false;
-  if (isAllyShape(ab.shape) && target.id === unit.id && !ab.allow_self) return false;
+  // ally_target self-casts need allow_self (Ves W / Fenwick W). circle_ally may
+  // always centre on self (Torun W Sluice Ward — "including self if chosen").
+  if (ab.shape === "ally_target" && target.id === unit.id && !ab.allow_self) return false;
   if (
     (ab.shape === "circle_target" || ab.shape === "cone_target" || ab.shape === "streak") &&
     target.team === unit.team
@@ -1370,10 +1372,14 @@ function resolveCastEnd(
   }
 
   // Wave 2: Corvan R ballistic missile — land later at arrival tick.
+  // Brief: arrival = release + ceil(d / 1.8). With speed 18 and DT 0.1 that is
+  // ceil(d / (speed*DT)); subtract a tiny epsilon so exact multiples of 1.8 do
+  // not float-up into the next tick (IEEE: 1.8/1.8 can be > 1).
   if (ab.ballistic_missile && target) {
     ensureWave2State(state);
     const d = dist(source.x, source.y, target.x, target.y);
-    const travelTicks = Math.ceil(d / (ab.ballistic_missile.speed * c.DT));
+    const step = ab.ballistic_missile.speed * c.DT;
+    const travelTicks = Math.max(0, Math.ceil(d / step - 1e-12));
     const land_t = state.t + travelTicks * c.DT;
     state.ballistic_missiles!.push({
       source_id: source.id,

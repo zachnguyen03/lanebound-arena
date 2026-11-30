@@ -8,14 +8,15 @@ import { DEFAULT_CONSTANTS, constantsHash, dataHash, defaultEvenConfig, simulate
 export const GOLD = {
   seed_20261122: {
     // S1 quiet-match gold (defaultEvenConfig.ai_enabled is false; explicit false kept for clarity).
-    digest: "5236bbfb2ab9b1d20c79b6bbd23e8fddbd6783e5aec2a9790ff6fa9ced651522",
+    // Wave-2: data_hash / digest move with the ten new kits (gameplay of the even roster unchanged).
+    digest: "7ca84a28c2d510082d9d5064182e2200fc127dc5e9cfc4c2c63e8cb6e0d0faca",
     constants_hash: "69f5b9e615f3e57f458c0dd40875d2cd178cc4ac728da2f9e5f4f51e8ff54fc1",
-    data_hash: "46724f08a83a791a8b69a154adb76ef6e92c23024dec78190e9e16766f39b534",
+    data_hash: "0a1c866130179493545b19ad3849270186f514b743137fb43767c92e50d1cfb6",
   },
   seed_20261123: {
-    digest: "d0a53a51508e62f28095a1efe1144c5a5191470b35e8b551d061de1801adb614",
+    digest: "15124689416de2bbbfb12fb8525bf37b8d1c18dadcfb5b87af77b4e12fd97e51",
     constants_hash: "69f5b9e615f3e57f458c0dd40875d2cd178cc4ac728da2f9e5f4f51e8ff54fc1",
-    data_hash: "46724f08a83a791a8b69a154adb76ef6e92c23024dec78190e9e16766f39b534",
+    data_hash: "0a1c866130179493545b19ad3849270186f514b743137fb43767c92e50d1cfb6",
   },
   /** Historical S0 tip (integer spawn/buff pads) — retained for before/after. */
   s0_before_tile_centre: {

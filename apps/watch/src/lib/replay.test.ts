@@ -16,7 +16,7 @@ const samplePath = path.join(
   "apps/watch/public/samples/seed-20261122.jsonl",
 );
 const GOLD =
-  "5236bbfb2ab9b1d20c79b6bbd23e8fddbd6783e5aec2a9790ff6fa9ced651522";
+  "7ca84a28c2d510082d9d5064182e2200fc127dc5e9cfc4c2c63e8cb6e0d0faca";
 
 describe("Watch determinism guard", () => {
   it("loading and replaying a log leaves its digest unchanged", () => {

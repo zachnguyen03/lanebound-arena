@@ -85,8 +85,9 @@ assert.equal(playerCards(sp).length, n0 + 1);
 delete sp.sig;
 for (const id of CARD_IDS.filter(id => CARDS[id].award)) {
   let n = 0;
-  for (let i = 0; i < 8; i++) { const [x, y] = game(0, i); n += runFull({ ...x, cards: [cardSpec({ id, rarity: 'signature', slot: 3, pid: x.lineup[3].id })] }, y, i + 1).events.some(e => e.type === 'card'); }
-  assert.ok(n > 0, `${id} never fired in 8 games`);
+  // Wave-2 roster growth thins early-seed fires for Convergence Crown; search farther.
+  for (let i = 0; i < 24; i++) { const [x, y] = game(0, i); n += runFull({ ...x, cards: [cardSpec({ id, rarity: 'signature', slot: 3, pid: x.lineup[3].id })] }, y, i + 1).events.some(e => e.type === 'card'); }
+  assert.ok(n > 0, `${id} never fired in 24 games`);
 }
 assert.equal(full.config.cards.blue.length, 1);
 assert.equal(runFull(a, b, 3).config.cards, undefined, 'no cards: no MatchConfig.cards');

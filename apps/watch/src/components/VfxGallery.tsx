@@ -26,6 +26,11 @@ const WAVE1_MATCHES: string[][] = [
   ["vashti", "mott", "kerrig", "pell", "hobb"],
   ["ivo", "sedge", "helvar", "huntress", "wenna"],
 ];
+/** Wave-2 champions forced into gallery matches so `/?vfx=ostra:Q` etc. resolve. */
+const WAVE2_MATCHES: string[][] = [
+  ["ostra", "garrow", "quill", "fenwick", "tarq"],
+  ["corvan", "yarrow", "teodric", "tavi", "ves"],
+];
 
 interface Cast {
   engine: ReplayEngine;
@@ -40,7 +45,7 @@ function buildEngines(assets: WatchAssets): ReplayEngine[] {
   const a = canonicalConfig(20261122);
   const b = canonicalConfig(20261125);
   b.blue = { ...b.blue, picks: EXTRA_BLUE.slice() };
-  const wave = WAVE1_MATCHES.map((picks, i) => {
+  const wave = [...WAVE1_MATCHES, ...WAVE2_MATCHES].map((picks, i) => {
     const c = canonicalConfig(20261130 + i);
     c.blue = { ...c.blue, picks: picks.slice() };
     return c;
