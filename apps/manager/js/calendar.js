@@ -4,7 +4,7 @@
 import { ROLES, ATTRS, REGIONS, REGION_INFO, EVENTS, clamp } from './data.js';
 import { autoDraft, effProf } from './draft.js';
 import {
-  START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters,
+  START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE,
 } from './world.js';
 import { newPatch } from './meta.js';
 import { poolOf, bestLoadout, cardSpec, grantSignature, CARDS, RARITY } from './cards.js';
@@ -16,10 +16,12 @@ import { dailyCondition, matchFatigue, weekly, scoutingTick, expireOffers, money
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
 
+// Prize tables in $k, scaled with the wage-cap economy so payouts keep pace with payrolls.
+const scalePrize = k => Math.round(k * ECONOMY_SCALE);
 const PRIZES = {
-  playoffs: [200, 100, 60, 60, 30, 30],
-  vernal: [500, 250, 120, 120, 50, 50, 25, 25, 25, 25],
-  convergence: [1500, 700, 300, 300, 150, 150, 150, 150, 60, 60, 60, 60, 60, 60, 60],
+  playoffs: [200, 100, 60, 60, 30, 30].map(scalePrize),
+  vernal: [500, 250, 120, 120, 50, 50, 25, 25, 25, 25].map(scalePrize),
+  convergence: [1500, 700, 300, 300, 150, 150, 150, 150, 60, 60, 60, 60, 60, 60, 60].map(scalePrize),
 }; // $k by placement
 const LEAGUE_WEEKS = 9;
 const daysInYear = y => dayOfDate(y, 12, 1); // month 12 = Jan 1 of next year
@@ -199,7 +201,7 @@ function startIntlKnockouts(W, c) {
 
 // ---------------- Promotion and relegation ----------------
 // Per region, decided on the summer tables: Top league last <-> Tier 2 first (direct); Top league 2nd-last v
-// Tier 2 second (Bo5 play-in); Tier 2 last <-> Open Circuit first (direct).
+// Tier 2 second (Bo5 play-in); Tier 2 last <-> Academy first (direct).
 function startPromotion(W) {
   W.promo = [];
   REGIONS.forEach((region, r) => {

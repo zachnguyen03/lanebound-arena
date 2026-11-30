@@ -1,0 +1,57 @@
+[
+ {
+  "region": "Eastern Crown",
+  "league": "League of Legends Champions Korea",
+  "tag": "LCK",
+  "teams_tier0": 10,
+  "teams_tier1": 8,
+  "teams_tier2": 6,
+  "game_current_top_league_size": 10,
+  "tier1_source": "LCK Challengers League (LCK CL), top 8 of 2026 Rounds 3-4/playoffs",
+  "tier2_source": "LCK CL places 9-10 + LCK Academy Series 2026 2nd Championship top 4"
+ },
+ {
+  "region": "Jade Delta",
+  "league": "Tencent LoL Pro League",
+  "tag": "LPL",
+  "teams_tier0": 14,
+  "teams_tier1": 8,
+  "teams_tier2": 6,
+  "game_current_top_league_size": 14,
+  "tier1_source": "LPL Youth Academy 2026 (6 real squads + 2 generated)",
+  "tier2_source": "no real 2026 source (LDL not held in 2026); all 6 generated"
+ },
+ {
+  "region": "Westmark",
+  "league": "LoL EMEA Championship",
+  "tag": "LEC",
+  "teams_tier0": 10,
+  "teams_tier1": 8,
+  "teams_tier2": 6,
+  "game_current_top_league_size": 10,
+  "tier1_source": "EMEA Masters 2026 Summer Main Event, places 1-8",
+  "tier2_source": "EMEA Masters 2026 Summer Main Event, places 9-14 (by group record)"
+ },
+ {
+  "region": "Frontier",
+  "league": "League of Legends Championship Series",
+  "tag": "LCS",
+  "teams_tier0": 8,
+  "teams_tier1": 8,
+  "teams_tier2": 6,
+  "game_current_top_league_size": 8,
+  "tier1_source": "NACL 2026 Summer, playoff teams 1-8",
+  "tier2_source": "NACL 2026 Summer places 9-10 + NACL Summer Promotion non-qualifiers"
+ },
+ {
+  "region": "Sunward",
+  "league": "League of Legends Championship Pacific",
+  "tag": "LCP",
+  "teams_tier0": 8,
+  "teams_tier1": 8,
+  "teams_tier2": 6,
+  "game_current_top_league_size": 8,
+  "tier1_source": "PCS 2026 Summer (Taiwan/HK/Macao)",
+  "tier2_source": "VCS 2026 Summer (Vietnam)"
+ }
+]

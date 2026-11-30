@@ -68,14 +68,15 @@ export async function readSave(slot) {
 export async function deleteSave(slot) {
   try { await tx('readwrite', st => { st.delete(`${slot}.bak`); return st.delete(slot); }); } catch { /* ignore */ }
 }
-// Schema migrations: add `[from]: W => W'` steps as the save format changes. v4 and older (pre-Lanebound engine) can't be converted.
+// Schema migrations: add `[from]: W => W'` steps as the save format changes.
+// v5 and older (pre-real LoL rosters / pre-Lanebound) can't be converted — start a new career.
 const MIGRATIONS = {};
 // Import a downloaded .json save; returns { W } or { error }.
 export function importSave(text) {
   try { const W = migrate(JSON.parse(text)); return W ? { W } : { error: 'That save is too old to load.' }; } catch { return { error: 'Not a Lanebreak save file.' }; }
 }
 export function migrate(W) {
-  if (!W || typeof W.v !== 'number' || W.v < 5) return null;
+  if (!W || typeof W.v !== 'number' || W.v < 6) return null;
   while (W.v < SAVE_VERSION) { const m = MIGRATIONS[W.v]; if (!m) return null; W = m(W); }
   return W;
 }
