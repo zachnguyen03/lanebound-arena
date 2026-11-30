@@ -1,0 +1,4677 @@
+[
+ {
+  "id": "lck-t0-gen-g",
+  "name": "Gen.G",
+  "leaguepedia_page": "Gen.G",
+  "tag": "GEN",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 0,
+  "color": null,
+  "reputation": 94,
+  "reputation_parts": {
+   "floor": 36,
+   "domestic": 32.0,
+   "worlds": 26,
+   "msi": 0
+  },
+  "standing": 1,
+  "standing_of": 10,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 2,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t0-hanwha-life-esports",
+  "name": "Hanwha Life Esports",
+  "leaguepedia_page": "Hanwha Life Esports",
+  "tag": "HLE",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 0,
+  "color": null,
+  "reputation": 85,
+  "reputation_parts": {
+   "floor": 36,
+   "domestic": 28.4,
+   "worlds": 13,
+   "msi": 8
+  },
+  "standing": 2,
+  "standing_of": 10,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 9,
+  "msi_2026_place": 1,
+  "real_players": 6,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t0-t1",
+  "name": "T1",
+  "leaguepedia_page": "T1",
+  "tag": "T1",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 0,
+  "color": null,
+  "reputation": 86,
+  "reputation_parts": {
+   "floor": 36,
+   "domestic": 24.9,
+   "worlds": 22,
+   "msi": 3
+  },
+  "standing": 3,
+  "standing_of": 10,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 3,
+  "msi_2026_place": 5,
+  "real_players": 6,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t0-dplus-kia",
+  "name": "Dplus Kia",
+  "leaguepedia_page": "Dplus Kia",
+  "tag": "DK",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 0,
+  "color": null,
+  "reputation": 74,
+  "reputation_parts": {
+   "floor": 36,
+   "domestic": 21.3,
+   "worlds": 17,
+   "msi": 0
+  },
+  "standing": 4,
+  "standing_of": 10,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 5,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t0-kt-rolster",
+  "name": "KT Rolster",
+  "leaguepedia_page": "KT Rolster",
+  "tag": "KT",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 0,
+  "color": null,
+  "reputation": 54,
+  "reputation_parts": {
+   "floor": 36,
+   "domestic": 17.8,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 5,
+  "standing_of": 10,
+  "roster_source": "LCK/2026 Season/Season Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t0-bnk-fearx",
+  "name": "BNK FEARX",
+  "leaguepedia_page": "BNK FEARX",
+  "tag": "BFX",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 0,
+  "color": null,
+  "reputation": 50,
+  "reputation_parts": {
+   "floor": 36,
+   "domestic": 14.2,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 6,
+  "standing_of": 10,
+  "roster_source": "LCK/2026 Season/Season Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t0-hanjin-brion",
+  "name": "HANJIN BRION",
+  "leaguepedia_page": "HANJIN BRION",
+  "tag": "BRO",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 0,
+  "color": null,
+  "reputation": 47,
+  "reputation_parts": {
+   "floor": 36,
+   "domestic": 10.7,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 7,
+  "standing_of": 10,
+  "roster_source": "LCK/2026 Season/Season Play-In",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t0-nongshim-redforce",
+  "name": "Nongshim RedForce",
+  "leaguepedia_page": "Nongshim RedForce",
+  "tag": "NS",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 0,
+  "color": null,
+  "reputation": 43,
+  "reputation_parts": {
+   "floor": 36,
+   "domestic": 7.1,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 8,
+  "standing_of": 10,
+  "roster_source": "LCK/2026 Season/Season Play-In",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t0-kiwoom-drx",
+  "name": "Kiwoom DRX",
+  "leaguepedia_page": "Kiwoom DRX",
+  "tag": "KRX",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 0,
+  "color": null,
+  "reputation": 40,
+  "reputation_parts": {
+   "floor": 36,
+   "domestic": 3.6,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 9,
+  "standing_of": 10,
+  "roster_source": "LCK/2026 Season/Rounds 3-4",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t0-dn-soopers",
+  "name": "DN SOOPers",
+  "leaguepedia_page": "DN SOOPers",
+  "tag": "DNS",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 0,
+  "color": null,
+  "reputation": 36,
+  "reputation_parts": {
+   "floor": 36,
+   "domestic": 0.0,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 10,
+  "standing_of": 10,
+  "roster_source": "LCK/2026 Season/Rounds 3-4",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-anyone-s-legend",
+  "name": "Anyone's Legend",
+  "leaguepedia_page": "Anyone's Legend",
+  "tag": "AL",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 73,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 32.0,
+   "worlds": 7,
+   "msi": 0
+  },
+  "standing": 1,
+  "standing_of": 14,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 15,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-bilibili-gaming",
+  "name": "Bilibili Gaming",
+  "leaguepedia_page": "Bilibili Gaming",
+  "tag": "BLG",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 100,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 29.5,
+   "worlds": 30,
+   "msi": 6
+  },
+  "standing": 2,
+  "standing_of": 14,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 1,
+  "msi_2026_place": 2,
+  "real_players": 7,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-invictus-gaming",
+  "name": "Invictus Gaming",
+  "leaguepedia_page": "Invictus Gaming",
+  "tag": "iG",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 83,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 27.1,
+   "worlds": 22,
+   "msi": 0
+  },
+  "standing": 3,
+  "standing_of": 14,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 3,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-lgd-gaming",
+  "name": "LGD Gaming",
+  "leaguepedia_page": "LGD Gaming",
+  "tag": "LGD",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 59,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 24.6,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 4,
+  "standing_of": 14,
+  "roster_source": "LPL/2026 Season/Grand Finals",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-ninjas-in-pyjamas-cn",
+  "name": "Ninjas in Pyjamas.CN",
+  "leaguepedia_page": "Ninjas in Pyjamas.CN",
+  "tag": "NIP",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 56,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 22.2,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 5,
+  "standing_of": 14,
+  "roster_source": "LPL/2026 Season/Grand Finals",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-team-we",
+  "name": "Team WE",
+  "leaguepedia_page": "Team WE",
+  "tag": "WE",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 54,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 19.7,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 6,
+  "standing_of": 14,
+  "roster_source": "LPL/2026 Season/Regional Finals",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-jd-gaming",
+  "name": "JD Gaming",
+  "leaguepedia_page": "JD Gaming",
+  "tag": "JDG",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 51,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 17.2,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 7,
+  "standing_of": 14,
+  "roster_source": "LPL/2026 Season/Regional Finals",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-top-esports",
+  "name": "Top Esports",
+  "leaguepedia_page": "Top Esports",
+  "tag": "TES",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 68,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 14.8,
+   "worlds": 17,
+   "msi": 2
+  },
+  "standing": 8,
+  "standing_of": 14,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 5,
+  "msi_2026_place": 7,
+  "real_players": 6,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-edward-gaming",
+  "name": "EDward Gaming",
+  "leaguepedia_page": "EDward Gaming",
+  "tag": "EDG",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 46,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 12.3,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 9,
+  "standing_of": 14,
+  "roster_source": "LPL/2026 Season/Grand Finals",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-thundertalk-gaming",
+  "name": "ThunderTalk Gaming",
+  "leaguepedia_page": "ThunderTalk Gaming",
+  "tag": "TT",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 44,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 9.8,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 10,
+  "standing_of": 14,
+  "roster_source": "LPL/2026 Season/Grand Finals",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-weibo-gaming",
+  "name": "Weibo Gaming",
+  "leaguepedia_page": "Weibo Gaming",
+  "tag": "WBG",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 41,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 7.4,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 11,
+  "standing_of": 14,
+  "roster_source": "LPL/2026 Season/Split 3",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 8,
+  "filler_slots": 0,
+  "missing_starter_roles": [],
+  "filler": []
+ },
+ {
+  "id": "lpl-t0-lng-esports",
+  "name": "LNG Esports",
+  "leaguepedia_page": "LNG Esports",
+  "tag": "LNG",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 39,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 4.9,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 12,
+  "standing_of": 14,
+  "roster_source": "LPL/2026 Season/Split 3",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-ultra-prime",
+  "name": "Ultra Prime",
+  "leaguepedia_page": "Ultra Prime",
+  "tag": "UP",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 36,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 2.5,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 13,
+  "standing_of": 14,
+  "roster_source": "LPL/2026 Season/Split 2",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t0-oh-my-god",
+  "name": "Oh My God",
+  "leaguepedia_page": "Oh My God",
+  "tag": "OMG",
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 0,
+  "color": null,
+  "reputation": 34,
+  "reputation_parts": {
+   "floor": 34,
+   "domestic": 0.0,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 14,
+  "standing_of": 14,
+  "roster_source": "LPL/2026 Season/Split 2",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [
+   "Support"
+  ],
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t0-g2-esports",
+  "name": "G2 Esports",
+  "leaguepedia_page": "G2 Esports",
+  "tag": "G2",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 0,
+  "color": null,
+  "reputation": 68,
+  "reputation_parts": {
+   "floor": 28,
+   "domestic": 25.6,
+   "worlds": 10,
+   "msi": 4
+  },
+  "standing": 1,
+  "standing_of": 10,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 12,
+  "msi_2026_place": 4,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t0-movistar-koi",
+  "name": "Movistar KOI",
+  "leaguepedia_page": "Movistar KOI",
+  "tag": "MKOI",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 0,
+  "color": null,
+  "reputation": 64,
+  "reputation_parts": {
+   "floor": 28,
+   "domestic": 22.8,
+   "worlds": 13,
+   "msi": 0
+  },
+  "standing": 2,
+  "standing_of": 10,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 9,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t0-karmine-corp",
+  "name": "Karmine Corp",
+  "leaguepedia_page": "Karmine Corp",
+  "tag": "KC",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 0,
+  "color": null,
+  "reputation": 66,
+  "reputation_parts": {
+   "floor": 28,
+   "domestic": 19.9,
+   "worlds": 17,
+   "msi": 1
+  },
+  "standing": 3,
+  "standing_of": 10,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 5,
+  "msi_2026_place": 10,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t0-natus-vincere",
+  "name": "Natus Vincere",
+  "leaguepedia_page": "Natus Vincere",
+  "tag": "NAVI",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 0,
+  "color": null,
+  "reputation": 45,
+  "reputation_parts": {
+   "floor": 28,
+   "domestic": 17.1,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 4,
+  "standing_of": 10,
+  "roster_source": "LEC/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t0-team-vitality",
+  "name": "Team Vitality",
+  "leaguepedia_page": "Team Vitality",
+  "tag": "VIT",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 0,
+  "color": null,
+  "reputation": 42,
+  "reputation_parts": {
+   "floor": 28,
+   "domestic": 14.2,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 5,
+  "standing_of": 10,
+  "roster_source": "LEC/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t0-giantx",
+  "name": "GIANTX",
+  "leaguepedia_page": "GIANTX",
+  "tag": "GX",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 0,
+  "color": null,
+  "reputation": 39,
+  "reputation_parts": {
+   "floor": 28,
+   "domestic": 11.4,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 6,
+  "standing_of": 10,
+  "roster_source": "LEC/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t0-fnatic",
+  "name": "Fnatic",
+  "leaguepedia_page": "Fnatic",
+  "tag": "FNC",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 0,
+  "color": null,
+  "reputation": 37,
+  "reputation_parts": {
+   "floor": 28,
+   "domestic": 8.5,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 7,
+  "standing_of": 10,
+  "roster_source": "LEC/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t0-sk-gaming",
+  "name": "SK Gaming",
+  "leaguepedia_page": "SK Gaming",
+  "tag": "SK",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 0,
+  "color": null,
+  "reputation": 34,
+  "reputation_parts": {
+   "floor": 28,
+   "domestic": 5.7,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 8,
+  "standing_of": 10,
+  "roster_source": "LEC/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t0-team-heretics",
+  "name": "Team Heretics",
+  "leaguepedia_page": "Team Heretics",
+  "tag": "TH",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 0,
+  "color": null,
+  "reputation": 31,
+  "reputation_parts": {
+   "floor": 28,
+   "domestic": 2.8,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 9,
+  "standing_of": 10,
+  "roster_source": "LEC/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t0-shifters",
+  "name": "Shifters",
+  "leaguepedia_page": "Shifters",
+  "tag": "SHFT",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 0,
+  "color": null,
+  "reputation": 28,
+  "reputation_parts": {
+   "floor": 28,
+   "domestic": 0.0,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 10,
+  "standing_of": 10,
+  "roster_source": "LEC/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t0-team-liquid",
+  "name": "Team Liquid",
+  "leaguepedia_page": "Team Liquid",
+  "tag": "TL",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 0,
+  "color": null,
+  "reputation": 56,
+  "reputation_parts": {
+   "floor": 24,
+   "domestic": 20.8,
+   "worlds": 10,
+   "msi": 1
+  },
+  "standing": 1,
+  "standing_of": 8,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 12,
+  "msi_2026_place": 9,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t0-lyon",
+  "name": "LYON",
+  "leaguepedia_page": "LYON (2024 American Team)",
+  "tag": "LYON",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 0,
+  "color": null,
+  "reputation": 64,
+  "reputation_parts": {
+   "floor": 24,
+   "domestic": 17.8,
+   "worlds": 17,
+   "msi": 5
+  },
+  "standing": 2,
+  "standing_of": 8,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 5,
+  "msi_2026_place": 3,
+  "real_players": 6,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t0-cloud9",
+  "name": "Cloud9",
+  "leaguepedia_page": "Cloud9",
+  "tag": "C9",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 0,
+  "color": null,
+  "reputation": 44,
+  "reputation_parts": {
+   "floor": 24,
+   "domestic": 14.9,
+   "worlds": 5,
+   "msi": 0
+  },
+  "standing": 3,
+  "standing_of": 8,
+  "roster_source": "2026 Season World Championship/Play-In",
+  "worlds_2026_place": 19,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t0-shopify-rebellion",
+  "name": "Shopify Rebellion",
+  "leaguepedia_page": "Shopify Rebellion",
+  "tag": "SR",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 0,
+  "color": null,
+  "reputation": 36,
+  "reputation_parts": {
+   "floor": 24,
+   "domestic": 11.9,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 4,
+  "standing_of": 8,
+  "roster_source": "LCS/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t0-flyquest",
+  "name": "FlyQuest",
+  "leaguepedia_page": "FlyQuest",
+  "tag": "FLY",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 0,
+  "color": null,
+  "reputation": 33,
+  "reputation_parts": {
+   "floor": 24,
+   "domestic": 8.9,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 5,
+  "standing_of": 8,
+  "roster_source": "LCS/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t0-sentinels",
+  "name": "Sentinels",
+  "leaguepedia_page": "Sentinels",
+  "tag": "SEN",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 0,
+  "color": null,
+  "reputation": 30,
+  "reputation_parts": {
+   "floor": 24,
+   "domestic": 5.9,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 6,
+  "standing_of": 8,
+  "roster_source": "LCS/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t0-disguised",
+  "name": "Disguised",
+  "leaguepedia_page": "Disguised",
+  "tag": "DSG",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 0,
+  "color": null,
+  "reputation": 27,
+  "reputation_parts": {
+   "floor": 24,
+   "domestic": 3.0,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 7,
+  "standing_of": 8,
+  "roster_source": "LCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t0-dignitas",
+  "name": "Dignitas",
+  "leaguepedia_page": "Dignitas",
+  "tag": "DIG",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 0,
+  "color": null,
+  "reputation": 24,
+  "reputation_parts": {
+   "floor": 24,
+   "domestic": 0.0,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 8,
+  "standing_of": 8,
+  "roster_source": "LCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t0-team-secret-whales",
+  "name": "Team Secret Whales",
+  "leaguepedia_page": "Team Secret Whales",
+  "tag": "TSW",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 0,
+  "color": null,
+  "reputation": 51,
+  "reputation_parts": {
+   "floor": 22,
+   "domestic": 19.2,
+   "worlds": 7,
+   "msi": 3
+  },
+  "standing": 1,
+  "standing_of": 8,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 15,
+  "msi_2026_place": 5,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t0-ctbc-flying-oyster",
+  "name": "CTBC Flying Oyster",
+  "leaguepedia_page": "CTBC Flying Oyster",
+  "tag": "CFO",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 0,
+  "color": null,
+  "reputation": 48,
+  "reputation_parts": {
+   "floor": 22,
+   "domestic": 16.5,
+   "worlds": 10,
+   "msi": 0
+  },
+  "standing": 2,
+  "standing_of": 8,
+  "roster_source": "2026 Season World Championship/Main Event",
+  "worlds_2026_place": 12,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t0-mvk-esports",
+  "name": "MVK Esports",
+  "leaguepedia_page": "MVK Esports",
+  "tag": "MVK",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 0,
+  "color": null,
+  "reputation": 41,
+  "reputation_parts": {
+   "floor": 22,
+   "domestic": 13.7,
+   "worlds": 5,
+   "msi": 0
+  },
+  "standing": 3,
+  "standing_of": 8,
+  "roster_source": "2026 Season World Championship/Play-In",
+  "worlds_2026_place": 17,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t0-gam-esports",
+  "name": "GAM Esports",
+  "leaguepedia_page": "GAM Esports",
+  "tag": "GAM",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 0,
+  "color": null,
+  "reputation": 33,
+  "reputation_parts": {
+   "floor": 22,
+   "domestic": 11.0,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 4,
+  "standing_of": 8,
+  "roster_source": "LCP/2026 Season/Split 3",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t0-deep-cross-gaming",
+  "name": "Deep Cross Gaming",
+  "leaguepedia_page": "Deep Cross Gaming",
+  "tag": "DCG",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 0,
+  "color": null,
+  "reputation": 31,
+  "reputation_parts": {
+   "floor": 22,
+   "domestic": 8.2,
+   "worlds": 0,
+   "msi": 1
+  },
+  "standing": 5,
+  "standing_of": 8,
+  "roster_source": "LCP/2026 Season/Split 3",
+  "worlds_2026_place": null,
+  "msi_2026_place": 11,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t0-ground-zero-gaming",
+  "name": "Ground Zero Gaming",
+  "leaguepedia_page": "Ground Zero Gaming",
+  "tag": "GZ",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 0,
+  "color": null,
+  "reputation": 27,
+  "reputation_parts": {
+   "floor": 22,
+   "domestic": 5.5,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 6,
+  "standing_of": 8,
+  "roster_source": "LCP/2026 Season/Split 3",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t0-detonation-focusme",
+  "name": "DetonatioN FocusMe",
+  "leaguepedia_page": "DetonatioN FocusMe",
+  "tag": "DFM",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 0,
+  "color": null,
+  "reputation": 25,
+  "reputation_parts": {
+   "floor": 22,
+   "domestic": 2.7,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 7,
+  "standing_of": 8,
+  "roster_source": "LCP/2026 Season/Split 3",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t0-fukuoka-softbank-hawks-gaming",
+  "name": "Fukuoka SoftBank HAWKS gaming",
+  "leaguepedia_page": "Fukuoka SoftBank HAWKS gaming",
+  "tag": "SHG",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 0,
+  "color": null,
+  "reputation": 22,
+  "reputation_parts": {
+   "floor": 22,
+   "domestic": 0.0,
+   "worlds": 0,
+   "msi": 0
+  },
+  "standing": 8,
+  "standing_of": 8,
+  "roster_source": "LCP/2026 Season/Split 3",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 3,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t1-t1-esports-academy",
+  "name": "T1 Esports Academy",
+  "leaguepedia_page": "T1 Esports Academy",
+  "tag": "T1.EA",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 1,
+  "color": null,
+  "reputation": 38,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 24.0
+  },
+  "standing": 1,
+  "standing_of": 8,
+  "roster_source": "LCK CL/2026 Season/Season Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 0,
+  "missing_starter_roles": [],
+  "filler": []
+ },
+ {
+  "id": "lck-t1-kt-rolster-challengers",
+  "name": "KT Rolster Challengers",
+  "leaguepedia_page": "KT Rolster Challengers",
+  "tag": "KT.C",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 1,
+  "color": null,
+  "reputation": 35,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 20.6
+  },
+  "standing": 2,
+  "standing_of": 8,
+  "roster_source": "LCK CL/2026 Season/Season Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t1-dplus-kia-challengers",
+  "name": "Dplus Kia Challengers",
+  "leaguepedia_page": "Dplus Kia Challengers",
+  "tag": "DK.C",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 1,
+  "color": null,
+  "reputation": 31,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 17.1
+  },
+  "standing": 3,
+  "standing_of": 8,
+  "roster_source": "LCK CL/2026 Season/Season Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t1-dn-soopers-challengers",
+  "name": "DN SOOPers Challengers",
+  "leaguepedia_page": "DN SOOPers Challengers",
+  "tag": "DNS.C",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 1,
+  "color": null,
+  "reputation": 28,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 13.7
+  },
+  "standing": 4,
+  "standing_of": 8,
+  "roster_source": "LCK CL/2026 Season/Season Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t1-nongshim-esports-academy",
+  "name": "Nongshim Esports Academy",
+  "leaguepedia_page": "Nongshim Esports Academy",
+  "tag": "NS.EA",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 1,
+  "color": null,
+  "reputation": 24,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 10.3
+  },
+  "standing": 5,
+  "standing_of": 8,
+  "roster_source": "LCK CL/2026 Season/Season Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t1-kiwoom-drx-challengers",
+  "name": "Kiwoom DRX Challengers",
+  "leaguepedia_page": "Kiwoom DRX Challengers",
+  "tag": "KRX.C",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 1,
+  "color": null,
+  "reputation": 21,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 6.9
+  },
+  "standing": 6,
+  "standing_of": 8,
+  "roster_source": "LCK CL/2026 Season/Season Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 4,
+  "filler_slots": 3,
+  "missing_starter_roles": [
+   "Support"
+  ],
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t1-bnk-fearx-youth",
+  "name": "BNK FEARX Youth",
+  "leaguepedia_page": "BNK FEARX Youth",
+  "tag": "BFX.Y",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 1,
+  "color": null,
+  "reputation": 17,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 3.4
+  },
+  "standing": 7,
+  "standing_of": 8,
+  "roster_source": "LCK CL/2026 Season/Rounds 3-4",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t1-hanwha-life-esports-challengers",
+  "name": "Hanwha Life Esports Challengers",
+  "leaguepedia_page": "Hanwha Life Esports Challengers",
+  "tag": "HLE.C",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 1,
+  "color": null,
+  "reputation": 14,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 0.0
+  },
+  "standing": 8,
+  "standing_of": 8,
+  "roster_source": "LCK CL/2026 Season/Rounds 3-4",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t2-hanjin-brion-challengers",
+  "name": "HANJIN BRION Challengers",
+  "leaguepedia_page": "HANJIN BRION Challengers",
+  "tag": "BRO.C",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 2,
+  "color": null,
+  "reputation": 20,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 14.0
+  },
+  "standing": 1,
+  "standing_of": 6,
+  "roster_source": "LCK CL/2026 Season/Rounds 3-4",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t2-gen-g-global-academy",
+  "name": "Gen.G Global Academy",
+  "leaguepedia_page": "Gen.G Global Academy",
+  "tag": "GEN.GA",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 2,
+  "color": null,
+  "reputation": 17,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 11.2
+  },
+  "standing": 2,
+  "standing_of": 6,
+  "roster_source": "LCK CL/2026 Season/Rounds 3-4",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t2-t1-esports-academy-rookies",
+  "name": "T1 Esports Academy Rookies",
+  "leaguepedia_page": "T1 Esports Academy Rookies",
+  "tag": "T1.R",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 2,
+  "color": null,
+  "reputation": 14,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 8.4
+  },
+  "standing": 3,
+  "standing_of": 6,
+  "roster_source": "LCK Academy Series/2026 Season/2nd Championship",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 0,
+  "missing_starter_roles": [],
+  "filler": []
+ },
+ {
+  "id": "lck-t2-dplus-kia-youth",
+  "name": "Dplus Kia Youth",
+  "leaguepedia_page": "Dplus Kia Youth",
+  "tag": "DK.Y",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 2,
+  "color": null,
+  "reputation": 12,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 5.6
+  },
+  "standing": 4,
+  "standing_of": 6,
+  "roster_source": "LCK Academy Series/2026 Season/2nd Championship",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t2-dn-soopers-academy",
+  "name": "DN SOOPers Academy",
+  "leaguepedia_page": "DN SOOPers Academy",
+  "tag": "DNS.A",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 2,
+  "color": null,
+  "reputation": 9,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 2.8
+  },
+  "standing": 5,
+  "standing_of": 6,
+  "roster_source": "LCK Academy Series/2026 Season/2nd Championship",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lck-t2-kt-rolster-academy",
+  "name": "KT Rolster Academy",
+  "leaguepedia_page": "KT Rolster Academy",
+  "tag": "KT.A",
+  "league": "LCK",
+  "region": "Eastern Crown",
+  "tier": 2,
+  "color": null,
+  "reputation": 6,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 0.0
+  },
+  "standing": 6,
+  "standing_of": 6,
+  "roster_source": "LCK Academy Series/2026 Season/2nd Championship",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t1-ultra-prime",
+  "name": "Ultra Prime (Youth Academy squad)",
+  "leaguepedia_page": "Ultra Prime",
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 1,
+  "color": null,
+  "reputation": 36,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 21.6
+  },
+  "standing": 1,
+  "standing_of": 8,
+  "roster_source": "LPL Youth Academy 2026",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 1,
+  "filler_slots": 6,
+  "missing_starter_roles": [
+   "Top",
+   "Jungle",
+   "Mid",
+   "Support"
+  ],
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t1-lng-esports",
+  "name": "LNG Esports (Youth Academy squad)",
+  "leaguepedia_page": "LNG Esports",
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 1,
+  "color": null,
+  "reputation": 33,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 18.5
+  },
+  "standing": 2,
+  "standing_of": 8,
+  "roster_source": "LPL Youth Academy 2026",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 1,
+  "filler_slots": 6,
+  "missing_starter_roles": [
+   "Top",
+   "Mid",
+   "Carry",
+   "Support"
+  ],
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Carry",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t1-lya-a",
+  "name": "LYA-A",
+  "leaguepedia_page": "LYA-A",
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 1,
+  "color": null,
+  "reputation": 29,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 15.4
+  },
+  "standing": 3,
+  "standing_of": 8,
+  "roster_source": "LPL Youth Academy 2026",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 0,
+  "missing_starter_roles": [],
+  "filler": []
+ },
+ {
+  "id": "lpl-t1-weibo-gaming",
+  "name": "Weibo Gaming (Youth Academy squad)",
+  "leaguepedia_page": "Weibo Gaming",
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 1,
+  "color": null,
+  "reputation": 26,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 12.3
+  },
+  "standing": 4,
+  "standing_of": 8,
+  "roster_source": "LPL Youth Academy 2026",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 4,
+  "filler_slots": 3,
+  "missing_starter_roles": [
+   "Mid"
+  ],
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t1-lya-b",
+  "name": "LYA-B",
+  "leaguepedia_page": "LYA-B",
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 1,
+  "color": null,
+  "reputation": 23,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 9.3
+  },
+  "standing": 5,
+  "standing_of": 8,
+  "roster_source": "LPL Youth Academy 2026",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 0,
+  "missing_starter_roles": [],
+  "filler": []
+ },
+ {
+  "id": "lpl-t1-oh-my-god",
+  "name": "Oh My God (Youth Academy squad)",
+  "leaguepedia_page": "Oh My God",
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 1,
+  "color": null,
+  "reputation": 20,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 6.2
+  },
+  "standing": 6,
+  "standing_of": 8,
+  "roster_source": "LPL Youth Academy 2026",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 4,
+  "filler_slots": 3,
+  "missing_starter_roles": [
+   "Jungle"
+  ],
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t1-galions",
+  "name": "Galions",
+  "leaguepedia_page": "Galions",
+  "tag": "GL",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 1,
+  "color": null,
+  "reputation": 36,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 21.6
+  },
+  "standing": 1,
+  "standing_of": 8,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t1-solary",
+  "name": "Solary",
+  "leaguepedia_page": "Solary",
+  "tag": "SLY",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 1,
+  "color": null,
+  "reputation": 33,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 18.5
+  },
+  "standing": 2,
+  "standing_of": 8,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t1-anubis-gaming",
+  "name": "Anubis Gaming",
+  "leaguepedia_page": "Anubis Gaming",
+  "tag": "ANB",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 1,
+  "color": null,
+  "reputation": 29,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 15.4
+  },
+  "standing": 3,
+  "standing_of": 8,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t1-movistar-koi-f-nix",
+  "name": "Movistar KOI Fénix",
+  "leaguepedia_page": "Movistar KOI Fénix",
+  "tag": "MKF",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 1,
+  "color": null,
+  "reputation": 26,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 12.3
+  },
+  "standing": 4,
+  "standing_of": 8,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t1-karmine-corp-blue",
+  "name": "Karmine Corp Blue",
+  "leaguepedia_page": "Karmine Corp Blue",
+  "tag": "KCB",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 1,
+  "color": null,
+  "reputation": 23,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 9.3
+  },
+  "standing": 5,
+  "standing_of": 8,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t1-g2-nord",
+  "name": "G2 NORD",
+  "leaguepedia_page": "G2 NORD",
+  "tag": "G2N",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 1,
+  "color": null,
+  "reputation": 20,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 6.2
+  },
+  "standing": 6,
+  "standing_of": 8,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t1-kaufland-hangry-knights",
+  "name": "Kaufland Hangry Knights",
+  "leaguepedia_page": "Kaufland Hangry Knights",
+  "tag": "KHK",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 1,
+  "color": null,
+  "reputation": 17,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 3.1
+  },
+  "standing": 7,
+  "standing_of": 8,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t1-tln-pirates",
+  "name": "TLN Pirates",
+  "leaguepedia_page": "TLN Pirates",
+  "tag": "TLNP",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 1,
+  "color": null,
+  "reputation": 14,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 0.0
+  },
+  "standing": 8,
+  "standing_of": 8,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t2-team-heretics-academy",
+  "name": "Team Heretics Academy",
+  "leaguepedia_page": "Team Heretics Academy",
+  "tag": "HRTS",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 2,
+  "color": null,
+  "reputation": 19,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 12.6
+  },
+  "standing": 1,
+  "standing_of": 6,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t2-berlin-international-gaming",
+  "name": "Berlin International Gaming",
+  "leaguepedia_page": "Berlin International Gaming",
+  "tag": "BIG",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 2,
+  "color": null,
+  "reputation": 16,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 10.1
+  },
+  "standing": 2,
+  "standing_of": 6,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t2-bushido-wildcats",
+  "name": "Bushido Wildcats",
+  "leaguepedia_page": "Bushido Wildcats",
+  "tag": "BW",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 2,
+  "color": null,
+  "reputation": 14,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 7.6
+  },
+  "standing": 3,
+  "standing_of": 6,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t2-ruddy-corporation",
+  "name": "Ruddy Corporation",
+  "leaguepedia_page": "Ruddy Corporation",
+  "tag": "RUD",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 2,
+  "color": null,
+  "reputation": 11,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 5.0
+  },
+  "standing": 4,
+  "standing_of": 6,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t2-skillcamp",
+  "name": "Skillcamp",
+  "leaguepedia_page": "Skillcamp",
+  "tag": "SC",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 2,
+  "color": null,
+  "reputation": 9,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 2.5
+  },
+  "standing": 5,
+  "standing_of": 6,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lec-t2-unicorns-of-love-sexy-edition",
+  "name": "Unicorns of Love Sexy Edition",
+  "leaguepedia_page": "Unicorns of Love Sexy Edition",
+  "tag": "USE",
+  "league": "LEC",
+  "region": "Westmark",
+  "tier": 2,
+  "color": null,
+  "reputation": 6,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 0.0
+  },
+  "standing": 6,
+  "standing_of": 6,
+  "roster_source": "EMEA Masters/2026 Season/Summer Main Event",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t1-cupid-esports",
+  "name": "Cupid Esports",
+  "leaguepedia_page": "Cupid Esports",
+  "tag": "CPD",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 1,
+  "color": null,
+  "reputation": 32,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 18.0
+  },
+  "standing": 1,
+  "standing_of": 8,
+  "roster_source": "North American Challengers League/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t1-maryville-university",
+  "name": "Maryville University",
+  "leaguepedia_page": "Maryville University",
+  "tag": "MU",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 1,
+  "color": null,
+  "reputation": 29,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 15.4
+  },
+  "standing": 2,
+  "standing_of": 8,
+  "roster_source": "North American Challengers League/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t1-winthrop-university",
+  "name": "Winthrop University",
+  "leaguepedia_page": "Winthrop University",
+  "tag": "WU",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 1,
+  "color": null,
+  "reputation": 27,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 12.9
+  },
+  "standing": 3,
+  "standing_of": 8,
+  "roster_source": "North American Challengers League/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t1-nrg",
+  "name": "NRG",
+  "leaguepedia_page": "NRG",
+  "tag": "NRG",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 1,
+  "color": null,
+  "reputation": 24,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 10.3
+  },
+  "standing": 4,
+  "standing_of": 8,
+  "roster_source": "North American Challengers League/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 0,
+  "missing_starter_roles": [],
+  "filler": []
+ },
+ {
+  "id": "lcs-t1-contingent-esports",
+  "name": "Contingent Esports",
+  "leaguepedia_page": "Contingent Esports",
+  "tag": "CONT",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 1,
+  "color": null,
+  "reputation": 22,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 7.7
+  },
+  "standing": 5,
+  "standing_of": 8,
+  "roster_source": "North American Challengers League/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 0,
+  "missing_starter_roles": [],
+  "filler": []
+ },
+ {
+  "id": "lcs-t1-conviction",
+  "name": "Conviction",
+  "leaguepedia_page": "Conviction",
+  "tag": "CNV",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 1,
+  "color": null,
+  "reputation": 19,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 5.1
+  },
+  "standing": 6,
+  "standing_of": 8,
+  "roster_source": "North American Challengers League/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t1-dorado-gaming",
+  "name": "Dorado Gaming",
+  "leaguepedia_page": "Dorado Gaming",
+  "tag": "DOG",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 1,
+  "color": null,
+  "reputation": 17,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 2.6
+  },
+  "standing": 7,
+  "standing_of": 8,
+  "roster_source": "North American Challengers League/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t1-university-of-mississippi",
+  "name": "University of Mississippi",
+  "leaguepedia_page": "University of Mississippi",
+  "tag": "MISS",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 1,
+  "color": null,
+  "reputation": 14,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 0.0
+  },
+  "standing": 8,
+  "standing_of": 8,
+  "roster_source": "North American Challengers League/2026 Season/Summer Playoffs",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 0,
+  "missing_starter_roles": [],
+  "filler": []
+ },
+ {
+  "id": "lcs-t2-ccg-esports",
+  "name": "CCG Esports",
+  "leaguepedia_page": "CCG Esports",
+  "tag": "CCG",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 2,
+  "color": null,
+  "reputation": 16,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 10.5
+  },
+  "standing": 1,
+  "standing_of": 6,
+  "roster_source": "North American Challengers League/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t2-blue-otter",
+  "name": "Blue Otter",
+  "leaguepedia_page": "Blue Otter",
+  "tag": "BLUE",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 2,
+  "color": null,
+  "reputation": 14,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 8.4
+  },
+  "standing": 2,
+  "standing_of": 6,
+  "roster_source": "North American Challengers League/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t2-apex-mission-impossible",
+  "name": "Apex Mission Impossible",
+  "leaguepedia_page": "Apex Mission Impossible",
+  "tag": "AMI",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 2,
+  "color": null,
+  "reputation": 12,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 6.3
+  },
+  "standing": 3,
+  "standing_of": 6,
+  "roster_source": "North American Challengers League/2026 Season/Summer Promotion",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 2,
+  "filler_slots": 5,
+  "missing_starter_roles": [
+   "Top",
+   "Mid",
+   "Support"
+  ],
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t2-deathmark-e-sports",
+  "name": "DeathMark E-Sports",
+  "leaguepedia_page": "DeathMark E-Sports",
+  "tag": "DME",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 2,
+  "color": null,
+  "reputation": 10,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 4.2
+  },
+  "standing": 4,
+  "standing_of": 6,
+  "roster_source": "North American Challengers League/2026 Season/Summer Promotion",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t2-lotus",
+  "name": "Lotus",
+  "leaguepedia_page": "Lotus (North American Team)",
+  "tag": "LTS",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 2,
+  "color": null,
+  "reputation": 8,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 2.1
+  },
+  "standing": 5,
+  "standing_of": 6,
+  "roster_source": "North American Challengers League/2026 Season/Summer Promotion",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 3,
+  "filler_slots": 4,
+  "missing_starter_roles": [
+   "Carry",
+   "Support"
+  ],
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Carry",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcs-t2-nine-lives-esports",
+  "name": "Nine Lives Esports",
+  "leaguepedia_page": "Nine Lives Esports",
+  "tag": "9LE",
+  "league": "LCS",
+  "region": "Frontier",
+  "tier": 2,
+  "color": null,
+  "reputation": 6,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 0.0
+  },
+  "standing": 6,
+  "standing_of": 6,
+  "roster_source": "North American Challengers League/2026 Season/Summer Promotion",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 2,
+  "filler_slots": 5,
+  "missing_starter_roles": [
+   "Top",
+   "Jungle",
+   "Mid"
+  ],
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t1-ctbc-flying-oyster-academy",
+  "name": "CTBC Flying Oyster Academy",
+  "leaguepedia_page": "CTBC Flying Oyster Academy",
+  "tag": "CFOA",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 1,
+  "color": null,
+  "reputation": 31,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 16.8
+  },
+  "standing": 1,
+  "standing_of": 8,
+  "roster_source": "PCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 4,
+  "filler_slots": 3,
+  "missing_starter_roles": [
+   "Jungle"
+  ],
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t1-frank-esports",
+  "name": "Frank Esports",
+  "leaguepedia_page": "Frank Esports",
+  "tag": "FAK",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 1,
+  "color": null,
+  "reputation": 28,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 14.4
+  },
+  "standing": 2,
+  "standing_of": 8,
+  "roster_source": "PCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t1-sillysilly-gaming",
+  "name": "SillySilly Gaming",
+  "leaguepedia_page": "SillySilly Gaming",
+  "tag": "SSG",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 1,
+  "color": null,
+  "reputation": 26,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 12.0
+  },
+  "standing": 3,
+  "standing_of": 8,
+  "roster_source": "PCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t1-reignfall",
+  "name": "Reignfall",
+  "leaguepedia_page": "Reignfall",
+  "tag": "RNF",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 1,
+  "color": null,
+  "reputation": 24,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 9.6
+  },
+  "standing": 4,
+  "standing_of": 8,
+  "roster_source": "PCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t1-embrace-whatever-happens",
+  "name": "Embrace Whatever Happens",
+  "leaguepedia_page": "Embrace Whatever Happens",
+  "tag": "EWH",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 1,
+  "color": null,
+  "reputation": 21,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 7.2
+  },
+  "standing": 5,
+  "standing_of": 8,
+  "roster_source": "PCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 0,
+  "missing_starter_roles": [],
+  "filler": []
+ },
+ {
+  "id": "lcp-t1-sponge-gaming",
+  "name": "Sponge Gaming",
+  "leaguepedia_page": "Sponge Gaming",
+  "tag": "SG7",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 1,
+  "color": null,
+  "reputation": 19,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 4.8
+  },
+  "standing": 6,
+  "standing_of": 8,
+  "roster_source": "PCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t1-ground-zero-academy",
+  "name": "Ground Zero Academy",
+  "leaguepedia_page": "Ground Zero Academy",
+  "tag": "GZA",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 1,
+  "color": null,
+  "reputation": 16,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 2.4
+  },
+  "standing": 7,
+  "standing_of": 8,
+  "roster_source": "PCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t1-rogersama",
+  "name": "RogerSaMa",
+  "leaguepedia_page": "RogerSaMa",
+  "tag": "RSM",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 1,
+  "color": null,
+  "reputation": 14,
+  "reputation_parts": {
+   "base": 14,
+   "domestic": 0.0
+  },
+  "standing": 8,
+  "standing_of": 8,
+  "roster_source": "PCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t2-saigon-warriors",
+  "name": "Saigon Warriors",
+  "leaguepedia_page": "Saigon Warriors",
+  "tag": "SGW",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 2,
+  "color": null,
+  "reputation": 16,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 9.8
+  },
+  "standing": 1,
+  "standing_of": 6,
+  "roster_source": "VCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t2-saigon-dino",
+  "name": "Saigon Dino",
+  "leaguepedia_page": "Saigon Dino",
+  "tag": null,
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 2,
+  "color": null,
+  "reputation": 14,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 7.8
+  },
+  "standing": 2,
+  "standing_of": 6,
+  "roster_source": "VCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 0,
+  "missing_starter_roles": [],
+  "filler": []
+ },
+ {
+  "id": "lcp-t2-zen-esports",
+  "name": "ZEN Esports",
+  "leaguepedia_page": "ZEN Esports (Vietnamese Team)",
+  "tag": "ZEN",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 2,
+  "color": null,
+  "reputation": 12,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 5.9
+  },
+  "standing": 3,
+  "standing_of": 6,
+  "roster_source": "VCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 6,
+  "filler_slots": 1,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t2-sn-cybercore-esports",
+  "name": "SN CyberCore Esports",
+  "leaguepedia_page": "SN CyberCore Esports",
+  "tag": "SCBC",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 2,
+  "color": null,
+  "reputation": 10,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 3.9
+  },
+  "standing": 4,
+  "standing_of": 6,
+  "roster_source": "VCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [],
+  "filler": [
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t2-mvk-esports-academy",
+  "name": "MVK Esports Academy",
+  "leaguepedia_page": "MVK Esports Academy",
+  "tag": "MVKA",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 2,
+  "color": null,
+  "reputation": 8,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 2.0
+  },
+  "standing": 5,
+  "standing_of": 6,
+  "roster_source": "VCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 5,
+  "filler_slots": 2,
+  "missing_starter_roles": [
+   "Jungle"
+  ],
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lcp-t2-9gaming",
+  "name": "9Gaming",
+  "leaguepedia_page": "9Gaming",
+  "tag": "9G",
+  "league": "LCP",
+  "region": "Sunward",
+  "tier": 2,
+  "color": null,
+  "reputation": 6,
+  "reputation_parts": {
+   "base": 6,
+   "domestic": 0.0
+  },
+  "standing": 6,
+  "standing_of": 6,
+  "roster_source": "VCS/2026 Season/Summer Season",
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 7,
+  "filler_slots": 0,
+  "missing_starter_roles": [],
+  "filler": []
+ },
+ {
+  "id": "lpl-t1-generated-7",
+  "name": null,
+  "leaguepedia_page": null,
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 1,
+  "color": null,
+  "reputation": 17,
+  "reputation_parts": {
+   "generated_slot_position": 7
+  },
+  "standing": 7,
+  "standing_of": 8,
+  "roster_source": null,
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 0,
+  "filler_slots": 7,
+  "missing_starter_roles": [
+   "Top",
+   "Jungle",
+   "Mid",
+   "Carry",
+   "Support"
+  ],
+  "generated": true,
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Carry",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t1-generated-8",
+  "name": null,
+  "leaguepedia_page": null,
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 1,
+  "color": null,
+  "reputation": 14,
+  "reputation_parts": {
+   "generated_slot_position": 8
+  },
+  "standing": 8,
+  "standing_of": 8,
+  "roster_source": null,
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 0,
+  "filler_slots": 7,
+  "missing_starter_roles": [
+   "Top",
+   "Jungle",
+   "Mid",
+   "Carry",
+   "Support"
+  ],
+  "generated": true,
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Carry",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t2-generated-1",
+  "name": null,
+  "leaguepedia_page": null,
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 2,
+  "color": null,
+  "reputation": 19,
+  "reputation_parts": {
+   "generated_slot_position": 1
+  },
+  "standing": 1,
+  "standing_of": 6,
+  "roster_source": null,
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 0,
+  "filler_slots": 7,
+  "missing_starter_roles": [
+   "Top",
+   "Jungle",
+   "Mid",
+   "Carry",
+   "Support"
+  ],
+  "generated": true,
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Carry",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t2-generated-2",
+  "name": null,
+  "leaguepedia_page": null,
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 2,
+  "color": null,
+  "reputation": 16,
+  "reputation_parts": {
+   "generated_slot_position": 2
+  },
+  "standing": 2,
+  "standing_of": 6,
+  "roster_source": null,
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 0,
+  "filler_slots": 7,
+  "missing_starter_roles": [
+   "Top",
+   "Jungle",
+   "Mid",
+   "Carry",
+   "Support"
+  ],
+  "generated": true,
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Carry",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t2-generated-3",
+  "name": null,
+  "leaguepedia_page": null,
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 2,
+  "color": null,
+  "reputation": 14,
+  "reputation_parts": {
+   "generated_slot_position": 3
+  },
+  "standing": 3,
+  "standing_of": 6,
+  "roster_source": null,
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 0,
+  "filler_slots": 7,
+  "missing_starter_roles": [
+   "Top",
+   "Jungle",
+   "Mid",
+   "Carry",
+   "Support"
+  ],
+  "generated": true,
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Carry",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t2-generated-4",
+  "name": null,
+  "leaguepedia_page": null,
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 2,
+  "color": null,
+  "reputation": 11,
+  "reputation_parts": {
+   "generated_slot_position": 4
+  },
+  "standing": 4,
+  "standing_of": 6,
+  "roster_source": null,
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 0,
+  "filler_slots": 7,
+  "missing_starter_roles": [
+   "Top",
+   "Jungle",
+   "Mid",
+   "Carry",
+   "Support"
+  ],
+  "generated": true,
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Carry",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t2-generated-5",
+  "name": null,
+  "leaguepedia_page": null,
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 2,
+  "color": null,
+  "reputation": 9,
+  "reputation_parts": {
+   "generated_slot_position": 5
+  },
+  "standing": 5,
+  "standing_of": 6,
+  "roster_source": null,
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 0,
+  "filler_slots": 7,
+  "missing_starter_roles": [
+   "Top",
+   "Jungle",
+   "Mid",
+   "Carry",
+   "Support"
+  ],
+  "generated": true,
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Carry",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ },
+ {
+  "id": "lpl-t2-generated-6",
+  "name": null,
+  "leaguepedia_page": null,
+  "tag": null,
+  "league": "LPL",
+  "region": "Jade Delta",
+  "tier": 2,
+  "color": null,
+  "reputation": 6,
+  "reputation_parts": {
+   "generated_slot_position": 6
+  },
+  "standing": 6,
+  "standing_of": 6,
+  "roster_source": null,
+  "worlds_2026_place": null,
+  "msi_2026_place": null,
+  "real_players": 0,
+  "filler_slots": 7,
+  "missing_starter_roles": [
+   "Top",
+   "Jungle",
+   "Mid",
+   "Carry",
+   "Support"
+  ],
+  "generated": true,
+  "filler": [
+   {
+    "status": "starter",
+    "role": "Top",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Jungle",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Mid",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Carry",
+    "generated": true
+   },
+   {
+    "status": "starter",
+    "role": "Support",
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   },
+   {
+    "status": "sub",
+    "role": null,
+    "generated": true
+   }
+  ]
+ }
+]
