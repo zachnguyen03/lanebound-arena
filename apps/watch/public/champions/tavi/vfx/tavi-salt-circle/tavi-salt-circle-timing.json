@@ -1,0 +1,185 @@
+{
+ "effect": "Salt Circle (P, inside her field)",
+ "champion": "Tavi",
+ "slug": "tavi-salt-circle",
+ "kind": "status",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Passive (b): while Tavi stands inside one of her own salt fields (W or R) she takes 10% less damage: a thin dashed salt rim at her feet (ground, anchor = Tavi foot). No glow. Passive (a), the 5.0 tether, is shown on the field itself (tavi-field-crumble): no tether line is drawn.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "tavi-salt-circle-ground-blue-1x.png",
+    "red": "tavi-salt-circle-ground-red-1x.png"
+   },
+   "cell": [
+    30,
+    12
+   ],
+   "anchor": [
+    15,
+    8
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "apply",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      30,
+      12
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "apply",
+     "phase_i": 1,
+     "rect": [
+      32,
+      1,
+      30,
+      12
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "apply",
+     "phase_i": 2,
+     "rect": [
+      63,
+      1,
+      30,
+      12
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      94,
+      1,
+      30,
+      12
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      125,
+      1,
+      30,
+      12
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      156,
+      1,
+      30,
+      12
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 6,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      187,
+      1,
+      30,
+      12
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 7,
+     "phase": "off",
+     "phase_i": 0,
+     "rect": [
+      218,
+      1,
+      30,
+      12
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "off",
+     "phase_i": 1,
+     "rect": [
+      249,
+      1,
+      30,
+      12
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "off",
+     "phase_i": 2,
+     "rect": [
+      280,
+      1,
+      30,
+      12
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 960
+  }
+ },
+ "states": {
+  "apply": "once when applied",
+  "loop": "loop frames while the status lasts",
+  "off": "once when it ends or is cleansed"
+ }
+}

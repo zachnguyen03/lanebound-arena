@@ -1,0 +1,158 @@
+{
+ "effect": "Salt Circle tether (P)",
+ "champion": "Tavi",
+ "slug": "tavi-field-crumble",
+ "kind": "event",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Plays on a Salt Ring (r2.0, drawn here 88x64) or Tide-Circle (scale to r2.8) field. WARN loop (2x2-dither crumbling rim) while Tavi is within 0.5 of the 5.0 tether limit; COLLAPSE on the tick she passes 5.0: the rim breaks into salt crystals that scatter and fade, and the field ends that tick. No tether line is drawn (brief).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "tavi-field-crumble-ground-blue-1x.png",
+    "red": "tavi-field-crumble-ground-red-1x.png"
+   },
+   "cell": [
+    98,
+    74
+   ],
+   "anchor": [
+    49,
+    37
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "warn",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      98,
+      74
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "warn",
+     "phase_i": 1,
+     "rect": [
+      100,
+      1,
+      98,
+      74
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "warn",
+     "phase_i": 2,
+     "rect": [
+      199,
+      1,
+      98,
+      74
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "warn",
+     "phase_i": 3,
+     "rect": [
+      298,
+      1,
+      98,
+      74
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "collapse",
+     "phase_i": 0,
+     "rect": [
+      397,
+      1,
+      98,
+      74
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "collapse",
+     "phase_i": 1,
+     "rect": [
+      496,
+      1,
+      98,
+      74
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "collapse",
+     "phase_i": 2,
+     "rect": [
+      595,
+      1,
+      98,
+      74
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "collapse",
+     "phase_i": 3,
+     "rect": [
+      694,
+      1,
+      98,
+      74
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 800
+  }
+ },
+ "mechanics": {
+  "tether_tiles": 5.0,
+  "checked": "every tick",
+  "vfx_warn_from_tiles": 4.5,
+  "vfx_warn_note": "visual only: the warn loop starts when Tavi is beyond 4.5 of the centre; 5.0 is the only gameplay number"
+ }
+}

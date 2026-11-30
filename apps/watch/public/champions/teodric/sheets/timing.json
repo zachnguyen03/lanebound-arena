@@ -1,0 +1,141 @@
+{
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "order": [
+  "idle",
+  "walk",
+  "attack",
+  "bite",
+  "oath",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 140,
+   "fps": 7.1,
+   "loop": true,
+   "frame_ms": [
+    140,
+    140,
+    140,
+    140
+   ]
+  },
+  "walk": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": true,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "attack": {
+   "n": 5,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "note": "disc-guard blade thrust; contact on f2 = 200 ms (Rust stack on hit)",
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "bite": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "note": "Q Rust Bite: cast 0.2 s; strike + disarm 1.0 s on f2 = 200 ms = tick 2",
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "oath": {
+   "n": 6,
+   "frame_ms": [
+    50,
+    50,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop": false,
+   "hit": 2,
+   "note": "W Oathguard: cast 0.1 s; shield + slow cleanse on f2 = 100 ms = tick 1",
+   "ms": 50,
+   "fps": 20.0
+  },
+  "ult": {
+   "n": 8,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    150,
+    150
+   ],
+   "loop": false,
+   "hit": 4,
+   "note": "R Corrode: cast 0.4 s; cone 4.0 / 70 deg cut on f4 = 400 ms = tick 4, disarm 2.4 s",
+   "ms": 100,
+   "fps": 10.0
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "flash": 1,
+   "frame_ms": [
+    83,
+    83,
+    83
+   ]
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "frame_ms": [
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125
+   ]
+  }
+ }
+}

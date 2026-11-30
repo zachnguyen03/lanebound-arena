@@ -1,0 +1,1195 @@
+{
+ "effect": "Reed Curtain (R)",
+ "champion": "Fenwick",
+ "slug": "fenwick-reed-curtain",
+ "kind": "ult-wall",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Wall segment at a point, range 6.0: 4.0 x 0.5 tiles (88x8 px when horizontal, 11x64 when vertical), perpendicular to Fenwick's aim. Cast 0.4 s: wind-up 5x68 ms = the segment telegraphed by dashed team base lines + rushes starting to push up + 60 ms bridge. RISES AND HITS on tick 4 (400 ms): a row of SEPARATE bulrushes (2 px stalks every 5 px, club heads, uneven heights, gaps between) on a sage base line; cream spark on enemies overlapping it. Stands ticks 4-33; DROPS on tick 34: the last 3 ticks the rushes bend and dither out. Never squared stone or one solid panel (that is Ostra's Seawall) and never a pillar: walkers pass through. Absorbed enemy shots play fenwick-reed-burst on the face.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "fenwick-reed-curtain-ground-blue-1x.png",
+    "red": "fenwick-reed-curtain-ground-red-1x.png"
+   },
+   "cell": [
+    104,
+    14
+   ],
+   "anchor": [
+    52,
+    8
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      104,
+      14
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      106,
+      1,
+      104,
+      14
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      211,
+      1,
+      104,
+      14
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      316,
+      1,
+      104,
+      14
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      421,
+      1,
+      104,
+      14
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "bridge",
+     "phase_i": 0,
+     "rect": [
+      526,
+      1,
+      104,
+      14
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "run",
+     "phase_i": 0,
+     "rect": [
+      631,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "run",
+     "phase_i": 1,
+     "rect": [
+      736,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "run",
+     "phase_i": 2,
+     "rect": [
+      841,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "run",
+     "phase_i": 3,
+     "rect": [
+      946,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "run",
+     "phase_i": 4,
+     "rect": [
+      1051,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "run",
+     "phase_i": 5,
+     "rect": [
+      1156,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "run",
+     "phase_i": 6,
+     "rect": [
+      1261,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "run",
+     "phase_i": 7,
+     "rect": [
+      1366,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "run",
+     "phase_i": 8,
+     "rect": [
+      1471,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "run",
+     "phase_i": 9,
+     "rect": [
+      1576,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 16,
+     "phase": "run",
+     "phase_i": 10,
+     "rect": [
+      1681,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 17,
+     "phase": "run",
+     "phase_i": 11,
+     "rect": [
+      1786,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 18,
+     "phase": "run",
+     "phase_i": 12,
+     "rect": [
+      1891,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 19,
+     "phase": "run",
+     "phase_i": 13,
+     "rect": [
+      1996,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 20,
+     "phase": "run",
+     "phase_i": 14,
+     "rect": [
+      2101,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 21,
+     "phase": "run",
+     "phase_i": 15,
+     "rect": [
+      2206,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 22,
+     "phase": "run",
+     "phase_i": 16,
+     "rect": [
+      2311,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 23,
+     "phase": "run",
+     "phase_i": 17,
+     "rect": [
+      2416,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 24,
+     "phase": "run",
+     "phase_i": 18,
+     "rect": [
+      2521,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 25,
+     "phase": "run",
+     "phase_i": 19,
+     "rect": [
+      2626,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 26,
+     "phase": "run",
+     "phase_i": 20,
+     "rect": [
+      2731,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 27,
+     "phase": "run",
+     "phase_i": 21,
+     "rect": [
+      2836,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 28,
+     "phase": "run",
+     "phase_i": 22,
+     "rect": [
+      2941,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 29,
+     "phase": "run",
+     "phase_i": 23,
+     "rect": [
+      3046,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 30,
+     "phase": "run",
+     "phase_i": 24,
+     "rect": [
+      3151,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 31,
+     "phase": "run",
+     "phase_i": 25,
+     "rect": [
+      3256,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 32,
+     "phase": "run",
+     "phase_i": 26,
+     "rect": [
+      3361,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 33,
+     "phase": "run",
+     "phase_i": 27,
+     "rect": [
+      3466,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 34,
+     "phase": "run",
+     "phase_i": 28,
+     "rect": [
+      3571,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 35,
+     "phase": "run",
+     "phase_i": 29,
+     "rect": [
+      3676,
+      1,
+      104,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 36,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      3781,
+      1,
+      104,
+      14
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 37,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      3886,
+      1,
+      104,
+      14
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 38,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      3991,
+      1,
+      104,
+      14
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 39,
+     "phase": "linger",
+     "phase_i": 3,
+     "rect": [
+      4096,
+      1,
+      104,
+      14
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 4100
+  },
+  "air": {
+   "files": {
+    "blue": "fenwick-reed-curtain-air-blue-1x.png",
+    "red": "fenwick-reed-curtain-air-red-1x.png"
+   },
+   "cell": [
+    104,
+    34
+   ],
+   "anchor": [
+    52,
+    30
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      104,
+      34
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      106,
+      1,
+      104,
+      34
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      211,
+      1,
+      104,
+      34
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      316,
+      1,
+      104,
+      34
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      421,
+      1,
+      104,
+      34
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "bridge",
+     "phase_i": 0,
+     "rect": [
+      526,
+      1,
+      104,
+      34
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "run",
+     "phase_i": 0,
+     "rect": [
+      631,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "run",
+     "phase_i": 1,
+     "rect": [
+      736,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "run",
+     "phase_i": 2,
+     "rect": [
+      841,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "run",
+     "phase_i": 3,
+     "rect": [
+      946,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "run",
+     "phase_i": 4,
+     "rect": [
+      1051,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "run",
+     "phase_i": 5,
+     "rect": [
+      1156,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "run",
+     "phase_i": 6,
+     "rect": [
+      1261,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "run",
+     "phase_i": 7,
+     "rect": [
+      1366,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "run",
+     "phase_i": 8,
+     "rect": [
+      1471,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "run",
+     "phase_i": 9,
+     "rect": [
+      1576,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 16,
+     "phase": "run",
+     "phase_i": 10,
+     "rect": [
+      1681,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 17,
+     "phase": "run",
+     "phase_i": 11,
+     "rect": [
+      1786,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 18,
+     "phase": "run",
+     "phase_i": 12,
+     "rect": [
+      1891,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 19,
+     "phase": "run",
+     "phase_i": 13,
+     "rect": [
+      1996,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 20,
+     "phase": "run",
+     "phase_i": 14,
+     "rect": [
+      2101,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 21,
+     "phase": "run",
+     "phase_i": 15,
+     "rect": [
+      2206,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 22,
+     "phase": "run",
+     "phase_i": 16,
+     "rect": [
+      2311,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 23,
+     "phase": "run",
+     "phase_i": 17,
+     "rect": [
+      2416,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 24,
+     "phase": "run",
+     "phase_i": 18,
+     "rect": [
+      2521,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 25,
+     "phase": "run",
+     "phase_i": 19,
+     "rect": [
+      2626,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 26,
+     "phase": "run",
+     "phase_i": 20,
+     "rect": [
+      2731,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 27,
+     "phase": "run",
+     "phase_i": 21,
+     "rect": [
+      2836,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 28,
+     "phase": "run",
+     "phase_i": 22,
+     "rect": [
+      2941,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 29,
+     "phase": "run",
+     "phase_i": 23,
+     "rect": [
+      3046,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 30,
+     "phase": "run",
+     "phase_i": 24,
+     "rect": [
+      3151,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 31,
+     "phase": "run",
+     "phase_i": 25,
+     "rect": [
+      3256,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 32,
+     "phase": "run",
+     "phase_i": 26,
+     "rect": [
+      3361,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 33,
+     "phase": "run",
+     "phase_i": 27,
+     "rect": [
+      3466,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 34,
+     "phase": "run",
+     "phase_i": 28,
+     "rect": [
+      3571,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 35,
+     "phase": "run",
+     "phase_i": 29,
+     "rect": [
+      3676,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 36,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      3781,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 37,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      3886,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 38,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      3991,
+      1,
+      104,
+      34
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 3700
+  }
+ },
+ "template": null,
+ "hit_ms": [
+  400
+ ],
+ "timeline": {
+  "windup_ms": 68,
+  "windup_frames": 5,
+  "bridge_ms": 60,
+  "land_ms": 400,
+  "run_frame_ms": 100,
+  "last_run_frame_ms": 3300,
+  "linger_ms": [
+   200,
+   200,
+   150,
+   150
+  ]
+ },
+ "mechanics": {
+  "shape": "wall-segment",
+  "range_tiles": 6.0,
+  "length_tiles": 4.0,
+  "thickness_tiles": 0.5,
+  "rise_tick": 4,
+  "stand_ticks": [
+   4,
+   33
+  ],
+  "drop_tick": 34,
+  "end_ms": 3400,
+  "blocks": "enemy line skillshots, enemy targeted missiles, enemy ranged autos crossing it"
+ }
+}

@@ -1,0 +1,141 @@
+{
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "order": [
+  "idle",
+  "walk",
+  "attack",
+  "lash",
+  "pour",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 140,
+   "fps": 7.1,
+   "loop": true,
+   "frame_ms": [
+    140,
+    140,
+    140,
+    140
+   ]
+  },
+  "walk": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": true,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "attack": {
+   "n": 5,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "note": "salt flick from the horn tip; contact on f2 = 200 ms",
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "lash": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 3,
+   "note": "Q Brine Lash: cast 0.28 s; cone 4.6 / 60 deg impact on f3 = 300 ms = tick 3",
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "pour": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 3,
+   "note": "W Salt Ring: cast 0.3 s; ring lands on f3 = 300 ms = tick 3 (pulses 8/13/18 are VFX only)",
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "ult": {
+   "n": 8,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    150,
+    150
+   ],
+   "loop": false,
+   "hit": 5,
+   "note": "R Tide-Circle: cast 0.5 s; lands + hits on f5 = 500 ms = tick 5, cage ticks 5-28",
+   "ms": 100,
+   "fps": 10.0
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "flash": 1,
+   "frame_ms": [
+    83,
+    83,
+    83
+   ]
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "frame_ms": [
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125
+   ]
+  }
+ }
+}

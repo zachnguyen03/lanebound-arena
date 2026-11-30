@@ -1,0 +1,53 @@
+{
+ "effect": "Yarrow auto-attack projectile",
+ "champion": "Yarrow",
+ "slug": "yarrow-auto",
+ "kind": "auto-projectile",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "note": "field arrow: pale fletch, shaft, grey head (her Gleaner palette). One frame, drawn facing RIGHT = the travel direction: flip horizontally for leftward travel (no rotation; wave-1 precedent, e.g. maelis shard-left/right). Team-neutral: blue and red files are identical (no team pixel), so no swap. Spawns at the auto release and flies at the sim auto-missile speed (MISSILE_SPEED 18 tiles/s) to the target; on landing use the existing generic hit spark (impact cream is for the hit spark only). Absorbed by Fenwick Reed Curtain like any enemy ranged auto: play fenwick-reed-burst.",
+ "team_swap": "none (team-neutral)",
+ "clock": "single frame, held for the flight",
+ "layers": {
+  "air": {
+   "files": {
+    "blue": "yarrow-auto-air-blue-1x.png",
+    "red": "yarrow-auto-air-red-1x.png"
+   },
+   "cell": [
+    13,
+    6
+   ],
+   "anchor": [
+    6,
+    3
+   ],
+   "facing": "right",
+   "frames": [
+    {
+     "i": 0,
+     "phase": "flight",
+     "phase_i": 0,
+     "rect": [
+      0,
+      0,
+      13,
+      6
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    }
+   ]
+  }
+ },
+ "mechanics": {
+  "speed_tiles_per_s": 18.0,
+  "source": "sim MISSILE_SPEED"
+ },
+ "colours": {
+  "W": "#EAE0CC",
+  "F": "#966046",
+  "I": "#96969C"
+ },
+ "gold4_min": 26.1
+}

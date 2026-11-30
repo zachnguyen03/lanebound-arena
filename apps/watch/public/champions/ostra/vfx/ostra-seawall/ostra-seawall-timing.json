@@ -1,0 +1,612 @@
+{
+ "effect": "Seawall (R)",
+ "champion": "Ostra",
+ "slug": "ostra-seawall",
+ "kind": "self-aoe-zone",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Fixed ring r3.0 (132x96 at 1x) at cast point. Wind-up 5x68 ms: dashed team ring + stones appearing round it (telegraph). Tick 4 (400 ms, impact f1): solid 3 px stacked-stone ring rises (5x3 blocks, the contour is the mortar = skill shape), push wave to r3.2 with radial chevrons (enemies get ostra-knockback outward + ostra-slow 30% for 3.0 s). Fill alpha 56 only in the outer band, every 3rd px, hollow centre. Loop frames hold ticks 4-30; off = crumble dither over ticks 31-33. While it stands, allies inside take 20% less damage from sources outside the circle; ostra-seawall-block marks each reduced hit on the ring (nothing is destroyed). Engine: loop frames until 3100 ms, then the 300 ms off strip, gone at 3400 ms.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "ostra-seawall-ground-blue-1x.png",
+    "red": "ostra-seawall-ground-red-1x.png"
+   },
+   "cell": [
+    148,
+    112
+   ],
+   "anchor": [
+    74,
+    58
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      148,
+      112
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      150,
+      1,
+      148,
+      112
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      299,
+      1,
+      148,
+      112
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      448,
+      1,
+      148,
+      112
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      597,
+      1,
+      148,
+      112
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      746,
+      1,
+      148,
+      112
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      895,
+      1,
+      148,
+      112
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      1044,
+      1,
+      148,
+      112
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      1193,
+      1,
+      148,
+      112
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      1342,
+      1,
+      148,
+      112
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      1491,
+      1,
+      148,
+      112
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      1640,
+      1,
+      148,
+      112
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      1789,
+      1,
+      148,
+      112
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 13,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      1938,
+      1,
+      148,
+      112
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 14,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      2087,
+      1,
+      148,
+      112
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 15,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      2236,
+      1,
+      148,
+      112
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 16,
+     "phase": "off",
+     "phase_i": 0,
+     "rect": [
+      2385,
+      1,
+      148,
+      112
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 17,
+     "phase": "off",
+     "phase_i": 1,
+     "rect": [
+      2534,
+      1,
+      148,
+      112
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 18,
+     "phase": "off",
+     "phase_i": 2,
+     "rect": [
+      2683,
+      1,
+      148,
+      112
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1820
+  },
+  "air": {
+   "files": {
+    "blue": "ostra-seawall-air-blue-1x.png",
+    "red": "ostra-seawall-air-red-1x.png"
+   },
+   "cell": [
+    148,
+    112
+   ],
+   "anchor": [
+    74,
+    58
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      148,
+      112
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      150,
+      1,
+      148,
+      112
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      299,
+      1,
+      148,
+      112
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      448,
+      1,
+      148,
+      112
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      597,
+      1,
+      148,
+      112
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      746,
+      1,
+      148,
+      112
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      895,
+      1,
+      148,
+      112
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      1044,
+      1,
+      148,
+      112
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      1193,
+      1,
+      148,
+      112
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      1342,
+      1,
+      148,
+      112
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      1491,
+      1,
+      148,
+      112
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      1640,
+      1,
+      148,
+      112
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      1789,
+      1,
+      148,
+      112
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 13,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      1938,
+      1,
+      148,
+      112
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 14,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      2087,
+      1,
+      148,
+      112
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 15,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      2236,
+      1,
+      148,
+      112
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 16,
+     "phase": "off",
+     "phase_i": 0,
+     "rect": [
+      2385,
+      1,
+      148,
+      112
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 17,
+     "phase": "off",
+     "phase_i": 1,
+     "rect": [
+      2534,
+      1,
+      148,
+      112
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 18,
+     "phase": "off",
+     "phase_i": 2,
+     "rect": [
+      2683,
+      1,
+      148,
+      112
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1820
+  }
+ },
+ "mechanics": {
+  "radius_tiles": 3.0,
+  "rise_tick": 4,
+  "stand_ticks": [
+   4,
+   33
+  ],
+  "push_to_radius": 3.2,
+  "slow": 0.3,
+  "slow_s": 3.0,
+  "crumble_ticks": [
+   31,
+   33
+  ],
+  "ally_dr_from_outside": 0.2,
+  "live_ticks": [
+   4,
+   33
+  ],
+  "end_ms": 3400,
+  "blocks_projectiles": false
+ },
+ "timeline": "windup 0-340 ms; impact 340-920 (hit 400); loop until 3100 ms; off 3100-3400 ms"
+}

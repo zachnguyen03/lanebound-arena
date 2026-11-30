@@ -1,0 +1,532 @@
+{
+ "effect": "Shoal Shove (Q)",
+ "champion": "Ostra",
+ "slug": "ostra-shoal-shove",
+ "kind": "point-aoe",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Circle r1.4 (62x44 at 1x) centred on the target enemy (targeted circle, cast range 2.2; drawn at max range). Wind-up 5x48 ms: dashed team ring, sparse hollow-centre fill, door plank rising on the Ostra side. Hit tick 3 (300 ms): door-plank wave front (the skill shape) sweeps across away from Ostra; cream impact on struck units (air layer, anchor = unit foot). Each enemy hit also gets ostra-knockback (1.2 tiles away from Ostra) and ostra-slow (30%, ticks 3-12).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "ostra-shoal-shove-ground-blue-1x.png",
+    "red": "ostra-shoal-shove-ground-red-1x.png"
+   },
+   "cell": [
+    74,
+    52
+   ],
+   "anchor": [
+    37,
+    26
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      74,
+      52
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      76,
+      1,
+      74,
+      52
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      151,
+      1,
+      74,
+      52
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      226,
+      1,
+      74,
+      52
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      301,
+      1,
+      74,
+      52
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      376,
+      1,
+      74,
+      52
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      451,
+      1,
+      74,
+      52
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      526,
+      1,
+      74,
+      52
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      601,
+      1,
+      74,
+      52
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      676,
+      1,
+      74,
+      52
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      751,
+      1,
+      74,
+      52
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      826,
+      1,
+      74,
+      52
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      901,
+      1,
+      74,
+      52
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      976,
+      1,
+      74,
+      52
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      1051,
+      1,
+      74,
+      52
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "linger",
+     "phase_i": 3,
+     "rect": [
+      1126,
+      1,
+      74,
+      52
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1520
+  },
+  "air": {
+   "files": {
+    "blue": "ostra-shoal-shove-air-blue-1x.png",
+    "red": "ostra-shoal-shove-air-red-1x.png"
+   },
+   "cell": [
+    30,
+    24
+   ],
+   "anchor": [
+    15,
+    20
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      30,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      32,
+      1,
+      30,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      63,
+      1,
+      30,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      94,
+      1,
+      30,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      125,
+      1,
+      30,
+      24
+     ],
+     "ms": 48,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      156,
+      1,
+      30,
+      24
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      187,
+      1,
+      30,
+      24
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      218,
+      1,
+      30,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      249,
+      1,
+      30,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      280,
+      1,
+      30,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      311,
+      1,
+      30,
+      24
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      342,
+      1,
+      30,
+      24
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      373,
+      1,
+      30,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      404,
+      1,
+      30,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      435,
+      1,
+      30,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1120
+  }
+ },
+ "template": {
+  "windup_ms": 48,
+  "windup_frames": 5,
+  "windup_loops": true,
+  "impact_ms": [
+   60,
+   100,
+   80,
+   80,
+   80,
+   90,
+   90
+  ],
+  "hit_frame": "impact f1",
+  "hit_ms_from_cast": 300,
+  "hit_tick": 3,
+  "ground_linger_ms": [
+   200,
+   200,
+   150,
+   150
+  ],
+  "air_linger_ms": [
+   100,
+   100,
+   100
+  ]
+ },
+ "mechanics": {
+  "shape": "circle-targeted",
+  "radius_tiles": 1.4,
+  "range_tiles": 2.2,
+  "hit_tick": 3,
+  "knockback_tiles": 1.2,
+  "slow": 0.3,
+  "slow_ticks": [
+   3,
+   12
+  ],
+  "centred_on": "target enemy"
+ }
+}

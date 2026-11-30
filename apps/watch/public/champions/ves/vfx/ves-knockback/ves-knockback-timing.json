@@ -1,0 +1,82 @@
+{
+ "effect": "Gust knockback (Q)",
+ "champion": "Ves",
+ "slug": "ves-knockback",
+ "kind": "event",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "On each enemy hit by Gust while it slides 1.5 tiles away from Ves: three chevrons behind it, 3 frames x 100 ms (ground, anchor = unit foot, drawn for a push to the right; mirror for the other direction).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "ves-knockback-ground-blue-1x.png",
+    "red": "ves-knockback-ground-red-1x.png"
+   },
+   "cell": [
+    34,
+    14
+   ],
+   "anchor": [
+    22,
+    9
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "run",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      34,
+      14
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "run",
+     "phase_i": 1,
+     "rect": [
+      36,
+      1,
+      34,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "run",
+     "phase_i": 2,
+     "rect": [
+      71,
+      1,
+      34,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 300
+  }
+ }
+}

@@ -1,0 +1,144 @@
+{
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "order": [
+  "idle",
+  "walk",
+  "attack",
+  "volley",
+  "hop",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 140,
+   "fps": 7.1,
+   "loop": true,
+   "frame_ms": [
+    140,
+    140,
+    140,
+    140
+   ]
+  },
+  "walk": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": true,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "attack": {
+   "n": 5,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "note": "arrow loosed on f2 = 200 ms (projectile spawns at the bow, x+8 y-14 from the foot)",
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "volley": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 3,
+   "note": "Q Sheaf Volley: cast 0.3 s; three arrows loosed as a fan on f3 = 300 ms = tick 3",
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "hop": {
+   "n": 6,
+   "frame_ms": [
+    50,
+    50,
+    50,
+    50,
+    100,
+    100
+   ],
+   "loop": false,
+   "hit": 4,
+   "dash": {
+    "start_frame": 1,
+    "end_frame": 4,
+    "tiles": 2.0
+   },
+   "note": "W Hedge Hop: self dash 2.0 (backwards by default), lands on f4 = 200 ms = tick 2; empowered next auto within 3.0 s",
+   "ms": 50,
+   "fps": 20.0
+  },
+  "ult": {
+   "n": 6,
+   "frame_ms": [
+    50,
+    50,
+    100,
+    100,
+    100,
+    100
+   ],
+   "loop": false,
+   "hit": 2,
+   "note": "R Harvest Moon: cast 0.1 s; buff starts on f2 = 100 ms = tick 1 (30 ticks, or 40 if shielded / warded); she can move",
+   "ms": 50,
+   "fps": 20.0
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "flash": 1,
+   "frame_ms": [
+    83,
+    83,
+    83
+   ]
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "frame_ms": [
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125
+   ]
+  }
+ }
+}

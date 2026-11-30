@@ -1,0 +1,260 @@
+{
+ "effect": "Ballast (P)",
+ "champion": "Garrow",
+ "slug": "garrow-ballast",
+ "kind": "passive",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Garrow cannot be displaced. NO standing footprint. Ground layer plays only during his R run (ticks 5-8, 4x100 ms): zinc anchor-drag line + heavy prints behind him (anchor = his foot, trail drawn to the left; mirror to travel direction). Air layer = \"clank\" (cream spark + zinc brackets) when a displacement is ignored.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "garrow-ballast-ground-blue-1x.png",
+    "red": "garrow-ballast-ground-red-1x.png"
+   },
+   "cell": [
+    44,
+    12
+   ],
+   "anchor": [
+    38,
+    8
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "run",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      44,
+      12
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "run",
+     "phase_i": 1,
+     "rect": [
+      46,
+      1,
+      44,
+      12
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "run",
+     "phase_i": 2,
+     "rect": [
+      91,
+      1,
+      44,
+      12
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "run",
+     "phase_i": 3,
+     "rect": [
+      136,
+      1,
+      44,
+      12
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    }
+   ],
+   "total_ms": 400
+  },
+  "air": {
+   "files": {
+    "blue": "garrow-ballast-air-blue-1x.png",
+    "red": "garrow-ballast-air-red-1x.png"
+   },
+   "cell": [
+    22,
+    18
+   ],
+   "anchor": [
+    11,
+    14
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      22,
+      18
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      24,
+      1,
+      22,
+      18
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      47,
+      1,
+      22,
+      18
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      70,
+      1,
+      22,
+      18
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      93,
+      1,
+      22,
+      18
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      116,
+      1,
+      22,
+      18
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      139,
+      1,
+      22,
+      18
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      162,
+      1,
+      22,
+      18
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      185,
+      1,
+      22,
+      18
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      208,
+      1,
+      22,
+      18
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 880
+  }
+ },
+ "mechanics": {
+  "run_ticks": [
+   5,
+   8
+  ],
+  "immune_to": "displacement"
+ }
+}

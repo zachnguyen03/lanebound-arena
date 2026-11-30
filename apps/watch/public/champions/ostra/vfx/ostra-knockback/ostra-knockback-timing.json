@@ -1,0 +1,82 @@
+{
+ "effect": "Knockback streak (Q / R)",
+ "champion": "Ostra",
+ "slug": "ostra-knockback",
+ "kind": "cc-move",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Knockback language: short streak behind the moved unit + 2-3 chevrons pointing the way it moved, gone in 3 frames (300 ms). Drawn moving right; the engine mirrors/rotates to the push direction. Anchor = the unit foot at its NEW position.",
+ "layers": {
+  "air": {
+   "files": {
+    "blue": "ostra-knockback-air-blue-1x.png",
+    "red": "ostra-knockback-air-red-1x.png"
+   },
+   "cell": [
+    34,
+    14
+   ],
+   "anchor": [
+    30,
+    9
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      34,
+      14
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      36,
+      1,
+      34,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      71,
+      1,
+      34,
+      14
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 300
+  }
+ }
+}

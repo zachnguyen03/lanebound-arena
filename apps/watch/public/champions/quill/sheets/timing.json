@@ -1,0 +1,152 @@
+{
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "order": [
+  "idle",
+  "walk",
+  "attack",
+  "step",
+  "ink",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 140,
+   "fps": 7.1,
+   "loop": true,
+   "frame_ms": [
+    140,
+    140,
+    140,
+    140
+   ]
+  },
+  "walk": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": true,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "attack": {
+   "n": 5,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "note": "closed-fan slash; contact on f2 = 200 ms",
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "step": {
+   "n": 6,
+   "frame_ms": [
+    50,
+    50,
+    50,
+    50,
+    100,
+    100
+   ],
+   "loop": false,
+   "hit": 4,
+   "dash": {
+    "start_frame": 2,
+    "end_frame": 4,
+    "tiles": 5.5,
+    "blink": true
+   },
+   "note": "Q Paper Step: folds flat f1-f3 (blink, path ignores units), arrives on f4 = 200 ms = tick 2 (damage at the arrival point)",
+   "ms": 50,
+   "fps": 20.0
+  },
+  "ink": {
+   "n": 5,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "note": "W Ink Cloud: fan snaps open, ink burst r1.8 on f2 = 200 ms = tick 2",
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100
+   ]
+  },
+  "ult": {
+   "n": 9,
+   "frame_ms": [
+    100,
+    100,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    150
+   ],
+   "loop": false,
+   "hit": 4,
+   "hits": [
+    4,
+    6,
+    8
+   ],
+   "note": "R Thousand Folds: cast 0.2 s; phased (flat paper cut-out) from f1 = tick 2 to the end of f8 (tick 14); hits on f4/f6/f8 = 600/1000/1400 ms = ticks 6/10/14",
+   "ms": 100,
+   "fps": 10.0
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "flash": 1,
+   "frame_ms": [
+    83,
+    83,
+    83
+   ]
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "frame_ms": [
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125
+   ]
+  }
+ }
+}
