@@ -34,7 +34,7 @@ import { applyHeal } from "./heal.js";
 import {
   applyRustStack,
   consumeEmpowerBonus,
-  crossesEnemyCurtain,
+  curtainFacePoint,
   isPhased,
   tryApplyFenwickLit,
 } from "./wave2.js";
@@ -217,15 +217,26 @@ export function tickAutos(
         queueHarvestSplash(state, atk, target, c.BODY_RADIUS);
       } else {
         // Fenwick curtain absorbs enemy ranged autos whose path crosses it.
-        if (crossesEnemyCurtain(state, atk.team, atk.x, atk.y, target.x, target.y, state.t)) {
-          emit("curtain_absorb", {
-            source_id: atk.id,
-            target_id: target.id,
-            skill_id: "auto",
-            x: target.x,
-            y: target.y,
-          });
-          continue;
+        {
+          const face = curtainFacePoint(
+            state,
+            atk.team,
+            atk.x,
+            atk.y,
+            target.x,
+            target.y,
+            state.t,
+          );
+          if (face) {
+            emit("curtain_absorb", {
+              source_id: atk.id,
+              target_id: target.id,
+              skill_id: "auto",
+              x: face.x,
+              y: face.y,
+            });
+            continue;
+          }
         }
         const d = dist(atk.x, atk.y, target.x, target.y);
         const travel = d / c.MISSILE_SPEED;
@@ -273,6 +284,7 @@ export function tickAutos(
 export function landMissiles(
   state: MatchState,
   missiles: AutoMissile[],
+  emit?: (type: string, payload: Record<string, unknown>) => void,
 ): AutoMissile[] {
   const keep: AutoMissile[] = [];
   // Stable order: land_t, spawn_seq, proj_id
@@ -293,11 +305,26 @@ export function landMissiles(
     if (isBanished(target.status)) continue;
     if (isPhased(target, state.t)) continue;
     // Curtain absorb at land (path may have crossed after spawn).
-    if (
-      source &&
-      crossesEnemyCurtain(state, source.team, source.x, source.y, target.x, target.y, state.t)
-    ) {
-      continue;
+    if (source) {
+      const face = curtainFacePoint(
+        state,
+        source.team,
+        source.x,
+        source.y,
+        target.x,
+        target.y,
+        state.t,
+      );
+      if (face) {
+        emit?.("curtain_absorb", {
+          source_id: source.id,
+          target_id: target.id,
+          skill_id: m.skill_id,
+          x: face.x,
+          y: face.y,
+        });
+        continue;
+      }
     }
     // If the attacker is Locked / banished / disarmed when the missile lands, the auto does not apply.
     if (

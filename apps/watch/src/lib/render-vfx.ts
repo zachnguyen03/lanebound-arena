@@ -1160,6 +1160,84 @@ function stripElapsedMs(
   return hitAt + (rawElapsedMs - compressed);
 }
 
+/**
+ * Fenwick reed-curtain air art: separate bulrushes on a fixed 5 px pitch
+ * (timing note: "2 px stalks every 5 px"). Cell analysis of run frames shows
+ * clean 4×34 columns from x=9 — safe to slice without inventing pixels.
+ */
+const REED_CURTAIN_AIR_SLICE = {
+  firstX1: 9,
+  width1: 4,
+  pitch1: 5,
+  count: 17,
+} as const;
+
+/** Wall tangent angle: perpendicular to caster → wall centre (screen px). */
+function wallTangentAngle(
+  footX: number,
+  footY: number,
+  sourcePx: number | undefined,
+  sourcePy: number | undefined,
+): number {
+  if (sourcePx == null || sourcePy == null) return 0;
+  const dx = footX - sourcePx;
+  const dy = footY - sourcePy;
+  if (Math.hypot(dx, dy) <= 0.5) return 0;
+  return Math.atan2(dy, dx) + Math.PI / 2;
+}
+
+/**
+ * Place upright reed columns along the wall segment. Pixels are never rotated —
+ * only the foot of each 4 px slice moves along the tangent.
+ */
+function blitReedCurtainAirUpright(
+  ctx: CanvasRenderingContext2D,
+  sheet: CanvasImageSource,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  ax: number,
+  ay: number,
+  use2x: boolean,
+  scale: number,
+  footX: number,
+  footY: number,
+  angle: number,
+): void {
+  const mul = use2x ? 2 : 1;
+  const { firstX1, width1, pitch1, count } = REED_CURTAIN_AIR_SLICE;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < count; i++) {
+    const lx1 = firstX1 + i * pitch1;
+    if (lx1 + width1 > sw / mul + 0.5) break;
+    const lx = lx1 * mul;
+    const lw = width1 * mul;
+    // Centre of this reed column relative to the cell anchor (sheet px).
+    const centerOff = lx + lw / 2 - ax;
+    const along = centerOff * scale;
+    const rx = Math.round(footX + cos * along);
+    const ry = Math.round(footY + sin * along);
+    blitNearest(
+      ctx,
+      sheet,
+      sx + lx,
+      sy,
+      lw,
+      sh,
+      Math.round(rx - (lw * scale) / 2),
+      Math.round(ry - ay * scale),
+      lw * scale,
+      sh * scale,
+    );
+  }
+  ctx.restore();
+}
+
 function blitWave1Layer(
   ctx: CanvasRenderingContext2D,
   assets: WatchAssets,
@@ -1222,17 +1300,8 @@ function blitWave1Layer(
 
   let angle = 0;
   let mirrorX = false;
-  if (orient === "wall-ground" && opts.wallRotate) {
-    // Foot is the wall centre (aim). Tangent is perpendicular to caster → centre.
-    const fromX = opts.sourcePx ?? opts.aimPx;
-    const fromY = opts.sourcePy ?? opts.aimPy;
-    if (fromX != null && fromY != null) {
-      const dx = footX - fromX;
-      const dy = footY - fromY;
-      if (Math.hypot(dx, dy) > 0.5) {
-        angle = Math.atan2(dy, dx) + Math.PI / 2;
-      }
-    }
+  if (orient === "wall-ground") {
+    angle = wallTangentAngle(footX, footY, opts.sourcePx, opts.sourcePy);
   } else if (
     (orient === "along-aim" || orient === "toward-aim") &&
     opts.aimPx != null &&
@@ -1255,11 +1324,35 @@ function blitWave1Layer(
     mirrorX = opts.sourcePx >= footX;
   }
 
+  // Reed curtain air: upright slices along the wall — do not rotate pixels.
+  if (orient === "wall-ground" && !opts.wallRotate) {
+    blitReedCurtainAirUpright(
+      ctx,
+      sheet,
+      sx,
+      sy,
+      sw,
+      sh,
+      ax,
+      ay,
+      use2x,
+      scale,
+      footX,
+      footY,
+      angle,
+    );
+    return;
+  }
+
   // Distance clip (hook bolt / leash / tailwind): authored +X length vs real.
   // Integer nearest-neighbour only — clip shorter casts; do not rescale art.
   let clipW = dw;
   const clipFrac = opts.clipFrac;
-  if (clipFrac != null && clipFrac > 0 && clipFrac < 1) {
+  if (orient === "wall-ground" && opts.wallRotate && opts.authoredLengthTiles != null) {
+    // Segment length in screen px, centred on the wall foot (matches sim).
+    const segW = Math.max(1, Math.round(opts.authoredLengthTiles * TILE_W));
+    clipW = Math.min(dw, segW);
+  } else if (clipFrac != null && clipFrac > 0 && clipFrac < 1) {
     clipW = Math.max(1, Math.round(dw * clipFrac));
   } else if (
     opts.authoredLengthTiles != null &&
@@ -1278,13 +1371,17 @@ function blitWave1Layer(
   ctx.globalCompositeOperation = "source-over";
   ctx.globalAlpha = 1;
   ctx.translate(Math.round(footX), Math.round(footY));
-  if (angle !== 0 && (orient !== "wall-ground" || opts.wallRotate)) {
+  if (angle !== 0) {
     ctx.rotate(angle);
   }
   if (mirrorX) ctx.scale(-1, 1);
   if (clipW < dw) {
     ctx.beginPath();
-    ctx.rect(-ax * scale, -ay * scale, clipW, dh);
+    if (orient === "wall-ground" && opts.wallRotate) {
+      ctx.rect(-clipW / 2, -ay * scale, clipW, dh);
+    } else {
+      ctx.rect(-ax * scale, -ay * scale, clipW, dh);
+    }
     ctx.clip();
   }
   blitNearest(

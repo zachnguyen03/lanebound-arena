@@ -1037,8 +1037,8 @@ function wave2StripSpawn(
     strip.radius = 0;
   }
 
-  // Reed curtain: rotate ground along wall tangent (perp to caster → aim).
-  // Authored cell is the 4.0-tile segment at integer 2× — no kitMin inflate.
+  // Reed curtain: ground rotates along wall tangent; air reeds stay upright
+  // but are placed along the same segment (sim wall_segment length/thickness).
   if (slug === "fenwick-reed-curtain") {
     strip.orient = "wall-ground";
     strip.followId = null;
@@ -1047,6 +1047,20 @@ function wave2StripSpawn(
     strip.sourceId = u.id;
     strip.radius = 0;
     strip.authoredLengthTiles = 4.0;
+    // Match sim/registerReedCurtain: perp to Fenwick→point, length 4.0.
+    const dx = base.aimX - u.x;
+    const dy = base.aimY - u.y;
+    const len = Math.hypot(dx, dy);
+    const fx = len < 1e-12 ? 1 : dx / len;
+    const fy = len < 1e-12 ? 0 : dy / len;
+    const px = -fy;
+    const py = fx;
+    const half = 2.0;
+    strip.wallX0 = base.aimX - px * half;
+    strip.wallY0 = base.aimY - py * half;
+    strip.wallX1 = base.aimX + px * half;
+    strip.wallY1 = base.aimY + py * half;
+    strip.wallThickness = 0.5;
   }
 
   // Point fields / leaps: strip sits at aim, not on caster.
@@ -1646,7 +1660,6 @@ function applyStatusExpireFx(state: MatchViewState, ev: SimEvent): void {
 function applyCurtainAbsorbFx(state: MatchViewState, ev: SimEvent): void {
   const x = typeof ev.x === "number" ? ev.x : null;
   const y = typeof ev.y === "number" ? ev.y : null;
-  // Prefer the active curtain strip centre; fall back to event x,y / target.
   const curtain = [...state.effects.skillStrips]
     .reverse()
     .find(
@@ -1655,14 +1668,31 @@ function applyCurtainAbsorbFx(state: MatchViewState, ev: SimEvent): void {
         s.endsAt > ev.t &&
         s.startedAt <= ev.t,
     );
-  const tx =
-    curtain?.x ??
-    x ??
-    (getUnit(state, ev.target_id)?.x ?? 0);
-  const ty =
-    curtain?.y ??
-    y ??
-    (getUnit(state, ev.target_id)?.y ?? 0);
+  // Prefer sim-emitted face point; else project onto the drawn wall segment.
+  let tx = x;
+  let ty = y;
+  if (
+    (tx == null || ty == null) &&
+    curtain?.wallX0 != null &&
+    curtain.wallY0 != null &&
+    curtain.wallX1 != null &&
+    curtain.wallY1 != null
+  ) {
+    const px = x ?? getUnit(state, ev.target_id)?.x ?? curtain.x;
+    const py = y ?? getUnit(state, ev.target_id)?.y ?? curtain.y;
+    const abx = curtain.wallX1 - curtain.wallX0;
+    const aby = curtain.wallY1 - curtain.wallY0;
+    const apx = px - curtain.wallX0;
+    const apy = py - curtain.wallY0;
+    const ab2 = abx * abx + aby * aby;
+    let t = ab2 > 1e-18 ? (apx * abx + apy * aby) / ab2 : 0.5;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    tx = curtain.wallX0 + abx * t;
+    ty = curtain.wallY0 + aby * t;
+  }
+  if (tx == null) tx = curtain?.x ?? getUnit(state, ev.target_id)?.x ?? 0;
+  if (ty == null) ty = curtain?.y ?? getUnit(state, ev.target_id)?.y ?? 0;
   const fenwick =
     curtain != null
       ? getUnit(state, curtain.unitId)
