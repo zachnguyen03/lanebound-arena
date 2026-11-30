@@ -15,7 +15,7 @@ import {
   unitsInLine,
 } from "./geometry.js";
 import { applyHeal } from "./heal.js";
-import { inOwnSanctuary } from "./map.js";
+import { inEnemySanctuary, inOwnSanctuary } from "./map.js";
 import { applyMark, consumeMark, hasMark } from "./marks.js";
 import { dist, normalize } from "./math.js";
 import { applyDisplacement } from "./motor.js";
@@ -54,8 +54,30 @@ import type {
   UnitId,
   UnitState,
 } from "./types.js";
+import {
+  allyNearTarget,
+  applyHedgegrowth,
+  applyPullToward,
+  applySwap,
+  destroyDecoy,
+  endChannel,
+  endFloodgate,
+  findDecoy,
+  fireConeVolley,
+  grantSpellward,
+  isDecoyUnit,
+  plantDecoy,
+  pushDrBuff,
+  queueSkillDamage,
+  startChannel,
+  startFloodgate,
+  tickChannels,
+  tickDecoys,
+  tickPulseAuras,
+} from "./wave1.js";
 
 export type { PendingSkillLand, PendingStatus, PendingHeal, PendingShield };
+export { tickChannels, tickDecoys, tickPulseAuras, endChannel, endFloodgate };
 
 function abilityOf(champ: string, skill: "Q" | "W" | "R"): AbilityDef {
   const kit = KITS[champ];
@@ -116,6 +138,8 @@ export function canCastSkill(
   _c: Constants,
 ): boolean {
   if (!unit.alive) return false;
+  if (unit.is_decoy) return false;
+  if (unit.channel) return false;
   if (isHardLocked(unit.status) || isBanished(unit.status) || isTimeStopped(unit.status)) return false;
   if (isSilenced(unit.status)) return false;
   if (isTaunted(unit.status)) return false;
@@ -123,11 +147,21 @@ export function canCastSkill(
   if (skill === "R" && unit.level < rMinLevel(state)) return false;
   const cd = skill === "Q" ? unit.cd_q : skill === "W" ? unit.cd_w : unit.cd_r;
   if (cd > 1e-9) return false;
+  // Pell Brace: only with an enemy in auto range.
+  if (ab.as_buff) {
+    const inRange = state.units.some(
+      (e) =>
+        e.alive &&
+        !e.is_decoy &&
+        e.team !== unit.team &&
+        dist(unit.x, unit.y, e.x, e.y) <= unit.stats.range + 1e-9,
+    );
+    if (!inRange) return false;
+  }
 
   if (shapeNeedsTarget(ab.shape)) {
     // Target checked by caller with cast payload; here only CD/lock/level.
   }
-  void state;
   return true;
 }
 
@@ -159,6 +193,8 @@ export function canCast(
   }
   const d = dist(unit.x, unit.y, target.x, target.y);
   if (d > ab.range + 1e-9) return false;
+  // Ivo Turncoat: illegal on a target inside its own sanctuary (§9.4.1.2 gate 3).
+  if (ab.swap && inOwnSanctuary(target.team, target.x, target.y, c)) return false;
   return true;
 }
 
@@ -582,12 +618,82 @@ function resolveOnTargets(
     }
   }
 
+  // Hobb R: teleport onto decoy before the ring resolves, then re-collect hits.
+  let resolvedHits = hits;
+  if (ab.teleport_to_decoy) {
+    const decoy = findDecoy(state, source);
+    if (
+      decoy &&
+      dist(source.x, source.y, decoy.x, decoy.y) <= ab.teleport_to_decoy.range + 1e-9
+    ) {
+      const oldX = source.x;
+      const oldY = source.y;
+      const land = clipPointAoE(source.team, decoy.x, decoy.y, c);
+      const nx = land.land_x;
+      const ny = land.land_y;
+      if (!inEnemySanctuary(source.team, nx, ny, c)) {
+        source.x = nx;
+        source.y = ny;
+        destroyDecoy(state, decoy, "consumed", emit);
+        emit("teleport", {
+          unit_id: source.id,
+          skill_id,
+          from_x: oldX,
+          from_y: oldY,
+          x: source.x,
+          y: source.y,
+        });
+        if (ab.shape === "circle_self") {
+          const r = ab.radius ?? ab.range;
+          resolvedHits = unitsInCircle(
+            state.units.filter((u) => !u.is_decoy),
+            source.x,
+            source.y,
+            r,
+            c.BODY_RADIUS,
+            (u) => u.team !== source.team,
+            c,
+            source.team,
+          );
+        }
+      }
+    }
+  }
+
   // Dash before damage (use cast aim direction, not land centre)
   if (ab.shape === "self_dash" || ab.shape === "streak" || ab.dash_tiles) {
     applyDash(state, source, ab, aim_x, aim_y, primary, c, emit);
   }
   void land_x;
   void land_y;
+
+  // Ivo swap on landing (does not cancel target windup — R8-2).
+  if (ab.swap && primary && primary.alive && primary.team !== source.team) {
+    applySwap(state, source, primary, c, emit);
+  }
+
+  // Hobb decoy plant (point AoE with no damage).
+  if (ab.decoy) {
+    plantDecoy(state, source, ab, land_x, land_y, c, emit);
+  }
+
+  // Pell Brace AS buff.
+  if (ab.as_buff) {
+    source.brace_until = state.t + ab.as_buff.duration_s;
+    emit("as_buff", {
+      unit_id: source.id,
+      skill_id,
+      pct: ab.as_buff.pct,
+      duration_s: ab.as_buff.duration_s,
+    });
+  }
+
+  // Wenna Spellward.
+  if (ab.spellward_s !== undefined) {
+    const wardTarget = primary ?? source;
+    grantSpellward(wardTarget, ab.spellward_s, state.t, emit, source.id);
+    applyHedgegrowth(wardTarget, source, state.t);
+  }
 
   // Self-Break + commitment when ability specials say so (duration from kit mark_dur_s on Q / notes).
   if (
@@ -616,7 +722,7 @@ function resolveOnTargets(
     }
   }
 
-  for (const v of hits) {
+  for (const v of resolvedHits) {
     if (!v.alive) continue;
     if (isBanished(v.status) && v.team !== source.team) continue;
 
@@ -670,7 +776,34 @@ function resolveOnTargets(
     const friendlyFire = !!ab.hits_allies && v.id !== source.id;
     const selectedTarget = ab.shape === "target" || ab.shape === "ally_target";
     if (hostile || friendlyFire || selectedTarget) {
-      if (ab.cc || ab.slow) {
+      // Wenna Thornlash: root if near an ally, else slow.
+      if (ab.conditional_root && hostile) {
+        const nearAlly = allyNearTarget(state, v, source.team, ab.conditional_root.ally_range, source.id);
+        if (nearAlly) {
+          state.pending_status.push({
+            seq: state.event_seq,
+            source_id: source.id,
+            target_id: v.id,
+            kind: "root",
+            category: "bind",
+            raw_duration: ab.conditional_root.duration_s,
+            school: ab.conditional_root.school,
+            skill_id,
+          });
+        } else if (ab.slow) {
+          state.pending_status.push({
+            seq: state.event_seq,
+            source_id: source.id,
+            target_id: v.id,
+            kind: "slow",
+            category: "handicap",
+            raw_duration: ab.slow.duration_s,
+            school: ab.slow.school,
+            slow: ab.slow.pct,
+            skill_id,
+          });
+        }
+      } else if (ab.cc || ab.slow) {
         queueStatus(state, source, v, ab, {
           petrify: ab.cc?.some((x) => x.petrify),
           hex_from: ab.hex_from_caster ? source.id : undefined,
@@ -680,6 +813,50 @@ function resolveOnTargets(
     }
 
     if (hostile) applyKnockbackPull(state, source, v, ab, c);
+  }
+
+  // Pell Skip Shot ricochet: from first enemy to nearest other enemy within range.
+  if (ab.ricochet && ab.pierce === "first") {
+    const first = resolvedHits.find((h) => h.alive && h.team !== source.team);
+    if (first) {
+      let best: UnitState | null = null;
+      let bestD = Infinity;
+      for (const e of state.units) {
+        if (!e.alive || e.is_decoy || e.team === source.team || e.id === first.id) continue;
+        if (isBanished(e.status)) continue;
+        if (inOwnSanctuary(e.team, e.x, e.y, c)) continue;
+        const d = dist(first.x, first.y, e.x, e.y);
+        if (d <= ab.ricochet.range + 1e-9 && d < bestD - 1e-12) {
+          best = e;
+          bestD = d;
+        } else if (Math.abs(d - bestD) <= 1e-12 && best && e.index < best.index) {
+          best = e;
+        }
+      }
+      if (best) {
+        const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * ab.ricochet.damage_pct;
+        let hit = true;
+        if (!forceHit) {
+          hit = rollSkillshotHit(
+            rng,
+            effAim(source.attrs.aim, source.mastery),
+            best.attrs.reflexes,
+            c,
+            unitKeyFromId(source.id),
+            isSkillshotDisabled(best.status),
+          );
+          emit("skillshot_roll", {
+            source_id: source.id,
+            target_id: best.id,
+            hit,
+            skill_id: `${skill_id}:ricochet`,
+          });
+        }
+        if (hit && base > 0) {
+          queueDamage(state, source, best, `${skill_id}:ricochet`, base, physical, 1, c);
+        }
+      }
+    }
   }
 
   // Heals / dispel / shields — ally shapes & self / self_dash
@@ -712,8 +889,41 @@ function resolveOnTargets(
         });
         for (const kind of removed) emit("status_expire", { target_id: v.id, kind });
       }
-      if (ab.heal && ab.shape !== "self") queueHeal(state, source, v, ab);
+      if (ab.heal && ab.shape !== "self") {
+        queueHeal(state, source, v, ab);
+        applyHedgegrowth(v, source, state.t);
+      }
       if (ab.shield) queueShield(state, source, v, ab);
+      if (ab.ally_dr) {
+        pushDrBuff(v, ab.ally_dr.pct, state.t + ab.ally_dr.duration_s, ab.name);
+        emit("dr_buff", {
+          unit_id: v.id,
+          source_id: source.id,
+          skill_id: ab.name,
+          pct: ab.ally_dr.pct,
+          duration_s: ab.ally_dr.duration_s,
+        });
+      }
+    }
+
+    // Wenna R: slow enemies inside the ally circle.
+    if (ab.enemy_slow && ab.shape === "circle_ally" && primary) {
+      const r = ab.radius ?? 0;
+      for (const e of state.units) {
+        if (!e.alive || e.is_decoy || e.team === source.team) continue;
+        if (dist(e.x, e.y, primary.x, primary.y) > r + c.BODY_RADIUS + 1e-9) continue;
+        state.pending_status.push({
+          seq: state.event_seq,
+          source_id: source.id,
+          target_id: e.id,
+          kind: "slow",
+          category: "handicap",
+          raw_duration: ab.enemy_slow.duration_s,
+          school: ab.enemy_slow.school,
+          slow: ab.enemy_slow.pct,
+          skill_id: ab.name,
+        });
+      }
     }
 
     // R7-10: Torun W kit peel taunt — 2.0 s on a diver inside r 1.2 of the
@@ -840,7 +1050,70 @@ function resolveCastEnd(
     }
   }
 
+  // Wave 1: channelled R (Pell) — windup ends, then volleys tick.
+  if (ab.channel_s !== undefined && ab.channel_volleys) {
+    startChannel(source, ab, skill, state, aim_x, aim_y, forceHit, emit);
+    // Fire first volley immediately (designer default: volley at channel start).
+    fireConeVolley(state, source, ab, aim_x, aim_y, c, forceHit, emit, (src, tgt) =>
+      rollSkillshotHit(
+        rng,
+        effAim(src.attrs.aim, src.mastery),
+        tgt.attrs.reflexes,
+        c,
+        unitKeyFromId(src.id),
+        isSkillshotDisabled(tgt.status),
+      ),
+    );
+    if (source.channel) {
+      source.channel.volleys_left -= 1;
+      source.channel.next_volley_t = state.t + (ab.channel_interval_s ?? 0.3);
+      emit("channel_volley", {
+        unit_id: source.id,
+        skill_id: ab.name,
+        volleys_left: source.channel.volleys_left,
+      });
+      if (source.channel.volleys_left <= 0) endChannel(source, "complete", emit);
+    }
+    return;
+  }
+
+  // Wave 1: Floodgate pulse aura — first pulse on this tick via tickPulseAuras.
+  if (ab.pulse_count !== undefined) {
+    startFloodgate(source, ab, state, forceHit, emit);
+    return;
+  }
+
   resolveOnTargets(state, source, ab, skill, units, primary, forceHit, rng, c, emit, land_x, land_y, aim_x, aim_y);
+}
+
+/** Tick helper for Floodgate pulses: queue damage + slow from the authored R def. */
+export function queueFloodgatePulse(
+  state: MatchState,
+  source: UnitState,
+  ab: AbilityDef,
+  hits: UnitState[],
+  c: Constants,
+): void {
+  const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow);
+  const physical = ab.school === "physical";
+  for (const v of hits) {
+    if (!v.alive || v.team === source.team) continue;
+    if (base > 0) queueDamage(state, source, v, ab.name, base, physical, 1, c);
+    if (ab.slow) {
+      state.pending_status.push({
+        seq: state.event_seq,
+        source_id: source.id,
+        target_id: v.id,
+        kind: "slow",
+        category: "handicap",
+        raw_duration: ab.slow.duration_s,
+        school: ab.slow.school,
+        slow: ab.slow.pct,
+        skill_id: ab.name,
+      });
+    }
+  }
+  void c;
 }
 
 export function beginCast(
@@ -921,6 +1194,7 @@ export function cancelCast(
   u.cast_target = null;
   u.cast_snapshot_ids = null;
   u.attack_reset_pending = false;
+  // Interrupted Turncoat / any windup: no break VFX; channel not yet started.
 }
 
 /**
@@ -933,7 +1207,17 @@ export function cancelCastsInterruptedByStatus(
   emit: (type: string, payload: Record<string, unknown>) => void,
 ): void {
   for (const u of state.units) {
-    if (!u.alive || !u.cast_skill) continue;
+    if (!u.alive) continue;
+    // R8-4 / R8-5: Lock/banish/silence ends channels; Lock ends Floodgate.
+    if (u.channel && (isHardLocked(u.status) || isBanished(u.status) || isSilenced(u.status))) {
+      if (!isTimeStopped(u.status)) {
+        endChannel(u, isSilenced(u.status) ? "silence" : "lock", emit);
+      }
+    }
+    if (u.pulse_aura && isHardLocked(u.status) && !isTimeStopped(u.status)) {
+      endFloodgate(u, "lock", emit);
+    }
+    if (!u.cast_skill) continue;
     // OQ-8 / L448: time-stop pauses windup — never cancel (match tickCasts).
     if (isTimeStopped(u.status)) continue;
     if (isHardLocked(u.status) || isBanished(u.status)) {

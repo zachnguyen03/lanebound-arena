@@ -1,0 +1,227 @@
+{
+ "effect": "Pitchfork Toss (Q)",
+ "champion": "Hobb",
+ "slug": "hobb-pitchfork-toss",
+ "kind": "line",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Line 6 (132 px at 1x), stops at the first enemy (engine crops at the hit x and rotates). 0.3 s cast: f0-f2 aim dashes; f3 = hit on tick 3 (300 ms, line travel 0): straw drag along the path, the fork sticks in the target, team ring at the hit point. Then hobb-pitchfork-slow on the target + the existing slow plate for 1.2 s (35%).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "hobb-pitchfork-toss-ground-blue-1x.png",
+    "red": "hobb-pitchfork-toss-ground-red-1x.png"
+   },
+   "cell": [
+    156,
+    22
+   ],
+   "anchor": [
+    8,
+    11
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "aim",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      156,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "aim",
+     "phase_i": 1,
+     "rect": [
+      158,
+      1,
+      156,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "aim",
+     "phase_i": 2,
+     "rect": [
+      315,
+      1,
+      156,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      472,
+      1,
+      156,
+      22
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      629,
+      1,
+      156,
+      22
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      786,
+      1,
+      156,
+      22
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 600
+  },
+  "air": {
+   "files": {
+    "blue": "hobb-pitchfork-toss-air-blue-1x.png",
+    "red": "hobb-pitchfork-toss-air-red-1x.png"
+   },
+   "cell": [
+    156,
+    32
+   ],
+   "anchor": [
+    8,
+    31
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "aim",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      156,
+      32
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "aim",
+     "phase_i": 1,
+     "rect": [
+      158,
+      1,
+      156,
+      32
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "aim",
+     "phase_i": 2,
+     "rect": [
+      315,
+      1,
+      156,
+      32
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      472,
+      1,
+      156,
+      32
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      629,
+      1,
+      156,
+      32
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      786,
+      1,
+      156,
+      32
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 600
+  }
+ },
+ "hit_ms": 300,
+ "sim_tick": 3
+}

@@ -1,0 +1,227 @@
+{
+ "effect": "Skip Shot (Q)",
+ "champion": "Pell",
+ "slug": "pell-skip-shot",
+ "kind": "line",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Line 7 x 0.5 (154 px at 1x), authored at full length facing right from her foot; the engine crops the strip at the first enemy hit (columns past the hit x are cleared) and rotates for other angles. 0.3 s cast: f0-f2 thin aim dashes (caster-team dark), f3 = release + hit on tick 3 (300 ms, line travel 0). Ground: skim splashes + team ring at the hit point; air: cream streak at musket height, impact star, muzzle puff. Ricochet = pell-skip-shot-ricochet started at the hit point on the same tick.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "pell-skip-shot-ground-blue-1x.png",
+    "red": "pell-skip-shot-ground-red-1x.png"
+   },
+   "cell": [
+    178,
+    22
+   ],
+   "anchor": [
+    8,
+    11
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "aim",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      178,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "aim",
+     "phase_i": 1,
+     "rect": [
+      180,
+      1,
+      178,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "aim",
+     "phase_i": 2,
+     "rect": [
+      359,
+      1,
+      178,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      538,
+      1,
+      178,
+      22
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      717,
+      1,
+      178,
+      22
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      896,
+      1,
+      178,
+      22
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 600
+  },
+  "air": {
+   "files": {
+    "blue": "pell-skip-shot-air-blue-1x.png",
+    "red": "pell-skip-shot-air-red-1x.png"
+   },
+   "cell": [
+    178,
+    30
+   ],
+   "anchor": [
+    8,
+    29
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "aim",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      178,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "aim",
+     "phase_i": 1,
+     "rect": [
+      180,
+      1,
+      178,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "aim",
+     "phase_i": 2,
+     "rect": [
+      359,
+      1,
+      178,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      538,
+      1,
+      178,
+      30
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      717,
+      1,
+      178,
+      30
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      896,
+      1,
+      178,
+      30
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 600
+  }
+ },
+ "hit_ms": 300,
+ "sim_tick": 3
+}

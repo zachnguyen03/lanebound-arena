@@ -1,0 +1,197 @@
+{
+ "effect": "Reaping Ring teleport-out (R)",
+ "champion": "Hobb",
+ "slug": "hobb-reaping-teleport",
+ "kind": "status-burst",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Plays at Hobb's old foot on the R hit tick when he jumps to the decoy: he bursts into straw, the crow lifts off. Anchor = old foot.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "hobb-reaping-teleport-ground-blue-1x.png",
+    "red": "hobb-reaping-teleport-ground-red-1x.png"
+   },
+   "cell": [
+    40,
+    16
+   ],
+   "anchor": [
+    20,
+    8
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "burst",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      40,
+      16
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "burst",
+     "phase_i": 1,
+     "rect": [
+      42,
+      1,
+      40,
+      16
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "burst",
+     "phase_i": 2,
+     "rect": [
+      83,
+      1,
+      40,
+      16
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "burst",
+     "phase_i": 3,
+     "rect": [
+      124,
+      1,
+      40,
+      16
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "burst",
+     "phase_i": 4,
+     "rect": [
+      165,
+      1,
+      40,
+      16
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 440
+  },
+  "air": {
+   "files": {
+    "blue": "hobb-reaping-teleport-air-blue-1x.png",
+    "red": "hobb-reaping-teleport-air-red-1x.png"
+   },
+   "cell": [
+    44,
+    44
+   ],
+   "anchor": [
+    22,
+    43
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "burst",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      44,
+      44
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "burst",
+     "phase_i": 1,
+     "rect": [
+      46,
+      1,
+      44,
+      44
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "burst",
+     "phase_i": 2,
+     "rect": [
+      91,
+      1,
+      44,
+      44
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "burst",
+     "phase_i": 3,
+     "rect": [
+      136,
+      1,
+      44,
+      44
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "burst",
+     "phase_i": 4,
+     "rect": [
+      181,
+      1,
+      44,
+      44
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 440
+  }
+ }
+}

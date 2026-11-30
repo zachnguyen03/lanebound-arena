@@ -1,5 +1,5 @@
 /**
- * Authored champion kits from build-spec §7.1–7.14 (via data/champions/_extract.md).
+ * Authored champion kits from build-spec §7.1–7.20 (via data/champions/_extract.md).
  * Structured ability effect data — do not edit kit numbers to pass a test; report disagreements.
  */
 
@@ -88,6 +88,43 @@ export interface AbilityDef {
   special?: string[];
   /** Design-proposal note for r=0 unit-only targets */
   radius_design_proposal?: string;
+  /** Wave 1: channelled cast after windup (Pell R). */
+  channel_s?: number;
+  channel_interval_s?: number;
+  channel_volleys?: number;
+  /** Wave 1: pulsing self aura (Vashti R). */
+  pulse_count?: number;
+  pulse_interval_s?: number;
+  /** Self damage reduction while effect active (Floodgate). */
+  self_dr?: { pct: number; duration_s: number };
+  /** Ally damage reduction on land (Bramble Sanctuary). */
+  ally_dr?: { pct: number; duration_s: number };
+  /** Grant Spellward for duration (Wenna W). */
+  spellward_s?: number;
+  /** Line ricochet after first enemy (Pell Q). */
+  ricochet?: { range: number; damage_pct: number };
+  /** Position swap with target (Ivo R). */
+  swap?: boolean;
+  /** Plant a decoy (Hobb W). */
+  decoy?: {
+    hp: number;
+    pres: number;
+    mres: number;
+    duration_s: number;
+    body_r: number;
+    taunt_r: number;
+    taunt_s: number;
+  };
+  /** Teleport onto own decoy before resolve when in range (Hobb R). */
+  teleport_to_decoy?: { range: number };
+  /** Conditional root instead of slow when enemy near an ally (Wenna Q). */
+  conditional_root?: { ally_range: number; duration_s: number; school: School };
+  /** Attack-speed buff (Pell Brace). */
+  as_buff?: { pct: number; duration_s: number };
+  /** Enemy slow on ally-centred AoE that also heals (Wenna R). */
+  enemy_slow?: AbilitySlow;
+  /** Ends on Lock applied to caster (Floodgate). */
+  ends_on_lock?: boolean;
 }
 
 export interface PassiveDef {
@@ -115,6 +152,24 @@ export interface PassiveDef {
   reset?: string;
   shield_subject_to_25pct_cap?: boolean;
   notes?: string;
+  /** Vashti Undertow: heal fraction of post-mitigation skill damage. */
+  undertow?: number;
+  undertow_pit?: number;
+  /** Mott Isolation. */
+  isolation_r?: number;
+  isolation_amp?: number;
+  /** Pell Rhythm. */
+  rhythm_as?: number;
+  rhythm_max?: number;
+  rhythm_reset_s?: number;
+  /** Hobb Straw-Stuffed: auto damage taken reduction. */
+  straw_dr?: number;
+  /** Ivo Two Faces. */
+  twofaces_dr?: number;
+  twofaces_dur_s?: number;
+  /** Wenna Hedgegrowth. */
+  hedge_res?: number;
+  hedge_dur_s?: number;
 }
 
 export interface ChampKit {
@@ -808,21 +863,343 @@ export const KITS: Record<string, ChampKit> = {
       ],
     },
   },
+
+  vashti: {
+    passive: {
+      name: "Undertow",
+      unlock: "L1",
+      off_under_break: true,
+      undertow: 0.08,
+      undertow_pit: 0.14,
+      combat_heal_multiplier: 0.75,
+      skill_scaled: false,
+    },
+    Q: {
+      name: "Riptide Spin",
+      unlock: "L1",
+      shape: "circle_self",
+      range: 0,
+      radius: 2.0,
+      school: "physical",
+      damage: { base: 75, atk: 0.6 },
+      CD_s: 6,
+      cast_s: 0.2,
+    },
+    W: {
+      name: "Surge",
+      unlock: "L1",
+      shape: "streak",
+      range: 4,
+      school: "physical",
+      damage: { base: 65, atk: 0.55 },
+      CD_s: 10,
+      cast_s: 0.15,
+      special: ["dash to target and strike"],
+    },
+    R: {
+      name: "Floodgate",
+      unlock: "L5",
+      shape: "circle_self",
+      range: 0,
+      radius: 2.4,
+      school: "physical",
+      damage: { base: 30, atk: 0.25 },
+      CD_s: 55,
+      cast_s: 0.25,
+      pulse_count: 5,
+      pulse_interval_s: 0.5,
+      slow: { pct: 0.2, duration_s: 0.5, school: "physical" },
+      self_dr: { pct: 0.15, duration_s: 2.5 },
+      ends_on_lock: true,
+      special: [
+        "5 pulses every 0.5 s centred on Vashti",
+        "Motor stays on T for 2.5 s",
+        "not a channel; only a Lock ends it",
+      ],
+    },
+  },
+
+  ivo: {
+    passive: {
+      name: "Two Faces",
+      unlock: "L1",
+      off_under_break: true,
+      twofaces_dr: 0.2,
+      twofaces_dur_s: 3.0,
+    },
+    Q: {
+      name: "Double Cut",
+      unlock: "L1",
+      shape: "cone_target",
+      range: 3,
+      angle_deg: 70,
+      school: "physical",
+      damage: { base: 105, atk: 0.85 },
+      CD_s: 7,
+      cast_s: 0.25,
+      special: ["primary always hits; others roll Aim"],
+    },
+    W: {
+      name: "Feint Step",
+      unlock: "L1",
+      shape: "streak",
+      range: 4.5,
+      school: "physical",
+      damage: { base: 55, atk: 0.45 },
+      CD_s: 11,
+      cast_s: 0.15,
+      slow: { pct: 0.3, duration_s: 1.0, school: "physical" },
+    },
+    R: {
+      name: "Turncoat",
+      unlock: "L5",
+      shape: "target",
+      range: 6.0,
+      school: "physical",
+      damage: { base: 125, atk: 0.7 },
+      CD_s: 55,
+      cast_s: 0.45,
+      swap: true,
+      cc: [{ kind: "root", category: "Bind", duration_s: 0.9, school: "physical" }],
+      special: [
+        "swap positions on landing tick",
+        "does not cancel target windup (R8-2)",
+        "illegal on target in its own sanctuary",
+      ],
+    },
+  },
+
+  mott: {
+    passive: {
+      name: "Isolation",
+      unlock: "L1",
+      off_under_break: true,
+      isolation_r: 3.0,
+      isolation_amp: 0.15,
+    },
+    Q: {
+      name: "Pounce",
+      unlock: "L1",
+      shape: "streak",
+      range: 4.5,
+      school: "physical",
+      damage: { base: 85, atk: 0.65 },
+      CD_s: 7.5,
+      cast_s: 0.12,
+    },
+    W: {
+      name: "Rake",
+      unlock: "L1",
+      shape: "circle_target",
+      range: 1.8,
+      radius: 1.4,
+      school: "physical",
+      damage: { base: 90, atk: 0.8 },
+      CD_s: 7,
+      cast_s: 0.15,
+    },
+    R: {
+      name: "Lights Out",
+      unlock: "L5",
+      shape: "streak",
+      range: 5.5,
+      school: "physical",
+      damage: { base: 220, atk: 1.05 },
+      CD_s: 45,
+      cast_s: 0.4,
+      finisher: 0.3,
+      cc: [{ kind: "silence", category: "Handicap", duration_s: 1.0, school: "physical" }],
+      special: ["silence cancels a windup"],
+    },
+  },
+
+  pell: {
+    passive: {
+      name: "Rhythm",
+      unlock: "L1",
+      off_under_break: true,
+      rhythm_as: 0.06,
+      rhythm_max: 5,
+      rhythm_reset_s: 2.5,
+    },
+    Q: {
+      name: "Skip Shot",
+      unlock: "L1",
+      shape: "line",
+      range: 7,
+      length: 7,
+      width: 0.5,
+      pierce: "first",
+      school: "physical",
+      damage: { base: 70, atk: 0.55 },
+      CD_s: 7,
+      cast_s: 0.3,
+      ricochet: { range: 3, damage_pct: 0.6 },
+      special: ["stops at first enemy then ricochets once"],
+    },
+    W: {
+      name: "Brace",
+      unlock: "L1",
+      shape: "self",
+      range: 0,
+      damage: "none",
+      CD_s: 14,
+      cast_s: 0.1,
+      as_buff: { pct: 0.3, duration_s: 4 },
+      special: ["casts only with an enemy in auto range"],
+    },
+    R: {
+      name: "Lockstep Barrage",
+      unlock: "L5",
+      shape: "cone",
+      range: 6.5,
+      angle_deg: 60,
+      school: "physical",
+      damage: { base: 15, atk: 0.15 },
+      CD_s: 60,
+      cast_s: 0.35,
+      channel_s: 2.4,
+      channel_interval_s: 0.3,
+      channel_volleys: 8,
+      special: [
+        "channel after windup; Lock/banish/silence ends it (R8-4)",
+        "facing fixed at end of windup",
+        "first volley at channel start",
+      ],
+    },
+  },
+
+  hobb: {
+    passive: {
+      name: "Straw-Stuffed",
+      unlock: "L1",
+      off_under_break: true,
+      straw_dr: 0.2,
+    },
+    Q: {
+      name: "Pitchfork Toss",
+      unlock: "L1",
+      shape: "line",
+      range: 6,
+      length: 6,
+      width: 0.5,
+      pierce: "first",
+      school: "physical",
+      damage: { base: 60, atk: 0.25, pow: 0.25 },
+      CD_s: 10,
+      cast_s: 0.3,
+      slow: { pct: 0.35, duration_s: 1.2, school: "physical" },
+    },
+    W: {
+      name: "Straw Double",
+      unlock: "L1",
+      shape: "circle_point",
+      range: 6,
+      radius: 2.4,
+      damage: "none",
+      CD_s: 16,
+      cast_s: 0.3,
+      decoy: {
+        hp: 380,
+        pres: 30,
+        mres: 30,
+        duration_s: 4.0,
+        body_r: 0.4,
+        taunt_r: 2.4,
+        taunt_s: 1.3,
+      },
+      special: ["plants scarecrow decoy; taunt enemies in r 2.4"],
+    },
+    R: {
+      name: "Reaping Ring",
+      unlock: "L5",
+      shape: "circle_self",
+      range: 0,
+      radius: 2.8,
+      school: "magic",
+      damage: { base: 110, pow: 0.4 },
+      CD_s: 65,
+      cast_s: 0.5,
+      pull: 1.5,
+      teleport_to_decoy: { range: 8 },
+      cc: [{ kind: "stun", category: "Lock", duration_s: 0.8, school: "magic" }],
+      special: ["teleport to decoy if alive within 8, then pull + stun"],
+    },
+  },
+
+  wenna: {
+    passive: {
+      name: "Hedgegrowth",
+      unlock: "L1",
+      off_under_break: true,
+      hedge_res: 10,
+      hedge_dur_s: 3.0,
+    },
+    Q: {
+      name: "Thornlash",
+      unlock: "L1",
+      shape: "line",
+      range: 6.5,
+      length: 6.5,
+      width: 0.5,
+      pierce: "first",
+      school: "magic",
+      damage: { base: 45, pow: 0.3 },
+      CD_s: 11,
+      cast_s: 0.3,
+      slow: { pct: 0.35, duration_s: 1.2, school: "magic" },
+      conditional_root: { ally_range: 2.5, duration_s: 0.8, school: "magic" },
+      special: ["root if target within 2.5 of a Wenna ally; else slow"],
+    },
+    W: {
+      name: "Hedge Ward",
+      unlock: "L1",
+      shape: "ally_target",
+      range: 6.5,
+      damage: "none",
+      CD_s: 24,
+      cast_s: 0.15,
+      spellward_s: 1.2,
+      dispel: "strong",
+      special: ["Spellward 1.2 s (R8-7); strong dispel on apply"],
+    },
+    R: {
+      name: "Bramble Sanctuary",
+      unlock: "L5",
+      shape: "circle_ally",
+      range: 7,
+      radius: 2.6,
+      school: "magic",
+      damage: "none",
+      CD_s: 70,
+      cast_s: 0.35,
+      heal: { base: 60, pow: 0.3 },
+      ally_dr: { pct: 0.2, duration_s: 3 },
+      enemy_slow: { pct: 0.3, duration_s: 1.5, school: "magic" },
+      special: ["allies heal + DR; enemies slow"],
+    },
+  },
 };
 
 export const KIT_IDS = [
   "brannoch",
   "calder",
   "helvar",
+  "hobb",
   "huntress",
   "isra",
+  "ivo",
   "kerrig",
   "maelis",
   "mirren",
+  "mott",
+  "pell",
   "rhedan",
   "saelo",
   "sedge",
   "tolle",
   "torun",
+  "vashti",
+  "wenna",
   "ysol",
 ] as const;

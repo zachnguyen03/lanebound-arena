@@ -21,6 +21,11 @@ const TILE_H = 32;
 const PRE_S = 0.4;
 const POST_S = 2.2;
 const EXTRA_BLUE = ["torun", "calder", "isra", "huntress", "mirren"];
+/** Wave-1 champions forced into live gallery matches so `/?vfx=vashti:Q` etc. resolve. */
+const WAVE1_MATCHES: string[][] = [
+  ["vashti", "mott", "kerrig", "pell", "hobb"],
+  ["ivo", "sedge", "helvar", "huntress", "wenna"],
+];
 
 interface Cast {
   engine: ReplayEngine;
@@ -35,7 +40,12 @@ function buildEngines(assets: WatchAssets): ReplayEngine[] {
   const a = canonicalConfig(20261122);
   const b = canonicalConfig(20261125);
   b.blue = { ...b.blue, picks: EXTRA_BLUE.slice() };
-  return [a, b].map((c) => new ReplayEngine(runFromConfig(c).result.events, known));
+  const wave = WAVE1_MATCHES.map((picks, i) => {
+    const c = canonicalConfig(20261130 + i);
+    c.blue = { ...c.blue, picks: picks.slice() };
+    return c;
+  });
+  return [a, b, ...wave].map((c) => new ReplayEngine(runFromConfig(c).result.events, known));
 }
 
 /** Every cast of `champ:key` in both matches (autos: projectile spawns). */
@@ -79,6 +89,8 @@ function isolate(effects: MatchEffects, unitId: string): MatchEffects {
     ults: mine(effects.ults),
     killBursts: [],
     damageNums: [],
+    twoFaces: mine(effects.twoFaces),
+    skillStrips: effects.skillStrips.filter((x) => x.unitId === unitId),
   };
 }
 

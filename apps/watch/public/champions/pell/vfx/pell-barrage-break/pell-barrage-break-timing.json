@@ -1,0 +1,197 @@
+{
+ "effect": "Lockstep Barrage break (R)",
+ "champion": "Pell",
+ "slug": "pell-barrage-break",
+ "kind": "status-burst",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Plays when a Lock / banish / silence ends the channel: cone outline snaps into falling segments, musket smoke, brass flecks. No further volleys. Anchor = her foot; same cone cell as the R ground layer.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "pell-barrage-break-ground-blue-1x.png",
+    "red": "pell-barrage-break-ground-red-1x.png"
+   },
+   "cell": [
+    157,
+    112
+   ],
+   "anchor": [
+    6,
+    56
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "break",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      157,
+      112
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "break",
+     "phase_i": 1,
+     "rect": [
+      159,
+      1,
+      157,
+      112
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "break",
+     "phase_i": 2,
+     "rect": [
+      317,
+      1,
+      157,
+      112
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "break",
+     "phase_i": 3,
+     "rect": [
+      475,
+      1,
+      157,
+      112
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "break",
+     "phase_i": 4,
+     "rect": [
+      633,
+      1,
+      157,
+      112
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 440
+  },
+  "air": {
+   "files": {
+    "blue": "pell-barrage-break-air-blue-1x.png",
+    "red": "pell-barrage-break-air-red-1x.png"
+   },
+   "cell": [
+    157,
+    40
+   ],
+   "anchor": [
+    6,
+    39
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "break",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      157,
+      40
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "break",
+     "phase_i": 1,
+     "rect": [
+      159,
+      1,
+      157,
+      40
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "break",
+     "phase_i": 2,
+     "rect": [
+      317,
+      1,
+      157,
+      40
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "break",
+     "phase_i": 3,
+     "rect": [
+      475,
+      1,
+      157,
+      40
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "break",
+     "phase_i": 4,
+     "rect": [
+      633,
+      1,
+      157,
+      40
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 440
+  }
+ }
+}

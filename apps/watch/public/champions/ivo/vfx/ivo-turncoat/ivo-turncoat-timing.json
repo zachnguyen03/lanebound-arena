@@ -1,0 +1,512 @@
+{
+ "effect": "Turncoat (R) - Ivo's tile",
+ "champion": "Ivo",
+ "slug": "ivo-turncoat",
+ "kind": "ult-swap",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Unit-target swap, range 6.0. 0.45 s cast -> swap on tick 5 (500 ms). Plays on IVO'S START tile (where the target lands, rooted 0.9 s). Template wind-up 5x88 ms: reed hem-pinch flicks off his back + reed ring closing (breakable tell; if the cast is interrupted, cut to nothing) / impact 60-100(hit)-80-80-80-90-90: plum ring with caster-team core, cream rim, reed cloak swirl / linger. Ring 49x35 at 1x (template minimum). Pair with ivo-turncoat-target (same clock) and ivo-turncoat-ribbon. Physical: no magic burst; Spellward does not block it.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "ivo-turncoat-ground-blue-1x.png",
+    "red": "ivo-turncoat-ground-red-1x.png"
+   },
+   "cell": [
+    56,
+    40
+   ],
+   "anchor": [
+    28,
+    20
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      56,
+      40
+     ],
+     "ms": 88,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      58,
+      1,
+      56,
+      40
+     ],
+     "ms": 88,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      115,
+      1,
+      56,
+      40
+     ],
+     "ms": 88,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      172,
+      1,
+      56,
+      40
+     ],
+     "ms": 88,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      229,
+      1,
+      56,
+      40
+     ],
+     "ms": 88,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      286,
+      1,
+      56,
+      40
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      343,
+      1,
+      56,
+      40
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      400,
+      1,
+      56,
+      40
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      457,
+      1,
+      56,
+      40
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      514,
+      1,
+      56,
+      40
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      571,
+      1,
+      56,
+      40
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      628,
+      1,
+      56,
+      40
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      685,
+      1,
+      56,
+      40
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      742,
+      1,
+      56,
+      40
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      799,
+      1,
+      56,
+      40
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "linger",
+     "phase_i": 3,
+     "rect": [
+      856,
+      1,
+      56,
+      40
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1720
+  },
+  "air": {
+   "files": {
+    "blue": "ivo-turncoat-air-blue-1x.png",
+    "red": "ivo-turncoat-air-red-1x.png"
+   },
+   "cell": [
+    56,
+    46
+   ],
+   "anchor": [
+    28,
+    44
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      56,
+      46
+     ],
+     "ms": 88,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      58,
+      1,
+      56,
+      46
+     ],
+     "ms": 88,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      115,
+      1,
+      56,
+      46
+     ],
+     "ms": 88,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      172,
+      1,
+      56,
+      46
+     ],
+     "ms": 88,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      229,
+      1,
+      56,
+      46
+     ],
+     "ms": 88,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      286,
+      1,
+      56,
+      46
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      343,
+      1,
+      56,
+      46
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      400,
+      1,
+      56,
+      46
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      457,
+      1,
+      56,
+      46
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      514,
+      1,
+      56,
+      46
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      571,
+      1,
+      56,
+      46
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      628,
+      1,
+      56,
+      46
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      685,
+      1,
+      56,
+      46
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      742,
+      1,
+      56,
+      46
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      799,
+      1,
+      56,
+      46
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1320
+  }
+ },
+ "hit_ms": 500,
+ "sim_tick": 5,
+ "events": {
+  "swap_tick": 5,
+  "swap_ms": 500,
+  "root_ms": [
+   500,
+   1400
+  ],
+  "two_faces": [
+   500,
+   3500
+  ],
+  "pair": [
+   "ivo-turncoat-target (target start tile)",
+   "ivo-turncoat-ribbon (between, crop at distance)",
+   "ivo-turncoat-root (on the target)",
+   "ivo-two-faces (on Ivo)"
+  ],
+  "note": "the swap does not cancel the target's own wind-up (spec R8-2): draw no interrupt burst"
+ }
+}

@@ -1,0 +1,157 @@
+{
+ "effect": "Pitchfork Toss slow (Q)",
+ "champion": "Hobb",
+ "slug": "hobb-pitchfork-slow",
+ "kind": "status",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Status on the hit target for 1.2 s (35% slow): straw wisps tangled round the feet with a faint caster-team ring. Pair with the existing slow plate. apply 2 / loop 4 x 150 / off 2.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "hobb-pitchfork-slow-ground-blue-1x.png",
+    "red": "hobb-pitchfork-slow-ground-red-1x.png"
+   },
+   "cell": [
+    30,
+    12
+   ],
+   "anchor": [
+    15,
+    6
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "apply",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      30,
+      12
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "apply",
+     "phase_i": 1,
+     "rect": [
+      32,
+      1,
+      30,
+      12
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "loop",
+     "phase_i": 0,
+     "rect": [
+      63,
+      1,
+      30,
+      12
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "loop",
+     "phase_i": 1,
+     "rect": [
+      94,
+      1,
+      30,
+      12
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "loop",
+     "phase_i": 2,
+     "rect": [
+      125,
+      1,
+      30,
+      12
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "loop",
+     "phase_i": 3,
+     "rect": [
+      156,
+      1,
+      30,
+      12
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 6,
+     "phase": "off",
+     "phase_i": 0,
+     "rect": [
+      187,
+      1,
+      30,
+      12
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "off",
+     "phase_i": 1,
+     "rect": [
+      218,
+      1,
+      30,
+      12
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 860
+  }
+ },
+ "states": {
+  "apply": "once when applied",
+  "loop": "loop frames while the status lasts",
+  "off": "once when it ends or is cleansed"
+ }
+}

@@ -1,0 +1,96 @@
+{
+ "effect": "Straw-Stuffed (P)",
+ "champion": "Hobb",
+ "slug": "hobb-straw-stuffed",
+ "kind": "on-hit",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Plays at Hobb's chest each time an auto-attack hits him (the -20% read): straw bursts out of the coat, a caster-team dented ring flashes on f0. Anchor = Hobb foot. Short (300 ms) so it can overlap; throttle to one per 200 ms.",
+ "layers": {
+  "air": {
+   "files": {
+    "blue": "hobb-straw-stuffed-air-blue-1x.png",
+    "red": "hobb-straw-stuffed-air-red-1x.png"
+   },
+   "cell": [
+    30,
+    30
+   ],
+   "anchor": [
+    15,
+    29
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "burst",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      30,
+      30
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "burst",
+     "phase_i": 1,
+     "rect": [
+      32,
+      1,
+      30,
+      30
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "burst",
+     "phase_i": 2,
+     "rect": [
+      63,
+      1,
+      30,
+      30
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "burst",
+     "phase_i": 3,
+     "rect": [
+      94,
+      1,
+      30,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 300
+  }
+ }
+}

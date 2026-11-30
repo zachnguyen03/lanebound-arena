@@ -133,6 +133,8 @@ function cloneEffects(e: MatchEffects): MatchEffects {
     ults: e.ults.map((x) => ({ ...x })),
     killBursts: e.killBursts.map((x) => ({ ...x })),
     damageNums: e.damageNums.map((x) => ({ ...x })),
+    twoFaces: e.twoFaces.map((x) => ({ ...x })),
+    skillStrips: e.skillStrips.map((x) => ({ ...x })),
   };
 }
 
@@ -148,6 +150,8 @@ function emptyEffects(): MatchEffects {
     ults: [],
     killBursts: [],
     damageNums: [],
+    twoFaces: [],
+    skillStrips: [],
   };
 }
 
@@ -190,6 +194,8 @@ export function activeEffectsAt(
   ults: UltFx[];
   killBursts: KillBurstFx[];
   damageNums: import("./types").DamageNumFx[];
+  twoFaces: import("./types").TwoFacesFx[];
+  skillStrips: import("./types").SkillStripFx[];
 } {
   const live = <T extends { startedAt: number; endsAt: number }>(list: T[]) =>
     list.filter((x) => x.startedAt <= t && t < x.endsAt);
@@ -206,6 +212,8 @@ export function activeEffectsAt(
     ults: live(effects.ults),
     killBursts: live(effects.killBursts),
     damageNums: live(effects.damageNums),
+    twoFaces: live(effects.twoFaces),
+    skillStrips: live(effects.skillStrips),
   };
 }
 
@@ -408,6 +416,111 @@ function applyEvent(
     }
     case "shield_apply": {
       applyShieldFx(state, ev);
+      break;
+    }
+    case "twofaces_start": {
+      const uid = typeof ev.unit_id === "string" ? ev.unit_id : "";
+      const dur = typeof ev.duration_s === "number" ? ev.duration_s : 3;
+      const u = getUnit(state, uid);
+      if (uid && u) {
+        state.effects.twoFaces.push({
+          unitId: uid,
+          startedAt: ev.t,
+          endsAt: ev.t + dur,
+        });
+        // Authored Two Faces overlay strip (air over the normal sprite).
+        state.effects.skillStrips.push({
+          id: `strip:twofaces:${ev.seq}`,
+          champ: "ivo",
+          slug: "ivo-two-faces",
+          team: u.team,
+          unitId: uid,
+          followId: uid,
+          x: u.x,
+          y: u.y,
+          startedAt: ev.t,
+          endsAt: ev.t + dur,
+        });
+      }
+      break;
+    }
+    case "swap": {
+      const src = getUnit(state, ev.source_id);
+      const tgt = getUnit(state, ev.target_id);
+      if (src && typeof ev.source_x === "number" && typeof ev.source_y === "number") {
+        src.x = ev.source_x;
+        src.y = ev.source_y;
+      }
+      if (tgt && typeof ev.target_x === "number" && typeof ev.target_y === "number") {
+        tgt.x = ev.target_x;
+        tgt.y = ev.target_y;
+      }
+      // Turncoat root pins on the target at Ivo's old tile (target's landing).
+      if (src?.champ === "ivo" && tgt) {
+        state.effects.skillStrips.push({
+          id: `strip:turncoat-root:${ev.seq}`,
+          champ: "ivo",
+          slug: "ivo-turncoat-root",
+          team: src.team,
+          unitId: src.id,
+          followId: tgt.id,
+          x: tgt.x,
+          y: tgt.y,
+          startedAt: ev.t,
+          endsAt: ev.t + 0.9,
+        });
+      }
+      break;
+    }
+    case "teleport": {
+      const u = getUnit(state, ev.unit_id);
+      if (!u) break;
+      if (typeof ev.x === "number") u.x = ev.x;
+      if (typeof ev.y === "number") u.y = ev.y;
+      break;
+    }
+    case "decoy_spawn": {
+      const decoyId = typeof ev.decoy_id === "string" ? ev.decoy_id : "";
+      const owner = getUnit(state, ev.owner_id);
+      if (!decoyId || !owner) break;
+      const hp = typeof ev.hp === "number" ? ev.hp : 380;
+      const team = owner.team;
+      state.units[decoyId as UnitId] = {
+        id: decoyId as UnitId,
+        team,
+        slot: "support",
+        champ: "decoy",
+        x: typeof ev.x === "number" ? ev.x : owner.x,
+        y: typeof ev.y === "number" ? ev.y : owner.y,
+        vx: 0,
+        vy: 0,
+        hp,
+        maxHp: hp,
+        xp: 0,
+        level: 1,
+        alive: true,
+        respawnAt: null,
+        facing: team === "blue" ? "right" : "left",
+        hitStartedAt: null,
+        attackStartedAt: null,
+        castStartedAt: ev.t,
+        castDur: 0.3,
+        castSkill: "spawn",
+        deathStartedAt: null,
+        fallback: false,
+        intent: null,
+        targetId: null,
+        kda: { k: 0, d: 0, a: 0 },
+      };
+      break;
+    }
+    case "decoy_destroyed": {
+      const decoy = getUnit(state, ev.decoy_id);
+      if (!decoy) break;
+      decoy.alive = false;
+      decoy.hp = 0;
+      decoy.deathStartedAt = ev.t;
+      decoy.castStartedAt = null;
       break;
     }
     case "death": {
@@ -709,6 +822,56 @@ function applyCastStartFx(
       endsAt: ev.t + ULT_PULSE_DUR,
     });
   }
+  // Wave-1 authored strip: play for up to 3.5 s (renderer clamps to strip total_ms).
+  if (recipe.groundFx) {
+    const follow =
+      recipe.telegraph === "self" || recipe.telegraph === "aoe" || recipe.telegraph === "dash"
+        ? u.id
+        : null;
+    const radius = meta?.radius ?? 0;
+    state.effects.skillStrips.push({
+      id: `strip:${id}`,
+      champ: u.champ,
+      slug: recipe.groundFx,
+      team: u.team,
+      unitId: u.id,
+      followId: follow,
+      x: follow ? u.x : aimX,
+      y: follow ? u.y : aimY,
+      startedAt: ev.t,
+      endsAt: ev.t + 3.5,
+      radius,
+    });
+    // Ivo Turncoat: three strips share one cast clock (start / target / ribbon).
+    if (recipe.groundFx === "ivo-turncoat") {
+      state.effects.skillStrips.push({
+        id: `strip:${id}:target`,
+        champ: "ivo",
+        slug: "ivo-turncoat-target",
+        team: u.team,
+        unitId: u.id,
+        followId: targetId,
+        x: aimX,
+        y: aimY,
+        startedAt: ev.t,
+        endsAt: ev.t + 3.5,
+        radius,
+      });
+      state.effects.skillStrips.push({
+        id: `strip:${id}:ribbon`,
+        champ: "ivo",
+        slug: "ivo-turncoat-ribbon",
+        team: u.team,
+        unitId: u.id,
+        followId: null,
+        x: u.x,
+        y: u.y,
+        startedAt: ev.t,
+        endsAt: ev.t + 3.5,
+        radius,
+      });
+    }
+  }
 }
 
 /** Signature ult: open an instance at cast_start (handoff anchor rules). */
@@ -831,6 +994,12 @@ function applyCastCancelFx(
   for (const tele of state.effects.telegraphs) {
     if (tele.unitId === unitId && tele.endsAt > t && tele.startedAt <= t) {
       tele.endsAt = t;
+    }
+  }
+  // Interrupted Turncoat (and any Wave-1 strip): stop with no break FX.
+  for (const s of state.effects.skillStrips) {
+    if (s.unitId === unitId && s.endsAt > t && s.startedAt <= t) {
+      s.endsAt = t;
     }
   }
 }
@@ -1060,6 +1229,49 @@ function applyStatusApplyFx(state: MatchViewState, ev: SimEvent): void {
     startedAt: ev.t,
     endsAt: ev.t + Math.max(dur, 0.05),
   });
+  // Wenna Thornlash: root branch plays the root coil strip at the target foot.
+  if (kind === "root" && source?.champ === "wenna") {
+    state.effects.skillStrips.push({
+      id: `strip:root:${ev.seq}`,
+      champ: "wenna",
+      slug: "wenna-thornlash-root",
+      team: source.team,
+      unitId: source.id,
+      followId: target.id,
+      x: target.x,
+      y: target.y,
+      startedAt: ev.t,
+      endsAt: ev.t + Math.max(dur, 0.8),
+    });
+  }
+  if (kind === "slow" && source?.champ === "wenna") {
+    state.effects.skillStrips.push({
+      id: `strip:slow:${ev.seq}`,
+      champ: "wenna",
+      slug: "wenna-thornlash-slow",
+      team: source.team,
+      unitId: source.id,
+      followId: target.id,
+      x: target.x,
+      y: target.y,
+      startedAt: ev.t,
+      endsAt: ev.t + Math.max(dur, 0.5),
+    });
+  }
+  if (kind === "slow" && source?.champ === "ivo") {
+    state.effects.skillStrips.push({
+      id: `strip:feint-slow:${ev.seq}`,
+      champ: "ivo",
+      slug: "ivo-feint-slow",
+      team: source.team,
+      unitId: source.id,
+      followId: target.id,
+      x: target.x,
+      y: target.y,
+      startedAt: ev.t,
+      endsAt: ev.t + Math.max(dur, 0.5),
+    });
+  }
 }
 
 function applyStatusExpireFx(state: MatchViewState, ev: SimEvent): void {

@@ -1,0 +1,154 @@
+{
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "order": [
+  "idle",
+  "walk",
+  "attack",
+  "skip",
+  "brace",
+  "brace_attack",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 140,
+   "fps": 7,
+   "loop": true,
+   "note": "breath 1 px; musket level at the hip"
+  },
+  "walk": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": true,
+   "note": "narrow quick stride, musket carried level"
+  },
+  "attack": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    83,
+    83,
+    100,
+    100
+   ],
+   "note": "shouldered shot, wide stance; muzzle/hit on f2 = tick 2 (200 ms). Ranged 5.6: engine adds projectile travel"
+  },
+  "skip": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 3,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    90,
+    90,
+    120
+   ],
+   "note": "Q Skip Shot: 0.3 s cast = f0-f2 (low skim aim); f3 = release, line lands on tick 3 (300 ms, line travel 0)"
+  },
+  "brace": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    50,
+    50,
+    100,
+    100,
+    100,
+    100
+   ],
+   "note": "W Brace: 0.1 s cast = f0-f1 drops to the kneel (from direction B); +30% AS applies on f2 = tick 1 (100 ms); hold f2-f4, rise f5"
+  },
+  "brace_attack": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    83,
+    83,
+    100,
+    100
+   ],
+   "note": "kneeling auto while Brace is active and she is standing still (walk uses the normal walk); hit f2 = 200 ms"
+  },
+  "ult": {
+   "n": 9,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 4,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    150
+   ],
+   "loop_frames": [
+    4,
+    6
+   ],
+   "channel": {
+    "start_ms": 400,
+    "dur_ms": 2400,
+    "volleys": 8,
+    "every_ms": 300,
+    "volley_ms": [
+     400,
+     700,
+     1000,
+     1300,
+     1600,
+     1900,
+     2200,
+     2500
+    ]
+   },
+   "note": "R Lockstep Barrage: 0.35 s cast -> tick 4 (400 ms). f0-f3 kneel + shoulder; f4 = volley 1 at 400 ms; loop f4-f6 (300 ms = one volley) through the 2.4 s channel, 8 volleys at 400 + 300k ms (k = 0..7, ASSUMED: first volley at channel start); facing fixed, no movement. f7-f8 rise when the channel ends (2800 ms). On Lock / banish / silence: cut to hit, play vfx pell-barrage-break"
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "note": "recoil, flash f1"
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "note": "sinks to the kneel, musket drops flat; last frame holds"
+  }
+ }
+}

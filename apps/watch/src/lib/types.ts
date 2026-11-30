@@ -87,6 +87,23 @@ export interface TelegraphFx {
   groundFx?: string;
 }
 
+/** Wave-1 authored ground/air strip playing at a foot (or fixed tile). */
+export interface SkillStripFx {
+  id: string;
+  champ: string;
+  slug: string;
+  team: Team;
+  /** Caster unit id (for gallery isolate). */
+  unitId: string;
+  followId: string | null;
+  x: number;
+  y: number;
+  startedAt: number;
+  endsAt: number;
+  /** Kit radius (tiles) for footprint scaling; 0 = min-48 only. */
+  radius?: number;
+}
+
 /** Projectile travelling between spawn and land / hit. */
 export interface ProjectileFx {
   projId: string;
@@ -209,6 +226,12 @@ export interface KillBurstFx {
   endsAt: number;
 }
 
+export interface TwoFacesFx {
+  unitId: string;
+  startedAt: number;
+  endsAt: number;
+}
+
 export interface MatchEffects {
   telegraphs: TelegraphFx[];
   projectiles: ProjectileFx[];
@@ -220,6 +243,10 @@ export interface MatchEffects {
   ults: UltFx[];
   killBursts: KillBurstFx[];
   damageNums: DamageNumFx[];
+  /** Ivo Two Faces overlay window (status-stack mark). */
+  twoFaces: TwoFacesFx[];
+  /** Wave-1 ground/air skill strips. */
+  skillStrips: SkillStripFx[];
 }
 
 /** Champ ids with a body sheet shipped under arena-sandbox/. */
