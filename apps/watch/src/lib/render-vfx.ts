@@ -17,9 +17,19 @@ import type {
   Facing,
   MatchViewState,
   ProjectileFx,
+  SkillStripFx,
+  SkillStripOrient,
   Team,
   UnitView,
 } from "./types";
+import {
+  wave1AirLayer,
+  wave1FirstHitMs,
+  wave1FrameAt,
+  type Wave1AirVariant,
+  type Wave1Layer,
+  type Wave1StripDef,
+} from "./wave1-vfx";
 
 const TILE_W = 44;
 const TILE_H = 32;
@@ -66,6 +76,8 @@ const TEAM_HEX: Record<Team, string> = {
 
 export interface RenderVfxOpts {
   height: number;
+  /** 2 = Follow / desktop; 1 = whole map / portrait strip (handoff §5). */
+  artScale?: 1 | 2;
 }
 
 function img(
@@ -537,6 +549,9 @@ function drawProjectileSprite(
       p.artKey.includes("hook") ||
       p.artKey.includes("chip") ||
       p.artKey.includes("bucket");
+    // Wave-2 autos are authored facing right; flip for leftward travel.
+    const flipAuto =
+      p.artKey.endsWith("-auto") && facing === "left";
     if (dark && !resolved.sprite.rect && !resolved.sprite.cell) {
       blitTinted(
         ctx,
@@ -551,10 +566,46 @@ function drawProjectileSprite(
         h * scale,
         TEAM_HEX[team],
       );
+    } else if (flipAuto) {
+      ctx.save();
+      ctx.translate(Math.round(px), Math.round(py));
+      ctx.scale(-1, 1);
+      blitSpriteAt(ctx, resolved.image, 0, 0, resolved.sprite, 0, scale);
+      ctx.restore();
     } else {
       blitSpriteAt(ctx, resolved.image, px, py, resolved.sprite, 0, scale);
     }
     return true;
+  }
+  // Fallback: wave-1/2 strip air sheet when atlas entry missing but art loaded.
+  if (p.artKey.endsWith("-auto") || p.artKey.includes("-hook-bolt")) {
+    const airBlue = img(assets, champ, `vfx/${p.artKey}/${p.artKey}-air-blue-1x.png`);
+    const airRed = img(assets, champ, `vfx/${p.artKey}/${p.artKey}-air-red-1x.png`);
+    const air =
+      (team === "blue" ? airBlue : airRed) ??
+      img(assets, champ, `vfx/${p.artKey}/${p.artKey}-air-blue-2x.png`) ??
+      img(assets, champ, `vfx/${p.artKey}/${p.artKey}-air-red-2x.png`);
+    if (air) {
+      const iw = air.naturalWidth || air.width;
+      const ih = air.naturalHeight || air.height;
+      ctx.save();
+      ctx.translate(Math.round(px), Math.round(py));
+      if (facing === "left") ctx.scale(-1, 1);
+      blitNearest(
+        ctx,
+        air,
+        0,
+        0,
+        iw,
+        ih,
+        Math.round((-iw * scale) / 2),
+        Math.round((-ih * scale) / 2),
+        iw * scale,
+        ih * scale,
+      );
+      ctx.restore();
+      return true;
+    }
   }
   return false;
 }
@@ -734,47 +785,141 @@ function drawHitFlashes(
 
 const HIT_FLASH_FALLBACK = 0.22;
 
-const STATUS_TEXT: Record<string, [string, string]> = {
-  stun: ["STUN", "#F2C14E"],
-  root: ["ROOT", "#F2C14E"],
-  sleep: ["SLEEP", "#F2C14E"],
-  taunt: ["TAUNT", "#F2C14E"],
-  knockup: ["AIRBORNE", "#F2C14E"],
-  slow: ["SLOW", "#8FE3F2"],
-  silence: ["SILENCE", "#C9A2FF"],
-  blind: ["BLIND", "#C9A2FF"],
-  shield: ["SHIELD", "#E6ECF5"],
-};
+/** Lock-type hard CC kinds for Wave-1 status stack order (above HP bar). */
+const LOCK_STATUS = new Set([
+  "stun",
+  "knockup",
+  "sleep",
+  "hex",
+  "banish",
+  "fear",
+  "timestop",
+  "petrify",
+]);
 
-/** Status labels: small outlined text under the unit's feet, one line per unit. */
+/**
+ * Status-icon row (handoff §5 / spec-status-row-8x):
+ * Lock → Silence → +N overflow → Ivo split-face (never hidden).
+ * Plates are 16×18 @1× on an 18 pitch; bottom sits 2 art px above the HP bar.
+ * `artScale` is 2 in desktop / Follow, 1 in Whole map / portrait strip.
+ */
 function drawStatusIcons(
   ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
   state: MatchViewState,
   active: ReturnType<typeof activeEffectsAt>,
+  artScale = 2,
 ): void {
-  const byTarget = new Map<string, Set<string>>();
+  type Slot =
+    | { kind: "lock"; statusKind: string; endsAt: number; startedAt: number }
+    | { kind: "silence"; endsAt: number; startedAt: number }
+    | { kind: "overflow"; n: number }
+    | { kind: "twofaces"; endsAt: number; startedAt: number };
+
+  const byTarget = new Map<
+    string,
+    { locks: Array<{ k: string; startedAt: number; endsAt: number }>; silence: Array<{ startedAt: number; endsAt: number }>; other: number; twofaces: { startedAt: number; endsAt: number } | null }
+  >();
+  const ensure = (id: string) => {
+    let row = byTarget.get(id);
+    if (!row) {
+      row = { locks: [], silence: [], other: 0, twofaces: null };
+      byTarget.set(id, row);
+    }
+    return row;
+  };
   for (const st of active.statuses) {
-    const kinds = byTarget.get(st.targetId) ?? new Set<string>();
-    kinds.add(st.kind);
-    byTarget.set(st.targetId, kinds);
+    const row = ensure(st.targetId);
+    if (LOCK_STATUS.has(st.kind)) row.locks.push({ k: st.kind, startedAt: st.startedAt, endsAt: st.endsAt });
+    else if (st.kind === "silence") row.silence.push({ startedAt: st.startedAt, endsAt: st.endsAt });
+    else row.other += 1;
   }
+  for (const fx of active.twoFaces ?? []) {
+    const row = ensure(fx.unitId);
+    row.twofaces = { startedAt: fx.startedAt, endsAt: fx.endsAt };
+  }
+
+  const plates = assets.statusPlates ?? {
+    stun: null,
+    silence: null,
+    plusN: null,
+    split: null,
+  };
+  const pw = 16 * artScale;
+  const ph = 18 * artScale;
+  const pitch = 18 * artScale;
+  // HP bar top at foot−27 art px; plate bottom 2 art px above that.
+  const barBottomY = (py: number) => Math.round(py - 27 * artScale - 2 * artScale);
+
   ctx.save();
-  ctx.font = "bold 10px Inter, sans-serif";
-  ctx.textBaseline = "top";
-  ctx.textAlign = "left";
-  for (const [targetId, kinds] of byTarget) {
+  ctx.imageSmoothingEnabled = false;
+  for (const [targetId, row] of byTarget) {
     const unit = state.units[targetId as keyof typeof state.units] as UnitView | undefined;
     if (!unit || !unit.alive) continue;
     const { px, py } = world(unit.x, unit.y);
-    const parts: Array<[string, string]> = [...kinds].map((k) => STATUS_TEXT[k] ?? [k.toUpperCase(), "#E6ECF5"]);
-    const gap = 5;
-    const widths = parts.map(([t]) => ctx.measureText(t).width);
-    let x = px - (widths.reduce((a, b) => a + b, 0) + gap * (parts.length - 1)) / 2;
-    parts.forEach(([text, color], i) => {
-      ctx.lineWidth = 3;
-      drawOutlinedText(ctx, text, Math.round(x), Math.round(py + 3), color);
-      x += widths[i]! + gap;
-    });
+    const slots: Slot[] = [];
+    // One lock plate (strongest / longest remaining).
+    if (row.locks.length) {
+      const lock = [...row.locks].sort((a, b) => b.endsAt - a.endsAt)[0]!;
+      slots.push({ kind: "lock", statusKind: lock.k, startedAt: lock.startedAt, endsAt: lock.endsAt });
+      if (row.locks.length > 1) row.other += row.locks.length - 1;
+    }
+    if (row.silence.length) {
+      const s = [...row.silence].sort((a, b) => b.endsAt - a.endsAt)[0]!;
+      slots.push({ kind: "silence", startedAt: s.startedAt, endsAt: s.endsAt });
+      if (row.silence.length > 1) row.other += row.silence.length - 1;
+    }
+    if (row.other > 0) slots.push({ kind: "overflow", n: Math.min(9, row.other) });
+    // Split-face mark is never hidden or folded into +N.
+    if (row.twofaces) {
+      slots.push({
+        kind: "twofaces",
+        startedAt: row.twofaces.startedAt,
+        endsAt: row.twofaces.endsAt,
+      });
+    }
+    if (!slots.length) continue;
+    const rowW = slots.length * pitch - 2 * artScale;
+    let x = Math.round(px - rowW / 2);
+    const bottom = barBottomY(py);
+    for (const slot of slots) {
+      let img: HTMLImageElement | null = null;
+      if (slot.kind === "lock") img = plates.stun;
+      else if (slot.kind === "silence") img = plates.silence;
+      else if (slot.kind === "overflow") img = plates.plusN;
+      else img = plates.split;
+      if (!img) {
+        x += pitch;
+        continue;
+      }
+      const dx = x;
+      const dy = bottom - ph;
+      blitNearest(ctx, img, 0, 0, 16, 18, dx, dy, pw, ph);
+      // Duration bar: clip remaining from the right (track in the plate's bottom 2 art px).
+      if (slot.kind !== "overflow") {
+        const dur = Math.max(1e-6, slot.endsAt - slot.startedAt);
+        const left = Math.max(0, Math.min(1, (slot.endsAt - state.t) / dur));
+        if (left < 1) {
+          const barY = dy + 16 * artScale;
+          const barH = 2 * artScale;
+          const trackX = dx;
+          const filled = Math.round(15 * artScale * left);
+          ctx.fillStyle = "rgb(9,12,18)";
+          ctx.fillRect(trackX + artScale + filled, barY, 15 * artScale - filled, barH);
+        }
+      }
+      // +N glyph overlay when n !== 1 (plate art shows +1).
+      if (slot.kind === "overflow" && slot.n !== 1) {
+        ctx.save();
+        ctx.font = `bold ${10 * artScale}px Geist Mono, monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#EEF2F8";
+        ctx.fillText(`+${slot.n}`, dx + pw / 2, dy + 8 * artScale);
+        ctx.restore();
+      }
+      x += pitch;
+    }
   }
   ctx.restore();
 }
@@ -845,7 +990,8 @@ function drawSkillTags(
     if (alpha <= 0) continue;
     const metrics = ctx.measureText(label);
     const tw = metrics.width;
-    let ty = py - ANCHOR_Y - 14;
+    // Clear the status-row band (plates top at foot−47 art px @2× = foot−94).
+    let ty = py - 47 * 2 - 10;
     // Nudge up while overlapping another tag's box.
     for (let guard = 0; guard < 10; guard++) {
       const hit = placed.some(
@@ -997,6 +1143,348 @@ export function ultShakeAt(
 }
 
 /**
+ * Remap elapsed ms so the first hit frame lands earlier when windupScale < 1
+ * (short Free Fall / Gallows leaps).
+ */
+function stripElapsedMs(
+  def: Wave1StripDef,
+  rawElapsedMs: number,
+  windupScale?: number,
+): number {
+  const scale = windupScale ?? 1;
+  if (!(scale > 0) || scale >= 0.999) return rawElapsedMs;
+  const hitAt = wave1FirstHitMs(def);
+  if (hitAt == null || hitAt <= 0) return rawElapsedMs;
+  const compressed = hitAt * scale;
+  if (rawElapsedMs <= compressed) return rawElapsedMs / scale;
+  return hitAt + (rawElapsedMs - compressed);
+}
+
+/**
+ * Fenwick reed-curtain air art: separate bulrushes on a fixed 5 px pitch
+ * (timing note: "2 px stalks every 5 px"). Cell analysis of run frames shows
+ * clean 4×34 columns from x=9 — safe to slice without inventing pixels.
+ */
+const REED_CURTAIN_AIR_SLICE = {
+  firstX1: 9,
+  width1: 4,
+  pitch1: 5,
+  count: 17,
+} as const;
+
+/** Wall tangent angle: perpendicular to caster → wall centre (screen px). */
+function wallTangentAngle(
+  footX: number,
+  footY: number,
+  sourcePx: number | undefined,
+  sourcePy: number | undefined,
+): number {
+  if (sourcePx == null || sourcePy == null) return 0;
+  const dx = footX - sourcePx;
+  const dy = footY - sourcePy;
+  if (Math.hypot(dx, dy) <= 0.5) return 0;
+  return Math.atan2(dy, dx) + Math.PI / 2;
+}
+
+/**
+ * Place upright reed columns along the wall segment. Pixels are never rotated —
+ * only the foot of each 4 px slice moves along the tangent.
+ */
+function blitReedCurtainAirUpright(
+  ctx: CanvasRenderingContext2D,
+  sheet: CanvasImageSource,
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  ax: number,
+  ay: number,
+  use2x: boolean,
+  scale: number,
+  footX: number,
+  footY: number,
+  angle: number,
+): void {
+  const mul = use2x ? 2 : 1;
+  const { firstX1, width1, pitch1, count } = REED_CURTAIN_AIR_SLICE;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  for (let i = 0; i < count; i++) {
+    const lx1 = firstX1 + i * pitch1;
+    if (lx1 + width1 > sw / mul + 0.5) break;
+    const lx = lx1 * mul;
+    const lw = width1 * mul;
+    // Centre of this reed column relative to the cell anchor (sheet px).
+    const centerOff = lx + lw / 2 - ax;
+    const along = centerOff * scale;
+    const rx = Math.round(footX + cos * along);
+    const ry = Math.round(footY + sin * along);
+    blitNearest(
+      ctx,
+      sheet,
+      sx + lx,
+      sy,
+      lw,
+      sh,
+      Math.round(rx - (lw * scale) / 2),
+      Math.round(ry - ay * scale),
+      lw * scale,
+      sh * scale,
+    );
+  }
+  ctx.restore();
+}
+
+function blitWave1Layer(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  champ: string,
+  team: Team,
+  layer: Wave1Layer,
+  footX: number,
+  footY: number,
+  elapsedMs: number,
+  opts: {
+    kitRadius?: number;
+    orient?: SkillStripOrient;
+    aimPx?: number;
+    aimPy?: number;
+    sourcePx?: number;
+    sourcePy?: number;
+    clipFrac?: number;
+    authoredLengthTiles?: number;
+    /** When wall-ground: true draws the rotated ground; false draws upright air. */
+    wallRotate?: boolean;
+  } = {},
+): void {
+  const file = team === "blue" ? layer.files.blue : layer.files.red;
+  // Prefer authored 2× strip when present (native path; same art as 1××2).
+  const file2x = file.replace("-1x.png", "-2x.png");
+  const sheet2 = img(assets, champ, file2x);
+  const sheet1 = img(assets, champ, file);
+  const use2x = !!sheet2;
+  const sheet = sheet2 ?? sheet1;
+  if (!sheet) return;
+  const fi = wave1FrameAt(layer, elapsedMs);
+  const fr = layer.frames[fi]!;
+  let [sx, sy, sw, sh] = fr.rect;
+  let [ax, ay] = layer.anchor;
+  if (use2x) {
+    sx *= 2;
+    sy *= 2;
+    sw *= 2;
+    sh *= 2;
+    ax *= 2;
+    ay *= 2;
+  }
+  // Integer nearest-neighbour only. Base: 2× of 1× art (or 1× of native 2×).
+  // Kit footprint upscale ONLY when the strip carries a kit radius (AoE rings).
+  // radius=0 thin lines / walls / leashes stay at authored integer scale —
+  // a blanket min-48 used to fatten Fenwick's reed ground into a full-width bar.
+  // Draw authored pixels once — no opacity reinforce / self-composite.
+  const base = use2x ? 1 : VFX_SCALE;
+  const orient = opts.orient ?? "none";
+  const kitRadius = opts.kitRadius ?? 0;
+  let scale = base;
+  if (kitRadius > 0) {
+    const kitMin = Math.max(48, Math.ceil(2 * kitRadius * Math.min(TILE_W, TILE_H)));
+    if (Math.min(sw, sh) * scale < kitMin) {
+      scale = Math.max(scale, Math.ceil(kitMin / Math.min(sw, sh)));
+    }
+  }
+  const dw = sw * scale;
+  const dh = sh * scale;
+
+  let angle = 0;
+  let mirrorX = false;
+  if (orient === "wall-ground") {
+    angle = wallTangentAngle(footX, footY, opts.sourcePx, opts.sourcePy);
+  } else if (
+    (orient === "along-aim" || orient === "toward-aim") &&
+    opts.aimPx != null &&
+    opts.aimPy != null
+  ) {
+    const dx = opts.aimPx - footX;
+    const dy = opts.aimPy - footY;
+    if (Math.hypot(dx, dy) > 0.5) {
+      // along-aim: authored +X points at aim (hook / streak).
+      // toward-aim: authored faces left (−X) — point −X at aim (tavi-caged / ves-drift).
+      angle = Math.atan2(dy, dx) + (orient === "toward-aim" ? Math.PI : 0);
+    }
+  }
+  if (
+    orient === "toward-source" &&
+    opts.sourcePx != null &&
+    opts.sourcePy != null
+  ) {
+    // Authored chevrons point left (−X); mirror when source is to the right.
+    mirrorX = opts.sourcePx >= footX;
+  }
+
+  // Reed curtain air: upright slices along the wall — do not rotate pixels.
+  if (orient === "wall-ground" && !opts.wallRotate) {
+    blitReedCurtainAirUpright(
+      ctx,
+      sheet,
+      sx,
+      sy,
+      sw,
+      sh,
+      ax,
+      ay,
+      use2x,
+      scale,
+      footX,
+      footY,
+      angle,
+    );
+    return;
+  }
+
+  // Distance clip (hook bolt / leash / tailwind): authored +X length vs real.
+  // Integer nearest-neighbour only — clip shorter casts; do not rescale art.
+  let clipW = dw;
+  const clipFrac = opts.clipFrac;
+  if (orient === "wall-ground" && opts.wallRotate && opts.authoredLengthTiles != null) {
+    // Segment length in screen px, centred on the wall foot (matches sim).
+    const segW = Math.max(1, Math.round(opts.authoredLengthTiles * TILE_W));
+    clipW = Math.min(dw, segW);
+  } else if (clipFrac != null && clipFrac > 0 && clipFrac < 1) {
+    clipW = Math.max(1, Math.round(dw * clipFrac));
+  } else if (
+    opts.authoredLengthTiles != null &&
+    opts.authoredLengthTiles > 0 &&
+    opts.aimPx != null &&
+    opts.aimPy != null
+  ) {
+    const distPx = Math.hypot(opts.aimPx - footX, opts.aimPy - footY);
+    const authoredDraw = opts.authoredLengthTiles * TILE_W;
+    if (authoredDraw > 1 && distPx > 0 && distPx < authoredDraw) {
+      clipW = Math.max(1, Math.round(dw * (distPx / authoredDraw)));
+    }
+  }
+
+  ctx.save();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.translate(Math.round(footX), Math.round(footY));
+  if (angle !== 0) {
+    ctx.rotate(angle);
+  }
+  if (mirrorX) ctx.scale(-1, 1);
+  if (clipW < dw) {
+    ctx.beginPath();
+    if (orient === "wall-ground" && opts.wallRotate) {
+      ctx.rect(-clipW / 2, -ay * scale, clipW, dh);
+    } else {
+      ctx.rect(-ax * scale, -ay * scale, clipW, dh);
+    }
+    ctx.clip();
+  }
+  blitNearest(
+    ctx,
+    sheet,
+    sx,
+    sy,
+    sw,
+    sh,
+    Math.round(-ax * scale),
+    Math.round(-ay * scale),
+    sw * scale,
+    sh * scale,
+  );
+  ctx.restore();
+}
+
+function stripFoot(
+  state: MatchViewState,
+  s: SkillStripFx,
+): { px: number; py: number; tx: number; ty: number } {
+  const unit = s.followId
+    ? (state.units[s.followId as keyof typeof state.units] as UnitView | undefined)
+    : undefined;
+  const tx = unit?.x ?? s.x;
+  const ty = unit?.y ?? s.y;
+  const { px, py } = world(tx, ty);
+  return { px, py, tx, ty };
+}
+
+/**
+ * Wave-1/2 ground or air strip pass. Ground under bodies; air over.
+ */
+export function renderWave1StripPass(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+  layer: "ground" | "air",
+): void {
+  const strips = state.effects.skillStrips.filter(
+    (s) => s.startedAt <= state.t && state.t < s.endsAt,
+  );
+  for (const s of strips) {
+    const def = assets.wave1Strips[s.champ]?.[s.slug];
+    if (!def) continue;
+    const L =
+      layer === "ground"
+        ? def.ground
+        : wave1AirLayer(def, (s.airLayer ?? "air") as Wave1AirVariant);
+    if (!L) continue;
+    const { px, py } = stripFoot(state, s);
+    const rawElapsed = (state.t - s.startedAt) * 1000;
+    const elapsedMs = stripElapsedMs(def, rawElapsed, s.windupScale);
+    const lifeMs = def.end_ms ?? def.total_ms;
+    if (elapsedMs > lifeMs && elapsedMs > L.total_ms) continue;
+
+    const aimX = s.aimX;
+    const aimY = s.aimY;
+    const aim =
+      aimX != null && aimY != null ? world(aimX, aimY) : undefined;
+    let sourcePx: number | undefined;
+    let sourcePy: number | undefined;
+    if (s.sourceId) {
+      const src = state.units[s.sourceId as keyof typeof state.units] as
+        | UnitView
+        | undefined;
+      if (src) {
+        const sp = world(src.x, src.y);
+        sourcePx = sp.px;
+        sourcePy = sp.py;
+      }
+    }
+
+    const orient = s.orient ?? "none";
+    // Wall centre sits on aim; still need the caster for wall tangent.
+    if (orient === "wall-ground" && (sourcePx == null || sourcePy == null)) {
+      const caster = state.units[s.unitId as keyof typeof state.units] as
+        | UnitView
+        | undefined;
+      if (caster) {
+        const sp = world(caster.x, caster.y);
+        sourcePx = sp.px;
+        sourcePy = sp.py;
+      }
+    }
+    // Kit footprint upscale is for ground rings only — air accents are tiny
+    // authored cells (often 26×24); feeding them kitRadius fattened them into
+    // huge grey blocks over AoE casts (tavi R cage, ves eye, reed-ring, etc.).
+    blitWave1Layer(ctx, assets, s.champ, s.team, L, px, py, elapsedMs, {
+      kitRadius: layer === "ground" ? (s.radius ?? 0) : 0,
+      orient,
+      aimPx: aim?.px,
+      aimPy: aim?.py,
+      sourcePx,
+      sourcePy,
+      clipFrac: s.clipFrac,
+      authoredLengthTiles: s.authoredLengthTiles,
+      wallRotate: layer === "ground",
+    });
+  }
+}
+
+/**
  * Draw all active VFX over the arena (telegraphs → projectiles → hits →
  * status plates → tags). Ult ring pulses are included; shake is separate.
  */
@@ -1010,15 +1498,21 @@ export function renderVfx(
   // Signature ult art replaces the generic R telegraph / smear / projectile.
   const isNewUlt = (champ: string, skillId: string) =>
     hasUltArt(assets.ults, champ) && skillMetaByName(skillId)?.key === "R";
-  active.telegraphs = active.telegraphs.filter((x) => !isNewUlt(x.champ, x.skillId));
+  // Authored Wave-1 strips replace the procedural dashed telegraph.
+  const hasWave1Strip = (champ: string, groundFx?: string) =>
+    !!groundFx && !!assets.wave1Strips[champ]?.[groundFx];
+  active.telegraphs = active.telegraphs.filter(
+    (x) => !isNewUlt(x.champ, x.skillId) && !hasWave1Strip(x.champ, x.groundFx),
+  );
   active.projectiles = active.projectiles.filter((x) => !isNewUlt(x.champ, x.skillId));
+  renderWave1StripPass(ctx, assets, state, "air");
   drawUltPulses(ctx, state, active, opts.height);
   drawCasterFlashes(ctx, state, active);
   drawTelegraphs(ctx, state, active);
   drawMeleeSmears(ctx, assets, state, active);
   drawProjectiles(ctx, assets, state, active);
   drawHitFlashes(ctx, assets, state, active);
-  drawStatusIcons(ctx, state, active);
+  drawStatusIcons(ctx, assets, state, active, opts.artScale ?? 2);
   drawSkillTags(ctx, state, active);
   drawDamageNums(ctx, state, active);
 }
@@ -1033,6 +1527,7 @@ export function countActiveVfx(state: MatchViewState): number {
     a.statuses.length +
     a.skillTags.length +
     a.ultPulses.length +
-    a.casterFlashes.length
+    a.casterFlashes.length +
+    a.skillStrips.length
   );
 }

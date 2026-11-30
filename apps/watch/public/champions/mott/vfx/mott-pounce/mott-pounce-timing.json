@@ -1,0 +1,281 @@
+{
+ "effect": "Pounce (Q)",
+ "champion": "Mott",
+ "slug": "mott-pounce",
+ "kind": "streak",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Dash 4.5 tiles (99 px at 1x) then claw. Anchor = Mott start foot; authored facing right, engine mirrors for leftward dashes and rotates the chevron stamps for steep angles. Frames match the pounce anim (hit f4 = 200 ms = sim tick 2).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "mott-pounce-ground-blue-1x.png",
+    "red": "mott-pounce-ground-red-1x.png"
+   },
+   "cell": [
+    127,
+    20
+   ],
+   "anchor": [
+    12,
+    10
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "dash",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      127,
+      20
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "dash",
+     "phase_i": 1,
+     "rect": [
+      129,
+      1,
+      127,
+      20
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "dash",
+     "phase_i": 2,
+     "rect": [
+      257,
+      1,
+      127,
+      20
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "dash",
+     "phase_i": 3,
+     "rect": [
+      385,
+      1,
+      127,
+      20
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      513,
+      1,
+      127,
+      20
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      641,
+      1,
+      127,
+      20
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      769,
+      1,
+      127,
+      20
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 7,
+     "rect": [
+      897,
+      1,
+      127,
+      20
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 560
+  },
+  "air": {
+   "files": {
+    "blue": "mott-pounce-air-blue-1x.png",
+    "red": "mott-pounce-air-red-1x.png"
+   },
+   "cell": [
+    127,
+    40
+   ],
+   "anchor": [
+    12,
+    36
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "dash",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      127,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "dash",
+     "phase_i": 1,
+     "rect": [
+      129,
+      1,
+      127,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "dash",
+     "phase_i": 2,
+     "rect": [
+      257,
+      1,
+      127,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "dash",
+     "phase_i": 3,
+     "rect": [
+      385,
+      1,
+      127,
+      40
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      513,
+      1,
+      127,
+      40
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      641,
+      1,
+      127,
+      40
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      769,
+      1,
+      127,
+      40
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 7,
+     "rect": [
+      897,
+      1,
+      127,
+      40
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 560
+  }
+ }
+}

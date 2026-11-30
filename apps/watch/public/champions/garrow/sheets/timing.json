@@ -1,0 +1,123 @@
+{
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "order": [
+  "idle",
+  "walk",
+  "attack",
+  "swing",
+  "drop",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 140,
+   "fps": 7,
+   "loop": true,
+   "note": "breath 1 px; anchor slung level under him in the hawser sling (a horizontal bar, not a tail)"
+  },
+  "walk": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": true,
+   "note": "hauling walk, the slung bar bobs 1 px"
+  },
+  "attack": {
+   "n": 5,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "note": "sling jerked forward, the bar rams; hit f2 = 200 ms = tick 2 (melee 1.5)"
+  },
+  "swing": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 3,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    120
+   ],
+   "note": "Q Mooring Swing: 0.25 s -> tick 3 (300 ms). cone 2.6 / 90 deg; flat sideways sweep; 30% slow 1.0 s"
+  },
+  "drop": {
+   "n": 7,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 3,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    120
+   ],
+   "note": "W Anchor Drop: 0.3 s -> tick 3 (300 ms). hauled up level to the chest (never above the head), stood flukes-first into the floor; r2.0, 35% slow 1.5 s, shield 2.5 s"
+  },
+  "ult": {
+   "n": 10,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 8,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    150
+   ],
+   "delivery": "streak",
+   "run": [
+    4,
+    7
+   ],
+   "note": "R Breach: 0.4 s -> windup ticks 0-4 (f0-f3, anchor levelled, crown leading = the ram); run ticks 5-8 (f4-f7, engine moves him 1.25 tiles per tick, each enemy hit on the tick the anchor reaches it); arrival tick 8 = f8 stamp (haste r3.0 allies, ticks 8-32)"
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "note": "recoil, flash f1"
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "note": "sinks to his knees behind the anchor; last frame holds"
+  }
+ }
+}

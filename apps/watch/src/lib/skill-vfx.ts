@@ -162,6 +162,91 @@ const RECIPES: Record<string, Partial<Record<SkillKey, SkillVfxRecipe>>> = {
       ultEmphasis: true,
     },
   },
+  vashti: {
+    Q: { telegraph: "aoe", groundFx: "vashti-riptide-spin" },
+    W: { telegraph: "dash", groundFx: "vashti-surge" },
+    R: { telegraph: "aoe", groundFx: "vashti-floodgate", ultEmphasis: true },
+  },
+  ivo: {
+    Q: { telegraph: "cone", groundFx: "ivo-double-cut" },
+    W: { telegraph: "dash", groundFx: "ivo-feint-step" },
+    R: { telegraph: "aoe", groundFx: "ivo-turncoat", ultEmphasis: true },
+  },
+  mott: {
+    Q: { telegraph: "dash", groundFx: "mott-pounce" },
+    W: { telegraph: "aoe", groundFx: "mott-rake" },
+    R: { telegraph: "dash", groundFx: "mott-lights-out", ultEmphasis: true },
+  },
+  pell: {
+    Q: { telegraph: "line", projectile: "pell-skip-shot", groundFx: "pell-skip-shot" },
+    W: { telegraph: "self", groundFx: "pell-brace" },
+    R: { telegraph: "cone", groundFx: "pell-lockstep-barrage", ultEmphasis: true },
+  },
+  hobb: {
+    Q: { telegraph: "line", projectile: "hobb-pitchfork-toss", groundFx: "hobb-pitchfork-toss" },
+    W: { telegraph: "aoe", groundFx: "hobb-straw-double" },
+    R: { telegraph: "aoe", groundFx: "hobb-reaping-ring", ultEmphasis: true },
+  },
+  wenna: {
+    Q: { telegraph: "line", projectile: "wenna-thornlash", groundFx: "wenna-thornlash" },
+    W: { telegraph: "self", groundFx: "wenna-hedge-ward" },
+    R: { telegraph: "aoe", groundFx: "wenna-bramble-sanctuary", ultEmphasis: true },
+  },
+  // Wave 2
+  ostra: {
+    Q: { telegraph: "aoe", groundFx: "ostra-shoal-shove" },
+    W: { telegraph: "dash", groundFx: "ostra-stand-guard" },
+    R: { telegraph: "aoe", groundFx: "ostra-seawall", ultEmphasis: true },
+  },
+  garrow: {
+    Q: { telegraph: "cone", groundFx: "garrow-mooring-swing" },
+    W: { telegraph: "aoe", groundFx: "garrow-anchor-drop" },
+    R: { telegraph: "dash", groundFx: "garrow-breach", ultEmphasis: true },
+  },
+  tarq: {
+    Q: {
+      telegraph: "line",
+      projectile: "tarq-hook-bolt",
+      groundFx: "tarq-hook-bolt",
+    },
+    W: { telegraph: "dash", groundFx: "tarq-rope-swing" },
+    R: { telegraph: "dash", groundFx: "tarq-free-fall", ultEmphasis: true },
+  },
+  corvan: {
+    Q: { telegraph: "cone", groundFx: "corvan-chain-sweep" },
+    W: { telegraph: "dash", groundFx: "corvan-slip-chain" },
+    R: { telegraph: "line", groundFx: "corvan-gallows-chain", ultEmphasis: true },
+  },
+  quill: {
+    Q: { telegraph: "dash", groundFx: "quill-paper-step" },
+    W: { telegraph: "aoe", groundFx: "quill-ink-cloud" },
+    R: { telegraph: "aoe", groundFx: "quill-thousand-folds", ultEmphasis: true },
+  },
+  yarrow: {
+    Q: { telegraph: "cone", groundFx: "yarrow-sheaf-volley" },
+    W: { telegraph: "dash", groundFx: "yarrow-hedge-hop" },
+    R: { telegraph: "self", groundFx: "yarrow-harvest-moon", ultEmphasis: true },
+  },
+  teodric: {
+    Q: { telegraph: "line", groundFx: "teodric-rust-bite" },
+    W: { telegraph: "self", groundFx: "teodric-oathguard" },
+    R: { telegraph: "cone", groundFx: "teodric-corrode", ultEmphasis: true },
+  },
+  tavi: {
+    Q: { telegraph: "cone", groundFx: "tavi-brine-lash" },
+    W: { telegraph: "aoe", groundFx: "tavi-salt-ring" },
+    R: { telegraph: "aoe", groundFx: "tavi-tide-circle", ultEmphasis: true },
+  },
+  ves: {
+    Q: { telegraph: "cone", groundFx: "ves-gust" },
+    W: { telegraph: "dash", groundFx: "ves-tailwind" },
+    R: { telegraph: "aoe", groundFx: "ves-eye-of-the-gale", ultEmphasis: true },
+  },
+  fenwick: {
+    Q: { telegraph: "aoe", groundFx: "fenwick-lantern-snap" },
+    W: { telegraph: "aoe", groundFx: "fenwick-reed-ring" },
+    R: { telegraph: "line", groundFx: "fenwick-reed-curtain", ultEmphasis: true },
+  },
 };
 
 export function skillVfxRecipe(
@@ -187,6 +272,13 @@ export function autoProjectileKey(champ: string): string | null {
     sedge: "tick-mote",
     helvar: "chip",
     isra: "mortar-shell",
+    pell: "pell-skip-shot",
+    wenna: "wenna-thornlash",
+    tarq: "tarq-auto",
+    yarrow: "yarrow-auto",
+    tavi: "tavi-auto",
+    ves: "ves-auto",
+    fenwick: "fenwick-auto",
   };
   return map[champ] ?? null;
 }

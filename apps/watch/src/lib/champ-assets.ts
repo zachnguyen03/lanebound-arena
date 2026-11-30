@@ -1,3 +1,4 @@
+import { publicUrl } from "./public-url";
 /** Paths Watch probes for authored champion art. Missing files are listed, never swapped for dummy. */
 
 export const WATCH_CHAMP_SLUGS = [
@@ -15,8 +16,8 @@ export const WATCH_CHAMP_SLUGS = [
 
 export function championAssetPaths(slug: string): string[] {
   return [
-    `/champions/${slug}/atlas.json`,
-    `/champions/${slug}/portrait.png`,
+    publicUrl(`/champions/${slug}/atlas.json`),
+    publicUrl(`/champions/${slug}/portrait.png`),
   ];
 }
 

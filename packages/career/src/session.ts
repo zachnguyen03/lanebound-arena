@@ -9,6 +9,7 @@ import {
 import { seasonAwards, keepSignature, type Award, type SignatureGrant } from "./awards.js";
 import { finalFixture, matchdayPlayOrder, regularSeasonFixtures, seedRankMap, semiFixtures, type Fixture } from "./calendar.js";
 import { ARENA_CARDS, assertLoadout } from "./cards.js";
+import { CHAMPION_SLOT } from "./champions.js";
 import { tickContracts } from "./contracts.js";
 import { glickoDisplay, glickoSeries, initialGlicko, type GlickoState } from "./glicko.js";
 import { PLAYOFF_BONUS, placementPoints } from "./points.js";
@@ -51,6 +52,8 @@ export interface CareerSession {
   player_club_id: string;
   human_preset: TacticPreset;
   loadout: CardSlot[];
+  /** Locked human draft picks (5 champs by slot order). Null = AI selectPicks. */
+  human_picks: string[] | null;
   open_fixture_id: string | null;
   open_games: MatchResult[];
   advanced: boolean;
@@ -74,6 +77,7 @@ export interface CareerSession {
 interface Decisions {
   human_preset: TacticPreset;
   loadout: CardSlot[];
+  human_picks: string[] | null;
   open_fixture_id: string | null;
   open_games: MatchResult[];
   advanced: boolean;
@@ -103,6 +107,7 @@ export function startCareer(playerClubId: string, careerSeed = 20261123): Career
   return view(world, playerClubId, [], {
     human_preset: "hold",
     loadout: defaultLoadout(world.players, playerClubId),
+    human_picks: null,
     open_fixture_id: null,
     open_games: [],
     advanced: false,
@@ -122,6 +127,7 @@ export function sessionJson(session: CareerSession): string {
     player_club_id: session.player_club_id,
     human_preset: session.human_preset,
     loadout: session.loadout,
+    human_picks: session.human_picks,
     open_fixture_id: session.open_fixture_id,
     open_games: session.open_games,
     advanced: session.advanced,
@@ -153,6 +159,7 @@ export function parseSession(input: unknown): CareerSession {
   const preset = input.human_preset === undefined ? "hold" : input.human_preset;
   if (preset !== "hold" && preset !== "hunt" && preset !== "starve") fail("human_preset");
   const loadout = input.loadout === undefined ? defaultLoadout(world.players, input.player_club_id) : readLoadout(input.loadout, world, input.player_club_id);
+  const humanPicks = input.human_picks === undefined ? null : readHumanPicks(input.human_picks);
   const openGames = input.open_games === undefined ? [] : readGames(input.open_games);
   const openId = input.open_fixture_id === undefined || input.open_fixture_id === null ? null : input.open_fixture_id;
   if (openId !== null && typeof openId !== "string") fail("open_fixture_id");
@@ -167,12 +174,24 @@ export function parseSession(input: unknown): CareerSession {
   return view(world, input.player_club_id, series, {
     human_preset: preset,
     loadout,
+    human_picks: humanPicks,
     open_fixture_id: openId,
     open_games: openGames,
     advanced,
     signature_choices: choices,
     coach_dismissed: coachDismissed,
   });
+}
+
+function readHumanPicks(value: unknown): string[] | null {
+  if (value === null) return null;
+  if (!Array.isArray(value) || value.length !== 5) fail("human_picks");
+  const picks = value.map((item) => {
+    if (typeof item !== "string" || !item) fail("human_picks");
+    if (!(item in CHAMPION_SLOT)) fail("human_picks champ");
+    return item;
+  });
+  return picks;
 }
 
 function readCoachDismissed(value: unknown): number[] {
@@ -267,6 +286,7 @@ function view(world: OpeningWorld, playerClubId: string, series: SeriesResult[],
     player_club_id: playerClubId,
     human_preset: decisions.human_preset,
     loadout: decisions.loadout,
+    human_picks: decisions.human_picks,
     open_fixture_id: decisions.open_fixture_id,
     open_games: decisions.open_games,
     advanced: decisions.advanced,
@@ -366,6 +386,7 @@ export function decisionsOf(session: CareerSession): Decisions {
   return {
     human_preset: session.human_preset,
     loadout: session.loadout,
+    human_picks: session.human_picks,
     open_fixture_id: session.open_fixture_id,
     open_games: session.open_games,
     advanced: session.advanced,

@@ -1,0 +1,180 @@
+{
+ "effect": "Breakwater splash-off (P)",
+ "champion": "Ostra",
+ "slug": "ostra-breakwater-splash",
+ "kind": "event",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Plays on a protected unit (an ally inside Breakwater, or Ostra) on the tick a hit on it is reduced by Breakwater (source more than 4.0 tiles away). Any damage type. Cosmetic cap: at most once per 2.0 s per unit (the 8% always applies). If Seawall also reduced the same hit, play ostra-seawall-block only. Anchor = unit foot; spray bursts off the door edge. Hit flash on f1.",
+ "layers": {
+  "air": {
+   "files": {
+    "blue": "ostra-breakwater-splash-air-blue-1x.png",
+    "red": "ostra-breakwater-splash-air-red-1x.png"
+   },
+   "cell": [
+    26,
+    22
+   ],
+   "anchor": [
+    13,
+    18
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      26,
+      22
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      28,
+      1,
+      26,
+      22
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      55,
+      1,
+      26,
+      22
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      82,
+      1,
+      26,
+      22
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      109,
+      1,
+      26,
+      22
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      136,
+      1,
+      26,
+      22
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      163,
+      1,
+      26,
+      22
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      190,
+      1,
+      26,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      217,
+      1,
+      26,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      244,
+      1,
+      26,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 880
+  }
+ }
+}

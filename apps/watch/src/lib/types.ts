@@ -87,6 +87,70 @@ export interface TelegraphFx {
   groundFx?: string;
 }
 
+/** Which optional air layer to draw when a strip has air-one / air-s1 / air-s2. */
+export type SkillStripAirLayer = "air" | "airOne" | "airS1" | "airS2";
+
+/**
+ * Orientation hint for authored strips (wave-2).
+ * - along-aim: rotate so +X points from foot → aim (hook / leash / streak)
+ * - toward-source: mirror so art faces the source unit (Ostra taunt / Ves drift)
+ * - toward-aim: rotate toward aim point (tavi-caged leash)
+ * - wall-ground: rotate ground along wall tangent; place upright reed
+ *   slices along that segment (reed-curtain) — pixels never rotate.
+ */
+export type SkillStripOrient =
+  | "none"
+  | "along-aim"
+  | "toward-source"
+  | "toward-aim"
+  | "wall-ground";
+
+/** Wave-1/2 authored ground/air strip playing at a foot (or fixed tile). */
+export interface SkillStripFx {
+  id: string;
+  champ: string;
+  slug: string;
+  team: Team;
+  /** Caster unit id (for gallery isolate). */
+  unitId: string;
+  followId: string | null;
+  x: number;
+  y: number;
+  startedAt: number;
+  endsAt: number;
+  /** Kit radius (tiles) for footprint scaling; 0 = min-48 only. */
+  radius?: number;
+  /** Aim / land / field-centre tile (orientation + clip). */
+  aimX?: number;
+  aimY?: number;
+  /** Source unit for toward-source mirroring (taunt chevrons → Ostra). */
+  sourceId?: string | null;
+  /** Optional air layer override (Rust stacks / Grapple-Sure pips). */
+  airLayer?: SkillStripAirLayer;
+  /**
+   * Clip drawn length along +X as a fraction of the authored cell width
+   * (Tarq Hook Bolt stop-at-first-hit). 1 = full strip.
+   */
+  clipFrac?: number;
+  /**
+   * Authored length in tiles for distance-scaled streaks (ves-tailwind = 6.5).
+   * Renderer clips to real caster→aim distance; no non-integer art rescale.
+   */
+  authoredLengthTiles?: number;
+  orient?: SkillStripOrient;
+  /**
+   * Compress windup so the first hit frame lands on real arrival
+   * (Free Fall / Gallows short leaps). 1 = authored timing.
+   */
+  windupScale?: number;
+  /** Wall segment endpoints in tiles (Fenwick Reed Curtain; matches sim). */
+  wallX0?: number;
+  wallY0?: number;
+  wallX1?: number;
+  wallY1?: number;
+  wallThickness?: number;
+}
+
 /** Projectile travelling between spawn and land / hit. */
 export interface ProjectileFx {
   projId: string;
@@ -209,6 +273,12 @@ export interface KillBurstFx {
   endsAt: number;
 }
 
+export interface TwoFacesFx {
+  unitId: string;
+  startedAt: number;
+  endsAt: number;
+}
+
 export interface MatchEffects {
   telegraphs: TelegraphFx[];
   projectiles: ProjectileFx[];
@@ -220,6 +290,10 @@ export interface MatchEffects {
   ults: UltFx[];
   killBursts: KillBurstFx[];
   damageNums: DamageNumFx[];
+  /** Ivo Two Faces overlay window (status-stack mark). */
+  twoFaces: TwoFacesFx[];
+  /** Wave-1 ground/air skill strips. */
+  skillStrips: SkillStripFx[];
 }
 
 /** Champ ids with a body sheet shipped under arena-sandbox/. */

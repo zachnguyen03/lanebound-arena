@@ -10,11 +10,12 @@
  *   air     — after bodies (Helvar `air-front`), then ult CC snap lines
  */
 import type { MatchViewState, Team, UltFx } from "./types";
+import { publicUrl } from "./public-url";
 import { tuneFor } from "./vfx-tuning";
 
 const TILE_W = 44;
 const TILE_H = 32;
-const BASE = "/ults";
+const BASE = publicUrl("ults").replace(/\/$/, "");
 const SNAP_LINE_S = 0.18;
 const OUTLINE = "#0E1018";
 const TEAM_MID: Record<Team, string> = { blue: "#4DA3FF", red: "#F5477A" };

@@ -1,0 +1,169 @@
+{
+ "effect": "Free Fall flight (R)",
+ "champion": "Tarq",
+ "slug": "tarq-free-fall-leap",
+ "kind": "leap",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "During the flight (ticks 4-8, loops 4x100 ms): sparse dithered shadow on the floor under Tarq's path + sail-white speed streaks trailing him in the air (air anchor = his foot; mirror to travel direction).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "tarq-free-fall-leap-ground-blue-1x.png",
+    "red": "tarq-free-fall-leap-ground-red-1x.png"
+   },
+   "cell": [
+    26,
+    16
+   ],
+   "anchor": [
+    13,
+    8
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "air",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      26,
+      16
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "air",
+     "phase_i": 1,
+     "rect": [
+      28,
+      1,
+      26,
+      16
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "air",
+     "phase_i": 2,
+     "rect": [
+      55,
+      1,
+      26,
+      16
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "air",
+     "phase_i": 3,
+     "rect": [
+      82,
+      1,
+      26,
+      16
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    }
+   ],
+   "total_ms": 400
+  },
+  "air": {
+   "files": {
+    "blue": "tarq-free-fall-leap-air-blue-1x.png",
+    "red": "tarq-free-fall-leap-air-red-1x.png"
+   },
+   "cell": [
+    30,
+    30
+   ],
+   "anchor": [
+    22,
+    26
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "air",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      30,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "air",
+     "phase_i": 1,
+     "rect": [
+      32,
+      1,
+      30,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "air",
+     "phase_i": 2,
+     "rect": [
+      63,
+      1,
+      30,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "air",
+     "phase_i": 3,
+     "rect": [
+      94,
+      1,
+      30,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": true
+    }
+   ],
+   "total_ms": 400
+  }
+ }
+}

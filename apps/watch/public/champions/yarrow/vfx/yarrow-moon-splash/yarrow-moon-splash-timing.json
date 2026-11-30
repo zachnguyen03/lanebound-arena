@@ -1,0 +1,355 @@
+{
+ "effect": "Harvest Moon splash (R)",
+ "champion": "Yarrow",
+ "slug": "yarrow-moon-splash",
+ "kind": "event",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "On every auto during Harvest Moon: `20 + 15% ATK` to the target and every enemy within r1.2 (52x38 at 1x). Plays at the target with f1 = the auto hit: threshing ring of chaff + pale flecks thrown out, cream spark (air). Hollow.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "yarrow-moon-splash-ground-blue-1x.png",
+    "red": "yarrow-moon-splash-ground-red-1x.png"
+   },
+   "cell": [
+    60,
+    46
+   ],
+   "anchor": [
+    30,
+    23
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      60,
+      46
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      62,
+      1,
+      60,
+      46
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      123,
+      1,
+      60,
+      46
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      184,
+      1,
+      60,
+      46
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      245,
+      1,
+      60,
+      46
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      306,
+      1,
+      60,
+      46
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      367,
+      1,
+      60,
+      46
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      428,
+      1,
+      60,
+      46
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      489,
+      1,
+      60,
+      46
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      550,
+      1,
+      60,
+      46
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "linger",
+     "phase_i": 3,
+     "rect": [
+      611,
+      1,
+      60,
+      46
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1280
+  },
+  "air": {
+   "files": {
+    "blue": "yarrow-moon-splash-air-blue-1x.png",
+    "red": "yarrow-moon-splash-air-red-1x.png"
+   },
+   "cell": [
+    26,
+    24
+   ],
+   "anchor": [
+    13,
+    20
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      26,
+      24
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      28,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      55,
+      1,
+      26,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      82,
+      1,
+      26,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      109,
+      1,
+      26,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      136,
+      1,
+      26,
+      24
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      163,
+      1,
+      26,
+      24
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      190,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      217,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      244,
+      1,
+      26,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 880
+  }
+ },
+ "mechanics": {
+  "shape": "circle-on-target",
+  "radius_tiles": 1.2
+ }
+}

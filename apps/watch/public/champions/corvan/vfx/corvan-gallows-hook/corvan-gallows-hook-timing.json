@@ -1,0 +1,71 @@
+{
+ "effect": "Gallows Chain hook missile (R)",
+ "champion": "Corvan",
+ "slug": "corvan-gallows-hook",
+ "kind": "missile",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Missile, 18 tiles/s (1.8 tiles per tick). Hook head + one link at the front, thin dashed chain (1 px tether, gaps) trailing back to Corvan; drawn flying right, the engine rotates it; loop the 2 frames (50 ms each) until arrival.",
+ "layers": {
+  "air": {
+   "files": {
+    "blue": "corvan-gallows-hook-air-blue-1x.png",
+    "red": "corvan-gallows-hook-air-red-1x.png"
+   },
+   "cell": [
+    36,
+    10
+   ],
+   "anchor": [
+    30,
+    5
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "run",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      36,
+      10
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "run",
+     "phase_i": 1,
+     "rect": [
+      38,
+      1,
+      36,
+      10
+     ],
+     "ms": 50,
+     "hit": false,
+     "loop": true
+    }
+   ],
+   "total_ms": 100
+  }
+ },
+ "mechanics": {
+  "speed_tiles_per_s": 18
+ }
+}

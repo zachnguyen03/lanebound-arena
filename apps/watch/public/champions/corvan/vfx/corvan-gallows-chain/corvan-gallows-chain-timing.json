@@ -1,0 +1,533 @@
+{
+ "effect": "Gallows Chain (R)",
+ "champion": "Corvan",
+ "slug": "corvan-gallows-chain",
+ "kind": "ult-target",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Unit-targeted, range 4.5. Wind-up 5x68 ms on the CHOSEN TARGET: a hook hangs over its head on a thin dashed chain (air) + dashed team ring (ground), so both teams see who will be chained. Release on cast tick 4 (400 ms); the hook missile (corvan-gallows-hook) flies at 18 tiles/s and the IMPACT strip plays on the tick it arrives: arrival tick = 4 + ceil(distance / 1.8) (point-blank = tick 4, 4.5 tiles = tick 7). Impact: shackle clamps at the feet, cream impact + hot-link core. Then corvan-gallows-tether between the two chained enemies (ticks to +32) or, with no second enemy within 4.0, corvan-root on the target (16 ticks).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "corvan-gallows-chain-ground-blue-1x.png",
+    "red": "corvan-gallows-chain-ground-red-1x.png"
+   },
+   "cell": [
+    44,
+    22
+   ],
+   "anchor": [
+    22,
+    12
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      44,
+      22
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      46,
+      1,
+      44,
+      22
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      91,
+      1,
+      44,
+      22
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      136,
+      1,
+      44,
+      22
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      181,
+      1,
+      44,
+      22
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      226,
+      1,
+      44,
+      22
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      271,
+      1,
+      44,
+      22
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      316,
+      1,
+      44,
+      22
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      361,
+      1,
+      44,
+      22
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      406,
+      1,
+      44,
+      22
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      451,
+      1,
+      44,
+      22
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      496,
+      1,
+      44,
+      22
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      541,
+      1,
+      44,
+      22
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      586,
+      1,
+      44,
+      22
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      631,
+      1,
+      44,
+      22
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "linger",
+     "phase_i": 3,
+     "rect": [
+      676,
+      1,
+      44,
+      22
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1620
+  },
+  "air": {
+   "files": {
+    "blue": "corvan-gallows-chain-air-blue-1x.png",
+    "red": "corvan-gallows-chain-air-red-1x.png"
+   },
+   "cell": [
+    30,
+    44
+   ],
+   "anchor": [
+    15,
+    40
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      30,
+      44
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      32,
+      1,
+      30,
+      44
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      63,
+      1,
+      30,
+      44
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      94,
+      1,
+      30,
+      44
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      125,
+      1,
+      30,
+      44
+     ],
+     "ms": 68,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      156,
+      1,
+      30,
+      44
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      187,
+      1,
+      30,
+      44
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      218,
+      1,
+      30,
+      44
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      249,
+      1,
+      30,
+      44
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      280,
+      1,
+      30,
+      44
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      311,
+      1,
+      30,
+      44
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      342,
+      1,
+      30,
+      44
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      373,
+      1,
+      30,
+      44
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      404,
+      1,
+      30,
+      44
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      435,
+      1,
+      30,
+      44
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1220
+  }
+ },
+ "template": {
+  "windup_ms": 68,
+  "windup_frames": 5,
+  "windup_loops": true,
+  "impact_ms": [
+   60,
+   100,
+   80,
+   80,
+   80,
+   90,
+   90
+  ],
+  "hit_frame": "impact f1",
+  "hit_ms_from_cast": 400,
+  "hit_tick": 4,
+  "ground_linger_ms": [
+   200,
+   200,
+   150,
+   150
+  ],
+  "air_linger_ms": [
+   100,
+   100,
+   100
+  ]
+ },
+ "mechanics": {
+  "shape": "unit",
+  "range_tiles": 4.5,
+  "cast_tick": 4,
+  "missile_tiles_per_s": 18,
+  "arrival_tick": "4 + ceil(d / 1.8)",
+  "chain_s": 3.2,
+  "chain_ticks": 32,
+  "leash_tiles": 2.0,
+  "mirror": 0.1,
+  "second_target_within": 4.0,
+  "root_alone_s": 1.6,
+  "root_ticks": 16
+ }
+}

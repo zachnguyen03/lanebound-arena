@@ -31,12 +31,46 @@ export function setPreset(session: CareerSession, preset: TacticPreset): CareerS
   return withDecisions(session, session.series, { ...decisionsOf(session), human_preset: preset });
 }
 
-export function setLoadout(session: CareerSession, cardIds: readonly string[]): CareerSession {
+export function setLoadout(
+  session: CareerSession,
+  cardIds: readonly string[],
+  holderIds?: readonly string[],
+): CareerSession {
   locked(session);
   assertLoadout(cardIds);
   const starters = selectStarters(openingWorld().players, session.player_club_id);
-  const loadout: CardSlot[] = cardIds.map((id, index) => ({ id, holder_id: starters[index]!.id }));
+  if (holderIds && holderIds.length !== cardIds.length) {
+    throw new Error("career save rejected: loadout holders");
+  }
+  const loadout: CardSlot[] = cardIds.map((id, index) => {
+    const holder = holderIds?.[index] ?? starters[index]!.id;
+    if (!starters.some((s) => s.id === holder)) {
+      throw new Error("career save rejected: loadout holder");
+    }
+    return { id, holder_id: holder };
+  });
   return withDecisions(session, session.series, { ...decisionsOf(session), loadout });
+}
+
+/** Lock a full 5-champ human draft (slot order: top→support). Null clears back to AI picks. */
+export function setHumanPicks(session: CareerSession, picks: readonly string[] | null): CareerSession {
+  locked(session);
+  if (picks === null) {
+    return withDecisions(session, session.series, { ...decisionsOf(session), human_picks: null });
+  }
+  if (picks.length !== 5) throw new Error("career save rejected: human_picks length");
+  const starters = selectStarters(openingWorld().players, session.player_club_id);
+  for (let i = 0; i < 5; i++) {
+    const champ = picks[i]!;
+    if (!champ) throw new Error("career save rejected: human_picks empty");
+    const slot = starters[i]?.primary_slot;
+    // Soft check: prefer in-slot; off-slot still allowed when fearless forces it.
+    void slot;
+  }
+  return withDecisions(session, session.series, {
+    ...decisionsOf(session),
+    human_picks: [...picks],
+  });
 }
 
 export interface DraftSlot {
@@ -63,7 +97,13 @@ export function draftPreview(session: CareerSession): {
   const blue = starters.get(fixture.team_ids[0]);
   if (!blue) throw new Error("career save rejected: starters");
   const used = fearless ? usedPicks(session.open_games, 0) : [];
-  const picks = selectPicks(blue, used);
+  const humanBlue = fixture.team_ids[0] === session.player_club_id;
+  const humanRed = fixture.team_ids[1] === session.player_club_id;
+  const aiPicks = selectPicks(blue, used);
+  const picks =
+    ((humanBlue || humanRed) && session.human_picks && session.human_picks.length === 5
+      ? session.human_picks
+      : aiPicks);
   return {
     fixture_id: fixture.id,
     game_index: gameIndex,
@@ -92,10 +132,14 @@ export function playNextMap(session: CareerSession): CareerSession {
   const gameIndex = games.length + 1;
   const fearless = gameIndex <= 2;
   const usedNow: [string[], string[]] = fearless ? [usedPicks(games, 0), usedPicks(games, 1)] : [[], []];
-  const bluePicks = selectPicks(blueStarters, usedNow[0]);
-  const redPicks = selectPicks(redStarters, usedNow[1]);
   const humanBlue = fixture.team_ids[0] === session.player_club_id;
   const humanRed = fixture.team_ids[1] === session.player_club_id;
+  const lockedHuman =
+    session.human_picks && session.human_picks.length === 5 ? session.human_picks : null;
+  const bluePicks =
+    humanBlue && lockedHuman ? [...lockedHuman] : selectPicks(blueStarters, usedNow[0]);
+  const redPicks =
+    humanRed && lockedHuman ? [...lockedHuman] : selectPicks(redStarters, usedNow[1]);
   const context: SeriesContext = {
     contract_version: "career-match/1",
     competition_id: world.competition_id,

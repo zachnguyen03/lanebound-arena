@@ -23,6 +23,8 @@ export interface SkillMeta {
   width: number;
   cast_s: number;
   land_delay_s: number;
+  /** Fenwick Reed Curtain (and any future wall) — matches sim wall_segment. */
+  wallSegment?: { length: number; thickness: number };
 }
 
 const BY_NAME = new Map<string, SkillMeta>();
@@ -65,6 +67,12 @@ function indexKits(): void {
         width: ab.width ?? 0.6,
         cast_s: ab.cast_s,
         land_delay_s: ab.land_delay_s ?? 0,
+        wallSegment: ab.wall_segment
+          ? {
+              length: ab.wall_segment.length,
+              thickness: ab.wall_segment.thickness,
+            }
+          : undefined,
       };
       BY_NAME.set(ab.name, meta);
     }

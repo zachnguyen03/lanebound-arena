@@ -1,0 +1,123 @@
+{
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "order": [
+  "idle",
+  "walk",
+  "attack",
+  "shove",
+  "guard",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 140,
+   "fps": 7,
+   "loop": true,
+   "note": "breath 1 px; door face-on at her front side, feet together"
+  },
+  "walk": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": true,
+   "note": "door turned EDGE-ON while walking (brief), face-on when she plants"
+  },
+  "attack": {
+   "n": 5,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "note": "door-edge jab; hit f2 = 200 ms = tick 2 (melee 1.5)"
+  },
+  "shove": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 3,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    120
+   ],
+   "note": "Q Shoal Shove: 0.25 s -> ceil(2.5) = tick 3 (300 ms). circle r1.4 at range 2.2; knockback 1.2 + 30% slow 1.0 s"
+  },
+  "guard": {
+   "n": 8,
+   "ms": 75,
+   "fps": 12,
+   "loop": false,
+   "hit": 4,
+   "frame_ms": [
+    50,
+    50,
+    50,
+    50,
+    90,
+    90,
+    90,
+    100
+   ],
+   "delivery": "dash",
+   "dash": [
+    2,
+    3
+   ],
+   "note": "W Stand Guard: 0.15 s -> tick 2 (200 ms; dash travel counts 0). Streak to the ally (range 5.5), stops 1.0 short on the enemy side; f4 = arrival: taunt r1.8 around the ally ticks 2-11, shields ticks 2-31"
+  },
+  "ult": {
+   "n": 9,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 4,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    150
+   ],
+   "note": "R Seawall: 0.4 s -> tick 4 (400 ms). f0-f3 door raised to helm height (never above) and swung face-on; f4 = door driven into the floor, wall r3.0 rises fixed where cast, push to r3.2 + 30% slow 3.0 s; stands ticks 4-33"
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "note": "recoil, flash f1"
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "note": "kneels, the door falls flat in front; last frame holds"
+  }
+ }
+}

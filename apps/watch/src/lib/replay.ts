@@ -133,6 +133,8 @@ function cloneEffects(e: MatchEffects): MatchEffects {
     ults: e.ults.map((x) => ({ ...x })),
     killBursts: e.killBursts.map((x) => ({ ...x })),
     damageNums: e.damageNums.map((x) => ({ ...x })),
+    twoFaces: e.twoFaces.map((x) => ({ ...x })),
+    skillStrips: e.skillStrips.map((x) => ({ ...x })),
   };
 }
 
@@ -148,6 +150,8 @@ function emptyEffects(): MatchEffects {
     ults: [],
     killBursts: [],
     damageNums: [],
+    twoFaces: [],
+    skillStrips: [],
   };
 }
 
@@ -190,6 +194,8 @@ export function activeEffectsAt(
   ults: UltFx[];
   killBursts: KillBurstFx[];
   damageNums: import("./types").DamageNumFx[];
+  twoFaces: import("./types").TwoFacesFx[];
+  skillStrips: import("./types").SkillStripFx[];
 } {
   const live = <T extends { startedAt: number; endsAt: number }>(list: T[]) =>
     list.filter((x) => x.startedAt <= t && t < x.endsAt);
@@ -206,6 +212,8 @@ export function activeEffectsAt(
     ults: live(effects.ults),
     killBursts: live(effects.killBursts),
     damageNums: live(effects.damageNums),
+    twoFaces: live(effects.twoFaces),
+    skillStrips: live(effects.skillStrips),
   };
 }
 
@@ -402,12 +410,121 @@ function applyEvent(
       applyStatusApplyFx(state, ev);
       break;
     }
+    case "curtain_absorb": {
+      applyCurtainAbsorbFx(state, ev);
+      break;
+    }
     case "status_expire": {
       applyStatusExpireFx(state, ev);
       break;
     }
     case "shield_apply": {
       applyShieldFx(state, ev);
+      break;
+    }
+    case "twofaces_start": {
+      const uid = typeof ev.unit_id === "string" ? ev.unit_id : "";
+      const dur = typeof ev.duration_s === "number" ? ev.duration_s : 3;
+      const u = getUnit(state, uid);
+      if (uid && u) {
+        state.effects.twoFaces.push({
+          unitId: uid,
+          startedAt: ev.t,
+          endsAt: ev.t + dur,
+        });
+        // Authored Two Faces overlay strip (air over the normal sprite).
+        state.effects.skillStrips.push({
+          id: `strip:twofaces:${ev.seq}`,
+          champ: "ivo",
+          slug: "ivo-two-faces",
+          team: u.team,
+          unitId: uid,
+          followId: uid,
+          x: u.x,
+          y: u.y,
+          startedAt: ev.t,
+          endsAt: ev.t + dur,
+        });
+      }
+      break;
+    }
+    case "swap": {
+      const src = getUnit(state, ev.source_id);
+      const tgt = getUnit(state, ev.target_id);
+      if (src && typeof ev.source_x === "number" && typeof ev.source_y === "number") {
+        src.x = ev.source_x;
+        src.y = ev.source_y;
+      }
+      if (tgt && typeof ev.target_x === "number" && typeof ev.target_y === "number") {
+        tgt.x = ev.target_x;
+        tgt.y = ev.target_y;
+      }
+      // Turncoat root pins on the target at Ivo's old tile (target's landing).
+      if (src?.champ === "ivo" && tgt) {
+        state.effects.skillStrips.push({
+          id: `strip:turncoat-root:${ev.seq}`,
+          champ: "ivo",
+          slug: "ivo-turncoat-root",
+          team: src.team,
+          unitId: src.id,
+          followId: tgt.id,
+          x: tgt.x,
+          y: tgt.y,
+          startedAt: ev.t,
+          endsAt: ev.t + 0.9,
+        });
+      }
+      break;
+    }
+    case "teleport": {
+      const u = getUnit(state, ev.unit_id);
+      if (!u) break;
+      if (typeof ev.x === "number") u.x = ev.x;
+      if (typeof ev.y === "number") u.y = ev.y;
+      break;
+    }
+    case "decoy_spawn": {
+      const decoyId = typeof ev.decoy_id === "string" ? ev.decoy_id : "";
+      const owner = getUnit(state, ev.owner_id);
+      if (!decoyId || !owner) break;
+      const hp = typeof ev.hp === "number" ? ev.hp : 380;
+      const team = owner.team;
+      state.units[decoyId as UnitId] = {
+        id: decoyId as UnitId,
+        team,
+        slot: "support",
+        champ: "decoy",
+        x: typeof ev.x === "number" ? ev.x : owner.x,
+        y: typeof ev.y === "number" ? ev.y : owner.y,
+        vx: 0,
+        vy: 0,
+        hp,
+        maxHp: hp,
+        xp: 0,
+        level: 1,
+        alive: true,
+        respawnAt: null,
+        facing: team === "blue" ? "right" : "left",
+        hitStartedAt: null,
+        attackStartedAt: null,
+        castStartedAt: ev.t,
+        castDur: 0.3,
+        castSkill: "spawn",
+        deathStartedAt: null,
+        fallback: false,
+        intent: null,
+        targetId: null,
+        kda: { k: 0, d: 0, a: 0 },
+      };
+      break;
+    }
+    case "decoy_destroyed": {
+      const decoy = getUnit(state, ev.decoy_id);
+      if (!decoy) break;
+      decoy.alive = false;
+      decoy.hp = 0;
+      decoy.deathStartedAt = ev.t;
+      decoy.castStartedAt = null;
       break;
     }
     case "death": {
@@ -709,6 +826,268 @@ function applyCastStartFx(
       endsAt: ev.t + ULT_PULSE_DUR,
     });
   }
+  // Authored strip: play long enough for timed fields (Ves R ~4.5 s).
+  // Renderer clamps to strip total_ms / end_ms.
+  if (recipe.groundFx) {
+    const follow =
+      recipe.telegraph === "self" || recipe.telegraph === "aoe" || recipe.telegraph === "dash"
+        ? u.id
+        : null;
+    const radius = meta?.radius ?? 0;
+    const dist = Math.hypot(aimX - u.x, aimY - u.y);
+    const strip = wave2StripSpawn(u, recipe.groundFx, {
+      id: `strip:${id}`,
+      followId: follow,
+      x: follow ? u.x : aimX,
+      y: follow ? u.y : aimY,
+      startedAt: ev.t,
+      aimX,
+      aimY,
+      targetId,
+      radius,
+      dist,
+    });
+    state.effects.skillStrips.push(strip);
+    // Ivo Turncoat: three strips share one cast clock (start / target / ribbon).
+    if (recipe.groundFx === "ivo-turncoat") {
+      state.effects.skillStrips.push({
+        id: `strip:${id}:target`,
+        champ: "ivo",
+        slug: "ivo-turncoat-target",
+        team: u.team,
+        unitId: u.id,
+        followId: targetId,
+        x: aimX,
+        y: aimY,
+        startedAt: ev.t,
+        endsAt: ev.t + 5,
+        radius,
+      });
+      state.effects.skillStrips.push({
+        id: `strip:${id}:ribbon`,
+        champ: "ivo",
+        slug: "ivo-turncoat-ribbon",
+        team: u.team,
+        unitId: u.id,
+        followId: null,
+        x: u.x,
+        y: u.y,
+        startedAt: ev.t,
+        endsAt: ev.t + 5,
+        radius,
+      });
+    }
+    // Tarq Free Fall: flight streak follows the caster only until landing.
+    // Contact: ticks 4–8 loop; after arrival the leap strip must die or the
+    // grey air squares sit on top of the landing target.
+    if (recipe.groundFx === "tarq-free-fall") {
+      const travel = dist / 12.5;
+      const leapEnd = ev.t + 0.4 + travel + 0.05;
+      state.effects.skillStrips.push({
+        id: `strip:${id}:leap`,
+        champ: "tarq",
+        slug: "tarq-free-fall-leap",
+        team: u.team,
+        unitId: u.id,
+        followId: u.id,
+        x: u.x,
+        y: u.y,
+        startedAt: ev.t,
+        endsAt: leapEnd,
+        aimX,
+        aimY,
+        windupScale: strip.windupScale,
+        radius: 0,
+      });
+      // Grapple-Sure pips after landing.
+      state.effects.skillStrips.push({
+        id: `strip:${id}:grapple`,
+        champ: "tarq",
+        slug: "tarq-grapple-sure",
+        team: u.team,
+        unitId: u.id,
+        followId: u.id,
+        x: u.x,
+        y: u.y,
+        startedAt: leapEnd,
+        endsAt: leapEnd + 3,
+        airLayer: "air",
+        radius: 0,
+      });
+    }
+    if (recipe.groundFx === "tarq-rope-swing") {
+      state.effects.skillStrips.push({
+        id: `strip:${id}:grapple`,
+        champ: "tarq",
+        slug: "tarq-grapple-sure",
+        team: u.team,
+        unitId: u.id,
+        followId: u.id,
+        x: u.x,
+        y: u.y,
+        startedAt: ev.t,
+        endsAt: ev.t + 3,
+        airLayer: "air",
+      });
+    }
+    // Corvan Gallows: tether + hook overlays share the cast clock.
+    if (recipe.groundFx === "corvan-gallows-chain") {
+      state.effects.skillStrips.push({
+        id: `strip:${id}:tether`,
+        champ: "corvan",
+        slug: "corvan-gallows-tether",
+        team: u.team,
+        unitId: u.id,
+        followId: targetId,
+        x: aimX,
+        y: aimY,
+        startedAt: ev.t,
+        endsAt: strip.endsAt,
+        aimX: u.x,
+        aimY: u.y,
+        orient: "along-aim",
+        authoredLengthTiles: Math.max(0.5, dist),
+        windupScale: strip.windupScale,
+      });
+    }
+  }
+}
+
+/** Wave-2 strip orientation / lifetime helpers at cast_start. */
+function wave2StripSpawn(
+  u: UnitView,
+  slug: string,
+  base: {
+    id: string;
+    followId: string | null;
+    x: number;
+    y: number;
+    startedAt: number;
+    aimX: number;
+    aimY: number;
+    targetId: string | null;
+    radius: number;
+    dist: number;
+  },
+): import("./types").SkillStripFx {
+  const endsAt = base.startedAt + 5;
+  const strip: import("./types").SkillStripFx = {
+    id: base.id,
+    champ: u.champ,
+    slug,
+    team: u.team,
+    unitId: u.id,
+    followId: base.followId,
+    x: base.x,
+    y: base.y,
+    startedAt: base.startedAt,
+    endsAt,
+    radius: base.radius,
+    aimX: base.aimX,
+    aimY: base.aimY,
+  };
+
+  // Tarq Hook Bolt: strip drawn at max range 6.0; clip to first-hit distance.
+  if (slug === "tarq-hook-bolt") {
+    strip.orient = "along-aim";
+    strip.followId = null;
+    strip.x = u.x;
+    strip.y = u.y;
+    const maxRange = 6;
+    strip.clipFrac = Math.min(1, Math.max(0.08, base.dist / maxRange));
+  }
+
+  // Free Fall / Gallows: shorten windup so impact lands on real arrival.
+  if (slug === "tarq-free-fall") {
+    strip.followId = null;
+    strip.x = base.aimX;
+    strip.y = base.aimY;
+    // Authored impact ~800 ms at max range (5.0 @ 12.5 tiles/s + 400 ms leave).
+    const travel = base.dist / 12.5;
+    const arrivalMs = (0.4 + travel) * 1000;
+    const authoredHitMs = 800;
+    strip.windupScale = Math.min(1, Math.max(0.25, arrivalMs / authoredHitMs));
+  }
+  if (slug === "corvan-gallows-chain") {
+    // Arrival tick = 4 + ceil(d / 1.8); authored hit ~ at that tick * 100.
+    const arrivalTick = 4 + Math.ceil(Math.max(0.01, base.dist) / 1.8);
+    const arrivalMs = arrivalTick * 100;
+    const authoredHitMs = Math.max(arrivalMs, 400 + (4.5 / 1.8) * 100);
+    strip.windupScale = Math.min(1, Math.max(0.25, arrivalMs / authoredHitMs));
+    strip.orient = "along-aim";
+  }
+
+  // Ves Tailwind: streak authored at 143 px = 6.5 tiles; clip to real distance.
+  if (slug === "ves-tailwind") {
+    strip.orient = "along-aim";
+    strip.authoredLengthTiles = 6.5;
+    strip.followId = null;
+    strip.x = u.x;
+    strip.y = u.y;
+    strip.radius = 0;
+  }
+
+  // Thin streaks / cables — never kitMin-fatten (radius comes from unrelated kit fields).
+  if (
+    slug === "tarq-hook-bolt" ||
+    slug === "corvan-slip-chain" ||
+    slug === "corvan-gallows-chain" ||
+    slug === "quill-paper-step"
+  ) {
+    strip.radius = 0;
+  }
+
+  // Reed curtain: ground rotates along wall tangent; air reeds stay upright
+  // but are placed along the same segment (sim wall_segment length/thickness).
+  if (slug === "fenwick-reed-curtain") {
+    strip.orient = "wall-ground";
+    strip.followId = null;
+    strip.x = base.aimX;
+    strip.y = base.aimY;
+    strip.sourceId = u.id;
+    strip.radius = 0;
+    strip.authoredLengthTiles = 4.0;
+    // Match sim/registerReedCurtain: perp to Fenwick→point, length 4.0.
+    const dx = base.aimX - u.x;
+    const dy = base.aimY - u.y;
+    const len = Math.hypot(dx, dy);
+    const fx = len < 1e-12 ? 1 : dx / len;
+    const fy = len < 1e-12 ? 0 : dy / len;
+    const px = -fy;
+    const py = fx;
+    const half = 2.0;
+    strip.wallX0 = base.aimX - px * half;
+    strip.wallY0 = base.aimY - py * half;
+    strip.wallX1 = base.aimX + px * half;
+    strip.wallY1 = base.aimY + py * half;
+    strip.wallThickness = 0.5;
+  }
+
+  // Point fields / leaps: strip sits at aim, not on caster.
+  if (
+    slug === "tavi-salt-ring" ||
+    slug === "tavi-tide-circle" ||
+    slug === "ves-eye-of-the-gale" ||
+    slug === "ostra-shoal-shove"
+  ) {
+    strip.followId = null;
+    strip.x = base.aimX;
+    strip.y = base.aimY;
+  }
+
+  // Ally-centred: stand-guard / reed-ring / slip follow target when known.
+  if (
+    (slug === "ostra-stand-guard" ||
+      slug === "fenwick-reed-ring" ||
+      slug === "corvan-slip-chain") &&
+    base.targetId
+  ) {
+    strip.followId = base.targetId;
+    strip.x = base.aimX;
+    strip.y = base.aimY;
+  }
+
+  return strip;
 }
 
 /** Signature ult: open an instance at cast_start (handoff anchor rules). */
@@ -831,6 +1210,12 @@ function applyCastCancelFx(
   for (const tele of state.effects.telegraphs) {
     if (tele.unitId === unitId && tele.endsAt > t && tele.startedAt <= t) {
       tele.endsAt = t;
+    }
+  }
+  // Interrupted Turncoat (and any Wave-1 strip): stop with no break FX.
+  for (const s of state.effects.skillStrips) {
+    if (s.unitId === unitId && s.endsAt > t && s.startedAt <= t) {
+      s.endsAt = t;
     }
   }
 }
@@ -979,11 +1364,79 @@ function applyHitFx(state: MatchViewState, ev: SimEvent): void {
         p.toX = target.x;
         p.toY = target.y;
         p.endedAt = Math.min(p.endedAt, ev.t);
+        // Tarq Hook Bolt: clip the ground strip to the first-hit distance.
+        if (source.champ === "tarq" && skillId.toLowerCase().includes("hook")) {
+          const dist = Math.hypot(target.x - source.x, target.y - source.y);
+          for (const s of state.effects.skillStrips) {
+            if (
+              s.slug === "tarq-hook-bolt" &&
+              s.unitId === source.id &&
+              s.endsAt > ev.t
+            ) {
+              s.clipFrac = Math.min(1, Math.max(0.08, dist / 6));
+              s.aimX = target.x;
+              s.aimY = target.y;
+            }
+          }
+        }
       }
     }
   }
 
-  if (isAuto) return;
+  if (isAuto) {
+    // Teodric Rust: stack air-s1 / air-s2 / air over the target.
+    if (source?.champ === "teodric") {
+      let stacks = 1;
+      for (const s of state.effects.skillStrips) {
+        if (
+          s.slug === "teodric-rust" &&
+          s.followId === target.id &&
+          s.endsAt > ev.t &&
+          s.startedAt <= ev.t
+        ) {
+          stacks = Math.min(
+            3,
+            (s.airLayer === "air" ? 3 : s.airLayer === "airS2" ? 2 : 1) + 1,
+          );
+          s.endsAt = ev.t;
+        }
+      }
+      const airLayer =
+        stacks >= 3 ? "air" : stacks === 2 ? "airS2" : "airS1";
+      state.effects.skillStrips.push({
+        id: `strip:rust:${ev.seq}`,
+        champ: "teodric",
+        slug: "teodric-rust",
+        team: source.team,
+        unitId: source.id,
+        followId: target.id,
+        x: target.x,
+        y: target.y,
+        startedAt: ev.t,
+        endsAt: ev.t + 3,
+        airLayer,
+      });
+    }
+    // Tarq Grapple-Sure: air (2) → airOne (1) → spent.
+    if (source?.champ === "tarq") {
+      for (const s of state.effects.skillStrips) {
+        if (
+          s.slug === "tarq-grapple-sure" &&
+          s.followId === source.id &&
+          s.endsAt > ev.t &&
+          s.startedAt <= ev.t
+        ) {
+          if (s.airLayer === "airOne") {
+            s.endsAt = ev.t;
+          } else {
+            s.airLayer = "airOne";
+          }
+          break;
+        }
+      }
+    }
+    return;
+  }
 
   const amount = Math.round(typeof ev.mitigated === "number" ? ev.mitigated : 0);
   if (amount > 0 && !ev.miss) {
@@ -1060,6 +1513,131 @@ function applyStatusApplyFx(state: MatchViewState, ev: SimEvent): void {
     startedAt: ev.t,
     endsAt: ev.t + Math.max(dur, 0.05),
   });
+  // Wenna Thornlash: root branch plays the root coil strip at the target foot.
+  if (kind === "root" && source?.champ === "wenna") {
+    state.effects.skillStrips.push({
+      id: `strip:root:${ev.seq}`,
+      champ: "wenna",
+      slug: "wenna-thornlash-root",
+      team: source.team,
+      unitId: source.id,
+      followId: target.id,
+      x: target.x,
+      y: target.y,
+      startedAt: ev.t,
+      endsAt: ev.t + Math.max(dur, 0.8),
+    });
+  }
+  if (kind === "slow" && source?.champ === "wenna") {
+    state.effects.skillStrips.push({
+      id: `strip:slow:${ev.seq}`,
+      champ: "wenna",
+      slug: "wenna-thornlash-slow",
+      team: source.team,
+      unitId: source.id,
+      followId: target.id,
+      x: target.x,
+      y: target.y,
+      startedAt: ev.t,
+      endsAt: ev.t + Math.max(dur, 0.5),
+    });
+  }
+  if (kind === "slow" && source?.champ === "ivo") {
+    state.effects.skillStrips.push({
+      id: `strip:feint-slow:${ev.seq}`,
+      champ: "ivo",
+      slug: "ivo-feint-slow",
+      team: source.team,
+      unitId: source.id,
+      followId: target.id,
+      x: target.x,
+      y: target.y,
+      startedAt: ev.t,
+      endsAt: ev.t + Math.max(dur, 0.5),
+    });
+  }
+  // Ostra Stand Guard: taunt chevrons over the enemy, mirrored toward Ostra.
+  if (kind === "taunt" && source?.champ === "ostra") {
+    state.effects.skillStrips.push({
+      id: `strip:ostra-taunt:${ev.seq}`,
+      champ: "ostra",
+      slug: "ostra-taunt",
+      team: source.team,
+      unitId: source.id,
+      followId: target.id,
+      x: target.x,
+      y: target.y,
+      startedAt: ev.t,
+      endsAt: ev.t + Math.max(dur, 1),
+      sourceId: source.id,
+      orient: "toward-source",
+    });
+  }
+  // Tavi Tide-Circle cage: dashed leash from target toward field centre.
+  if (kind === "leash" && source?.champ === "tavi") {
+    // Field centre ≈ open tide-circle strip aim, else source feet.
+    const field = [...state.effects.skillStrips]
+      .reverse()
+      .find(
+        (s) =>
+          s.champ === "tavi" &&
+          s.slug === "tavi-tide-circle" &&
+          s.endsAt > ev.t &&
+          s.startedAt <= ev.t,
+      );
+    const cx = field?.x ?? source.x;
+    const cy = field?.y ?? source.y;
+    state.effects.skillStrips.push({
+      id: `strip:tavi-caged:${ev.seq}`,
+      champ: "tavi",
+      slug: "tavi-caged",
+      team: source.team,
+      unitId: source.id,
+      followId: target.id,
+      x: target.x,
+      y: target.y,
+      startedAt: ev.t,
+      endsAt: ev.t + Math.max(dur, 0.5),
+      aimX: cx,
+      aimY: cy,
+      orient: "toward-aim",
+      // Authored leash cell is 40 px @ 22 px/tile ≈ 1.82 tiles; clip to real
+      // feet→centre distance (never set authoredLength = dist, which disabled clip).
+      authoredLengthTiles: 40 / 22,
+      radius: 0,
+    });
+  }
+  // Ves Eye drift: chevrons on the victim point at the field centre.
+  if (kind === "slow" && source?.champ === "ves") {
+    const field = [...state.effects.skillStrips]
+      .reverse()
+      .find(
+        (s) =>
+          s.champ === "ves" &&
+          s.slug === "ves-eye-of-the-gale" &&
+          s.endsAt > ev.t &&
+          s.startedAt <= ev.t,
+      );
+    if (field) {
+      state.effects.skillStrips.push({
+        id: `strip:ves-drift:${ev.seq}`,
+        champ: "ves",
+        slug: "ves-drift",
+        team: source.team,
+        unitId: source.id,
+        followId: target.id,
+        x: target.x,
+        y: target.y,
+        startedAt: ev.t,
+        endsAt: Math.min(ev.t + Math.max(dur, 0.5), field.endsAt),
+        aimX: field.x,
+        aimY: field.y,
+        sourceId: null,
+        orient: "toward-aim",
+        radius: 0,
+      });
+    }
+  }
 }
 
 function applyStatusExpireFx(state: MatchViewState, ev: SimEvent): void {
@@ -1076,6 +1654,62 @@ function applyStatusExpireFx(state: MatchViewState, ev: SimEvent): void {
       s.endsAt = ev.t;
     }
   }
+}
+
+/** Fenwick Reed Curtain absorbs an enemy shot — burst at the curtain face. */
+function applyCurtainAbsorbFx(state: MatchViewState, ev: SimEvent): void {
+  const x = typeof ev.x === "number" ? ev.x : null;
+  const y = typeof ev.y === "number" ? ev.y : null;
+  const curtain = [...state.effects.skillStrips]
+    .reverse()
+    .find(
+      (s) =>
+        s.slug === "fenwick-reed-curtain" &&
+        s.endsAt > ev.t &&
+        s.startedAt <= ev.t,
+    );
+  // Prefer sim-emitted face point; else project onto the drawn wall segment.
+  let tx = x;
+  let ty = y;
+  if (
+    (tx == null || ty == null) &&
+    curtain?.wallX0 != null &&
+    curtain.wallY0 != null &&
+    curtain.wallX1 != null &&
+    curtain.wallY1 != null
+  ) {
+    const px = x ?? getUnit(state, ev.target_id)?.x ?? curtain.x;
+    const py = y ?? getUnit(state, ev.target_id)?.y ?? curtain.y;
+    const abx = curtain.wallX1 - curtain.wallX0;
+    const aby = curtain.wallY1 - curtain.wallY0;
+    const apx = px - curtain.wallX0;
+    const apy = py - curtain.wallY0;
+    const ab2 = abx * abx + aby * aby;
+    let t = ab2 > 1e-18 ? (apx * abx + apy * aby) / ab2 : 0.5;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    tx = curtain.wallX0 + abx * t;
+    ty = curtain.wallY0 + aby * t;
+  }
+  if (tx == null) tx = curtain?.x ?? getUnit(state, ev.target_id)?.x ?? 0;
+  if (ty == null) ty = curtain?.y ?? getUnit(state, ev.target_id)?.y ?? 0;
+  const fenwick =
+    curtain != null
+      ? getUnit(state, curtain.unitId)
+      : Object.values(state.units).find((u) => u.champ === "fenwick");
+  if (!fenwick) return;
+  state.effects.skillStrips.push({
+    id: `strip:reed-burst:${ev.seq}`,
+    champ: "fenwick",
+    slug: "fenwick-reed-burst",
+    team: fenwick.team,
+    unitId: fenwick.id,
+    followId: null,
+    x: tx,
+    y: ty,
+    startedAt: ev.t,
+    endsAt: ev.t + 0.6,
+  });
 }
 
 function applyShieldFx(state: MatchViewState, ev: SimEvent): void {

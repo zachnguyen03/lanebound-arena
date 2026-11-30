@@ -1,0 +1,523 @@
+{
+ "effect": "Rope Swing (W)",
+ "champion": "Tarq",
+ "slug": "tarq-rope-swing",
+ "kind": "dash",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Streak 3.0 tiles in any direction, lands tick 2 (200 ms). Wind-up 5x28 ms: dashed team path + landing ring. Impact: thin dashed rope from a pivot knot above mid-path (skill shape) to Tarq's hand as he swings; 3 floor chevrons; landing dust (air). Starts Grapple-Sure. Drawn left->right; the engine rotates to the dash direction.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "tarq-rope-swing-ground-blue-1x.png",
+    "red": "tarq-rope-swing-ground-red-1x.png"
+   },
+   "cell": [
+    82,
+    50
+   ],
+   "anchor": [
+    6,
+    42
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      82,
+      50
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      84,
+      1,
+      82,
+      50
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      167,
+      1,
+      82,
+      50
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      250,
+      1,
+      82,
+      50
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      333,
+      1,
+      82,
+      50
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      416,
+      1,
+      82,
+      50
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      499,
+      1,
+      82,
+      50
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      582,
+      1,
+      82,
+      50
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      665,
+      1,
+      82,
+      50
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      748,
+      1,
+      82,
+      50
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      831,
+      1,
+      82,
+      50
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      914,
+      1,
+      82,
+      50
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      997,
+      1,
+      82,
+      50
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      1080,
+      1,
+      82,
+      50
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      1163,
+      1,
+      82,
+      50
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "linger",
+     "phase_i": 3,
+     "rect": [
+      1246,
+      1,
+      82,
+      50
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1420
+  },
+  "air": {
+   "files": {
+    "blue": "tarq-rope-swing-air-blue-1x.png",
+    "red": "tarq-rope-swing-air-red-1x.png"
+   },
+   "cell": [
+    24,
+    20
+   ],
+   "anchor": [
+    12,
+    18
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      24,
+      20
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      26,
+      1,
+      24,
+      20
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      51,
+      1,
+      24,
+      20
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      76,
+      1,
+      24,
+      20
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      101,
+      1,
+      24,
+      20
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      126,
+      1,
+      24,
+      20
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      151,
+      1,
+      24,
+      20
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      176,
+      1,
+      24,
+      20
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      201,
+      1,
+      24,
+      20
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      226,
+      1,
+      24,
+      20
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      251,
+      1,
+      24,
+      20
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      276,
+      1,
+      24,
+      20
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      301,
+      1,
+      24,
+      20
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      326,
+      1,
+      24,
+      20
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      351,
+      1,
+      24,
+      20
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1020
+  }
+ },
+ "template": {
+  "windup_ms": 28,
+  "windup_frames": 5,
+  "windup_loops": true,
+  "impact_ms": [
+   60,
+   100,
+   80,
+   80,
+   80,
+   90,
+   90
+  ],
+  "hit_frame": "impact f1",
+  "hit_ms_from_cast": 200,
+  "hit_tick": 2,
+  "ground_linger_ms": [
+   200,
+   200,
+   150,
+   150
+  ],
+  "air_linger_ms": [
+   100,
+   100,
+   100
+  ]
+ },
+ "mechanics": {
+  "streak_tiles": 3.0,
+  "land_tick": 2
+ }
+}

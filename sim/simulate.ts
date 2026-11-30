@@ -20,15 +20,41 @@ import {
   cancelCastsInterruptedByStatus,
   landPendingSkills,
   processScriptedCasts,
+  queueFloodgatePulse,
   runScriptedSkillshots,
   tickCasts,
+  tickChannels,
+  tickDecoys,
+  tickPulseAuras,
   type PendingSkillLand,
 } from "./cast.js";
+import { fireConeVolley, isDecoyUnit } from "./wave1.js";
+import { rollSkillshotHit } from "./cast.js";
+import { effAim } from "./stats.js";
+import { isSkillshotDisabled } from "./status.js";
+import { unitKeyFromId } from "./rng.js";
 import { dataHash } from "./data_hash.js";
 import { CHAMPIONS } from "../data/champions/defs.js";
+import { KITS } from "../data/champions/kits.js";
 import { inEnemySanctuary } from "./map.js";
 import { applyDisplacement, integrateSteering } from "./motor.js";
 import { pruneMarks } from "./marks.js";
+import { abilityBaseRaw } from "./formula.js";
+import { unitsInCircle } from "./geometry.js";
+import { dist, normalize } from "./math.js";
+import { skillScale } from "./stats.js";
+import {
+  applyDisplacementGuarded,
+  applyLinksMark,
+  applyPairChain,
+  ensureWave2State,
+  pruneWave2Fields,
+  tickCageLeashes,
+  tickGroundFieldPulses,
+  tickPairLeashes,
+  tickSaltTether,
+} from "./wave2.js";
+import { WAVE2_FLAGS } from "./wave2_flags.js";
 import { RngBank } from "./rng.js";
 import {
   applyCc,
@@ -485,6 +511,180 @@ function applyScriptedCc(
   }
 }
 
+function landBallisticMissiles(
+  state: MatchState,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  const due = (state.ballistic_missiles ?? []).filter((m) => m.land_t <= state.t + 1e-12);
+  state.ballistic_missiles = (state.ballistic_missiles ?? []).filter((m) => m.land_t > state.t + 1e-12);
+  for (const m of due.sort((a, b) => a.land_t - b.land_t || a.spawn_seq - b.spawn_seq)) {
+    const source = state.units.find((u) => u.id === m.source_id);
+    const target = state.units.find((u) => u.id === m.target_id);
+    if (!source || !source.alive || !target || !target.alive) continue;
+    const ab = KITS[source.champ]?.R;
+    if (!ab?.pair_chain) continue;
+    const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * skillScale(source.level);
+    // Primary + nearest other enemy within search_r (chosen on arrival).
+    let second: UnitState | null = null;
+    let bestD = Infinity;
+    for (const e of state.units) {
+      if (!e.alive || e.is_decoy || e.team === source.team || e.id === target.id) continue;
+      const d = dist(e.x, e.y, target.x, target.y);
+      if (d <= ab.pair_chain.search_r + 1e-9 && d < bestD - 1e-12) {
+        second = e;
+        bestD = d;
+      }
+    }
+    const victims = second ? [target, second] : [target];
+    for (const v of victims) {
+      state.pending_damage.push({
+        seq: m.spawn_seq,
+        source_id: source.id,
+        target_id: v.id,
+        skill_id: ab.name,
+        raw: base,
+        physical: true,
+        crit: false,
+      });
+      applyLinksMark(v, source, state.t);
+    }
+    if (second) {
+      applyPairChain(
+        state,
+        target,
+        second,
+        ab.pair_chain.duration_s,
+        ab.pair_chain.leash,
+        ab.pair_chain.mirror_pct,
+        source.id,
+        ab.name,
+      );
+    } else {
+      state.pending_status.push({
+        seq: state.event_seq,
+        source_id: source.id,
+        target_id: target.id,
+        kind: "root",
+        category: "bind",
+        raw_duration: ab.pair_chain.solo_root_s,
+        school: "physical",
+        skill_id: ab.name,
+      });
+    }
+    emit("projectile_land", {
+      source_id: source.id,
+      target_id: target.id,
+      skill_id: ab.name,
+      second_id: second?.id ?? null,
+    });
+  }
+  void c;
+}
+
+function landReedSnaps(
+  state: MatchState,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  const due = (state.reed_snaps ?? []).filter((s) => s.land_t <= state.t + 1e-12);
+  state.reed_snaps = (state.reed_snaps ?? []).filter((s) => s.land_t > state.t + 1e-12);
+  for (const s of due.sort((a, b) => a.land_t - b.land_t || a.spawn_seq - b.spawn_seq)) {
+    const source = state.units.find((u) => u.id === s.source_id);
+    if (!source || !source.alive) continue;
+    const ab = KITS[source.champ]?.W;
+    if (!ab?.reed_ring_snap) continue;
+    const ally = state.units.find((u) => u.id === s.ally_id);
+    let cx = s.last_x;
+    let cy = s.last_y;
+    if (ally && ally.alive) {
+      cx = ally.x;
+      cy = ally.y;
+    } else if (!WAVE2_FLAGS.fenwick_reed_ring_snap_if_ally_dead) {
+      continue;
+    }
+    const snap = ab.reed_ring_snap;
+    const base =
+      (snap.damage.base + (snap.damage.pow ?? 0) * source.stats.pow + (snap.damage.atk ?? 0) * source.stats.atk) *
+      skillScale(source.level);
+    const hits = unitsInCircle(
+      state.units.filter((u) => !u.is_decoy),
+      cx,
+      cy,
+      snap.radius,
+      c.BODY_RADIUS,
+      (u) => u.team !== source.team,
+      c,
+      source.team,
+    );
+    for (const v of hits) {
+      state.pending_damage.push({
+        seq: s.spawn_seq,
+        source_id: source.id,
+        target_id: v.id,
+        skill_id: `${ab.name}:snap`,
+        raw: base,
+        physical: false,
+        crit: false,
+      });
+      const n = normalize(v.x - cx, v.y - cy);
+      if (n.len > 1e-12) {
+        applyDisplacementGuarded(v, n.x * snap.knockback, n.y * snap.knockback, c, state.t);
+      }
+      state.pending_status.push({
+        seq: state.event_seq,
+        source_id: source.id,
+        target_id: v.id,
+        kind: "slow",
+        category: "handicap",
+        raw_duration: snap.slow.duration_s,
+        school: snap.slow.school,
+        slow: snap.slow.pct,
+        skill_id: ab.name,
+      });
+    }
+    emit("reed_snap", { source_id: source.id, x: cx, y: cy, hits: hits.length });
+  }
+}
+
+function landPhasedHits(
+  state: MatchState,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  const due = (state.phased_hits ?? []).filter((h) => h.land_t <= state.t + 1e-12);
+  state.phased_hits = (state.phased_hits ?? []).filter((h) => h.land_t > state.t + 1e-12);
+  for (const h of due.sort((a, b) => a.land_t - b.land_t || a.spawn_seq - b.spawn_seq)) {
+    const source = state.units.find((u) => u.id === h.source_id);
+    if (!source || !source.alive) continue;
+    const ab = KITS[source.champ]?.R;
+    if (!ab) continue;
+    const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * skillScale(source.level);
+    const hits = unitsInCircle(
+      state.units.filter((u) => !u.is_decoy),
+      source.x,
+      source.y,
+      h.radius,
+      c.BODY_RADIUS,
+      (u) => u.team !== source.team,
+      c,
+      source.team,
+    );
+    for (const v of hits) {
+      state.pending_damage.push({
+        seq: h.spawn_seq,
+        source_id: source.id,
+        target_id: v.id,
+        skill_id: ab.name,
+        raw: base,
+        physical: true,
+        crit: false,
+      });
+    }
+    emit("phased_hit", { unit_id: source.id, skill_id: ab.name, hits: hits.length });
+  }
+}
+
 export function simulate(config: MatchConfig): SimulateResult {
   // exp/cards: tactic-shift cards edit the sides' tactics during the run, so work on a copy.
   const cfg = config.cards
@@ -736,7 +936,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
       // only queued after a successful land, so a cancelled dash cannot leave
       // a lone return that teleports the caster off the cast pose.
       if (!u || isTimeStopped(u.status)) continue;
-      const r = applyDisplacement(u, d.dx, d.dy, c);
+      const r = applyDisplacement(u, d.dx, d.dy, c, state.t);
       if (r.clipped && r.reason === "sanctuary") {
         emit("sanctuary_clip", {
           source_id: d.source_id,
@@ -808,6 +1008,37 @@ function simulateInner(config: MatchConfig): SimulateResult {
     processScriptedCasts(state, config.scripted_casts, c, emit);
     pendingLands = landPendingSkills(state, pendingLands, c, rng, emit);
 
+    // Wave 1: channels / pulse auras / decoy expiry (after cast_end can start them).
+    tickPulseAuras(state, c, emit, (source, ab, hits) => {
+      queueFloodgatePulse(state, source, ab, hits, c);
+    });
+    tickChannels(state, c, emit, (source, ab, aim_x, aim_y, forceHit) => {
+      fireConeVolley(state, source, ab, aim_x, aim_y, c, forceHit, emit, (src, tgt) =>
+        rollSkillshotHit(
+          rng,
+          effAim(src.attrs.aim, src.mastery),
+          tgt.attrs.reflexes,
+          c,
+          unitKeyFromId(src.id),
+          isSkillshotDisabled(tgt.status),
+        ),
+      );
+    });
+    tickDecoys(state, emit);
+
+    // Wave 2: fixed pulses, salt tether, ballistic missiles, reed snaps, phased hits, leashes.
+    ensureWave2State(state);
+    tickGroundFieldPulses(state, c, state.t, emit, (source, ab, hits) => {
+      queueFloodgatePulse(state, source, ab, hits, c);
+    });
+    tickSaltTether(state, state.t, emit);
+    landBallisticMissiles(state, c, emit);
+    landReedSnaps(state, c, emit);
+    landPhasedHits(state, c, emit);
+    tickPairLeashes(state, c, state.t);
+    tickCageLeashes(state, c, state.t);
+    pruneWave2Fields(state, state.t);
+
     if (config.scripted_skillshots) {
       for (const ss of config.scripted_skillshots) {
         if (ss.tick !== tick) continue;
@@ -816,7 +1047,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
     }
 
     tickAutos(state, c, rng, missiles, (type, payload) => emit(type, payload));
-    missiles = landMissiles(state, missiles);
+    missiles = landMissiles(state, missiles, (type, payload) => emit(type, payload));
 
     if (config.scripted_damage) {
       for (const sd of config.scripted_damage) {
@@ -899,6 +1130,12 @@ function simulateInner(config: MatchConfig): SimulateResult {
     // 10. Deaths / kill+assist XP / time XP / level-ups (G2)
     for (const u of state.units) {
       if (!(u.alive && u.hp <= 0)) continue;
+      // Decoys are not champions (R8-1): no kill/assist/XP/takedown.
+      if (isDecoyUnit(u)) {
+        u.alive = false;
+        u.hp = 0;
+        continue;
+      }
       u.alive = false;
       deathThisTick = true;
       u.hp = 0;
@@ -988,7 +1225,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
 
     const timeXpBase = c.TIME_XP_PER_S * c.DT;
     for (const u of state.units) {
-      if (!u.alive) continue;
+      if (!u.alive || isDecoyUnit(u)) continue;
       const amt =
         s3Live && catchupEligible(u, state.units, arena, c)
           ? timeXpBase * (1 + c.CATCHUP_BONUS)

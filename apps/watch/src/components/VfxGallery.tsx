@@ -21,6 +21,42 @@ const TILE_H = 32;
 const PRE_S = 0.4;
 const POST_S = 2.2;
 const EXTRA_BLUE = ["torun", "calder", "isra", "huntress", "mirren"];
+/** Wave-1 champions forced into live gallery matches so `/?vfx=vashti:Q` etc. resolve. */
+const WAVE1_MATCHES: string[][] = [
+  ["vashti", "mott", "kerrig", "pell", "hobb"],
+  ["ivo", "sedge", "helvar", "huntress", "wenna"],
+];
+/** One wave-2 champ per gallery match so knockbacks cannot invalidate later casts. */
+const WAVE2_CHAMPS = [
+  "ostra",
+  "garrow",
+  "tarq",
+  "corvan",
+  "quill",
+  "yarrow",
+  "teodric",
+  "tavi",
+  "ves",
+  "fenwick",
+] as const;
+
+/** Force Q/W/R for a single mid-lane caster so gallery never lands on 0/0. */
+function wave2SoloCasts(team: "blue" | "red", champ: string) {
+  const id = `${team}:mid` as import("@sim/types").UnitId;
+  const foe = (team === "blue" ? "red:mid" : "blue:mid") as import("@sim/types").UnitId;
+  const ally = `${team}:adc` as import("@sim/types").UnitId;
+  const aimX = 14;
+  // Ally-target W (Ostra peel / Ves / Fenwick self); everyone else aims the foe.
+  const allyW = champ === "ostra" || champ === "ves" || champ === "fenwick";
+  const wTarget = champ === "ostra" ? ally : allyW ? id : foe;
+  // Keep caster planted: Q then W then R, with a long gap so knockback settles
+  // and we still re-aim the same foe id (force_hit) at short range.
+  return [
+    { tick: 5, source_id: id, skill: "Q" as const, force_hit: true, aim_x: aimX, aim_y: 8, target_id: foe },
+    { tick: 50, source_id: id, skill: "W" as const, force_hit: true, aim_x: aimX, aim_y: 8, target_id: wTarget },
+    { tick: 95, source_id: id, skill: "R" as const, force_hit: true, aim_x: aimX, aim_y: 8, target_id: foe },
+  ];
+}
 
 interface Cast {
   engine: ReplayEngine;
@@ -35,7 +71,93 @@ function buildEngines(assets: WatchAssets): ReplayEngine[] {
   const a = canonicalConfig(20261122);
   const b = canonicalConfig(20261125);
   b.blue = { ...b.blue, picks: EXTRA_BLUE.slice() };
-  return [a, b].map((c) => new ReplayEngine(runFromConfig(c).result.events, known));
+  const wave1 = WAVE1_MATCHES.map((picks, i) => {
+    const c = canonicalConfig(20261130 + i);
+    c.blue = { ...c.blue, picks: picks.slice() };
+    return c;
+  });
+  // Solo matches per champ × team so gallery / proof shots cover blue and red.
+  const wave2: import("@sim/types").MatchConfig[] = [];
+  let seed = 20261210;
+  for (const champ of WAVE2_CHAMPS) {
+    for (const team of ["blue", "red"] as const) {
+      const c = canonicalConfig(seed++);
+      const picks = ["huntress", "sedge", champ, "ysol", "saelo"];
+      if (team === "blue") c.blue = { ...c.blue, picks: picks.slice() };
+      else c.red = { ...c.red, picks: picks.slice() };
+      const mid = `${team}:mid` as import("@sim/types").UnitId;
+      const foe = (team === "blue" ? "red:mid" : "blue:mid") as import("@sim/types").UnitId;
+      const ally = `${team}:adc` as import("@sim/types").UnitId;
+      c.unit_overrides = {
+        [mid]: { champ, level: 7, spawn_shield_until: 0, x: 12.8, y: 8, auto_next_start_t: 999 },
+        [foe]: { level: 7, spawn_shield_until: 0, x: 14.0, y: 8, hp: 9000, auto_next_start_t: 999 },
+        [ally]: { level: 7, spawn_shield_until: 0, x: 12.0, y: 8.4, auto_next_start_t: 999 },
+      };
+      // Hold the dummy so Q knockbacks cannot walk them out of W/R range.
+      c.scripted_motor = {
+        [foe]: { waypoints: [{ x: 14, y: 8 }], hold_at_end: true },
+      };
+      c.scripted_casts = wave2SoloCasts(team, champ);
+      c.forced_clock_end = true;
+      c.constants = { ...(c.constants ?? {}), MATCH_T: 12 };
+      c.ai_enabled = false;
+      wave2.push(c);
+    }
+  }
+  // Fenwick R orientation proofs: lane-axis (E–W), across (N–S), diagonal.
+  // Separate matches so R CD does not block; gallery findCasts picks them up.
+  const fenwickOrients: Array<{ aimX: number; aimY: number }> = [
+    { aimX: 14.5, aimY: 8 }, // E–W aim → wall runs N–S
+    { aimX: 12.8, aimY: 10.2 }, // N–S aim → wall runs E–W
+    { aimX: 14.2, aimY: 9.6 }, // diagonal
+  ];
+  for (const o of fenwickOrients) {
+    const team = "blue" as const;
+    const c = canonicalConfig(seed++);
+    c.blue = {
+      ...c.blue,
+      picks: ["huntress", "sedge", "fenwick", "ysol", "saelo"],
+    };
+    const mid = `${team}:mid` as import("@sim/types").UnitId;
+    const foe = "red:mid" as import("@sim/types").UnitId;
+    c.unit_overrides = {
+      [mid]: {
+        champ: "fenwick",
+        level: 7,
+        spawn_shield_until: 0,
+        x: 12.8,
+        y: 8,
+        auto_next_start_t: 999,
+      },
+      [foe]: {
+        level: 7,
+        spawn_shield_until: 0,
+        x: o.aimX,
+        y: o.aimY,
+        hp: 9000,
+        auto_next_start_t: 999,
+      },
+    };
+    c.scripted_motor = {
+      [foe]: { waypoints: [{ x: o.aimX, y: o.aimY }], hold_at_end: true },
+    };
+    c.scripted_casts = [
+      {
+        tick: 20,
+        source_id: mid,
+        skill: "R",
+        force_hit: true,
+        aim_x: o.aimX,
+        aim_y: o.aimY,
+        target_id: foe,
+      },
+    ];
+    c.forced_clock_end = true;
+    c.constants = { ...(c.constants ?? {}), MATCH_T: 8 };
+    c.ai_enabled = false;
+    wave2.push(c);
+  }
+  return [a, b, ...wave1, ...wave2].map((c) => new ReplayEngine(runFromConfig(c).result.events, known));
 }
 
 /** Every cast of `champ:key` in both matches (autos: projectile spawns). */
@@ -79,6 +201,8 @@ function isolate(effects: MatchEffects, unitId: string): MatchEffects {
     ults: mine(effects.ults),
     killBursts: [],
     damageNums: [],
+    twoFaces: mine(effects.twoFaces),
+    skillStrips: effects.skillStrips.filter((x) => x.unitId === unitId),
   };
 }
 
@@ -89,10 +213,36 @@ function drawHitbox(ctx: CanvasRenderingContext2D, state: MatchViewState, meta: 
   ctx.lineWidth = 2;
   ctx.setLineDash([6, 4]);
   const at = (x: number, y: number) => [x * TILE_W, y * TILE_H] as const;
+  // Wall segment (Fenwick R): draw the same strip the sim registers / Watch draws.
+  if (meta.wallSegment) {
+    for (const s of state.effects.skillStrips) {
+      if (s.unitId !== unitId || s.slug !== "fenwick-reed-curtain") continue;
+      if (state.t < s.startedAt || state.t >= s.endsAt) continue;
+      if (s.wallX0 == null || s.wallY0 == null || s.wallX1 == null || s.wallY1 == null) continue;
+      const [x0, y0] = at(s.wallX0, s.wallY0);
+      const [x1, y1] = at(s.wallX1, s.wallY1);
+      const dx = x1 - x0;
+      const dy = y1 - y0;
+      const len = Math.hypot(dx, dy) || 1;
+      const half = ((s.wallThickness ?? meta.wallSegment.thickness) / 2) * Math.min(TILE_W, TILE_H);
+      const ox = (-dy / len) * half;
+      const oy = (dx / len) * half;
+      ctx.beginPath();
+      ctx.moveTo(x0 + ox, y0 + oy);
+      ctx.lineTo(x1 + ox, y1 + oy);
+      ctx.lineTo(x1 - ox, y1 - oy);
+      ctx.lineTo(x0 - ox, y0 - oy);
+      ctx.closePath();
+      ctx.stroke();
+    }
+  }
   for (const tl of state.effects.telegraphs) {
     if (tl.unitId !== unitId || state.t < tl.startedAt || state.t >= tl.endsAt + 0.6) continue;
     const caster = state.units[tl.unitId];
-    if (meta.radius > 0) {
+    if (meta.wallSegment) {
+      // Segment hitbox drawn from the live strip above; skip circle/line fallback.
+      continue;
+    } else if (meta.radius > 0) {
       const [cx, cy] = at(tl.aimX, tl.aimY);
       ctx.beginPath();
       ctx.ellipse(cx, cy, meta.radius * TILE_W, meta.radius * TILE_H, 0, 0, Math.PI * 2);
@@ -135,7 +285,8 @@ export function VfxGallery() {
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(0.5);
   const [only, setOnly] = useState(true);
-  const [hitbox, setHitbox] = useState(true);
+  /** Debug kit hitbox — off by default so gallery matches shipped Watch. */
+  const [hitbox, setHitbox] = useState(false);
   const [rel, setRel] = useState(0); // seconds since window start
   const [, bump] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);

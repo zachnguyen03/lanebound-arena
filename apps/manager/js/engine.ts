@@ -141,7 +141,12 @@ export function rate(players: Line[], winner: number, duration: number) {
 export function runFull(teamA: EngineTeam, teamB: EngineTeam, seed: number, opts: Opts = {}) {
   const config = matchConfig(teamA, teamB, seed, opts);
   const r = simulate(config), st = r.state;
-  const idx = (uid: unknown) => { const [team, slot] = String(uid).split(":"); return (team === "red" ? 5 : 0) + SLOTS.indexOf(slot as (typeof SLOTS)[number]); };
+  const idx = (uid: unknown) => {
+    const [team, slot] = String(uid).split(":");
+    const si = SLOTS.indexOf(slot as (typeof SLOTS)[number]);
+    if (si < 0 || (team !== "blue" && team !== "red")) return -1; // decoys / non-roster
+    return (team === "red" ? 5 : 0) + si;
+  };
   const sideOf = (team: unknown) => (team === "red" ? 1 : 0);
   const players: Line[] = [teamA, teamB].flatMap((t, side) => t.lineup.map((p, i) => ({
     pid: p.id, name: p.name, side, role: ROLES[i]!, champ: p.champ, level: st.units[side * 5 + i]?.level ?? 1,
@@ -154,18 +159,38 @@ export function runFull(teamA: EngineTeam, teamB: EngineTeam, seed: number, opts
   for (const e of r.events) {
     const t = Math.round(e.t * 10) / 10;
     switch (e.type) {
-      case "hit": { const dm = Number(e.mitigated) || 0; players[idx(e.source_id)]!.dmg += dm; players[idx(e.target_id)]!.taken += dm; break; }
-      case "heal": players[idx(e.source_id)]!.heal += Number(e.applied) || 0; break;
-      case "respawn": dead[idx(e.unit_id)] = false; break;
+      case "hit": {
+        const dm = Number(e.mitigated) || 0;
+        const si = idx(e.source_id), ti = idx(e.target_id);
+        if (si >= 0) players[si]!.dmg += dm;
+        if (ti >= 0) players[ti]!.taken += dm;
+        break;
+      }
+      case "heal": {
+        const si = idx(e.source_id);
+        if (si >= 0) players[si]!.heal += Number(e.applied) || 0;
+        break;
+      }
+      case "respawn": {
+        const i = idx(e.unit_id);
+        if (i >= 0) dead[i] = false;
+        break;
+      }
       case "death": {
-        const v = idx(e.unit_id), vs = v < 5 ? 0 : 1;
+        const v = idx(e.unit_id);
+        if (v < 0) break; // decoy / non-roster
+        const vs = v < 5 ? 0 : 1;
         players[v]!.d++; dead[v] = true;
         if (!e.killer_id) { events.push({ t, type: "death", side: vs, v: players[v]!.pid }); streak[v] = 0; break; }
-        const k = idx(e.killer_id), side = 1 - vs, as = ((e.assists as string[]) ?? []).map(idx).filter((i) => i !== k);
-        players[k]!.k++; for (const i of as) players[i]!.a++;
-        events.push({ t, type: "kill", side, k: players[k]!.pid, v: players[v]!.pid, a: as.map((i) => players[i]!.pid), kc: players[k]!.champ, vc: players[v]!.champ,
-          fb: kills[0]! + kills[1]! === 0, shutdown: streak[v] >= 3, streak: ++streak[k] });
-        kills[side]!++; streak[v] = 0;
+        const k = idx(e.killer_id), side = 1 - vs, as = ((e.assists as string[]) ?? []).map(idx).filter((i) => i >= 0 && i !== k);
+        if (k >= 0) players[k]!.k++;
+        for (const i of as) players[i]!.a++;
+        if (k >= 0) {
+          events.push({ t, type: "kill", side, k: players[k]!.pid, v: players[v]!.pid, a: as.map((i) => players[i]!.pid), kc: players[k]!.champ, vc: players[v]!.champ,
+            fb: kills[0]! + kills[1]! === 0, shutdown: streak[v] >= 3, streak: ++streak[k] });
+          kills[side]!++;
+        }
+        streak[v] = 0;
         if (dead.slice(vs * 5, vs * 5 + 5).every(Boolean)) events.push({ t, type: "ace", side });
         break;
       }
@@ -173,20 +198,40 @@ export function runFull(teamA: EngineTeam, teamB: EngineTeam, seed: number, opts
       case "zone_tick": point(sideOf(e.team), "obj", t); events.push({ t, type: "majority", side: sideOf(e.team) }); break;
       case "claim_award": point(sideOf(e.team), "obj", t); events.push({ t, type: "claim", side: sideOf(e.team) }); break;
       case "point_capture": caps[sideOf(e.team)]!++; events.push({ t, type: "capture", side: sideOf(e.team), point: e.point }); break;
-      case "spree": players[idx(e.unit_id)]!.sp++; break;
-      case "shutdown": players[idx(e.killer_id)]!.sd++; point(sideOf(String(e.killer_id).split(":")[0]), "kills", t); break;
+      case "spree": {
+        const i = idx(e.unit_id);
+        if (i >= 0) players[i]!.sp++;
+        break;
+      }
+      case "shutdown": {
+        const k = idx(e.killer_id);
+        if (k >= 0) players[k]!.sd++;
+        point(sideOf(String(e.killer_id).split(":")[0]), "kills", t);
+        break;
+      }
       case "sweep": sweeps[sideOf(e.team)]!++; point(sideOf(e.team), "obj", t); events.push({ t, type: "sweep", side: sideOf(e.team) }); break;
       case "anchor_start": anchored[String(e.unit_id)] = e.t; break;
-      case "anchor_end": players[idx(e.unit_id)]!.anc += e.t - (anchored[String(e.unit_id)] ?? e.t); delete anchored[String(e.unit_id)]; break;
+      case "anchor_end": {
+        const i = idx(e.unit_id);
+        if (i >= 0) players[i]!.anc += e.t - (anchored[String(e.unit_id)] ?? e.t);
+        delete anchored[String(e.unit_id)];
+        break;
+      }
       case "card_fire": {
         const side = sideOf(e.team);
-        events.push({ t, type: "card", side, id: e.card_id, pid: players[idx(e.owner)]!.pid, ...(e.score ? { score: e.score } : {}) });
+        const oi = idx(e.owner);
+        if (oi >= 0) {
+          events.push({ t, type: "card", side, id: e.card_id, pid: players[oi]!.pid, ...(e.score ? { score: e.score } : {}) });
+        }
         for (let i = 0; i < Number(e.score ?? 0); i++) point(side, "obj", t);
         break;
       }
     }
   }
-  for (const [u, t0] of Object.entries(anchored)) players[idx(u)]!.anc += st.t - t0;
+  for (const [u, t0] of Object.entries(anchored)) {
+    const i = idx(u);
+    if (i >= 0) players[i]!.anc += st.t - t0;
+  }
   for (const x of players) for (const f of ["dmg", "taken", "heal", "anc"] as const) x[f] = Math.round(x[f]);
   const winner = st.winner === "red" ? 1 : st.winner === "blue" ? 0 : st.score_red > st.score_blue ? 1 : 0;
   const duration = Math.round(st.t * 10) / 10, mvp = rate(players, winner, duration);

@@ -1,0 +1,530 @@
+{
+ "effect": "Tailwind (W)",
+ "champion": "Ves",
+ "slug": "ves-tailwind",
+ "kind": "ally-target",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Ally-targeted, range 6.5 (143 px at 1x). Ground anchor = Ves foot, the ally to the right (engine rotates / scales). Wind-up 5x28 ms: chimes shimmer on the crook (air) + dashed team ring under the ally. Lands on tick 2 (200 ms): a ribbon of wind (2 px sky-wash, gapped) from Ves to the ally and a pale gust ring round it = heal + basic dispel (never a green cross, no cream: nothing is hit). Then ves-haste on the ally for 2.5 s (ticks 2-26).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "ves-tailwind-ground-blue-1x.png",
+    "red": "ves-tailwind-ground-red-1x.png"
+   },
+   "cell": [
+    167,
+    28
+   ],
+   "anchor": [
+    10,
+    16
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      167,
+      28
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      169,
+      1,
+      167,
+      28
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      337,
+      1,
+      167,
+      28
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      505,
+      1,
+      167,
+      28
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      673,
+      1,
+      167,
+      28
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      841,
+      1,
+      167,
+      28
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      1009,
+      1,
+      167,
+      28
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      1177,
+      1,
+      167,
+      28
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      1345,
+      1,
+      167,
+      28
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      1513,
+      1,
+      167,
+      28
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      1681,
+      1,
+      167,
+      28
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      1849,
+      1,
+      167,
+      28
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      2017,
+      1,
+      167,
+      28
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      2185,
+      1,
+      167,
+      28
+     ],
+     "ms": 200,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      2353,
+      1,
+      167,
+      28
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 15,
+     "phase": "linger",
+     "phase_i": 3,
+     "rect": [
+      2521,
+      1,
+      167,
+      28
+     ],
+     "ms": 150,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1420
+  },
+  "air": {
+   "files": {
+    "blue": "ves-tailwind-air-blue-1x.png",
+    "red": "ves-tailwind-air-red-1x.png"
+   },
+   "cell": [
+    26,
+    30
+   ],
+   "anchor": [
+    13,
+    26
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "windup",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      26,
+      30
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 1,
+     "phase": "windup",
+     "phase_i": 1,
+     "rect": [
+      28,
+      1,
+      26,
+      30
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 2,
+     "phase": "windup",
+     "phase_i": 2,
+     "rect": [
+      55,
+      1,
+      26,
+      30
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 3,
+     "phase": "windup",
+     "phase_i": 3,
+     "rect": [
+      82,
+      1,
+      26,
+      30
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 4,
+     "phase": "windup",
+     "phase_i": 4,
+     "rect": [
+      109,
+      1,
+      26,
+      30
+     ],
+     "ms": 28,
+     "hit": false,
+     "loop": true
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      136,
+      1,
+      26,
+      30
+     ],
+     "ms": 60,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 6,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      163,
+      1,
+      26,
+      30
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 7,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      190,
+      1,
+      26,
+      30
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 8,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      217,
+      1,
+      26,
+      30
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 9,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      244,
+      1,
+      26,
+      30
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 10,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      271,
+      1,
+      26,
+      30
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 11,
+     "phase": "impact",
+     "phase_i": 6,
+     "rect": [
+      298,
+      1,
+      26,
+      30
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 12,
+     "phase": "linger",
+     "phase_i": 0,
+     "rect": [
+      325,
+      1,
+      26,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 13,
+     "phase": "linger",
+     "phase_i": 1,
+     "rect": [
+      352,
+      1,
+      26,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 14,
+     "phase": "linger",
+     "phase_i": 2,
+     "rect": [
+      379,
+      1,
+      26,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 1020
+  }
+ },
+ "template": {
+  "windup_ms": 28,
+  "windup_frames": 5,
+  "windup_loops": true,
+  "impact_ms": [
+   60,
+   100,
+   80,
+   80,
+   80,
+   90,
+   90
+  ],
+  "hit_frame": "impact f1",
+  "hit_ms_from_cast": 200,
+  "hit_tick": 2,
+  "ground_linger_ms": [
+   200,
+   200,
+   150,
+   150
+  ],
+  "air_linger_ms": [
+   100,
+   100,
+   100
+  ]
+ },
+ "mechanics": {
+  "shape": "ally-target",
+  "range_tiles": 6.5,
+  "land_tick": 2,
+  "haste": 0.35,
+  "haste_ticks": [
+   2,
+   26
+  ],
+  "dispel": "basic"
+ }
+}

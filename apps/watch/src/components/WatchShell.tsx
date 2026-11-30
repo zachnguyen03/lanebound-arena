@@ -47,6 +47,7 @@ import { KillFeed } from "./KillFeed";
 import { LogLoader } from "./LogLoader";
 import { MatchSetup } from "./MatchSetup";
 import { TeamRail } from "./TeamRail";
+import { publicUrl } from "@watch/lib/public-url";
 import { TopBar } from "./TopBar";
 import { TransportBar } from "./TransportBar";
 
@@ -54,7 +55,7 @@ type LoadPhase = "boot" | "empty" | "loading" | "ready" | "error";
 /** 1080: column push + stage shift. 720: modal over dimmed stage. */
 type DrawerMode = "push" | "modal";
 
-const SAMPLE_URL = "/samples/seed-20261122.jsonl";
+const SAMPLE_URL = publicUrl("/samples/seed-20261122.jsonl");
 
 function useViewport() {
   const [size, setSize] = useState(() => ({

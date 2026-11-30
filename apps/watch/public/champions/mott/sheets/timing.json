@@ -1,0 +1,134 @@
+{
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "order": [
+  "idle",
+  "walk",
+  "attack",
+  "pounce",
+  "rake",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 125,
+   "fps": 8,
+   "loop": true,
+   "note": "reed tips flutter, dead lantern sways on its chain"
+  },
+  "walk": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": true,
+   "note": "low knuckle crawl: long arm and rear limb alternate, mound bobs 1 px, lantern lags"
+  },
+  "attack": {
+   "n": 6,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    83,
+    83,
+    83,
+    83
+   ],
+   "note": "bite + low claw swipe; hit on f2 = 200 ms = tick 2 (melee, range 1.5)"
+  },
+  "pounce": {
+   "n": 8,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "hit": 4,
+   "frame_ms": [
+    50,
+    50,
+    50,
+    50,
+    90,
+    90,
+    90,
+    90
+   ],
+   "delivery": "dash",
+   "dash": [
+    2,
+    3
+   ],
+   "note": "Q Pounce: 0.12 s cast -> tick 2 (200 ms; dash travel counts 0). f0-f1 crouch, leap f2-f3 (engine moves the unit up to 4.5 tiles inside the 200 ms), contact f4 = 200 ms"
+  },
+  "rake": {
+   "n": 8,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "hit": 4,
+   "frame_ms": [
+    50,
+    50,
+    50,
+    50,
+    90,
+    90,
+    90,
+    90
+   ],
+   "note": "W Rake: 0.15 s cast -> tick 2; rake lands on f4 = 200 ms (circle r1.4 at range 1.8)"
+  },
+  "ult": {
+   "n": 12,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 6,
+   "frame_ms": [
+    80,
+    80,
+    80,
+    60,
+    50,
+    50,
+    100,
+    60,
+    60,
+    100,
+    100,
+    100
+   ],
+   "delivery": "dash",
+   "dash": [
+    4,
+    5
+   ],
+   "note": "R Lights Out: hit on sim tick 4 = 400 ms (spec 9.4.1: dash travel counts 0, lead_ticks = ceil(0.4 x 10) = 4). Crouch f0-f3 (0-300 ms, lantern hoisted); leap f4-f5 (300-400 ms, engine moves up to 5.5 tiles inside the windup); f6 = contact at 400 ms: jaw clamps the lantern shut, damage + silence 1.0 s land on the first ms of f6"
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "note": "recoil 1 px, white flash on f1"
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "note": "mound sinks into the floor, lantern drops dark; last frame holds"
+  }
+ }
+}

@@ -156,7 +156,7 @@ const STATUS_KEYS: Record<string, string[]> = {
   stun: ["stun-plate"],
   knockup: ["stun-plate"],
   slow: ["slow", "slow-plate"],
-  root: ["root", "leash-plate"],
+  root: ["root-plate", "root", "leash-plate"],
   silence: ["silence-plate"],
   taunt: ["taunt-plate"],
   shield: ["sluice-ward", "ward-bubble"],

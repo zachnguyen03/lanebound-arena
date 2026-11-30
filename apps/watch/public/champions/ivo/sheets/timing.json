@@ -1,0 +1,125 @@
+{
+ "cell": [
+  18,
+  24
+ ],
+ "anchor": [
+  9,
+  23
+ ],
+ "order": [
+  "idle",
+  "walk",
+  "attack",
+  "cut",
+  "feint",
+  "ult",
+  "hit",
+  "death"
+ ],
+ "timing": {
+  "idle": {
+   "n": 4,
+   "ms": 140,
+   "fps": 7,
+   "loop": true,
+   "note": "breath 1 px; cloak swept back, chest blade up, low blade down"
+  },
+  "walk": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": true,
+   "note": "light courier stride, cloak hem steady"
+  },
+  "attack": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 2,
+   "frame_ms": [
+    100,
+    100,
+    83,
+    83,
+    100,
+    100
+   ],
+   "note": "two-blade slash; hit f2 = 200 ms = tick 2 (melee 1.6)"
+  },
+  "cut": {
+   "n": 6,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 3,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    90,
+    90,
+    120
+   ],
+   "note": "Q Double Cut: 0.25 s cast -> ceil(2.5) = tick 3 (300 ms). f0-f2 blades crossed at the chest; f3 both blades sweep the 70 deg cone"
+  },
+  "feint": {
+   "n": 8,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "hit": 4,
+   "frame_ms": [
+    50,
+    50,
+    50,
+    50,
+    90,
+    90,
+    90,
+    90
+   ],
+   "delivery": "dash",
+   "dash": [
+    2,
+    3
+   ],
+   "note": "W Feint Step: 0.15 s cast -> tick 2 (200 ms; dash travel counts 0). f0-f1 feint back, dash f2-f3 (engine moves up to 4.5 tiles inside the 200 ms), thrust lands f4 = 200 ms; slow 30% 1.0 s"
+  },
+  "ult": {
+   "n": 9,
+   "ms": 100,
+   "fps": 10,
+   "loop": false,
+   "hit": 5,
+   "frame_ms": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    150
+   ],
+   "delivery": "swap",
+   "note": "R Turncoat: 0.45 s cast -> ceil(4.5) = tick 5 (500 ms). f0-f4 blade pointed at the target + hem pinched up (the breakable tell); f5 = swap on the hit tick (travel 0): Ivo is drawn on the target tile from f5, the target on his old tile, rooted 0.9 s; f6-f8 blades low (exposed). Two Faces overlay starts on the same tick"
+  },
+  "hit": {
+   "n": 3,
+   "ms": 83,
+   "fps": 12,
+   "loop": false,
+   "note": "recoil, flash f1"
+  },
+  "death": {
+   "n": 8,
+   "ms": 125,
+   "fps": 8,
+   "loop": false,
+   "note": "kneels, cloak folds over, blades drop; last frame holds"
+  }
+ }
+}

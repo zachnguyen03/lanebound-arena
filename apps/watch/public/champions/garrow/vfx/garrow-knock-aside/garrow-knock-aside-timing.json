@@ -1,0 +1,82 @@
+{
+ "effect": "Breach knock-aside (R)",
+ "champion": "Garrow",
+ "slug": "garrow-knock-aside",
+ "kind": "cc-move",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Knock-aside 1.5 tiles perpendicular to the Breach path: streak + 2-3 chevrons, 3 frames. Drawn for an upward push; flip vertically for downward. Anchor = unit foot at its NEW position (streak trails back toward the path).",
+ "layers": {
+  "air": {
+   "files": {
+    "blue": "garrow-knock-aside-air-blue-1x.png",
+    "red": "garrow-knock-aside-air-red-1x.png"
+   },
+   "cell": [
+    14,
+    40
+   ],
+   "anchor": [
+    7,
+    6
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "impact",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      14,
+      40
+     ],
+     "ms": 100,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "impact",
+     "phase_i": 1,
+     "rect": [
+      16,
+      1,
+      14,
+      40
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "impact",
+     "phase_i": 2,
+     "rect": [
+      31,
+      1,
+      14,
+      40
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 300
+  }
+ }
+}

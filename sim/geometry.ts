@@ -44,6 +44,27 @@ export function sinHalfForAngle(angleDeg: number): number {
   return SIN_HALF_ANGLE[angleDeg] ?? SIN_HALF_ANGLE[nearestAngleKey(angleDeg)]!;
 }
 
+/** Closest point on segment AB to point P. */
+export function closestPointOnSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): { x: number; y: number } {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const apx = px - ax;
+  const apy = py - ay;
+  const ab2 = abx * abx + aby * aby;
+  if (ab2 <= 1e-18) return { x: ax, y: ay };
+  let t = (apx * abx + apy * aby) / ab2;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  return { x: ax + abx * t, y: ay + aby * t };
+}
+
 /** Distance from point P to segment AB. */
 export function distPointToSegment(
   px: number,
@@ -53,18 +74,8 @@ export function distPointToSegment(
   bx: number,
   by: number,
 ): number {
-  const abx = bx - ax;
-  const aby = by - ay;
-  const apx = px - ax;
-  const apy = py - ay;
-  const ab2 = abx * abx + aby * aby;
-  if (ab2 <= 1e-18) return hypot(apx, apy);
-  let t = (apx * abx + apy * aby) / ab2;
-  if (t < 0) t = 0;
-  else if (t > 1) t = 1;
-  const qx = ax + abx * t;
-  const qy = ay + aby * t;
-  return hypot(px - qx, py - qy);
+  const q = closestPointOnSegment(px, py, ax, ay, bx, by);
+  return hypot(px - q.x, py - q.y);
 }
 
 export function circleHitsUnit(

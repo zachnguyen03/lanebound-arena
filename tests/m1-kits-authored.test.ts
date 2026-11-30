@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CHAMPION_IDS } from "../data/champions/defs.js";
 import { KIT_IDS, KITS } from "../data/champions/kits.js";
 
-describe("M1 authored kits present for all 14", () => {
+describe("M1 authored kits present for all champions", () => {
   it("KIT_IDS matches CHAMPION_IDS", () => {
     expect([...KIT_IDS].sort()).toEqual([...CHAMPION_IDS].sort());
   });

@@ -1,0 +1,230 @@
+{
+ "effect": "Thornlash (Q)",
+ "champion": "Wenna",
+ "slug": "wenna-thornlash",
+ "kind": "line",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Line 6.5 x 0.5 (143 px at 1x), stops at the first enemy (engine crops at the hit x and rotates). 0.3 s cast: f0-f2 aim dashes; f3 = hit on tick 3 (300 ms, line travel 0): a thorn vine whips out along the line and cracks at the target; f4-f5 the vine pulls back. Then ONE of: wenna-thornlash-root (root 0.8 s, if the target stands within 2.5 tiles of any of Wenna's allies at the hit tick) or wenna-thornlash-slow (slow 35% 1.2 s otherwise). The line itself is identical in both cases.",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "wenna-thornlash-ground-blue-1x.png",
+    "red": "wenna-thornlash-ground-red-1x.png"
+   },
+   "cell": [
+    167,
+    22
+   ],
+   "anchor": [
+    8,
+    11
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "aim",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      167,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "aim",
+     "phase_i": 1,
+     "rect": [
+      169,
+      1,
+      167,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "aim",
+     "phase_i": 2,
+     "rect": [
+      337,
+      1,
+      167,
+      22
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      505,
+      1,
+      167,
+      22
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      673,
+      1,
+      167,
+      22
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      841,
+      1,
+      167,
+      22
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 600
+  },
+  "air": {
+   "files": {
+    "blue": "wenna-thornlash-air-blue-1x.png",
+    "red": "wenna-thornlash-air-red-1x.png"
+   },
+   "cell": [
+    167,
+    30
+   ],
+   "anchor": [
+    8,
+    29
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "aim",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      167,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "aim",
+     "phase_i": 1,
+     "rect": [
+      169,
+      1,
+      167,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "aim",
+     "phase_i": 2,
+     "rect": [
+      337,
+      1,
+      167,
+      30
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "impact",
+     "phase_i": 3,
+     "rect": [
+      505,
+      1,
+      167,
+      30
+     ],
+     "ms": 90,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "impact",
+     "phase_i": 4,
+     "rect": [
+      673,
+      1,
+      167,
+      30
+     ],
+     "ms": 90,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "impact",
+     "phase_i": 5,
+     "rect": [
+      841,
+      1,
+      167,
+      30
+     ],
+     "ms": 120,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 600
+  }
+ },
+ "hit_ms": 300,
+ "sim_tick": 3,
+ "branch": {
+  "rule": "at the hit tick: target within 2.5 tiles of a Wenna ally -> root 0.8 s (wenna-thornlash-root + vfx/root-plate.png); else slow 35% 1.2 s (wenna-thornlash-slow + existing slow plate)"
+ }
+}

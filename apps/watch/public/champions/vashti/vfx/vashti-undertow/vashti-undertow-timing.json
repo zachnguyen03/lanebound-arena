@@ -1,0 +1,225 @@
+{
+ "effect": "Undertow (P)",
+ "champion": "Vashti",
+ "slug": "vashti-undertow",
+ "kind": "self-pulse",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Normal (8% heal): three thin rivulets and one ring. Plays at Vashti's feet on each damaging skill hit (anchor = her foot). Silt water pulls in, the team-core ring closes at her feet, two droplets rise. No green, no cross, smaller than Floodgate. Starts on the skill-hit tick; heal ring pops on f3 at +100 ms (next sim tick).",
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "vashti-undertow-ground-blue-1x.png",
+    "red": "vashti-undertow-ground-red-1x.png"
+   },
+   "cell": [
+    48,
+    24
+   ],
+   "anchor": [
+    24,
+    12
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "pull",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      48,
+      24
+     ],
+     "ms": 30,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "pull",
+     "phase_i": 1,
+     "rect": [
+      50,
+      1,
+      48,
+      24
+     ],
+     "ms": 30,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "pull",
+     "phase_i": 2,
+     "rect": [
+      99,
+      1,
+      48,
+      24
+     ],
+     "ms": 40,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "heal",
+     "phase_i": 0,
+     "rect": [
+      148,
+      1,
+      48,
+      24
+     ],
+     "ms": 80,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "heal",
+     "phase_i": 1,
+     "rect": [
+      197,
+      1,
+      48,
+      24
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "heal",
+     "phase_i": 2,
+     "rect": [
+      246,
+      1,
+      48,
+      24
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 360
+  },
+  "air": {
+   "files": {
+    "blue": "vashti-undertow-air-blue-1x.png",
+    "red": "vashti-undertow-air-red-1x.png"
+   },
+   "cell": [
+    20,
+    32
+   ],
+   "anchor": [
+    10,
+    31
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "pull",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      20,
+      32
+     ],
+     "ms": 30,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "pull",
+     "phase_i": 1,
+     "rect": [
+      22,
+      1,
+      20,
+      32
+     ],
+     "ms": 30,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "pull",
+     "phase_i": 2,
+     "rect": [
+      43,
+      1,
+      20,
+      32
+     ],
+     "ms": 40,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "heal",
+     "phase_i": 0,
+     "rect": [
+      64,
+      1,
+      20,
+      32
+     ],
+     "ms": 80,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 4,
+     "phase": "heal",
+     "phase_i": 1,
+     "rect": [
+      85,
+      1,
+      20,
+      32
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 5,
+     "phase": "heal",
+     "phase_i": 2,
+     "rect": [
+      106,
+      1,
+      20,
+      32
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 360
+  }
+ }
+}

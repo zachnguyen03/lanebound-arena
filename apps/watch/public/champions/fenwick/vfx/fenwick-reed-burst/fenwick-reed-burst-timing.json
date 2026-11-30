@@ -1,0 +1,96 @@
+{
+ "effect": "Reed Curtain absorb (R)",
+ "champion": "Fenwick",
+ "slug": "fenwick-reed-burst",
+ "kind": "event",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "team_swap": {
+  "blue": {
+   "dk": "#245CB4",
+   "mid": "#4DA3FF",
+   "lt": "#A0CCFF"
+  },
+  "red": {
+   "dk": "#A8204A",
+   "mid": "#F5477A",
+   "lt": "#FF96B0"
+  }
+ },
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "On the curtain face where an enemy line skillshot stops or a targeted missile / ranged auto is absorbed: reed splinters + two marsh-light pips thrown back toward the shooter (air, anchor = the hit point on the face; drawn for a shot from the left). Nothing plays for things the curtain does not block (units, dashes, cones, circle lands, melee, allied shots).",
+ "layers": {
+  "air": {
+   "files": {
+    "blue": "fenwick-reed-burst-air-blue-1x.png",
+    "red": "fenwick-reed-burst-air-red-1x.png"
+   },
+   "cell": [
+    24,
+    26
+   ],
+   "anchor": [
+    12,
+    22
+   ],
+   "frames": [
+    {
+     "i": 0,
+     "phase": "run",
+     "phase_i": 0,
+     "rect": [
+      1,
+      1,
+      24,
+      26
+     ],
+     "ms": 60,
+     "hit": true,
+     "loop": false
+    },
+    {
+     "i": 1,
+     "phase": "run",
+     "phase_i": 1,
+     "rect": [
+      26,
+      1,
+      24,
+      26
+     ],
+     "ms": 100,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 2,
+     "phase": "run",
+     "phase_i": 2,
+     "rect": [
+      51,
+      1,
+      24,
+      26
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    },
+    {
+     "i": 3,
+     "phase": "run",
+     "phase_i": 3,
+     "rect": [
+      76,
+      1,
+      24,
+      26
+     ],
+     "ms": 80,
+     "hit": false,
+     "loop": false
+    }
+   ],
+   "total_ms": 320
+  }
+ }
+}

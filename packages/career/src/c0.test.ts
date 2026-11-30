@@ -169,7 +169,14 @@ describe("C0 fake runner and stand-in world", () => {
       potential: 77,
       shippable: false,
     });
-    expect(first.mastery).toEqual({ brannoch: 80, rhedan: 60 });
+    expect(first.mastery).toEqual({
+      brannoch: 80,
+      garrow: 60,
+      ivo: 60,
+      rhedan: 60,
+      teodric: 60,
+      vashti: 60,
+    });
     expect(world.contracts[0]).toMatchObject({ player_id: "standin-1", opening_years: 4, years_left: 4, wage: 138 });
     const wages = world.contracts.map((contract) => contract.wage);
     expect(Math.min(...wages)).toBe(31);
