@@ -1,4 +1,4 @@
-import { arenaCard, dismissCoach, draftPreview, latestMap, loadoutReport, playNextMap, setLoadout, setPreset, skipSeries, winsTarget, ARENA_CARDS, type CareerSession } from "@lanebound/career";
+import { arenaCard, dismissCoach, draftPreview, isWave2Card, latestMap, loadoutReport, playNextMap, setLoadout, setPreset, skipSeries, winsTarget, ARENA_CARDS, type CareerSession } from "@lanebound/career";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "./ui/button";
 
@@ -383,21 +383,29 @@ function Recap({ session, mapLabel }: { session: CareerSession; mapLabel: string
           </tbody>
         </table>
       </div>
-      {map.cards.some((card) => card.outcome === "fired" && card.side === "blue") ? (
+      {map.cards.some((card) => card.outcome === "fired" && card.side === humanSide) ? (
         <div className="card-toasts" data-testid="card-toasts">
           {map.cards
-            .filter((card) => card.outcome === "fired" && card.side === "blue")
-            .map((card, index) => (
+            .filter((card) => card.outcome === "fired" && card.side === humanSide)
+            .map((card, index) => {
+              const def = arenaCard(card.card_id);
+              const toast = def?.toast ?? def?.then ?? card.card_id;
+              return (
               <figure key={`${card.card_id}-toast-${index}`} className="card-toast">
-                <img
-                  src={`/cards/arena/toast/${card.card_id}-1080.png`}
-                  alt={arenaCard(card.card_id)?.toast ?? card.card_id}
-                  width={420}
-                  height={72}
-                />
-                <figcaption>{arenaCard(card.card_id)?.toast}</figcaption>
+                {isWave2Card(card.card_id) ? (
+                  <img
+                    src={`/cards/arena/toast/${card.card_id}-1080.png`}
+                    alt={toast}
+                    width={420}
+                    height={72}
+                  />
+                ) : (
+                  <img src={`/cards/arena/small/${card.card_id}.png`} alt="" width={60} height={84} />
+                )}
+                <figcaption>{toast}</figcaption>
               </figure>
-            ))}
+              );
+            })}
         </div>
       ) : null}
     </section>
