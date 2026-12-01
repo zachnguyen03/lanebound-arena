@@ -170,8 +170,14 @@ export function runFull(teamA: EngineTeam, teamB: EngineTeam, seed: number, opts
         break;
       }
       case "takedown_score": point(sideOf(e.team), "kills", t); break;
-      case "zone_tick": point(sideOf(e.team), "obj", t); events.push({ t, type: "majority", side: sideOf(e.team) }); break;
-      case "claim_award": point(sideOf(e.team), "obj", t); events.push({ t, type: "claim", side: sideOf(e.team) }); break;
+      case "zone_tick":
+      case "claim_award": {
+        const side = sideOf(e.team);
+        const n = 1 + Math.round(Number(e.score_bonus ?? 0));
+        for (let i = 0; i < n; i++) point(side, "obj", t);
+        events.push({ t, type: e.type === "zone_tick" ? "majority" : "claim", side });
+        break;
+      }
       case "point_capture": caps[sideOf(e.team)]!++; events.push({ t, type: "capture", side: sideOf(e.team), point: e.point }); break;
       case "spree": players[idx(e.unit_id)]!.sp++; break;
       case "shutdown": players[idx(e.killer_id)]!.sd++; point(sideOf(String(e.killer_id).split(":")[0]), "kills", t); break;

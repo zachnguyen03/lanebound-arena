@@ -207,7 +207,8 @@ export function winGain(c) {
 }
 
 // ---------- Sim spec ----------
-const scaleV = (e, m) => (e.v == null || e.stat === 'score' ? e : { ...e, v: +(e.v * m).toFixed(3) });
+// Score and next-score ticks stay unscaled (Anh: score unscaled; Second Act is +1 tick, not a %).
+const scaleV = (e, m) => (e.v == null || e.stat === 'score' || e.stat === 'next_score' ? e : { ...e, v: +(e.v * m).toFixed(3) });
 /** Held card -> rarity-scaled effects. */
 function scaled(c) {
   const d = CARDS[c.id], m = RARITY[d.signature ? 'signature' : c.rarity].mult;

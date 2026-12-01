@@ -45,7 +45,7 @@ for (const id of WAVE2) {
     const view = cardView({ id, rarity });
     const mult = RARITY[rarity].mult;
     for (const e of view.effects) {
-      if (e.v == null || e.stat === 'score') continue;
+      if (e.v == null || e.stat === 'score' || e.stat === 'next_score') continue;
       const base = CARDS[id].effects.find(x => x.stat === e.stat && x.target === e.target && (x.slot ?? null) === (e.slot ?? null));
       if (base?.v == null) continue;
       assert.equal(e.v, +(base.v * mult).toFixed(3), `${id} ${rarity} ${e.stat}`);
