@@ -24,8 +24,20 @@ export { tickContract, tickContracts } from "./contracts.js";
 export { fromDisplay, glickoDisplay, glickoSeries, glickoUpdate, initialGlicko, GLICKO_SCALE, GLICKO_TAU, type GlickoState } from "./glicko.js";
 export { PLAYOFF_BONUS, placementPoints, REGULAR_SEASON_POINTS, seasonPointTotal } from "./points.js";
 export { loadSave, runSeason, SAVE_FORMAT, saveJson, type CareerSave, type ClubState, type RankingSnapshot } from "./season.js";
-export { ARENA_CARDS, arenaCard, loadoutReport, type ArenaCard, type LoadoutReport } from "./cards.js";
 export {
+  ARENA_CARDS,
+  WAVE2_IDS,
+  arenaCard,
+  assertLoadout,
+  isWave2Card,
+  loadoutReport,
+  roleLockAllows,
+  roleLockSlots,
+  type ArenaCard,
+  type LoadoutReport,
+} from "./cards.js";
+export {
+  assignHolders,
   advanceSeason,
   chooseSignature,
   dismissCoach,
@@ -38,6 +50,13 @@ export {
   skipSeries,
   type DraftSlot,
 } from "./play.js";
+export {
+  WAVE2_SPECS,
+  evaluateWave2,
+  mixedCompanyQualifies,
+  CAREER_CLAIM_WINDOW_GAP,
+  type Wave2Id,
+} from "./wave2-rules.js";
 export {
   parseSession,
   SESSION_VERSION,

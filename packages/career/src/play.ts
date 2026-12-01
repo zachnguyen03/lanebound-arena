@@ -6,7 +6,7 @@ import {
   type SeriesResult,
   type TacticPreset,
 } from "@lanebound/match-contract";
-import { assertLoadout } from "./cards.js";
+import { arenaCard, assertLoadout, roleLockAllows } from "./cards.js";
 import { generateFakeMatch } from "./fake.js";
 import { selectPicks, tacticsFor, toContractPlayer } from "./lineup.js";
 import { gameSeed, seriesSeed } from "./rng.js";
@@ -23,6 +23,18 @@ import { openingWorld, selectStarters, type CareerPlayer } from "./world.js";
 
 function locked(session: CareerSession): void {
   if (session.open_games.length > 0) throw new Error("career save rejected: series is locked");
+}
+
+/** Assign holders with role-lock OR semantics. Prefer an unlocked starter; fall back by pick order. */
+export function assignHolders(cardIds: readonly string[], starters: readonly CareerPlayer[]): CardSlot[] {
+  const used = new Set<string>();
+  return cardIds.map((id, index) => {
+    const card = arenaCard(id);
+    const eligible = starters.filter((player) => roleLockAllows(card?.role, player.primary_slot) && !used.has(player.id));
+    const pick = eligible[0] ?? starters.find((player) => !used.has(player.id)) ?? starters[index] ?? starters[0]!;
+    used.add(pick.id);
+    return { id, holder_id: pick.id };
+  });
 }
 
 export function setPreset(session: CareerSession, preset: TacticPreset): CareerSession {
@@ -42,13 +54,18 @@ export function setLoadout(
   if (holderIds && holderIds.length !== cardIds.length) {
     throw new Error("career save rejected: loadout holders");
   }
-  const loadout: CardSlot[] = cardIds.map((id, index) => {
-    const holder = holderIds?.[index] ?? starters[index]!.id;
-    if (!starters.some((s) => s.id === holder)) {
-      throw new Error("career save rejected: loadout holder");
-    }
-    return { id, holder_id: holder };
-  });
+  // No explicit holders: PR #18 role-lock-aware assignment. Explicit holders (phone UI): keep
+  // 08d0f99 validation and also enforce the PR #18 role lock on each chosen holder.
+  const loadout: CardSlot[] = !holderIds
+    ? assignHolders(cardIds, starters)
+    : cardIds.map((id, index) => {
+        const holder = starters.find((s) => s.id === holderIds[index]);
+        if (!holder) throw new Error("career save rejected: loadout holder");
+        if (!roleLockAllows(arenaCard(id)?.role, holder.primary_slot)) {
+          throw new Error("career save rejected: loadout holder role");
+        }
+        return { id, holder_id: holder.id };
+      });
   return withDecisions(session, session.series, { ...decisionsOf(session), loadout });
 }
 

@@ -62,8 +62,8 @@ button.btn-primary:disabled {
 .form { font-family: var(--f-mono); }
 .note { color: var(--c-dim); font-size: 13px; }
 .cardtop { display: flex; align-items: center; justify-content: flex-start; gap: 16px; padding: 0 18px 12px; }
-.pickedfaces { display: flex; gap: 8px; }
-.pickedfaces img { width: 168px; height: auto; display: block; }
+.pickedfaces { display: flex; flex-wrap: wrap; gap: 8px; }
+.pickedfaces img { width: 120px; height: 168px; object-fit: cover; display: block; }
 .poolwrap { position: relative; }
 .poolwrap::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 24px; background: linear-gradient(to top, var(--c-panel), transparent); pointer-events: none; }
 .pool { max-height: 280px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, 120px); gap: 8px; padding: 8px 18px 16px; }
@@ -91,6 +91,12 @@ button.btn-primary:disabled {
 .sidechip.red { background: var(--c-red); color: var(--c-field); }
 .fired { color: var(--c-text); }
 .expired { color: var(--c-faint); }
+.card-event-name { display: inline-flex; align-items: center; gap: 10px; }
+.card-event-name img { display: block; image-rendering: pixelated; }
+.card-toasts { display: grid; gap: 12px; padding: 0 18px 18px; }
+.card-toast { margin: 0; display: grid; gap: 6px; }
+.card-toast img { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }
+.card-toast figcaption { color: var(--c-dim); font-size: 13px; }
 .splitline { padding: 0 18px 14px; }
 .sigfaces { display: flex; gap: 12px; }
 .sigfaces img { width: 120px; height: 168px; object-fit: cover; display: block; }
