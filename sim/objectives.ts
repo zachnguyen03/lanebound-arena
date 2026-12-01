@@ -3,7 +3,6 @@
  * MatchConfig.objectives is set. See Objectives in types.ts.
  */
 import type { Constants } from "./constants.js";
-import { consumeNextScore } from "./cards.js";
 import { isBanished } from "./status.js";
 import type { MatchState, Team, UnitState } from "./types.js";
 
@@ -68,16 +67,15 @@ export function tickObjectives(
   }
   const need = Math.round(c.ZONE_CAPTURE_S / c.DT);
   let scored = false;
+  // Majority / zone ticks stay 1 point. Second Act's next_score is claim-window only —
+  // never remap it onto a points-mode majority tick.
   const score = (team: Team, extra: Record<string, unknown>) => {
-    const bonus = consumeNextScore(state.cards, team, state.t);
-    const add = 1 + bonus;
-    if (team === "blue") state.score_blue += add;
-    else state.score_red += add;
+    if (team === "blue") state.score_blue += 1;
+    else state.score_red += 1;
     scored = true;
     emit("zone_tick", {
       team,
       score_after: team === "blue" ? state.score_blue : state.score_red,
-      ...(bonus ? { score_bonus: bonus } : {}),
       ...extra,
     });
   };

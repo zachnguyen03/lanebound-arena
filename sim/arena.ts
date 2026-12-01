@@ -287,15 +287,13 @@ export function tickArenaPhase11(
     const tickNeed = Math.max(1, Math.round((c.ZONE_TICK_S * rate) / c.DT));
     if (z.tick_timer_ticks >= tickNeed) {
       z.tick_timer_ticks = 0;
-      const bonus = consumeNextScore(state.cards, z.owner, state.t);
-      const add = 1 + bonus;
-      if (z.owner === "blue") state.score_blue += add;
-      else state.score_red += add;
+      // Zone ticks stay 1. Second Act doubles the next claim window, not zone/majority ticks.
+      if (z.owner === "blue") state.score_blue += 1;
+      else state.score_red += 1;
       scored = true;
       emit("zone_tick", {
         team: z.owner,
         score_after: z.owner === "blue" ? state.score_blue : state.score_red,
-        ...(bonus ? { score_bonus: bonus } : {}),
       });
     }
   }

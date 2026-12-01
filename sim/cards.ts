@@ -79,7 +79,7 @@ export interface CardTrigger {
  * vs_class (+v damage against enemies of class `cls`).
  * contest (team, for dur s): the side's capture bars keep filling while enemies stand on the point.
  * Wave-2: xp (flat grant), mark (+v damage vs marked unit; never stacks with another mark), tick_rate (zone/majority
- * interval × 1+v; negative = faster), next_score (+v on the next scoring event, within dur window), taken_range
+ * interval × 1+v; negative = faster), next_score (+v extra ticks on the next claim window we open within dur; never majority/zone ticks), taken_range
  * (taken × 1+v from enemies at range ≥ r), taken_slot (taken × 1+v for our slot). */
 export interface CardEffect {
   stat:
@@ -229,7 +229,7 @@ export function createCardRuntime(state: MatchState): CardRuntime {
   };
 }
 
-/** Apply a pending next-score bonus when a side scores. Returns the extra points added. */
+/** Apply a pending Second Act bonus on claim_award only. Returns extra ticks (v=1 → two ticks total). */
 export function consumeNextScore(rt: CardRuntime | undefined, team: Team, t: number): number {
   if (!rt) return 0;
   const m = rt.team[team];

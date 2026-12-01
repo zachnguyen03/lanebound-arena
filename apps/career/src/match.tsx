@@ -105,7 +105,7 @@ export function MatchDeck({
                   if (!card) return null;
                   return (
                     <button key={id} type="button" disabled={locked} onClick={() => toggleCard(id)}>
-                      <img src={`/cards/${card.id}.png`} alt={card.name} />
+                      <img src={`/cards/arena/small/${card.id}.png`} alt={card.name} width={120} height={168} />
                     </button>
                   );
                 })}
@@ -383,26 +383,21 @@ function Recap({ session, mapLabel }: { session: CareerSession; mapLabel: string
           </tbody>
         </table>
       </div>
-      {map.cards.some((card) => card.outcome === "fired" && card.side === humanSide) ? (
+      {map.cards.some((card) => card.outcome === "fired" && card.side === humanSide && isWave2Card(card.card_id)) ? (
         <div className="card-toasts" data-testid="card-toasts">
           {map.cards
-            .filter((card) => card.outcome === "fired" && card.side === humanSide)
+            .filter((card) => card.outcome === "fired" && card.side === humanSide && isWave2Card(card.card_id))
             .map((card, index) => {
               const def = arenaCard(card.card_id);
-              const toast = def?.toast ?? def?.then ?? card.card_id;
+              const toast = def?.toast ?? card.card_id;
               return (
               <figure key={`${card.card_id}-toast-${index}`} className="card-toast">
-                {isWave2Card(card.card_id) ? (
-                  <img
-                    src={`/cards/arena/toast/${card.card_id}-1080.png`}
-                    alt={toast}
-                    width={420}
-                    height={72}
-                  />
-                ) : (
-                  <img src={`/cards/arena/small/${card.card_id}.png`} alt="" width={60} height={84} />
-                )}
-                <figcaption>{toast}</figcaption>
+                <img
+                  src={`/cards/arena/toast/${card.card_id}-1080.png`}
+                  alt={toast}
+                  width={420}
+                  height={72}
+                />
               </figure>
               );
             })}

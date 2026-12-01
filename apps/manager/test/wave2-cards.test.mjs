@@ -1,6 +1,6 @@
 // Wave-2 Manager catalog: Common = v1.1, Rare/Epic scale, text renders, costOf.
 import assert from 'node:assert/strict';
-import { CARDS, RARITY, cardView, costOf, cardSpec, playerCards, poolOf } from '../js/cards.js';
+import { CARDS, RARITY, CARD_STATS, cardView, costOf, cardSpec, playerCards, poolOf, loadoutError, cardRoleLocks, triggerStatus, winGain } from '../js/cards.js';
 import { createWorld, newSeason } from '../js/career.js';
 import { runFull } from '../js/engine.ts';
 import { game } from './fit.mjs';
@@ -79,5 +79,42 @@ for (let i = 0; i < 12; i++) {
 }
 assert.ok(fires > 0, 'expected card_fire events');
 assert.ok([...ids].some(id => WAVE2.includes(id) || id === 'long-game'), `fired ${[...ids]}`);
+
+// Role locks are OR; Carry = ADC. Clean Sheet Mid/Carry; Pit Sitter Top/Jungle/Support; Bodyguard Support.
+assert.deepEqual(cardRoleLocks('clean-sheet'), ['Mid', 'Carry']);
+assert.deepEqual(cardRoleLocks('pit-sitter'), ['Top', 'Jungle', 'Support']);
+assert.deepEqual(cardRoleLocks('bodyguards-oath'), ['Support']);
+assert.equal(loadoutError([{ id: 'clean-sheet', rarity: 'common', slot: 1, pid: 'p1', key: 'p1:clean-sheet' }]), "Clean Sheet is locked to Mid / Carry");
+assert.equal(loadoutError([{ id: 'clean-sheet', rarity: 'common', slot: 2, pid: 'p1', key: 'p1:clean-sheet' }]), null);
+assert.equal(loadoutError([{ id: 'pit-sitter', rarity: 'common', slot: 3, pid: 'p1', key: 'p1:pit-sitter' }]), "Pit Sitter is locked to Top / Jungle / Support");
+assert.equal(loadoutError([{ id: 'bodyguards-oath', rarity: 'common', slot: 4, pid: 'p1', key: 'p1:bodyguards-oath' }]), null);
+assert.equal(loadoutError([{ id: 'bodyguards-oath', rarity: 'common', slot: 2, pid: 'p1', key: 'p1:bodyguards-oath' }]), "Bodyguard's Oath is locked to Support");
+
+// No invented CARD_STATS / Likely% for wave-2.
+for (const id of WAVE2) {
+  assert.equal(CARD_STATS[id], undefined, `invented CARD_STATS for ${id}`);
+  assert.equal(winGain({ id, rarity: 'common' }), 0);
+  assert.equal(triggerStatus({ id, rarity: 'common' }, { picks: [[], []] }, 0), 'Unmeasured');
+}
+
+// Second Act THEN is claim-window text; points-mode run must not apply a majority/score substitute.
+const sa = cardView({ id: 'second-act', rarity: 'common' });
+assert.match(sa.then, /claim window/i);
+assert.match(sa.then, /2 ticks instead of 1/i);
+{
+  const [ta, tb] = game(0, 9);
+  const load = [cardSpec({ id: 'second-act', rarity: 'common', slot: 2, pid: ta.lineup[2].id })];
+  let sawCard = false, sawMajorityBonus = false;
+  for (let i = 0; i < 8; i++) {
+    const full = runFull({ ...ta, cards: load }, tb, i + 40);
+    for (const e of full.events) {
+      if (e.type === 'card' && e.id === 'second-act') sawCard = true;
+      // majority events are zone ticks; claim events would be claim awards (none in points mode).
+      if (e.type === 'majority' && e.score) sawMajorityBonus = true;
+    }
+  }
+  assert.equal(sawMajorityBonus, false, 'Second Act must not bonus majority ticks in points mode');
+  void sawCard; // WHEN may or may not fire depending on trail
+}
 
 console.log('wave2-cards.test.mjs: ok', { ownedWave2: WAVE2.filter(id => owned.has(id)).length, fires, ids: [...ids] });

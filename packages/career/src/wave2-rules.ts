@@ -107,6 +107,8 @@ export const WAVE2_SPECS: Record<Wave2Id, Wave2Spec> = {
       { kind: "taken", target: "team", v: -0.08, dur: 45 },
     ],
   },
+  // Real THEN: next claim window opened within 25 s scores 2 ticks (not a majority/zone tick).
+  // Career fake matches have no claim windows — see CAREER_SECOND_ACT_THEN.
   "second-act": { id: "second-act", effects: [{ kind: "next_score", target: "team", v: 1, dur: 25 }] },
   "backs-to-the-wall": {
     id: "backs-to-the-wall",
@@ -265,6 +267,10 @@ export function evaluateWave2(id: Wave2Id, snap: MatchSnapshot): FireResult {
 
   return { fired, effects: fired ? effects : [], skippedAdc, replacedMark, captureS };
 }
+
+/** Career fake matches cannot open claim windows, so Second Act's real THEN cannot apply there. */
+export const CAREER_SECOND_ACT_THEN =
+  "Career cannot apply Second Act's claim-window THEN in fake matches; sim arena claim_award implements it.";
 
 export function assertWave2Catalog(): void {
   if (WAVE2_IDS.length !== 20) throw new Error(`expected 20 wave-2 cards, got ${WAVE2_IDS.length}`);

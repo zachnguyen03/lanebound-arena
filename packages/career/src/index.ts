@@ -37,7 +37,13 @@ export {
   type LoadoutReport,
 } from "./cards.js";
 export { assignHolders, advanceSeason, chooseSignature, dismissCoach, draftPreview, latestMap, playNextMap, setLoadout, setPreset, skipSeries, type DraftSlot } from "./play.js";
-export { WAVE2_SPECS, evaluateWave2, mixedCompanyQualifies, type Wave2Id } from "./wave2-rules.js";
+export {
+  WAVE2_SPECS,
+  evaluateWave2,
+  mixedCompanyQualifies,
+  CAREER_SECOND_ACT_THEN,
+  type Wave2Id,
+} from "./wave2-rules.js";
 export {
   parseSession,
   SESSION_VERSION,
