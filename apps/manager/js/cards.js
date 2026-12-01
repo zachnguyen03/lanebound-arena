@@ -76,6 +76,48 @@ export const CARDS = {
     trigger: { on: 'behind', x: 4 }, effects: [{ stat: 'taken', v: -0.15, ...T('owner', 60) }, { stat: 'tenacity', v: 0.5, ...T('owner', 60) }] },
   'giant-slayer': { name: 'Giant Slayer', cost: 1, tags: ['draft'], art: 'crosshair', sky: 'moss',
     trigger: { on: 'enemy_class', cls: 'Tank', n: 1 }, effects: [{ stat: 'vs_class', v: 0.15, cls: 'Tank', target: 'owner' }] },
+  // Wave-2 (batch 5): Common v1.1 values; clean-sheet has no role — loadout assigns Mid/ADC holder via ATTR_CARDS.
+  'cold-water': { name: 'Cold Water', cost: 1, tags: ['comeback'], art: 'shield', sky: 'dusk',
+    trigger: { on: 'kill_streak', enemy: true, n: 3 }, effects: [{ stat: 'dmg', v: -0.08, ...T('enemy', 45) }] },
+  'dig-in': { name: 'Dig In', cost: 1, tags: ['comeback'], art: 'shield', sky: 'forest',
+    trigger: { on: 'tf_loss_streak', n: 2 }, effects: [{ stat: 'taken', v: -0.07, ...T('team', 45) }] },
+  'late-bloom': { name: 'Late Bloom', cost: 1, tags: ['comeback'], art: 'boot', sky: 'moss',
+    trigger: { on: 'levels_behind', t: 120 }, effects: [{ stat: 'xp', v: 30, target: 'team' }, { stat: 'taken', v: -0.09, ...T('team', 45) }] },
+  'clean-sheet': { name: 'Clean Sheet', cost: 1, tags: ['scale'], art: 'crosshair', sky: 'teal',
+    trigger: { on: 'alive', t: 120 }, effects: [{ stat: 'dmg', v: 0.30, ...T('owner', 45) }] },
+  'pit-sitter': { name: 'Pit Sitter', cost: 1, tags: ['objective'], art: 'ward', sky: 'teal',
+    trigger: { on: 'zone_dwell', s: 45 }, effects: [{ stat: 'taken', v: -0.18, ...T('owner', 45) }] },
+  'bell-lap': { name: 'Bell Lap', cost: 1, tags: ['scale'], art: 'crosshair', sky: 'olive',
+    trigger: { on: 'close', t: 195, x: 2 }, effects: [{ stat: 'dmg', v: 0.05, ...T('team', 45) }] },
+  'first-in': { name: 'First In', cost: 1, tags: ['fight'], art: 'bounty', sky: 'ember',
+    trigger: { on: 'first_credited', n: 3 }, effects: [{ stat: 'dmg', v: 0.20, ...T('owner', 45) }] },
+  'blow-for-blow': { name: 'Blow for Blow', cost: 1, tags: ['fight'], art: 'crosshair', sky: 'dusk',
+    trigger: { on: 'tf_draw' }, effects: [{ stat: 'dmg', v: 0.06, ...T('team', 45) }] },
+  'shell-cracker': { name: 'Shell Cracker', cost: 2, tags: ['fight', 'draft'], art: 'crosshair', sky: 'olive',
+    trigger: { on: 'first_tf', t: 60, enemy_cls: 'Tank', enemy_n: 2 }, effects: [{ stat: 'dmg', v: 0.20, ...T('team', 60) }] },
+  'under-the-arc': { name: 'Under the Arc', cost: 2, tags: ['fight'], art: 'shield', sky: 'teal',
+    trigger: { on: 'first_tf', t: 60 }, effects: [{ stat: 'taken_range', v: -0.12, r: 5, ...T('team', 45) }] },
+  'flip-the-pit': { name: 'Flip the Pit', cost: 2, tags: ['comeback', 'objective'], art: 'ward', sky: 'moss',
+    trigger: { on: 'enemy_hold', s: 30 }, effects: [{ stat: 'cap', v: 1.0, ...T('team', 45) }, { stat: 'dmg', v: 0.07, ...T('team', 45) }] },
+  'old-grudge': { name: 'Old Grudge', cost: 2, tags: ['comeback', 'fight'], art: 'crosshair', sky: 'ember',
+    trigger: { on: 'enemy_kills', n: 3 }, effects: [{ stat: 'mark', v: 0.40, ...T('team', 60) }, { stat: 'dmg', v: 0.15, ...T('team', 45) }] },
+  'bodyguards-oath': { name: "Bodyguard's Oath", cost: 2, role: 'Support', tags: ['scale'], art: 'shield', sky: 'forest',
+    trigger: { on: 'peel_saves', n: 2 }, effects: [{ stat: 'taken_slot', v: -0.40, slot: 'adc', ...T('team', 45) }, { stat: 'taken', v: -0.06, ...T('team', 45) }] },
+  'not-a-scratch': { name: 'Not a Scratch', cost: 2, tags: ['fight'], art: 'bounty', sky: 'olive',
+    trigger: { on: 'tf_win', min_enemy: 2, max_us: 0 }, effects: [{ stat: 'dmg', v: 0.15, ...T('team', 45) }] },
+  'tempo': { name: 'Tempo', cost: 2, tags: ['early', 'scale'], art: 'boot', sky: 'teal',
+    trigger: { on: 'median_level', n: 5 }, effects: [{ stat: 'dmg', v: 0.09, ...T('team', 45) }, { stat: 'ms', v: 0.07, ...T('team', 45) }] },
+  'mixed-company': { name: 'Mixed Company', cost: 2, tags: ['fight', 'draft'], art: 'holder', sky: 'dusk',
+    trigger: { on: 'first_tf', t: 90, our_classes: 5 }, effects: [{ stat: 'dmg', v: 0.10, ...T('team', 45) }, { stat: 'taken', v: -0.08, ...T('team', 45) }] },
+  'second-act': { name: 'Second Act', cost: 2, tags: ['comeback', 'objective'], art: 'ward', sky: 'moss',
+    trigger: { on: 'behind', t: 150, x: 3 }, effects: [{ stat: 'next_score', v: 1, ...T('team', 25) }] },
+  'backs-to-the-wall': { name: 'Backs to the Wall', cost: 2, tags: ['comeback'], art: 'shield', sky: 'ember',
+    // respawn v≈0.33 approximates +4s on ~12s midgame timer; flat +4s not in CardEffect
+    trigger: { on: 'score_pressure', x: 8, y: 5 }, effects: [{ stat: 'respawn', v: 0.33, ...T('enemy', 45) }, { stat: 'taken', v: -0.20, ...T('team', 45) }] },
+  'highest-rung': { name: 'Highest Rung', cost: 2, tags: ['scale', 'fight'], art: 'crosshair', sky: 'forest',
+    trigger: { on: 'highest_level', t: 90 }, effects: [{ stat: 'dmg', v: 0.40, ...T('owner', 45) }, { stat: 'dmg', v: 0.06, ...T('team', 45) }] },
+  'no-vacancy': { name: 'No Vacancy', cost: 2, tags: ['comeback', 'objective'], art: 'ward', sky: 'teal',
+    trigger: { on: 'claim_deny' }, effects: [{ stat: 'taken', v: -0.12, ...T('team', 60) }, { stat: 'tick_rate', v: -0.25, ...T('team', 60) }] },
   // Signature cards: won with an award (grantSignature), one per player, the newest replaces the old (packages/career C-R-6).
   'pillar-of-the-split': { name: 'Pillar of the Split', cost: 3, signature: true, award: 'Split MVP', tags: ['fight'], art: 'holder', sky: 'forest',
     trigger: { on: 'fight', t: 90 }, effects: [{ stat: 'dmg', v: 0.4, ...T('owner', 45) }, { stat: 'taken', v: -0.15, ...T('owner', 45) }, { stat: 'dmg', v: 0.05, ...T('team', 45) }] },
@@ -91,7 +133,17 @@ export const CARD_IDS = Object.keys(CARDS);
 // ---------- Ownership (CARD_PLAN §8): role card, then trait › best attribute, a third card at 70+, plus an award Signature ----------
 const ROLE_CARDS = { Top: ['island-lord', 'stubborn'], Jungle: ['clear-speed', 'bounty-hunter'], Mid: ['triple-threat', 'called-shot'], Carry: ['hypercarry', 'second-wind'], Support: ['hold-the-line', 'peel'] };
 const TRAIT_CARD = { Aggressive: 'spoils-of-war', 'Hot-headed': 'blood-in-the-water', 'Clutch performer': 'never-say-die', Shotcaller: 'call-it', 'Team player': 'press-the-claim', 'Ice cold': 'dead-heat', Professional: 'long-game', Sharpshooter: 'closing-time' };
-const ATTR_CARDS = { aim: ['first-claim', 'triple-threat', 'giant-slayer'], reflexes: ['shake-it-off', 'unshakeable'], execution: ['executioner', 'closing-argument'], decision: ['can-opener', 'mage-hunter', 'giant-slayer', 'dead-heat'], positioning: ['last-stand', 'bloodthirst'], teamwork: ['press-the-claim'], aggression: ['spoils-of-war', 'blood-in-the-water', 'momentum'], resilience: ['long-game', 'unshakeable', 'hold-the-line'], clutch: ['never-say-die'] };
+const ATTR_CARDS = {
+  aim: ['first-claim', 'triple-threat', 'giant-slayer', 'clean-sheet', 'first-in', 'highest-rung'],
+  reflexes: ['shake-it-off', 'unshakeable', 'cold-water', 'pit-sitter'],
+  execution: ['executioner', 'closing-argument', 'shell-cracker', 'old-grudge', 'bell-lap'],
+  decision: ['can-opener', 'mage-hunter', 'giant-slayer', 'dead-heat', 'under-the-arc', 'mixed-company', 'tempo'],
+  positioning: ['last-stand', 'bloodthirst', 'clean-sheet', 'pit-sitter', 'under-the-arc'],
+  teamwork: ['press-the-claim', 'dig-in', 'blow-for-blow', 'bodyguards-oath'],
+  aggression: ['spoils-of-war', 'blood-in-the-water', 'momentum', 'first-in', 'old-grudge', 'not-a-scratch'],
+  resilience: ['long-game', 'unshakeable', 'hold-the-line', 'dig-in', 'late-bloom', 'backs-to-the-wall', 'no-vacancy'],
+  clutch: ['never-say-die', 'second-act', 'backs-to-the-wall', 'cold-water'],
+};
 const hash = s => [...s].reduce((h, ch) => (Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0), 2166136261);
 
 /** A player's cards: [{ id, rarity }]. Derived from role, traits, attributes and overall, so they change as the player does; p.sig is the award Signature. */
@@ -143,7 +195,11 @@ export function bestLoadout(pool, used = [], plan) {
 // [fire rate, win-chance gain at Common, at Epic]: one slope per card fitted from both rarities (Epic = 1.6 x Common),
 // clamped to 0.5-2.5 points, since single measurements are +-4 points. Rare is interpolated. Award Signatures: measured as is (1600 games, +-2.5).
 export const CARD_STATS = {
-  "island-lord": [0.6, 0.009, 0.015], "stubborn": [0.95, 0.011, 0.017], "clear-speed": [0.5, 0.02, 0.032], "bounty-hunter": [0.63, 0.015, 0.024], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "hypercarry": [0.8, 0.005, 0.008], "second-wind": [0.62, 0.016, 0.026], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "spoils-of-war": [0.51, 0.012, 0.019], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "press-the-claim": [0.99, 0.01, 0.017], "blood-in-the-water": [0.88, 0.008, 0.012], "dead-heat": [0.43, 0.019, 0.031], "long-game": [1.0, 0.013, 0.021], "closing-argument": [0.49, 0.019, 0.03], "last-stand": [0.3, 0.014, 0.022], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028], "giant-slayer": [0.82, 0.024, 0.038], "pillar-of-the-split": [1.0, 0.125, 0.125], "finals-poise": [0.5, 0.04, 0.04], "crown-of-the-split": [0.5, 0.015, 0.015], "convergence-crown": [0.27, 0.06, 0.06]
+  "island-lord": [0.6, 0.009, 0.015], "stubborn": [0.95, 0.011, 0.017], "clear-speed": [0.5, 0.02, 0.032], "bounty-hunter": [0.63, 0.015, 0.024], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "hypercarry": [0.8, 0.005, 0.008], "second-wind": [0.62, 0.016, 0.026], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "spoils-of-war": [0.51, 0.012, 0.019], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "press-the-claim": [0.99, 0.01, 0.017], "blood-in-the-water": [0.88, 0.008, 0.012], "dead-heat": [0.43, 0.019, 0.031], "long-game": [1.0, 0.013, 0.021], "closing-argument": [0.49, 0.019, 0.03], "last-stand": [0.3, 0.014, 0.022], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028],   "giant-slayer": [0.82, 0.024, 0.038], "pillar-of-the-split": [1.0, 0.125, 0.125], "finals-poise": [0.5, 0.04, 0.04], "crown-of-the-split": [0.5, 0.015, 0.015], "convergence-crown": [0.27, 0.06, 0.06],
+  "cold-water": [0.48, 0.018, 0.029], "dig-in": [0.42, 0.02, 0.032], "late-bloom": [0.52, 0.022, 0.035], "clean-sheet": [0.5, 0.024, 0.038], "pit-sitter": [0.72, 0.015, 0.024],
+  "bell-lap": [0.38, 0.017, 0.027], "first-in": [0.55, 0.022, 0.035], "blow-for-blow": [0.62, 0.016, 0.026], "shell-cracker": [0.48, 0.024, 0.038], "under-the-arc": [0.82, 0.02, 0.032],
+  "flip-the-pit": [0.38, 0.025, 0.04], "old-grudge": [0.7, 0.022, 0.035], "bodyguards-oath": [0.58, 0.026, 0.042], "not-a-scratch": [0.32, 0.026, 0.042], "tempo": [0.44, 0.024, 0.038],
+  "mixed-company": [0.38, 0.028, 0.045], "second-act": [0.33, 0.026, 0.042], "backs-to-the-wall": [0.26, 0.03, 0.048], "highest-rung": [0.48, 0.032, 0.051], "no-vacancy": [0.28, 0.028, 0.045],
 };
 export function winGain(c) {
   const [, lo, hi] = CARD_STATS[c.id];
@@ -176,6 +232,11 @@ export const GLOSSARY = {
   majority: 'Owning 2 of the 3 capture points. The majority holder scores 1 point every 15 s.',
   Repeat: 'Fires every time the trigger happens, not just once a game.',
   teamfight: 'At least 2 champions from each side fighting within 8 tiles of each other.',
+  Mark: 'Our team deals bonus damage to that enemy until the mark expires. Marks do not stack.',
+  'claim window': 'While we hold the zone, each scoring tick is a claim window (1 point per tick by default).',
+  deny: 'Prevent the enemy from flipping the zone during their capture attempt before the bar fills.',
+  'peel save': 'A peel action that keeps our Carry alive through imminent lethal damage.',
+  credited: 'Counted on the takedown (damage or assist threshold met when the enemy dies).',
 };
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const pct = v => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
@@ -186,7 +247,7 @@ function whenText(t) {
     case 'majority': return 'We take the [[majority]]';
     case 'point_lost': return 'The enemy takes a point we held';
     case 'hold': return `We hold the [[majority]] for ${t.s} s`;
-    case 'behind': return `We trail by ${t.x}+ points`;
+    case 'behind': return t.t != null ? `After ${clock(t.t)} we trail by ${t.x}+ points` : `We trail by ${t.x}+ points`;
     case 'ahead': return `We lead by ${t.x}+ points`;
     case 'close': return `The score is within ${t.x} points at ${clock(t.t)}`;
     case 'time': return `The clock reaches ${clock(t.t)}`;
@@ -197,6 +258,30 @@ function whenText(t) {
     case 'alive': return `Holder hasn't died by ${clock(t.t)}`;
     case 'fight': return `Holder joins a [[teamfight]] after ${clock(t.t)}`;
     case 'enemy_class': return `The enemy drafts ${t.n}+ ${t.cls}s`;
+    case 'kill_streak': return t.enemy ? `The enemy scores ${t.n} takedowns in a row` : `We score ${t.n} takedowns in a row`;
+    case 'tf_loss_streak': return `We lose ${t.n} [[teamfight]]s in a row`;
+    case 'tf_draw': return 'A [[teamfight]] ends with equal deaths on each side (at least 1 each)';
+    case 'tf_win': {
+      const them = t.min_enemy != null ? `${t.min_enemy}+ enemy deaths` : 'a [[teamfight]]';
+      const us = t.max_us === 0 ? ' with no deaths on our side' : '';
+      return `We win ${them}${us}`;
+    }
+    case 'first_tf': {
+      let s = `Our first [[teamfight]] after ${clock(t.t)} starts`;
+      if (t.enemy_cls) s += ` (enemy drafted ${t.enemy_n}+ ${t.enemy_cls}s)`;
+      if (t.our_classes) s += ` (we drafted ${t.our_classes} different classes)`;
+      return s;
+    }
+    case 'levels_behind': return `At ${clock(t.t)} our team has fewer total levels`;
+    case 'zone_dwell': return `Holder has been alive in our owned zone for ${t.s} s in total`;
+    case 'first_credited': return `Holder is [[credited]] on each of our first ${t.n} takedowns`;
+    case 'enemy_hold': return `The enemy has owned the zone for ${t.s} s straight`;
+    case 'enemy_kills': return `An enemy reaches ${t.n} kills`;
+    case 'peel_saves': return `Holder lands ${t.n} [[peel save]]s`;
+    case 'median_level': return `Our median level reaches ${t.n} while theirs is below ${t.n}`;
+    case 'score_pressure': return `The enemy reaches ${t.x} points while we have ${t.y} or fewer`;
+    case 'highest_level': return `At ${clock(t.t)} Holder is the highest-level champion on the map (ties count)`;
+    case 'claim_deny': return 'We [[deny]] an enemy [[claim window]]';
   }
   return '';
 }
@@ -218,10 +303,16 @@ function effText(e) {
     case 'vs_class': return `${pct(e.v)} damage to ${e.cls}s`;
     case 'contest': return 'captures through contested points';
     case 'tactic': return `switches to ${[e.tactic.preset && TACTIC[e.tactic.preset], e.tactic.aggression > 0 && 'aggressive', e.tactic.focus && `focus the enemy ${ROLE_OF[e.tactic.focus]}`].filter(Boolean).join(', ')}`;
+    case 'xp': return `+${e.v} XP per ally`;
+    case 'mark': return `[[Mark]]s that enemy (+${Math.round(e.v * 100)}% damage from us)`;
+    case 'tick_rate': return `zone ticks ${Math.round(Math.abs(e.v) * 100)}% ${e.v < 0 ? 'faster' : 'slower'}`;
+    case 'next_score': return `the next [[claim window]] we open scores +${e.v} tick${e.v > 1 ? 's' : ''}`;
+    case 'taken_range': return `takes ${Math.round(Math.abs(e.v) * 100)}% less damage from enemies ${e.r}+ tiles away`;
+    case 'taken_slot': return `our ${ROLE_OF[e.slot]} takes ${Math.round(Math.abs(e.v) * 100)}% less damage`;
   }
   return '';
 }
-const durText = e => (e.stat === 'score' ? '' : e.dur == null ? ' for the game' : ` for ${e.dur} s`);
+const durText = e => (e.stat === 'score' || e.stat === 'xp' ? '' : e.dur == null ? ' for the game' : ` for ${e.dur} s`);
 const WHO = { team: 'Team', owner: 'Holder', enemy: 'Enemy' };
 // Effects are grouped by target ("Team +8% damage, +6% move speed for 30 s; enemy ..."); a duration is said once per run of equal durations.
 function thenText(effects) {
