@@ -109,16 +109,11 @@ export const CARDS = {
     trigger: { on: 'median_level', n: 5 }, effects: [{ stat: 'dmg', v: 0.09, ...T('team', 45) }, { stat: 'ms', v: 0.07, ...T('team', 45) }] },
   'mixed-company': { name: 'Mixed Company', cost: 2, tags: ['fight', 'draft'], art: 'holder', sky: 'dusk',
     trigger: { on: 'first_tf', t: 90, our_classes: 5 }, effects: [{ stat: 'dmg', v: 0.10, ...T('team', 45) }, { stat: 'taken', v: -0.08, ...T('team', 45) }] },
-  // THEN is claim-window only (next claim we open within 25 s → 2 ticks). Points mode has no
-  // claim windows — keep the effect for catalog/text/sim, but do not remap onto majority ticks.
-  'second-act': { name: 'Second Act', cost: 2, tags: ['comeback', 'objective'], art: 'ward', sky: 'moss',
-    trigger: { on: 'behind', t: 150, x: 3 }, effects: [{ stat: 'next_score', v: 1, ...T('team', 25) }] },
+  // Anh 18:08 KST: Second Act and No Vacancy are Career/arena only — not in live Manager.
   'backs-to-the-wall': { name: 'Backs to the Wall', cost: 2, tags: ['comeback'], art: 'shield', sky: 'ember',
     trigger: { on: 'score_pressure', x: 8, y: 5 }, effects: [{ stat: 'respawn_add', v: 4, ...T('enemy', 45) }, { stat: 'taken', v: -0.20, ...T('team', 45) }] },
   'highest-rung': { name: 'Highest Rung', cost: 2, tags: ['scale', 'fight'], art: 'crosshair', sky: 'forest',
     trigger: { on: 'highest_level', t: 90 }, effects: [{ stat: 'dmg', v: 0.40, ...T('owner', 45) }, { stat: 'dmg', v: 0.06, ...T('team', 45) }] },
-  'no-vacancy': { name: 'No Vacancy', cost: 2, tags: ['comeback', 'objective'], art: 'ward', sky: 'teal',
-    trigger: { on: 'claim_deny' }, effects: [{ stat: 'taken', v: -0.12, ...T('team', 60) }, { stat: 'tick_rate', v: -0.25, ...T('team', 60) }] },
   // Signature cards: won with an award (grantSignature), one per player, the newest replaces the old (packages/career C-R-6).
   'pillar-of-the-split': { name: 'Pillar of the Split', cost: 3, signature: true, award: 'Split MVP', tags: ['fight'], art: 'holder', sky: 'forest',
     trigger: { on: 'fight', t: 90 }, effects: [{ stat: 'dmg', v: 0.4, ...T('owner', 45) }, { stat: 'taken', v: -0.15, ...T('owner', 45) }, { stat: 'dmg', v: 0.05, ...T('team', 45) }] },
@@ -143,8 +138,8 @@ const ATTR_CARDS = {
   positioning: ['clean-sheet', 'flip-the-pit', 'pit-sitter', 'last-stand', 'bloodthirst', 'under-the-arc'],
   teamwork: ['dig-in', 'blow-for-blow', 'bodyguards-oath', 'press-the-claim'],
   aggression: ['first-in', 'not-a-scratch', 'old-grudge', 'spoils-of-war', 'blood-in-the-water', 'momentum'],
-  resilience: ['late-bloom', 'backs-to-the-wall', 'no-vacancy', 'long-game', 'unshakeable', 'hold-the-line', 'dig-in'],
-  clutch: ['second-act', 'backs-to-the-wall', 'cold-water', 'never-say-die'],
+  resilience: ['late-bloom', 'backs-to-the-wall', 'long-game', 'unshakeable', 'hold-the-line', 'dig-in'],
+  clutch: ['backs-to-the-wall', 'cold-water', 'never-say-die'],
 };
 const hash = s => [...s].reduce((h, ch) => (Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0), 2166136261);
 
@@ -225,8 +220,8 @@ export function winGain(c) {
 }
 
 // ---------- Sim spec ----------
-// Score and next_score stay unscaled (Anh: score unscaled; Second Act is +1 claim tick, not a %).
-const scaleV = (e, m) => (e.v == null || e.stat === 'score' || e.stat === 'next_score' ? e : { ...e, v: +(e.v * m).toFixed(3) });
+// Score ticks stay unscaled (Anh).
+const scaleV = (e, m) => (e.v == null || e.stat === 'score' ? e : { ...e, v: +(e.v * m).toFixed(3) });
 /** Held card -> rarity-scaled effects. */
 function scaled(c) {
   const d = CARDS[c.id], m = RARITY[d.signature ? 'signature' : c.rarity].mult;
@@ -328,7 +323,6 @@ function effText(e) {
     case 'xp': return `+${e.v} XP per ally`;
     case 'mark': return `[[Mark]]s that enemy (+${Math.round(e.v * 100)}% damage from us)`;
     case 'tick_rate': return `zone ticks ${Math.round(Math.abs(e.v) * 100)}% ${e.v < 0 ? 'faster' : 'slower'}`;
-    case 'next_score': return `the next [[claim window]] we open within ${e.dur ?? 25} s scores ${1 + e.v} ticks instead of 1`;
     case 'taken_range': return `takes ${Math.round(Math.abs(e.v) * 100)}% less damage from enemies ${e.r}+ tiles away`;
     case 'taken_slot': return `our ${ROLE_OF[e.slot]} takes ${Math.round(Math.abs(e.v) * 100)}% less damage`;
   }

@@ -41,7 +41,7 @@ export {
   WAVE2_SPECS,
   evaluateWave2,
   mixedCompanyQualifies,
-  CAREER_SECOND_ACT_THEN,
+  CAREER_CLAIM_WINDOW_GAP,
   type Wave2Id,
 } from "./wave2-rules.js";
 export {

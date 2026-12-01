@@ -67,8 +67,7 @@ export function tickObjectives(
   }
   const need = Math.round(c.ZONE_CAPTURE_S / c.DT);
   let scored = false;
-  // Majority / zone ticks stay 1 point. Second Act's next_score is claim-window only —
-  // never remap it onto a points-mode majority tick.
+  // Majority / zone ticks stay 1 point. next_score (Second Act) is claim_award only.
   const score = (team: Team, extra: Record<string, unknown>) => {
     if (team === "blue") state.score_blue += 1;
     else state.score_red += 1;

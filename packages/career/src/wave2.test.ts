@@ -163,10 +163,21 @@ describe("wave-2 WHEN/THEN (career rules)", () => {
     const grudge = evaluateWave2("old-grudge", base({ enemyKillsMax: 3, existingMark: "called-shot-target" }));
     expect(grudge.replacedMark).toBe(true);
 
-    // No Vacancy: any player in zone can deny (flag is just deniedClaim).
-    expect(evaluateWave2("no-vacancy", base({ deniedClaim: true })).effects).toEqual(
-      WAVE2_SPECS["no-vacancy"].effects,
+    // Exact catalog copy (v1.1 §3 / manifest).
+    expect(arenaCard("second-act")?.when).toBe("After 2:30 we trail by 3 or more");
+    expect(arenaCard("second-act")?.then).toBe(
+      "The next claim window we open within 25 s scores 2 ticks instead of 1",
     );
+    expect(arenaCard("no-vacancy")?.when).toBe("We deny an enemy claim window");
+    expect(arenaCard("no-vacancy")?.then).toBe(
+      "Team takes 12% less damage and our zone ticks 25% faster, for 60 s",
+    );
+
+    // No Vacancy: any player in zone can deny (flag is just deniedClaim); tick_rate −0.25.
+    const vacancy = evaluateWave2("no-vacancy", base({ deniedClaim: true }));
+    expect(vacancy.fired).toBe(true);
+    expect(vacancy.effects).toEqual(WAVE2_SPECS["no-vacancy"].effects);
+    expect(vacancy.effects.some((e) => e.kind === "tick_rate" && e.v === -0.25 && e.dur === 60)).toBe(true);
   });
 
   it("does not apply §6.3 lab trims", () => {
