@@ -91,6 +91,12 @@ button.btn-primary:disabled {
 .sidechip.red { background: var(--c-red); color: var(--c-field); }
 .fired { color: var(--c-text); }
 .expired { color: var(--c-faint); }
+.card-event-name { display: inline-flex; align-items: center; gap: 10px; }
+.card-event-name img { display: block; image-rendering: pixelated; }
+.card-toasts { display: grid; gap: 12px; padding: 0 18px 18px; }
+.card-toast { margin: 0; display: grid; gap: 6px; }
+.card-toast img { display: block; max-width: 100%; height: auto; image-rendering: pixelated; }
+.card-toast figcaption { color: var(--c-dim); font-size: 13px; }
 .splitline { padding: 0 18px 14px; }
 .sigfaces { display: flex; gap: 12px; }
 .sigfaces img { width: 120px; height: 168px; object-fit: cover; display: block; }

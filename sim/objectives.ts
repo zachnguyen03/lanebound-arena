@@ -3,6 +3,7 @@
  * MatchConfig.objectives is set. See Objectives in types.ts.
  */
 import type { Constants } from "./constants.js";
+import { consumeNextScore } from "./cards.js";
 import { isBanished } from "./status.js";
 import type { MatchState, Team, UnitState } from "./types.js";
 
@@ -68,10 +69,17 @@ export function tickObjectives(
   const need = Math.round(c.ZONE_CAPTURE_S / c.DT);
   let scored = false;
   const score = (team: Team, extra: Record<string, unknown>) => {
-    if (team === "blue") state.score_blue += 1;
-    else state.score_red += 1;
+    const bonus = consumeNextScore(state.cards, team, state.t);
+    const add = 1 + bonus;
+    if (team === "blue") state.score_blue += add;
+    else state.score_red += add;
     scored = true;
-    emit("zone_tick", { team, score_after: team === "blue" ? state.score_blue : state.score_red, ...extra });
+    emit("zone_tick", {
+      team,
+      score_after: team === "blue" ? state.score_blue : state.score_red,
+      ...(bonus ? { score_bonus: bonus } : {}),
+      ...extra,
+    });
   };
   // Pulse: shrines reset when the pit opens.
   if (mode === "pulse" && pitOpen(state.t)) {
@@ -112,9 +120,13 @@ export function tickObjectives(
     const own = (t: Team) => points.filter((p) => p.owner === t).length;
     const holder: Team | null = own("blue") >= 2 ? "blue" : own("red") >= 2 ? "red" : null;
     if (!holder) majority.timer = 0;
-    else if (++majority.timer >= Math.round(c.MAJORITY_TICK_S / c.DT)) {
-      majority.timer = 0;
-      score(holder, { point: "majority" });
+    else {
+      const rate = state.cards?.team[holder].tick_rate ?? 1;
+      const needTicks = Math.max(1, Math.round((c.MAJORITY_TICK_S * rate) / c.DT));
+      if (++majority.timer >= needTicks) {
+        majority.timer = 0;
+        score(holder, { point: "majority" });
+      }
     }
     // Spectator HUD feed: capture progress, contest and majority countdown.
     if (state.tick % OBJ_STATE_EVERY === 0) {

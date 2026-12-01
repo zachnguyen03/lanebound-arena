@@ -112,8 +112,7 @@ export const CARDS = {
   'second-act': { name: 'Second Act', cost: 2, tags: ['comeback', 'objective'], art: 'ward', sky: 'moss',
     trigger: { on: 'behind', t: 150, x: 3 }, effects: [{ stat: 'next_score', v: 1, ...T('team', 25) }] },
   'backs-to-the-wall': { name: 'Backs to the Wall', cost: 2, tags: ['comeback'], art: 'shield', sky: 'ember',
-    // respawn v≈0.33 approximates +4s on ~12s midgame timer; flat +4s not in CardEffect
-    trigger: { on: 'score_pressure', x: 8, y: 5 }, effects: [{ stat: 'respawn', v: 0.33, ...T('enemy', 45) }, { stat: 'taken', v: -0.20, ...T('team', 45) }] },
+    trigger: { on: 'score_pressure', x: 8, y: 5 }, effects: [{ stat: 'respawn_add', v: 4, ...T('enemy', 45) }, { stat: 'taken', v: -0.20, ...T('team', 45) }] },
   'highest-rung': { name: 'Highest Rung', cost: 2, tags: ['scale', 'fight'], art: 'crosshair', sky: 'forest',
     trigger: { on: 'highest_level', t: 90 }, effects: [{ stat: 'dmg', v: 0.40, ...T('owner', 45) }, { stat: 'dmg', v: 0.06, ...T('team', 45) }] },
   'no-vacancy': { name: 'No Vacancy', cost: 2, tags: ['comeback', 'objective'], art: 'ward', sky: 'teal',
@@ -134,15 +133,16 @@ export const CARD_IDS = Object.keys(CARDS);
 const ROLE_CARDS = { Top: ['island-lord', 'stubborn'], Jungle: ['clear-speed', 'bounty-hunter'], Mid: ['triple-threat', 'called-shot'], Carry: ['hypercarry', 'second-wind'], Support: ['hold-the-line', 'peel'] };
 const TRAIT_CARD = { Aggressive: 'spoils-of-war', 'Hot-headed': 'blood-in-the-water', 'Clutch performer': 'never-say-die', Shotcaller: 'call-it', 'Team player': 'press-the-claim', 'Ice cold': 'dead-heat', Professional: 'long-game', Sharpshooter: 'closing-time' };
 const ATTR_CARDS = {
-  aim: ['first-claim', 'triple-threat', 'giant-slayer', 'clean-sheet', 'first-in', 'highest-rung'],
-  reflexes: ['shake-it-off', 'unshakeable', 'cold-water', 'pit-sitter'],
-  execution: ['executioner', 'closing-argument', 'shell-cracker', 'old-grudge', 'bell-lap'],
-  decision: ['can-opener', 'mage-hunter', 'giant-slayer', 'dead-heat', 'under-the-arc', 'mixed-company', 'tempo'],
-  positioning: ['last-stand', 'bloodthirst', 'clean-sheet', 'pit-sitter', 'under-the-arc'],
-  teamwork: ['press-the-claim', 'dig-in', 'blow-for-blow', 'bodyguards-oath'],
-  aggression: ['spoils-of-war', 'blood-in-the-water', 'momentum', 'first-in', 'old-grudge', 'not-a-scratch'],
-  resilience: ['long-game', 'unshakeable', 'hold-the-line', 'dig-in', 'late-bloom', 'backs-to-the-wall', 'no-vacancy'],
-  clutch: ['never-say-die', 'second-act', 'backs-to-the-wall', 'cold-water'],
+  // Wave-2 ids interleaved at the front of each list so they enter pools the same way as the locked set.
+  aim: ['clean-sheet', 'first-in', 'highest-rung', 'first-claim', 'triple-threat', 'giant-slayer'],
+  reflexes: ['cold-water', 'pit-sitter', 'shake-it-off', 'unshakeable'],
+  execution: ['shell-cracker', 'old-grudge', 'bell-lap', 'executioner', 'closing-argument'],
+  decision: ['under-the-arc', 'mixed-company', 'tempo', 'can-opener', 'mage-hunter', 'giant-slayer', 'dead-heat'],
+  positioning: ['clean-sheet', 'flip-the-pit', 'pit-sitter', 'last-stand', 'bloodthirst', 'under-the-arc'],
+  teamwork: ['dig-in', 'blow-for-blow', 'bodyguards-oath', 'press-the-claim'],
+  aggression: ['first-in', 'not-a-scratch', 'old-grudge', 'spoils-of-war', 'blood-in-the-water', 'momentum'],
+  resilience: ['late-bloom', 'backs-to-the-wall', 'no-vacancy', 'long-game', 'unshakeable', 'hold-the-line', 'dig-in'],
+  clutch: ['second-act', 'backs-to-the-wall', 'cold-water', 'never-say-die'],
 };
 const hash = s => [...s].reduce((h, ch) => (Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0), 2166136261);
 
@@ -294,6 +294,7 @@ function effText(e) {
     case 'cd': return `${pct(e.v)} cooldown recovery`;
     case 'cap': return `${pct(e.v)} capture speed`;
     case 'respawn': return `respawn timers ${pct(e.v)}`;
+    case 'respawn_add': return `respawn ${e.v > 0 ? '+' : ''}${e.v} s`;
     case 'shield': return `a shield of ${Math.round(e.v * 100)}% max HP`;
     case 'score': return `+${e.v} point`;
     case 'execute': return `executes enemies below ${Math.round(e.v * 100)}% HP`;

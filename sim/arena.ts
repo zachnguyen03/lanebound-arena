@@ -4,6 +4,7 @@
  * → zone_tick → claim resolve → orb/buff spawn → pickup.
  */
 import type { Constants } from "./constants.js";
+import { consumeNextScore } from "./cards.js";
 import { createPoints, pitOpen, tickObjectives, type ObjPoint } from "./objectives.js";
 import { isBanished, isTimeStopped } from "./status.js";
 import type {
@@ -242,13 +243,14 @@ export function tickArenaPhase11(
   const contested = blueOcc.length > 0 && redOcc.length > 0;
   const empty = blueOcc.length === 0 && redOcc.length === 0;
 
-  // Bars (S3-R5-1)
+  // Bars (S3-R5-1). Card capture-speed multiplies fill rate (Flip the Pit: ×2 → 1.5 s).
+  const capOf = (t: Team) => state.cards?.team[t].cap ?? 1;
   if (exclusive) {
     if (exclusive === "blue") {
-      if (z.owner !== "blue") z.progress_blue_ticks += 1;
+      if (z.owner !== "blue") z.progress_blue_ticks += capOf("blue");
       z.progress_red_ticks = Math.max(0, z.progress_red_ticks - 1);
     } else {
-      if (z.owner !== "red") z.progress_red_ticks += 1;
+      if (z.owner !== "red") z.progress_red_ticks += capOf("red");
       z.progress_blue_ticks = Math.max(0, z.progress_blue_ticks - 1);
     }
   } else if (empty) {
@@ -277,19 +279,23 @@ export function tickArenaPhase11(
     emit("zone_capture", { team: captured, t: state.t });
   }
 
-  // Timer / control time after capture step
+  // Timer / control time after capture step (tick_rate < 1 → faster ticks).
   if (z.owner && exclusive === z.owner) {
     z.tick_timer_ticks += 1;
     z.control_time_ticks[z.owner] += 1;
-    const tickNeed = Math.round(c.ZONE_TICK_S / c.DT);
+    const rate = state.cards?.team[z.owner].tick_rate ?? 1;
+    const tickNeed = Math.max(1, Math.round((c.ZONE_TICK_S * rate) / c.DT));
     if (z.tick_timer_ticks >= tickNeed) {
       z.tick_timer_ticks = 0;
-      if (z.owner === "blue") state.score_blue += 1;
-      else state.score_red += 1;
+      const bonus = consumeNextScore(state.cards, z.owner, state.t);
+      const add = 1 + bonus;
+      if (z.owner === "blue") state.score_blue += add;
+      else state.score_red += add;
       scored = true;
       emit("zone_tick", {
         team: z.owner,
         score_after: z.owner === "blue" ? state.score_blue : state.score_red,
+        ...(bonus ? { score_bonus: bonus } : {}),
       });
     }
   }
@@ -340,12 +346,15 @@ export function tickArenaPhase11(
       });
       arena.claim = null;
     } else {
-      if (claim.team === "blue") state.score_blue += 1;
-      else state.score_red += 1;
+      const bonus = consumeNextScore(state.cards, claim.team, state.t);
+      const add = 1 + bonus;
+      if (claim.team === "blue") state.score_blue += add;
+      else state.score_red += add;
       scored = true;
       emit("claim_award", {
         team: claim.team,
         score_after: claim.team === "blue" ? state.score_blue : state.score_red,
+        ...(bonus ? { score_bonus: bonus } : {}),
       });
       arena.claim = null;
     }

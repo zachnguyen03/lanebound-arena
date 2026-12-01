@@ -905,7 +905,10 @@ function simulateInner(config: MatchConfig): SimulateResult {
       u.waypoint = null;
       u.auto_windup_left = 0;
       u.auto_windup_target = null;
-      const respawnAt = state.t + (c.RESPAWN_BASE + c.RESPAWN_PER_LEVEL * u.level) * (cardRt ? cardRt.team[u.team].respawn : 1);
+      const respawnAt =
+        state.t +
+        (c.RESPAWN_BASE + c.RESPAWN_PER_LEVEL * u.level) * (cardRt ? cardRt.team[u.team].respawn : 1) +
+        (cardRt ? cardRt.team[u.team].respawn_add : 0);
       u.respawn_at = respawnAt;
 
       const killerId = u.last_hit_by;

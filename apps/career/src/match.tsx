@@ -118,8 +118,18 @@ export function MatchDeck({
             <div className="pool" data-testid="card-pool">
               {ARENA_CARDS.filter((card) => card.rarity !== "Signature").map((card) => {
                 const on = picked.includes(card.id);
+                const lock = card.rolechip ?? card.roleline ?? null;
                 return (
-                  <button key={card.id} type="button" className={on ? "on" : ""} disabled={locked} onClick={() => toggleCard(card.id)}>
+                  <button
+                    key={card.id}
+                    type="button"
+                    className={on ? "on" : ""}
+                    disabled={locked}
+                    title={lock ? `${card.name} · ${lock} (OR)` : card.name}
+                    data-card-id={card.id}
+                    data-role-lock={lock ?? ""}
+                    onClick={() => toggleCard(card.id)}
+                  >
                     <img src={`/cards/arena/small/${card.id}.png`} alt={card.name} width={120} height={168} />
                   </button>
                 );
@@ -353,18 +363,43 @@ function Recap({ session, mapLabel }: { session: CareerSession; mapLabel: string
               <th>Side</th>
               <th>Status</th>
             </tr>
-            {map.cards.map((card, index) => (
+            {map.cards.map((card, index) => {
+              const def = arenaCard(card.card_id);
+              return (
               <tr key={`${card.card_id}-${index}`} data-coach-avoid={index === 0 ? "" : undefined}>
-                <td>{arenaCard(card.card_id)?.name ?? card.card_id}</td>
+                <td>
+                  <span className="card-event-name">
+                    <img src={`/cards/arena/small/${card.card_id}.png`} alt="" width={40} height={56} />
+                    {def?.name ?? card.card_id}
+                  </span>
+                </td>
                 <td>
                   <span className={`sidechip ${card.side}`}>{card.side === "blue" ? "Blue" : "Red"}</span>
                 </td>
                 <td className={card.outcome === "fired" ? "fired" : "expired"}>{card.outcome === "fired" ? "Fired" : "Expired"}</td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
+      {map.cards.some((card) => card.outcome === "fired" && card.side === "blue") ? (
+        <div className="card-toasts" data-testid="card-toasts">
+          {map.cards
+            .filter((card) => card.outcome === "fired" && card.side === "blue")
+            .map((card, index) => (
+              <figure key={`${card.card_id}-toast-${index}`} className="card-toast">
+                <img
+                  src={`/cards/arena/toast/${card.card_id}-1080.png`}
+                  alt={arenaCard(card.card_id)?.toast ?? card.card_id}
+                  width={420}
+                  height={72}
+                />
+                <figcaption>{arenaCard(card.card_id)?.toast}</figcaption>
+              </figure>
+            ))}
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -300,7 +300,21 @@ export interface UnitState {
   /** Sim t at which a dead unit respawns at its own slot (Infinity while alive). */
   respawn_at: number;
   /** exp/cards: active card multipliers (absent = none). */
-  card?: { dmg: number; taken: number; ms: number; cd: number; execute?: number; lifesteal?: number; refund?: number; tenacity?: number; vs?: Record<string, number> };
+  card?: {
+    dmg: number;
+    taken: number;
+    ms: number;
+    cd: number;
+    execute?: number;
+    lifesteal?: number;
+    refund?: number;
+    tenacity?: number;
+    vs?: Record<string, number>;
+    /** Mark / focus damage keyed by UnitId (Called Shot / Old Grudge). */
+    vs_unit?: Record<string, number>;
+    /** Take less (or more) damage from enemies at tile range ≥ r. */
+    taken_range?: { r: number; v: number };
+  };
   /** exp/milestones: on-fire damage and anchor damage-taken multipliers (absent = none). */
   milestone?: { dmg: number; taken: number };
   spawn_shield_until: number;
