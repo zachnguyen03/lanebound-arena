@@ -3,8 +3,12 @@
  * Each tick (after scoring, before the end check) the runtime reads the tick's new
  * events and the state, fires cards whose trigger holds (once per game; Repeat cards
  * fire again each time the trigger becomes true) and emits `card_fire`. Timed effects
- * become multipliers on the units (`UnitState.card`) and per-team (capture, respawn),
- * read by combat, motor, cast cooldowns, objectives and the death phase.
+ * become multipliers on the units (`UnitState.card`) and per-team (capture, respawn,
+ * tick rate, next-score bonus), read by combat, motor, cast cooldowns, objectives and
+ * the death phase.
+ *
+ * Wave-2 arena vocabulary (kill streaks, teamfight results, peel saves, marks, XP,
+ * range-gated mitigation, claim deny, tick rate, next score) lives here too.
  */
 import { CHAMPIONS } from "../data/champions/defs.js";
 import { evaluateFight } from "./ai/fight.js";
@@ -15,11 +19,11 @@ import type { MatchState, SimEvent, Slot, Tactics, Team, UnitId, UnitState } fro
 /** One trigger: `on` plus the fields that trigger reads. */
 export interface CardTrigger {
   on:
-    | "first_capture" // we make the game's first point capture (enemy: true = they do)
+    | "first_capture" // we make the game's first point/zone capture (enemy: true = they do)
     | "majority" //      we own 2 of the 3 points
     | "point_lost" //    the enemy captures a point we owned
     | "hold" //          we hold majority for s seconds straight
-    | "behind" //        we trail by x+ points
+    | "behind" //        we trail by x+ points (optional t: only after clock t)
     | "ahead" //         we lead by x+ points
     | "close" //         at t, the score is within x
     | "time" //          the clock reaches t
@@ -30,16 +34,42 @@ export interface CardTrigger {
     | "alive" //         the owner has not died by t
     | "fight" //         from t on, the owner is in a teamfight (2+ per side, sim/ai/fight.ts)
     | "enemy_class" //   draft: the enemy fields n+ champions of class cls (checked at 0:00)
-    | "owner_champ"; //  draft: the owner plays champ (checked at 0:00)
+    | "owner_champ" //  draft: the owner plays champ (checked at 0:00)
+    // Wave-2
+    | "kill_streak" //   a side scores n takedowns in a row (enemy: true = them)
+    | "tf_loss_streak" // we lose n teamfights in a row
+    | "tf_draw" //       a teamfight ends with equal deaths (at least 1 each)
+    | "tf_win" //        we win a teamfight; min_enemy / max_us death floors
+    | "first_tf" //      our first teamfight after t starts (optional class gates)
+    | "levels_behind" // at t, our total levels < theirs
+    | "zone_dwell" //    holder alive on our owned zone/point for s seconds total
+    | "first_credited" // holder credited on each of our first n takedowns
+    | "enemy_kills" //   an enemy reaches n kills (sets mark target)
+    | "peel_saves" //    holder lands n peel_start events
+    | "median_level" //  our median level reaches n while theirs is below n
+    | "score_pressure" // enemy score >= x while we have y or fewer
+    | "highest_level" // at t, holder is the highest-level champion (ties count)
+    | "claim_deny" //    we deny an enemy claim window
+    | "enemy_hold"; //   enemy has owned zone/majority for s seconds straight
   n?: number;
   t?: number;
   x?: number;
+  y?: number;
   s?: number;
   us?: boolean;
   role?: Slot;
   enemy?: boolean;
   cls?: string;
   champ?: string;
+  /** first_tf: require enemy to have drafted n+ of cls */
+  enemy_cls?: string;
+  enemy_n?: number;
+  /** first_tf: require our draft to have n distinct classes */
+  our_classes?: number;
+  /** tf_win: minimum enemy deaths (default 1) */
+  min_enemy?: number;
+  /** tf_win: maximum our deaths (default unbounded) */
+  max_us?: number;
 }
 
 /** dmg, taken, ms, cd (cooldown recovery), cap (capture speed), respawn: multiplier 1 + v for dur s.
@@ -47,11 +77,38 @@ export interface CardTrigger {
  * Personal (per unit, for dur s): execute (a hit leaving an enemy under v of max HP kills it), lifesteal (heal v of
  * damage dealt), refund (each takedown cuts current cooldowns by v), tenacity (incoming CC durations × 1 − v),
  * vs_class (+v damage against enemies of class `cls`).
- * contest (team, for dur s): the side's capture bars keep filling while enemies stand on the point. */
+ * contest (team, for dur s): the side's capture bars keep filling while enemies stand on the point.
+ * Wave-2: xp (flat grant), mark (+v damage vs marked unit; never stacks with another mark), tick_rate (zone/majority
+ * interval × 1+v; negative = faster), next_score (+v extra ticks on the next claim window we open within dur; never majority/zone ticks), taken_range
+ * (taken × 1+v from enemies at range ≥ r), taken_slot (taken × 1+v for our slot). */
 export interface CardEffect {
-  stat: "dmg" | "taken" | "ms" | "cd" | "cap" | "respawn" | "shield" | "score" | "tactic" | "execute" | "lifesteal" | "refund" | "tenacity" | "vs_class" | "contest";
+  stat:
+    | "dmg"
+    | "taken"
+    | "ms"
+    | "cd"
+    | "cap"
+    | "respawn"
+    | "shield"
+    | "score"
+    | "tactic"
+    | "execute"
+    | "lifesteal"
+    | "refund"
+    | "tenacity"
+    | "vs_class"
+    | "contest"
+    | "xp"
+    | "mark"
+    | "tick_rate"
+    | "next_score"
+    | "taken_range"
+    | "taken_slot"
+    | "respawn_add";
   v?: number;
   cls?: string;
+  r?: number;
+  slot?: Slot;
   target?: "owner" | "team" | "enemy";
   dur?: number;
   tactic?: Partial<Tactics>;
@@ -72,7 +129,18 @@ export interface Cards {
 }
 
 type UnitMods = NonNullable<UnitState["card"]>;
-interface Active { team: Team; unit: UnitId | null; stat: CardEffect["stat"]; v: number; until: number; tactic?: Partial<Tactics>; cls?: string }
+interface Active {
+  team: Team;
+  unit: UnitId | null;
+  stat: CardEffect["stat"];
+  v: number;
+  until: number;
+  tactic?: Partial<Tactics>;
+  cls?: string;
+  r?: number;
+  slot?: Slot;
+  mark?: UnitId;
+}
 export interface CardRuntime {
   seen: number;
   fired: Record<Team, boolean[]>;
@@ -83,104 +151,432 @@ export interface CardRuntime {
   kills: Record<string, number[]>;
   deaths: Record<string, number>;
   holdSince: Record<Team, number | null>;
+  enemyHoldSince: Record<Team, number | null>;
   active: Active[];
   tactics: Record<Team, Tactics>;
-  /** Per-team capture-speed and respawn-time multipliers, read by objectives and the death phase. */
-  team: Record<Team, { cap: number; respawn: number; contest: boolean }>;
+  /** Per-team capture-speed, respawn, contest, tick-rate and pending next-score bonus. */
+  team: Record<
+    Team,
+    {
+      cap: number;
+      respawn: number;
+      respawn_add: number;
+      contest: boolean;
+      tick_rate: number;
+      next_score: number;
+      next_score_until: number;
+    }
+  >;
+  /** Mark: at most one opposing mark per team (Called Shot / Old Grudge never stack). */
+  mark: Record<Team, { unit: UnitId; until: number; v: number } | null>;
+  killStreak: Record<Team, number>;
+  tfLoss: Record<Team, number>;
+  tfWins: Record<Team, number>;
+  inFight: boolean;
+  fightBlue: number;
+  fightRed: number;
+  fightParts: UnitId[];
+  firstTfAt: Record<Team, number | null>;
+  teamKills: Record<Team, number>;
+  credited: Record<Team, { n: number; ok: boolean; holder: UnitId | null }>;
+  peelSaves: Record<string, number>;
+  zoneDwell: Record<string, number>;
+  denied: Record<Team, boolean>;
+  markTarget: Record<Team, UnitId | null>;
 }
 
 const other = (t: Team): Team => (t === "blue" ? "red" : "blue");
+
+function emptyTeamMods() {
+  return { cap: 1, respawn: 1, respawn_add: 0, contest: false, tick_rate: 1, next_score: 0, next_score_until: -1 };
+}
 
 export function createCardRuntime(state: MatchState): CardRuntime {
   const cfg = state.config;
   const n = (t: Team) => cfg.cards![t].map(() => false);
   return {
-    seen: 0, fired: { blue: n("blue"), red: n("red") }, was: { blue: n("blue"), red: n("red") }, owner: {}, firstCap: null, fb: null,
-    kills: {}, deaths: {}, holdSince: { blue: null, red: null }, active: [],
+    seen: 0,
+    fired: { blue: n("blue"), red: n("red") },
+    was: { blue: n("blue"), red: n("red") },
+    owner: {},
+    firstCap: null,
+    fb: null,
+    kills: {},
+    deaths: {},
+    holdSince: { blue: null, red: null },
+    enemyHoldSince: { blue: null, red: null },
+    active: [],
     tactics: { blue: { ...cfg.blue.tactics }, red: { ...cfg.red.tactics } },
-    team: { blue: { cap: 1, respawn: 1, contest: false }, red: { cap: 1, respawn: 1, contest: false } },
+    team: { blue: emptyTeamMods(), red: emptyTeamMods() },
+    mark: { blue: null, red: null },
+    killStreak: { blue: 0, red: 0 },
+    tfLoss: { blue: 0, red: 0 },
+    tfWins: { blue: 0, red: 0 },
+    inFight: false,
+    fightBlue: 0,
+    fightRed: 0,
+    fightParts: [],
+    firstTfAt: { blue: null, red: null },
+    teamKills: { blue: 0, red: 0 },
+    credited: {
+      blue: { n: 0, ok: true, holder: null },
+      red: { n: 0, ok: true, holder: null },
+    },
+    peelSaves: {},
+    zoneDwell: {},
+    denied: { blue: false, red: false },
+    markTarget: { blue: null, red: null },
   };
 }
 
-/** Read this tick's new events into the runtime's counters; returns the tick's one-tick facts. */
-function scan(state: MatchState, rt: CardRuntime, events: SimEvent[]) {
-  const lost = { blue: false, red: false }, multi: Record<string, number> = {};
-  for (const e of events.slice(rt.seen)) {
-    if (e.type === "point_capture") {
-      const team = e.team as Team, prev = rt.owner[e.point as string];
-      if (prev && prev !== team) lost[prev] = true;
-      rt.owner[e.point as string] = team;
-      rt.firstCap ??= team;
-    } else if (e.type === "death") {
-      const v = e.unit_id as UnitId, k = e.killer_id as UnitId | null;
-      rt.deaths[v] = (rt.deaths[v] ?? 0) + 1;
-      if (!k) continue;
-      const team = k.split(":")[0] as Team;
-      rt.fb ??= team;
-      for (const id of [k, ...((e.assists as UnitId[]) ?? [])]) {
-        const u = state.units.find((x) => x.id === id), r = u?.card?.refund;
-        if (u && r) { u.cd_q *= 1 - r; u.cd_w *= 1 - r; u.cd_r *= 1 - r; }
-      }
-      const ks = (rt.kills[k] ??= []);
-      ks.push(state.t);
-      multi[k] = ks.filter((t) => t >= state.t - 10 - 1e-9).length;
-    }
-  }
-  rt.seen = events.length;
-  return { lost, multi };
+/** Apply a pending Second Act bonus on claim_award only. Returns extra ticks (v=1 → two ticks total). */
+export function consumeNextScore(rt: CardRuntime | undefined, team: Team, t: number): number {
+  if (!rt) return 0;
+  const m = rt.team[team];
+  if (!m.next_score || t > m.next_score_until + 1e-9) return 0;
+  const extra = m.next_score;
+  m.next_score = 0;
+  m.next_score_until = -1;
+  return extra;
 }
 
-function holds(state: MatchState, c: Constants, rt: CardRuntime, team: Team, owner: UnitId, tr: CardTrigger, f: ReturnType<typeof scan>): boolean {
+function median(levels: number[]): number {
+  if (!levels.length) return 0;
+  const s = [...levels].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+}
+
+function totalLevels(state: MatchState, team: Team): number {
+  return state.units.filter((u) => u.team === team).reduce((n, u) => n + u.level, 0);
+}
+
+function classesOf(state: MatchState, team: Team): number {
+  const picks = team === "blue" ? state.config.blue.picks : state.config.red.picks;
+  return new Set(picks.map((id) => CHAMPIONS[id]?.class).filter(Boolean)).size;
+}
+
+function ownedZone(state: MatchState, team: Team): boolean {
+  if (state.zone?.owner === team) return true;
+  if (state.objectives) return state.objectives.filter((p) => p.owner === team).length >= 2;
+  return false;
+}
+
+function unitInOwnedSpace(state: MatchState, u: UnitState): boolean {
+  if (!u.alive) return false;
+  if (state.zone?.owner === u.team) return (state.zone.occupied ?? []).includes(u.id);
+  if (state.objectives) {
+    return state.objectives.some(
+      (p) => p.owner === u.team && Math.hypot(u.x - p.x, u.y - p.y) <= p.r + 1e-9,
+    );
+  }
+  return false;
+}
+
+/** Read this tick's new events into the runtime's counters; returns the tick's one-tick facts. */
+function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constants) {
+  const lost = { blue: false, red: false },
+    multi: Record<string, number> = {};
+  let tfEnded: { blue: number; red: number } | null = null;
+  let tfStarted = false;
+  rt.denied = { blue: false, red: false };
+
+  for (const e of events.slice(rt.seen)) {
+    if (e.type === "point_capture" || e.type === "zone_capture") {
+      const team = e.team as Team;
+      const prev =
+        e.type === "point_capture" ? rt.owner[e.point as string] : state.zone ? other(team) : undefined;
+      if (e.type === "point_capture") {
+        const point = e.point as string;
+        const was = rt.owner[point];
+        if (was && was !== team) lost[was] = true;
+        rt.owner[point] = team;
+      }
+      rt.firstCap ??= team;
+      void prev;
+    } else if (e.type === "death") {
+      const v = e.unit_id as UnitId,
+        k = e.killer_id as UnitId | null;
+      rt.deaths[v] = (rt.deaths[v] ?? 0) + 1;
+      const victimTeam = v.split(":")[0] as Team;
+      // Kill streak: consecutive takedowns by one side.
+      if (k) {
+        const team = k.split(":")[0] as Team;
+        rt.fb ??= team;
+        rt.killStreak[team] = (rt.killStreak[team] ?? 0) + 1;
+        rt.killStreak[other(team)] = 0;
+        rt.teamKills[team] = (rt.teamKills[team] ?? 0) + 1;
+        for (const id of [k, ...((e.assists as UnitId[]) ?? [])]) {
+          const u = state.units.find((x) => x.id === id),
+            r = u?.card?.refund;
+          if (u && r) {
+            u.cd_q *= 1 - r;
+            u.cd_w *= 1 - r;
+            u.cd_r *= 1 - r;
+          }
+        }
+        const ks = (rt.kills[k] ??= []);
+        ks.push(state.t);
+        multi[k] = ks.filter((t) => t >= state.t - 10 - 1e-9).length;
+        // First-credited tracking for both sides' holders.
+        for (const side of ["blue", "red"] as Team[]) {
+          const cred = rt.credited[side];
+          if (cred.n >= 3 || team !== side) continue;
+          const credited = [k, ...((e.assists as UnitId[]) ?? [])];
+          if (cred.holder && credited.includes(cred.holder)) {
+            cred.n += 1;
+          } else if (cred.holder) {
+            cred.ok = false;
+          }
+        }
+        if (rt.inFight) {
+          if (victimTeam === "blue") rt.fightBlue += 1;
+          else rt.fightRed += 1;
+        }
+      } else {
+        rt.killStreak.blue = 0;
+        rt.killStreak.red = 0;
+      }
+    } else if (e.type === "peel_start") {
+      const peeler = e.peeler_id as UnitId;
+      rt.peelSaves[peeler] = (rt.peelSaves[peeler] ?? 0) + 1;
+    } else if (e.type === "claim_deny") {
+      // claim.team is the claiming (denied) side; deniers are the other team.
+      const claimer = e.team as Team;
+      rt.denied[other(claimer)] = true;
+    }
+  }
+
+  // Teamfight edges via evaluateFight.
+  const fight = evaluateFight(state.units, c, null);
+  if (fight.exists && !rt.inFight) {
+    rt.inFight = true;
+    rt.fightBlue = 0;
+    rt.fightRed = 0;
+    rt.fightParts = [...fight.participants];
+    tfStarted = true;
+    for (const side of ["blue", "red"] as Team[]) {
+      if (rt.firstTfAt[side] == null && fight.participants.some((id) => id.startsWith(side))) {
+        rt.firstTfAt[side] = state.t;
+      }
+    }
+  } else if (!fight.exists && rt.inFight) {
+    tfEnded = { blue: rt.fightBlue, red: rt.fightRed };
+    rt.inFight = false;
+    if (tfEnded.blue !== tfEnded.red) {
+      const winner: Team = tfEnded.blue > tfEnded.red ? "blue" : "red";
+      const loser = other(winner);
+      rt.tfWins[winner] = (rt.tfWins[winner] ?? 0) + 1;
+      rt.tfLoss[loser] = (rt.tfLoss[loser] ?? 0) + 1;
+      rt.tfLoss[winner] = 0;
+    } else if (tfEnded.blue > 0) {
+      // Draw with at least 1 each — reset loss streaks.
+      rt.tfLoss.blue = 0;
+      rt.tfLoss.red = 0;
+    }
+  } else if (fight.exists) {
+    rt.fightParts = [...fight.participants];
+  }
+
+  // Zone dwell accumulation (0.1 s ticks).
+  for (const u of state.units) {
+    if (unitInOwnedSpace(state, u)) {
+      rt.zoneDwell[u.id] = (rt.zoneDwell[u.id] ?? 0) + c.DT;
+    }
+  }
+
+  rt.seen = events.length;
+  return { lost, multi, tfEnded, tfStarted };
+}
+
+function holds(
+  state: MatchState,
+  c: Constants,
+  rt: CardRuntime,
+  team: Team,
+  owner: UnitId,
+  tr: CardTrigger,
+  f: ReturnType<typeof scan>,
+): boolean {
   const us = team === "blue" ? state.score_blue : state.score_red;
   const them = team === "blue" ? state.score_red : state.score_blue;
   const owned = Object.values(rt.owner).filter((t) => t === team).length;
   const foe = team === "blue" ? state.config.red : state.config.blue;
   switch (tr.on) {
-    case "first_capture": return rt.firstCap === (tr.enemy ? other(team) : team);
-    case "majority": return owned >= 2;
-    case "point_lost": return f.lost[team];
-    case "hold": { const s = rt.holdSince[team]; return s !== null && state.t - s >= (tr.s ?? 0) - 1e-9; }
-    case "behind": return them - us >= (tr.x ?? 1);
-    case "ahead": return us - them >= (tr.x ?? 1);
-    case "close": return state.t >= (tr.t ?? 0) - 1e-9 && state.t < (tr.t ?? 0) + 0.05 && Math.abs(us - them) <= (tr.x ?? 0);
-    case "time": return state.t >= (tr.t ?? 0) - 1e-9;
-    case "first_blood": return rt.fb === (tr.us ? team : other(team));
-    case "kills": return (rt.kills[owner]?.length ?? 0) >= (tr.n ?? 1);
+    case "first_capture":
+      return rt.firstCap === (tr.enemy ? other(team) : team);
+    case "majority":
+      return owned >= 2 || state.zone?.owner === team;
+    case "point_lost":
+      return f.lost[team];
+    case "hold": {
+      const s = rt.holdSince[team];
+      return s !== null && state.t - s >= (tr.s ?? 0) - 1e-9;
+    }
+    case "behind":
+      if (tr.t != null && state.t < tr.t - 1e-9) return false;
+      return them - us >= (tr.x ?? 1);
+    case "ahead":
+      return us - them >= (tr.x ?? 1);
+    case "close":
+      return state.t >= (tr.t ?? 0) - 1e-9 && state.t < (tr.t ?? 0) + 0.05 && Math.abs(us - them) <= (tr.x ?? 0);
+    case "time":
+      return state.t >= (tr.t ?? 0) - 1e-9;
+    case "first_blood":
+      return rt.fb === (tr.us ? team : other(team));
+    case "kills":
+      return (rt.kills[owner]?.length ?? 0) >= (tr.n ?? 1);
     case "deaths": {
       const who = tr.role ? (`${tr.enemy ? other(team) : team}:${tr.role}` as UnitId) : owner;
       return (rt.deaths[who] ?? 0) >= (tr.n ?? 1);
     }
-    case "multikill": return state.units.some((u) => u.team === team && (f.multi[u.id] ?? 0) >= (tr.n ?? 2));
-    case "alive": return state.t >= (tr.t ?? 0) - 1e-9 && state.t < (tr.t ?? 0) + 0.05 && !rt.deaths[owner];
+    case "multikill":
+      return state.units.some((u) => u.team === team && (f.multi[u.id] ?? 0) >= (tr.n ?? 2));
+    case "alive":
+      return state.t >= (tr.t ?? 0) - 1e-9 && state.t < (tr.t ?? 0) + 0.05 && !rt.deaths[owner];
     case "fight": {
       if (state.t < (tr.t ?? 0) - 1e-9) return false;
       const fight = evaluateFight(state.units, c, null);
       return fight.exists && fight.participants.includes(owner);
     }
-    case "enemy_class": return state.tick === 1 && foe.picks.filter((c) => CHAMPIONS[c]?.class === tr.cls).length >= (tr.n ?? 1);
-    case "owner_champ": return state.tick === 1 && state.units.find((u) => u.id === owner)?.champ === tr.champ;
+    case "enemy_class":
+      return state.tick === 1 && foe.picks.filter((id) => CHAMPIONS[id]?.class === tr.cls).length >= (tr.n ?? 1);
+    case "owner_champ":
+      return state.tick === 1 && state.units.find((u) => u.id === owner)?.champ === tr.champ;
+    case "kill_streak": {
+      const side = tr.enemy ? other(team) : team;
+      return (rt.killStreak[side] ?? 0) >= (tr.n ?? 1);
+    }
+    case "tf_loss_streak":
+      return (rt.tfLoss[team] ?? 0) >= (tr.n ?? 1);
+    case "tf_draw":
+      return !!f.tfEnded && f.tfEnded.blue === f.tfEnded.red && f.tfEnded.blue >= 1;
+    case "tf_win": {
+      if (!f.tfEnded) return false;
+      const ourD = team === "blue" ? f.tfEnded.blue : f.tfEnded.red;
+      const theirD = team === "blue" ? f.tfEnded.red : f.tfEnded.blue;
+      if (theirD - ourD < 1) return false;
+      if (theirD < (tr.min_enemy ?? 1)) return false;
+      if (tr.max_us != null && ourD > tr.max_us) return false;
+      return true;
+    }
+    case "first_tf": {
+      if (!f.tfStarted) return false;
+      if (state.t < (tr.t ?? 0) - 1e-9) return false;
+      if (rt.firstTfAt[team] != null && Math.abs(rt.firstTfAt[team]! - state.t) > 1e-6) return false;
+      if (!rt.fightParts.some((id) => id.startsWith(team))) return false;
+      if (tr.enemy_cls) {
+        const n = foe.picks.filter((id) => CHAMPIONS[id]?.class === tr.enemy_cls).length;
+        if (n < (tr.enemy_n ?? 1)) return false;
+      }
+      if (tr.our_classes != null && classesOf(state, team) < tr.our_classes) return false;
+      return true;
+    }
+    case "levels_behind":
+      return (
+        state.t >= (tr.t ?? 0) - 1e-9 &&
+        state.t < (tr.t ?? 0) + 0.05 &&
+        totalLevels(state, team) < totalLevels(state, other(team))
+      );
+    case "zone_dwell":
+      return (rt.zoneDwell[owner] ?? 0) >= (tr.s ?? 0) - 1e-9;
+    case "first_credited": {
+      const cred = rt.credited[team];
+      return cred.ok && cred.n >= (tr.n ?? 1) && cred.holder === owner;
+    }
+    case "enemy_kills": {
+      for (const u of state.units) {
+        if (u.team !== other(team)) continue;
+        if ((rt.kills[u.id]?.length ?? 0) >= (tr.n ?? 1)) {
+          rt.markTarget[team] = u.id;
+          return true;
+        }
+      }
+      return false;
+    }
+    case "peel_saves":
+      return (rt.peelSaves[owner] ?? 0) >= (tr.n ?? 1);
+    case "median_level": {
+      const oursL = state.units.filter((u) => u.team === team).map((u) => u.level);
+      const theirsL = state.units.filter((u) => u.team === other(team)).map((u) => u.level);
+      return median(oursL) >= (tr.n ?? 5) - 1e-9 && median(theirsL) < (tr.n ?? 5) - 1e-9;
+    }
+    case "score_pressure":
+      return them >= (tr.x ?? 8) && us <= (tr.y ?? 5);
+    case "highest_level": {
+      if (state.t < (tr.t ?? 0) - 1e-9 || state.t >= (tr.t ?? 0) + 0.05) return false;
+      const holder = state.units.find((u) => u.id === owner);
+      if (!holder) return false;
+      const max = Math.max(...state.units.map((u) => u.level));
+      return holder.level >= max;
+    }
+    case "claim_deny":
+      return rt.denied[team];
+    case "enemy_hold": {
+      const s = rt.enemyHoldSince[team];
+      return s !== null && state.t - s >= (tr.s ?? 0) - 1e-9;
+    }
   }
   return false;
 }
 
-function fire(state: MatchState, rt: CardRuntime, team: Team, card: CardSpec, emit: (type: string, p: Record<string, unknown>) => void): number {
+function fire(
+  state: MatchState,
+  rt: CardRuntime,
+  team: Team,
+  card: CardSpec,
+  emit: (type: string, p: Record<string, unknown>) => void,
+): number {
   const owner = `${team}:${card.owner}` as UnitId;
   let score = 0;
   for (const e of card.effects) {
-    const tt = e.target === "enemy" ? other(team) : team, v = e.v ?? 0;
+    const tt = e.target === "enemy" ? other(team) : team,
+      v = e.v ?? 0;
     const units = state.units.filter((u) => (e.target === "owner" ? u.id === owner : u.team === tt));
     if (e.stat === "score") score += v;
-    else if (e.stat === "shield") for (const u of units) { if (u.alive) addShield(u.status, v * u.max_hp, u.max_hp, 1, e.dur ?? 6); }
-    else {
+    else if (e.stat === "xp") {
+      for (const u of units) {
+        if (!u.alive) continue;
+        u.xp += v;
+      }
+    } else if (e.stat === "mark") {
+      const target = rt.markTarget[team];
+      if (target) {
+        // Never stack marks: replace any existing opposing mark on this team.
+        rt.mark[team] = { unit: target, until: state.t + (e.dur ?? 60), v };
+      }
+    } else if (e.stat === "shield") {
+      for (const u of units) {
+        if (u.alive) addShield(u.status, v * u.max_hp, u.max_hp, 1, e.dur ?? 6);
+      }
+    } else if (e.stat === "next_score") {
+      rt.team[team].next_score = v;
+      rt.team[team].next_score_until = state.t + (e.dur ?? 25);
+    } else {
       if (e.stat === "respawn") for (const u of units) if (!u.alive) u.respawn_at = state.t + (u.respawn_at - state.t) * (1 + v);
-      rt.active.push({ team: tt, unit: e.target === "owner" ? owner : null, stat: e.stat, v, until: state.t + (e.dur ?? 1e9), tactic: e.tactic, cls: e.cls });
+      rt.active.push({
+        team: tt,
+        unit: e.target === "owner" ? owner : null,
+        stat: e.stat,
+        v,
+        until: state.t + (e.dur ?? 1e9),
+        tactic: e.tactic,
+        cls: e.cls,
+        r: e.r,
+        slot: e.slot,
+      });
     }
   }
   if (score) {
     if (team === "blue") state.score_blue += score;
     else state.score_red += score;
   }
-  emit("card_fire", { team, card_id: card.id, owner, ...(score ? { score, score_after: team === "blue" ? state.score_blue : state.score_red } : {}) });
+  emit("card_fire", {
+    team,
+    card_id: card.id,
+    owner,
+    ...(score ? { score, score_after: team === "blue" ? state.score_blue : state.score_red } : {}),
+  });
   return score;
 }
 
@@ -188,40 +584,95 @@ function fire(state: MatchState, rt: CardRuntime, team: Team, card: CardSpec, em
 function apply(state: MatchState, rt: CardRuntime): void {
   rt.active = rt.active.filter((a) => a.until > state.t + 1e-9);
   for (const team of ["blue", "red"] as Team[]) {
-    rt.team[team] = { cap: 1, respawn: 1, contest: false };
+    const keepNext = rt.team[team].next_score;
+    const keepUntil = rt.team[team].next_score_until;
+    rt.team[team] = { ...emptyTeamMods(), next_score: keepNext, next_score_until: keepUntil };
+    if (rt.mark[team] && rt.mark[team]!.until <= state.t + 1e-9) rt.mark[team] = null;
     Object.assign(team === "blue" ? state.config.blue.tactics : state.config.red.tactics, rt.tactics[team]);
   }
   for (const u of state.units) u.card = undefined;
   for (const a of rt.active) {
     if (a.stat === "tactic") Object.assign(a.team === "blue" ? state.config.blue.tactics : state.config.red.tactics, a.tactic);
     else if (a.stat === "contest") rt.team[a.team].contest = true;
-    else if (a.stat === "cap" || a.stat === "respawn") rt.team[a.team][a.stat] *= 1 + a.v;
-    else for (const u of state.units) {
-      if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
+    else if (a.stat === "cap" || a.stat === "respawn" || a.stat === "tick_rate") rt.team[a.team][a.stat] *= 1 + a.v;
+    else if (a.stat === "respawn_add") rt.team[a.team].respawn_add += a.v;
+    else if (a.stat === "taken_slot") {
+      for (const u of state.units) {
+        if (u.team !== a.team || u.slot !== a.slot) continue;
+        const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+        m.taken *= 1 + a.v;
+      }
+    }     else if (a.stat === "taken_range") {
+      for (const u of state.units) {
+        if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
+        const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+        m.taken_range = { r: a.r ?? 5, v: a.v };
+      }
+    } else if (a.stat === "xp" || a.stat === "mark" || a.stat === "next_score") {
+      /* handled at fire */
+    } else
+      for (const u of state.units) {
+        if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
+        const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+        if (a.stat === "execute") m.execute = Math.max(m.execute ?? 0, a.v);
+        else if (a.stat === "lifesteal" || a.stat === "refund" || a.stat === "tenacity") m[a.stat] = (m[a.stat] ?? 0) + a.v;
+        else if (a.stat === "vs_class") {
+          for (const o of state.units)
+            if (o.team !== u.team && CHAMPIONS[o.champ]?.class === a.cls)
+              (m.vs ??= {})[o.champ] = (m.vs?.[o.champ] ?? 0) + a.v;
+        } else if (a.stat === "dmg" || a.stat === "taken" || a.stat === "ms" || a.stat === "cd") m[a.stat] *= 1 + a.v;
+      }
+  }
+  // Apply active marks: team deals +v to the marked unit (never stacks).
+  for (const team of ["blue", "red"] as Team[]) {
+    const mk = rt.mark[team];
+    if (!mk) continue;
+    for (const u of state.units) {
+      if (u.team !== team) continue;
       const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
-      if (a.stat === "execute") m.execute = Math.max(m.execute ?? 0, a.v);
-      else if (a.stat === "lifesteal" || a.stat === "refund" || a.stat === "tenacity") m[a.stat] = (m[a.stat] ?? 0) + a.v;
-      else if (a.stat === "vs_class") {
-        for (const o of state.units) if (o.team !== u.team && CHAMPIONS[o.champ]?.class === a.cls) (m.vs ??= {})[o.champ] = (m.vs?.[o.champ] ?? 0) + a.v;
-      } else m[a.stat as "dmg" | "taken" | "ms" | "cd"] *= 1 + a.v;
+      (m.vs_unit ??= {})[mk.unit] = mk.v;
     }
   }
   for (const u of state.units) if (u.card?.tenacity || u.status.tenacity) u.status.tenacity = Math.min(0.9, u.card?.tenacity ?? 0);
 }
 
 /** One tick of the card runtime. Returns true when a card scored. */
-export function tickCards(state: MatchState, c: Constants, rt: CardRuntime, events: SimEvent[], emit: (type: string, p: Record<string, unknown>) => void): boolean {
-  const f = scan(state, rt, events);
+export function tickCards(
+  state: MatchState,
+  c: Constants,
+  rt: CardRuntime,
+  events: SimEvent[],
+  emit: (type: string, p: Record<string, unknown>) => void,
+): boolean {
+  const f = scan(state, rt, events, c);
   let scored = false;
+
+  // Bind first-credited holders once cards exist.
   for (const team of ["blue", "red"] as Team[]) {
-    const owned = Object.values(rt.owner).filter((t) => t === team).length;
-    if (owned < 2) rt.holdSince[team] = null;
-    else rt.holdSince[team] ??= state.t;
+    state.config.cards![team].forEach((card) => {
+      const cred = rt.credited[team];
+      if (!cred.holder) cred.holder = `${team}:${card.owner}` as UnitId;
+    });
   }
+
+  for (const team of ["blue", "red"] as Team[]) {
+    const majority = Object.values(rt.owner).filter((t) => t === team).length >= 2 || state.zone?.owner === team;
+    if (!majority) rt.holdSince[team] = null;
+    else rt.holdSince[team] ??= state.t;
+
+    const enemyMaj =
+      Object.values(rt.owner).filter((t) => t === other(team)).length >= 2 || state.zone?.owner === other(team);
+    if (!enemyMaj) rt.enemyHoldSince[team] = null;
+    else rt.enemyHoldSince[team] ??= state.t;
+  }
+
   for (const team of ["blue", "red"] as Team[]) {
     state.config.cards![team].forEach((card, i) => {
-      if (rt.fired[team][i] && !card.repeat) return; // spent: skip the trigger check (the fight scan is not free)
-      const now = holds(state, c, rt, team, `${team}:${card.owner}` as UnitId, card.trigger, f);
+      if (rt.fired[team][i] && !card.repeat) return;
+      const owner = `${team}:${card.owner}` as UnitId;
+      // Keep credited.holder aligned with this card when it's the first_credited card.
+      if (card.trigger.on === "first_credited") rt.credited[team].holder = owner;
+      const now = holds(state, c, rt, team, owner, card.trigger, f);
       const edge = now && !rt.was[team][i];
       rt.was[team][i] = now;
       if (!edge || (rt.fired[team][i] && !card.repeat)) return;

@@ -369,7 +369,17 @@ export function resolvePendingDamage(
     }
 
     mitigated *= attrDamageMult(state, source, target);
-    if (source.card || target.card) mitigated *= (source.card?.dmg ?? 1) * (target.card?.taken ?? 1) * (1 + (source.card?.vs?.[target.champ] ?? 0));
+    if (source.card || target.card) {
+      let takenMult = target.card?.taken ?? 1;
+      const rangeGate = target.card?.taken_range;
+      if (rangeGate) {
+        const dist = Math.hypot(source.x - target.x, source.y - target.y);
+        if (dist >= rangeGate.r - 1e-9) takenMult *= 1 + rangeGate.v;
+      }
+      const vs =
+        (source.card?.vs_unit?.[target.id] ?? 0) + (source.card?.vs?.[target.champ] ?? 0);
+      mitigated *= (source.card?.dmg ?? 1) * takenMult * (1 + vs);
+    }
     if (source.milestone || target.milestone) mitigated *= (source.milestone?.dmg ?? 1) * (target.milestone?.taken ?? 1);
     const abs = absorbDamage(target.status, mitigated, state.t, {
       pierceSpawnShield: scriptedPierce,

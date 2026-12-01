@@ -787,6 +787,535 @@
     "toast1080": "toast/convergence-crown-1080.png",
     "toast720": "toast/convergence-crown-720.png"
    }
+  },
+  {
+   "id": "cold-water",
+   "name": "Cold Water",
+   "rarity": "Common",
+   "cost": 1,
+   "kind": "comeback",
+   "role": null,
+   "when": "The enemy scores 3 takedowns in a row",
+   "then": "Enemy team deals 8% less damage for 45 s",
+   "toast": "Enemy team deals 8% less damage for 45 s.",
+   "toast720": "Enemy team deals 8% less damage for 45 s.",
+   "scope": [
+    "Enemy"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/cold-water.png",
+    "face2x": "faces/cold-water@2x.png",
+    "small": "small/cold-water.png",
+    "small2x": "small/cold-water@2x.png",
+    "art": "art/cold-water.png",
+    "art4x": "art/cold-water@4x.png",
+    "toast1080": "toast/cold-water-1080.png",
+    "toast720": "toast/cold-water-720.png"
+   }
+  },
+  {
+   "id": "dig-in",
+   "name": "Dig In",
+   "rarity": "Common",
+   "cost": 1,
+   "kind": "comeback",
+   "role": null,
+   "when": "We lose 2 teamfights in a row",
+   "then": "Team takes 7% less damage for 45 s",
+   "toast": "Team takes 7% less damage for 45 s.",
+   "toast720": "Team takes 7% less damage for 45 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/dig-in.png",
+    "face2x": "faces/dig-in@2x.png",
+    "small": "small/dig-in.png",
+    "small2x": "small/dig-in@2x.png",
+    "art": "art/dig-in.png",
+    "art4x": "art/dig-in@4x.png",
+    "toast1080": "toast/dig-in-1080.png",
+    "toast720": "toast/dig-in-720.png"
+   }
+  },
+  {
+   "id": "late-bloom",
+   "name": "Late Bloom",
+   "rarity": "Common",
+   "cost": 1,
+   "kind": "comeback",
+   "role": null,
+   "when": "At 2:00 our team has fewer total levels",
+   "then": "Each ally gains 30 XP; team takes 9% less damage for 45 s",
+   "toast": "Each ally gains 30 XP. Team takes 9% less damage for 45 s.",
+   "toast720": "Each ally +30 XP; team takes 9% less for 45 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/late-bloom.png",
+    "face2x": "faces/late-bloom@2x.png",
+    "small": "small/late-bloom.png",
+    "small2x": "small/late-bloom@2x.png",
+    "art": "art/late-bloom.png",
+    "art4x": "art/late-bloom@4x.png",
+    "toast1080": "toast/late-bloom-1080.png",
+    "toast720": "toast/late-bloom-720.png"
+   }
+  },
+  {
+   "id": "clean-sheet",
+   "name": "Clean Sheet",
+   "rarity": "Common",
+   "cost": 1,
+   "kind": "neutral",
+   "role": "Mid / ADC",
+   "when": "At 2:00 the Holder has not died",
+   "then": "Holder deals 30% more damage for 45 s",
+   "toast": "Holder deals 30% more damage for 45 s.",
+   "toast720": "Holder deals 30% more damage for 45 s.",
+   "scope": [
+    "Holder"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/clean-sheet.png",
+    "face2x": "faces/clean-sheet@2x.png",
+    "small": "small/clean-sheet.png",
+    "small2x": "small/clean-sheet@2x.png",
+    "art": "art/clean-sheet.png",
+    "art4x": "art/clean-sheet@4x.png",
+    "toast1080": "toast/clean-sheet-1080.png",
+    "toast720": "toast/clean-sheet-720.png"
+   },
+   "roleline": "Mid and ADC only",
+   "rolechip": "M\u00b7ADC"
+  },
+  {
+   "id": "pit-sitter",
+   "name": "Pit Sitter",
+   "rarity": "Common",
+   "cost": 1,
+   "kind": "neutral",
+   "role": "Top / Jng / Sup",
+   "when": "The Holder has been alive in our owned zone for 45 s in total",
+   "then": "Holder takes 18% less damage for 45 s",
+   "toast": "Holder takes 18% less damage for 45 s.",
+   "toast720": "Holder takes 18% less damage for 45 s.",
+   "scope": [
+    "Holder"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/pit-sitter.png",
+    "face2x": "faces/pit-sitter@2x.png",
+    "small": "small/pit-sitter.png",
+    "small2x": "small/pit-sitter@2x.png",
+    "art": "art/pit-sitter.png",
+    "art4x": "art/pit-sitter@4x.png",
+    "toast1080": "toast/pit-sitter-1080.png",
+    "toast720": "toast/pit-sitter-720.png"
+   },
+   "roleline": "Top, Jungle and Support only",
+   "rolechip": "T\u00b7J\u00b7S"
+  },
+  {
+   "id": "bell-lap",
+   "name": "Bell Lap",
+   "rarity": "Common",
+   "cost": 1,
+   "kind": "neutral",
+   "role": null,
+   "when": "At 3:15 the score is within 2",
+   "then": "Team deals 5% more damage for 45 s",
+   "toast": "Team deals 5% more damage for 45 s.",
+   "toast720": "Team deals 5% more damage for 45 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/bell-lap.png",
+    "face2x": "faces/bell-lap@2x.png",
+    "small": "small/bell-lap.png",
+    "small2x": "small/bell-lap@2x.png",
+    "art": "art/bell-lap.png",
+    "art4x": "art/bell-lap@4x.png",
+    "toast1080": "toast/bell-lap-1080.png",
+    "toast720": "toast/bell-lap-720.png"
+   }
+  },
+  {
+   "id": "first-in",
+   "name": "First In",
+   "rarity": "Common",
+   "cost": 1,
+   "kind": "lead",
+   "role": null,
+   "when": "The Holder is credited on each of our first 3 takedowns",
+   "then": "Holder deals 20% more damage for 45 s",
+   "toast": "Holder deals 20% more damage for 45 s.",
+   "toast720": "Holder deals 20% more damage for 45 s.",
+   "scope": [
+    "Holder"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/first-in.png",
+    "face2x": "faces/first-in@2x.png",
+    "small": "small/first-in.png",
+    "small2x": "small/first-in@2x.png",
+    "art": "art/first-in.png",
+    "art4x": "art/first-in@4x.png",
+    "toast1080": "toast/first-in-1080.png",
+    "toast720": "toast/first-in-720.png"
+   }
+  },
+  {
+   "id": "blow-for-blow",
+   "name": "Blow for Blow",
+   "rarity": "Common",
+   "cost": 1,
+   "kind": "neutral",
+   "role": null,
+   "when": "A teamfight ends with equal deaths on each side (at least 1 each)",
+   "then": "Team deals 6% more damage for 45 s",
+   "toast": "Team deals 6% more damage for 45 s.",
+   "toast720": "Team deals 6% more damage for 45 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/blow-for-blow.png",
+    "face2x": "faces/blow-for-blow@2x.png",
+    "small": "small/blow-for-blow.png",
+    "small2x": "small/blow-for-blow@2x.png",
+    "art": "art/blow-for-blow.png",
+    "art4x": "art/blow-for-blow@4x.png",
+    "toast1080": "toast/blow-for-blow-1080.png",
+    "toast720": "toast/blow-for-blow-720.png"
+   }
+  },
+  {
+   "id": "shell-cracker",
+   "name": "Shell Cracker",
+   "rarity": "Rare",
+   "cost": 2,
+   "kind": "neutral",
+   "role": null,
+   "when": "The enemy drafted 2+ Tanks, and our first teamfight after 1:00 starts",
+   "then": "Team deals 20% more damage for 60 s",
+   "toast": "Team deals 20% more damage for 60 s.",
+   "toast720": "Team deals 20% more damage for 60 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/shell-cracker.png",
+    "face2x": "faces/shell-cracker@2x.png",
+    "small": "small/shell-cracker.png",
+    "small2x": "small/shell-cracker@2x.png",
+    "art": "art/shell-cracker.png",
+    "art4x": "art/shell-cracker@4x.png",
+    "toast1080": "toast/shell-cracker-1080.png",
+    "toast720": "toast/shell-cracker-720.png"
+   }
+  },
+  {
+   "id": "under-the-arc",
+   "name": "Under the Arc",
+   "rarity": "Rare",
+   "cost": 2,
+   "kind": "neutral",
+   "role": null,
+   "when": "Our first teamfight after 1:00 starts",
+   "then": "Team takes 12% less damage from enemies 5+ tiles away for 45 s",
+   "toast": "Team takes 12% less damage from enemies 5+ tiles away for 45 s.",
+   "toast720": "Team takes 12% less from 5+ tiles away, 45 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/under-the-arc.png",
+    "face2x": "faces/under-the-arc@2x.png",
+    "small": "small/under-the-arc.png",
+    "small2x": "small/under-the-arc@2x.png",
+    "art": "art/under-the-arc.png",
+    "art4x": "art/under-the-arc@4x.png",
+    "toast1080": "toast/under-the-arc-1080.png",
+    "toast720": "toast/under-the-arc-720.png"
+   }
+  },
+  {
+   "id": "flip-the-pit",
+   "name": "Flip the Pit",
+   "rarity": "Rare",
+   "cost": 2,
+   "kind": "comeback",
+   "role": null,
+   "when": "The enemy has owned the zone for 30 s straight",
+   "then": "Our capture time drops from 3.0 s to 1.5 s; team deals 7% more damage for 45 s",
+   "toast": "Our capture time drops to 1.5 s. Team deals 7% more damage for 45 s.",
+   "toast720": "Capture in 1.5 s; team +7% damage for 45 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/flip-the-pit.png",
+    "face2x": "faces/flip-the-pit@2x.png",
+    "small": "small/flip-the-pit.png",
+    "small2x": "small/flip-the-pit@2x.png",
+    "art": "art/flip-the-pit.png",
+    "art4x": "art/flip-the-pit@4x.png",
+    "toast1080": "toast/flip-the-pit-1080.png",
+    "toast720": "toast/flip-the-pit-720.png"
+   }
+  },
+  {
+   "id": "old-grudge",
+   "name": "Old Grudge",
+   "rarity": "Rare",
+   "cost": 2,
+   "kind": "comeback",
+   "role": null,
+   "when": "An enemy reaches 3 kills",
+   "then": "That enemy is Marked for 60 s (our team deals +40% damage to them); team deals 15% more damage for 45 s",
+   "toast": "That enemy is Marked for 60 s (+40% damage from us). Team deals 15% more for 45 s.",
+   "toast720": "Enemy Marked 60 s (+40% from us); team +15% for 45 s.",
+   "scope": [
+    "Team",
+    "Enemy"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/old-grudge.png",
+    "face2x": "faces/old-grudge@2x.png",
+    "small": "small/old-grudge.png",
+    "small2x": "small/old-grudge@2x.png",
+    "art": "art/old-grudge.png",
+    "art4x": "art/old-grudge@4x.png",
+    "toast1080": "toast/old-grudge-1080.png",
+    "toast720": "toast/old-grudge-720.png"
+   }
+  },
+  {
+   "id": "bodyguards-oath",
+   "name": "Bodyguard's Oath",
+   "rarity": "Rare",
+   "cost": 2,
+   "kind": "neutral",
+   "role": "Support",
+   "when": "The Holder lands 2 peel saves",
+   "then": "Our ADC takes 40% less damage and the team takes 6% less, for 45 s",
+   "toast": "Our ADC takes 40% less damage and the team takes 6% less for 45 s.",
+   "toast720": "ADC takes 40% less, team 6% less, for 45 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/bodyguards-oath.png",
+    "face2x": "faces/bodyguards-oath@2x.png",
+    "small": "small/bodyguards-oath.png",
+    "small2x": "small/bodyguards-oath@2x.png",
+    "art": "art/bodyguards-oath.png",
+    "art4x": "art/bodyguards-oath@4x.png",
+    "toast1080": "toast/bodyguards-oath-1080.png",
+    "toast720": "toast/bodyguards-oath-720.png"
+   },
+   "roleline": "Support only",
+   "rolechip": "SUP"
+  },
+  {
+   "id": "not-a-scratch",
+   "name": "Not a Scratch",
+   "rarity": "Rare",
+   "cost": 2,
+   "kind": "lead",
+   "role": null,
+   "when": "We win a teamfight 2+ to 0",
+   "then": "Team deals 15% more damage for 45 s",
+   "toast": "Team deals 15% more damage for 45 s.",
+   "toast720": "Team deals 15% more damage for 45 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/not-a-scratch.png",
+    "face2x": "faces/not-a-scratch@2x.png",
+    "small": "small/not-a-scratch.png",
+    "small2x": "small/not-a-scratch@2x.png",
+    "art": "art/not-a-scratch.png",
+    "art4x": "art/not-a-scratch@4x.png",
+    "toast1080": "toast/not-a-scratch-1080.png",
+    "toast720": "toast/not-a-scratch-720.png"
+   }
+  },
+  {
+   "id": "tempo",
+   "name": "Tempo",
+   "rarity": "Rare",
+   "cost": 2,
+   "kind": "lead",
+   "role": null,
+   "when": "Our median level reaches 5 while theirs is below 5",
+   "then": "Team deals 9% more damage and moves 7% faster for 45 s",
+   "toast": "Team deals 9% more damage and moves 7% faster for 45 s.",
+   "toast720": "Team +9% damage, +7% move speed, 45 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/tempo.png",
+    "face2x": "faces/tempo@2x.png",
+    "small": "small/tempo.png",
+    "small2x": "small/tempo@2x.png",
+    "art": "art/tempo.png",
+    "art4x": "art/tempo@4x.png",
+    "toast1080": "toast/tempo-1080.png",
+    "toast720": "toast/tempo-720.png"
+   }
+  },
+  {
+   "id": "mixed-company",
+   "name": "Mixed Company",
+   "rarity": "Epic",
+   "cost": 3,
+   "kind": "neutral",
+   "role": null,
+   "when": "We drafted 5 different classes, and our first teamfight after 1:30 starts",
+   "then": "Team deals 10% more damage and takes 8% less for 45 s",
+   "toast": "Team deals 10% more damage and takes 8% less for 45 s.",
+   "toast720": "Team deals 10% more, takes 8% less, 45 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/mixed-company.png",
+    "face2x": "faces/mixed-company@2x.png",
+    "small": "small/mixed-company.png",
+    "small2x": "small/mixed-company@2x.png",
+    "art": "art/mixed-company.png",
+    "art4x": "art/mixed-company@4x.png",
+    "toast1080": "toast/mixed-company-1080.png",
+    "toast720": "toast/mixed-company-720.png"
+   }
+  },
+  {
+   "id": "second-act",
+   "name": "Second Act",
+   "rarity": "Epic",
+   "cost": 3,
+   "kind": "comeback",
+   "role": null,
+   "when": "After 2:30 we trail by 3 or more",
+   "then": "The next claim window we open within 25 s scores 2 ticks instead of 1",
+   "toast": "The next claim window we open within 25 s scores 2 ticks.",
+   "toast720": "Next claim window within 25 s scores 2 ticks.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/second-act.png",
+    "face2x": "faces/second-act@2x.png",
+    "small": "small/second-act.png",
+    "small2x": "small/second-act@2x.png",
+    "art": "art/second-act.png",
+    "art4x": "art/second-act@4x.png",
+    "toast1080": "toast/second-act-1080.png",
+    "toast720": "toast/second-act-720.png"
+   }
+  },
+  {
+   "id": "backs-to-the-wall",
+   "name": "Backs to the Wall",
+   "rarity": "Epic",
+   "cost": 3,
+   "kind": "comeback",
+   "role": null,
+   "when": "The enemy reaches 8 points while we have 5 or fewer",
+   "then": "Enemy respawn +4 s and team takes 20% less damage, for 45 s",
+   "toast": "Enemy respawn +4 s and team takes 20% less damage for 45 s.",
+   "toast720": "Enemy respawn +4 s; team takes 20% less, 45 s.",
+   "scope": [
+    "Team",
+    "Enemy"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/backs-to-the-wall.png",
+    "face2x": "faces/backs-to-the-wall@2x.png",
+    "small": "small/backs-to-the-wall.png",
+    "small2x": "small/backs-to-the-wall@2x.png",
+    "art": "art/backs-to-the-wall.png",
+    "art4x": "art/backs-to-the-wall@4x.png",
+    "toast1080": "toast/backs-to-the-wall-1080.png",
+    "toast720": "toast/backs-to-the-wall-720.png"
+   }
+  },
+  {
+   "id": "highest-rung",
+   "name": "Highest Rung",
+   "rarity": "Epic",
+   "cost": 3,
+   "kind": "lead",
+   "role": null,
+   "when": "At 1:30 the Holder is the highest-level champion on the map (ties count)",
+   "then": "Holder deals 40% more damage; team deals 6% more, for 45 s",
+   "toast": "Holder deals 40% more damage, team 6% more, for 45 s.",
+   "toast720": "Holder +40% damage, team +6%, for 45 s.",
+   "scope": [
+    "Holder",
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/highest-rung.png",
+    "face2x": "faces/highest-rung@2x.png",
+    "small": "small/highest-rung.png",
+    "small2x": "small/highest-rung@2x.png",
+    "art": "art/highest-rung.png",
+    "art4x": "art/highest-rung@4x.png",
+    "toast1080": "toast/highest-rung-1080.png",
+    "toast720": "toast/highest-rung-720.png"
+   }
+  },
+  {
+   "id": "no-vacancy",
+   "name": "No Vacancy",
+   "rarity": "Epic",
+   "cost": 3,
+   "kind": "comeback",
+   "role": null,
+   "when": "We deny an enemy claim window",
+   "then": "Team takes 12% less damage and our zone ticks 25% faster, for 60 s",
+   "toast": "Team takes 12% less damage and our zone ticks 25% faster for 60 s.",
+   "toast720": "Team takes 12% less; zone ticks 25% faster, 60 s.",
+   "scope": [
+    "Team"
+   ],
+   "batch": 5,
+   "files": {
+    "face": "faces/no-vacancy.png",
+    "face2x": "faces/no-vacancy@2x.png",
+    "small": "small/no-vacancy.png",
+    "small2x": "small/no-vacancy@2x.png",
+    "art": "art/no-vacancy.png",
+    "art4x": "art/no-vacancy@4x.png",
+    "toast1080": "toast/no-vacancy-1080.png",
+    "toast720": "toast/no-vacancy-720.png"
+   }
   }
  ]
 }

@@ -6,7 +6,7 @@ import {
   type SeriesResult,
   type TacticPreset,
 } from "@lanebound/match-contract";
-import { assertLoadout } from "./cards.js";
+import { arenaCard, assertLoadout, roleLockAllows } from "./cards.js";
 import { generateFakeMatch } from "./fake.js";
 import { selectPicks, tacticsFor, toContractPlayer } from "./lineup.js";
 import { gameSeed, seriesSeed } from "./rng.js";
@@ -25,6 +25,18 @@ function locked(session: CareerSession): void {
   if (session.open_games.length > 0) throw new Error("career save rejected: series is locked");
 }
 
+/** Assign holders with role-lock OR semantics. Prefer an unlocked starter; fall back by pick order. */
+export function assignHolders(cardIds: readonly string[], starters: readonly CareerPlayer[]): CardSlot[] {
+  const used = new Set<string>();
+  return cardIds.map((id, index) => {
+    const card = arenaCard(id);
+    const eligible = starters.filter((player) => roleLockAllows(card?.role, player.primary_slot) && !used.has(player.id));
+    const pick = eligible[0] ?? starters.find((player) => !used.has(player.id)) ?? starters[index] ?? starters[0]!;
+    used.add(pick.id);
+    return { id, holder_id: pick.id };
+  });
+}
+
 export function setPreset(session: CareerSession, preset: TacticPreset): CareerSession {
   locked(session);
   if (preset !== "hold" && preset !== "hunt" && preset !== "starve") throw new Error("career save rejected: human_preset");
@@ -35,7 +47,7 @@ export function setLoadout(session: CareerSession, cardIds: readonly string[]): 
   locked(session);
   assertLoadout(cardIds);
   const starters = selectStarters(openingWorld().players, session.player_club_id);
-  const loadout: CardSlot[] = cardIds.map((id, index) => ({ id, holder_id: starters[index]!.id }));
+  const loadout: CardSlot[] = assignHolders(cardIds, starters);
   return withDecisions(session, session.series, { ...decisionsOf(session), loadout });
 }
 
