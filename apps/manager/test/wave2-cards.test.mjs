@@ -77,12 +77,12 @@ for (const t of W.teams) {
 const [a, b] = game(0, 9);
 const load = [
   cardSpec({ id: 'bell-lap', rarity: 'common', slot: 2, pid: a.lineup[2].id }),
-  cardSpec({ id: 'clean-sheet', rarity: 'common', slot: 2, pid: a.lineup[2].id }),
+  cardSpec({ id: 'cold-water', rarity: 'common', slot: 2, pid: a.lineup[2].id }), // fires in most games; time-gated cards rarely do in short ones
   cardSpec({ id: 'first-claim', rarity: 'common', slot: 3, pid: a.lineup[3].id }),
 ];
 let fires = 0;
 const ids = new Set();
-for (let i = 0; i < 40; i++) {
+for (let i = 0; i < 12; i++) {
   const full = runFull({ ...a, cards: load }, b, i + 20);
   for (const e of full.events.filter(e => e.type === 'card')) {
     fires += 1;

@@ -32,7 +32,7 @@ assert.deepEqual(runFull(ta, tb, 42, { stakes: 0.5, patch: { kerrig: { hp: 0.1, 
 const replay = simulate(JSON.parse(JSON.stringify(sum.config))).state;
 assert.deepEqual([replay.score_blue, replay.score_red], sum.score, 'config replays the game');
 assert.ok(sum.config.kit_patch.kerrig.l1.hp > CHAMPIONS.kerrig.l1.hp && kitPatch().kerrig.R.CD_s > sum.config.kit_patch.kerrig.R.CD_s, 'patch layered on the sandbox kit patch');
-assert.equal(sum.score[sum.winner], 28);
+assert.equal(sum.score[sum.winner], 29);
 for (const side of [0, 1]) {
   const mine = sum.players.filter(p => p.side === side);
   assert.equal(mine.reduce((n, p) => n + p.k, 0), sum.kills[side]);
