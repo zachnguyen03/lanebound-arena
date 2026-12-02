@@ -23,8 +23,8 @@ export const CARDS = {
   'clear-speed': { name: 'Clear Speed', cost: 1, role: 'Jungle', tags: ['early', 'objective'], art: 'boot', sky: 'moss',
     trigger: { on: 'first_capture' }, effects: [{ stat: 'ms', v: 0.15, ...T('team', 45) }, { stat: 'cap', v: 0.7, ...T('team', 45) }, { stat: 'dmg', v: 0.05, ...T('team', 45) }] },
   'bounty-on-your-head': { name: 'Bounty on Your Head', cost: 3, gamble: true, role: 'Jungle', tags: ['gamble'], art: 'bounty', sky: 'olive',
-    trigger: { on: 'alive', t: 120 }, effects: [{ stat: 'as', v: 1, target: 'owner' }, { stat: 'crit', v: 0.5, target: 'owner' }],
-    fail: { on: 'holder_death', repeat: true, until: 120, effects: [{ stat: 'score', v: 1, target: 'enemy' }] } },
+    trigger: { on: 'alive', t: 90 }, effects: [{ stat: 'as', v: 1, target: 'owner' }, { stat: 'crit', v: 0.5, target: 'owner' }],
+    fail: { on: 'holder_death', repeat: true, until: 90, effects: [{ stat: 'score', v: 1, target: 'enemy' }] } },
   'triple-threat': { name: 'Triple Threat', cost: 1, role: 'Mid', tags: ['fight'], art: 'crosshair', sky: 'dusk',
     trigger: { on: 'kills', n: 3 }, effects: [{ stat: 'dmg', v: 0.3, ...T('owner', 60) }, { stat: 'cd', v: 0.15, ...T('owner', 60) }] },
   'called-shot': { name: 'Called Shot', cost: 2, role: 'Mid', tags: ['objective', 'fight'], art: 'crosshair', sky: 'teal',
@@ -39,7 +39,7 @@ export const CARDS = {
     trigger: { on: 'deaths', role: 'adc', n: 1 }, effects: [{ stat: 'shield', v: 0.08, ...T('team', 8) }] },
   // Trait and attribute cards (slot 2, and slot 3 for 70+)
   'lone-wolf': { name: 'Lone Wolf', cost: 3, gamble: true, tags: ['gamble'], art: 'bounty', sky: 'ember',
-    trigger: { on: 'solo_kill', by: 60 }, effects: [{ stat: 'as', v: 1, target: 'owner' }], fail: { on: 'deadline', effects: [] } },
+    trigger: { on: 'solo_kill', by: 20 }, effects: [{ stat: 'as', v: 1, target: 'owner' }], fail: { on: 'deadline', effects: [] } },
   'shake-it-off': { name: 'Shake It Off', cost: 1, tags: ['comeback'], art: 'shield', sky: 'dusk',
     trigger: { on: 'first_blood', us: false }, effects: [{ stat: 'dmg', v: 0.065, ...T('team', 45) }] },
   'never-say-die': { name: 'Never Say Die', cost: 2, tags: ['comeback'], art: 'shield', sky: 'ember',
@@ -57,7 +57,7 @@ export const CARDS = {
   'closing-argument': { name: 'Closing Argument', cost: 2, tags: ['early', 'fight'], art: 'bounty', sky: 'olive',
     trigger: { on: 'ahead', x: 6 }, effects: [{ stat: 'score', v: 1, target: 'team' }, { stat: 'ms', v: 0.06, ...T('team', 30) }] },
   'glass-cannon': { name: 'Glass Cannon', cost: 3, gamble: true, tags: ['gamble'], art: 'shield', sky: 'dusk',
-    trigger: { on: 'kills', n: 5 }, effects: [{ stat: 'atk', v: 1, target: 'owner' }, { stat: 'as', v: 1, target: 'owner' }], upfront: [{ stat: 'max_hp', v: -0.3, target: 'owner' }] },
+    trigger: { on: 'kills', n: 4 }, effects: [{ stat: 'atk', v: 1, target: 'owner' }, { stat: 'as', v: 1, target: 'owner' }], upfront: [{ stat: 'max_hp', v: -0.3, target: 'owner' }] },
   'first-claim': { name: 'First Claim', cost: 1, tags: ['early', 'objective'], art: 'ward', sky: 'olive',
     trigger: { on: 'first_capture' }, effects: [{ stat: 'dmg', v: 0.12, ...T('team', 45) }] },
   'closing-time': { name: 'Closing Time', cost: 2, tags: ['objective'], art: 'bounty', sky: 'moss',
@@ -212,8 +212,8 @@ export function bestLoadout(pool, used = [], plan) {
 export const CARD_STATS = {
   "island-lord": [0.6, 0.009, 0.015], "clear-speed": [0.5, 0.02, 0.032], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "second-wind": [0.62, 0.016, 0.026], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "dead-heat": [0.43, 0.019, 0.031], "closing-argument": [0.49, 0.019, 0.03], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028],   "giant-slayer": [0.82, 0.024, 0.038], "pillar-of-the-split": [1.0, 0.125, 0.125], "finals-poise": [0.5, 0.04, 0.04], "crown-of-the-split": [0.5, 0.015, 0.015], "convergence-crown": [0.27, 0.06, 0.06],
   // Gamble cards (2026-12-02, card-fit.mjs, 1600 games each, Common; rewards are fixed so Epic = Common). Measured as is, not clamped.
-  "untouchable": [0.01, 0.003, 0.003], "bounty-on-your-head": [0.01, -0.071, -0.071], "kingslayer": [0.05, 0.004, 0.004], "lone-wolf": [0.02, 0.003, 0.003],
-  "gatekeeper": [0.34, 0.055, 0.055], "clean-sweep": [0.74, 0.067, 0.067], "duelists-wager": [0.07, 0.004, 0.004], "glass-cannon": [0.1, -0.129, -0.129],
+  "untouchable": [0.01, 0.003, 0.003], "bounty-on-your-head": [0.04, -0.046, -0.046], "kingslayer": [0.05, 0.004, 0.004], "lone-wolf": [0, 0, 0],
+  "gatekeeper": [0.34, 0.055, 0.055], "clean-sweep": [0.74, 0.067, 0.067], "duelists-wager": [0.07, 0.004, 0.004], "glass-cannon": [0.2, -0.102, -0.102],
   // Wave-2: unmeasured — do not invent Likely % / winGain slopes.
 };
 export function winGain(c) {

@@ -36,7 +36,7 @@ for (const id of GAMBLE) for (const rarity of ['common', 'rare', 'epic']) {
   if (CARDS[id].fail || CARDS[id].upfront) assert.ok(v.fail, `${id} has no fail line`);
 }
 assert.equal(cardView({ id: 'island-lord', rarity: 'common' }).fail, '');
-assert.equal(cardView({ id: 'lone-wolf', rarity: 'common' }).when, 'Holder scores a [[solo kill]] before 1:00');
+assert.equal(cardView({ id: 'lone-wolf', rarity: 'common' }).when, 'Holder scores a [[solo kill]] before 0:20');
 assert.equal(cardView({ id: 'lone-wolf', rarity: 'common' }).then, 'Holder +100% attack speed for the game');
 assert.equal(cardView({ id: 'kingslayer', rarity: 'common' }).then, 'Holder +60% attack speed for the game; enemy Carry −30% attack speed for the game');
 assert.equal(cardView({ id: 'glass-cannon', rarity: 'epic' }).fail, 'Risk: holder −30% max HP for the game, met or not');
