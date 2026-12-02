@@ -74,8 +74,8 @@ describe("M2-38 Wave-1 damage formulas L7", () => {
 
     const wenna = statsAtLevel("wenna", 7);
     expect(kitBase("wenna", "Q", wenna.atk, wenna.pow)).toBeCloseTo(45 + 0.3 * wenna.pow, 10);
-    expect(KITS.wenna!.W.spellward_s).toBe(1.2);
-    expect(KITS.wenna!.W.CD_s).toBe(24);
+    expect(KITS.wenna!.W.spellward_s).toBe(2);
+    expect(KITS.wenna!.W.CD_s).toBe(12);
   });
 });
 
@@ -305,7 +305,7 @@ describe("M2-38 (f) Wenna Spellward + Thornlash branch", () => {
     );
     const ward = rWard.events.find((e) => e.type === "spellward_apply" && e.target_id === ally);
     expect(ward).toBeDefined();
-    expect(ward!.duration_s as number).toBeCloseTo(1.2, 5);
+    expect(ward!.duration_s as number).toBeCloseTo(2, 5);
 
     const rRoot = simulate(
       cfg({

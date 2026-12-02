@@ -165,9 +165,9 @@ describe("Wave-2 damage formulas + CC/CD at L7", () => {
     expect(KITS.ves!.R.pulse_count).toBe(8);
     expect(KITS.ves!.R.field_duration_s).toBe(4.0);
     expect(KITS.ves!.R.pulse_interval_s).toBe(0.5);
-    expect(KITS.ves!.R.slow?.duration_s).toBe(4.0);
-    expect(KITS.ves!.R.CD_s).toBe(70);
-    expect(KITS.ves!.W.CD_s).toBe(13);
+    expect(KITS.ves!.R.slow?.duration_s).toBe(6.0);
+    expect(KITS.ves!.R.CD_s).toBe(35);
+    expect(KITS.ves!.W.CD_s).toBe(6.5);
   });
 
   it("Fenwick kit numbers (Lantern / Reed)", () => {

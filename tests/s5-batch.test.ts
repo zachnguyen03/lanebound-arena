@@ -41,7 +41,7 @@ describe("S5 batch B1–B3", () => {
     );
     // First seed matches even-OVR Hold gold
     expect(fullA.summaries[0]!.digest).toBe(
-      "84b146fc0c18046435dc87a839bd58a8613e9ee820011fe249922b22513be3fa",
+      "6f1dd90cbc99c085a8d14bf56d378ef708e414064027ac57f142c73b27fc2af2",
     );
     expect(fullA.summaries[0]!.seed).toBe(20261122);
   }, 600_000);
