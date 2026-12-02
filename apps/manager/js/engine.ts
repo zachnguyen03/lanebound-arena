@@ -86,14 +86,19 @@ export function kitPatch(patch: Opts["patch"] = {}): KitPatch {
   }
   for (const [id, def] of Object.entries(CHAMPIONS)) {
     const c = CLASS_DMG[def.class] ?? {}, h = CHAMP_DMG[id] ?? {}, kit = KITS[id];
-    const skill = (c.skill ?? 1) * (h.skill ?? 1), atk = (c.atk ?? 1) * (h.atk ?? 1), cd = (c.cd ?? 1) * (h.cd ?? 1);
-    if (!kit || (skill === 1 && atk === 1 && cd === 1)) continue;
+    const skill = (c.skill ?? 1) * (h.skill ?? 1), atk = (c.atk ?? 1) * (h.atk ?? 1), cd = (c.cd ?? 1) * (h.cd ?? 1), heal = (c.heal ?? 1) * (h.heal ?? 1);
+    if (!kit || (skill === 1 && atk === 1 && cd === 1 && heal === 1)) continue;
     const p: KitPatch[string] = { ...out[id] };
     if (atk !== 1) p.l1 = { ...p.l1, atk: { ...def.l1, ...p.l1 }.atk * atk };
     for (const s of ["Q", "W", "R"] as const) {
       const cur = { ...kit[s], ...p[s] }, d = cur.damage;
       const dmg = d && d !== "none" && skill !== 1 ? { damage: { base: d.base * skill, ...(d.atk ? { atk: d.atk * skill } : {}), ...(d.pow ? { pow: d.pow * skill } : {}) } } : {};
-      p[s] = { ...p[s], ...dmg, ...(cd !== 1 ? { CD_s: cur.CD_s * cd } : {}) };
+      const hl = heal === 1 ? {} : {
+        ...(cur.heal ? { heal: { base: cur.heal.base * heal, pow: cur.heal.pow * heal } } : {}),
+        ...(cur.shield ? { shield: { ...cur.shield, base: cur.shield.base * heal, pow: cur.shield.pow * heal, ...(cur.shield.max_hp ? { max_hp: cur.shield.max_hp * heal } : {}) } } : {}),
+        ...(cur.spellward_s ? { spellward_s: cur.spellward_s * heal } : {}),
+      };
+      p[s] = { ...p[s], ...dmg, ...hl, ...(cd !== 1 ? { CD_s: cur.CD_s * cd } : {}) };
     }
     out[id] = p;
   }
@@ -101,16 +106,16 @@ export function kitPatch(patch: Opts["patch"] = {}): KitPatch {
 }
 
 /** Manager damage tuning (2026-12-02), on top of BASE_MODS: class multipliers on skill damage (base and ratios),
- * level-1 attack and cooldowns, then per-champion trims (multiplied in). Targets, damage per minute to champions vs
- * Marksman: Assassin 1.2, Mage 0.9, Fighter 0.75, Tank 0.65, Enchanter 0.65; assassin best 3 s burst on one target
- * ~2x a marksman's. Measured with test/dmg-fit.mjs. */
-type DmgTune = { skill?: number; atk?: number; cd?: number };
+ * level-1 attack and cooldowns, then per-champion trims (multiplied in). `heal` scales skill heal and shield amounts
+ * and Spellward duration. Targets, damage per minute to champions vs Marksman: Assassin 1.1, Mage 0.9, Fighter 0.75, Tank 0.65, Enchanter 0.65; assassin best 3 s burst on one target
+ * ~2x a marksman's; Enchanter heals, shields and Spellward x2. Measured with test/dmg-fit.mjs. */
+type DmgTune = { skill?: number; atk?: number; cd?: number; heal?: number };
 export const CLASS_DMG: Record<string, DmgTune> = {
-  Assassin: { skill: 2.0, atk: 1.3 }, Mage: { skill: 1.45 }, Fighter: { skill: 1.25, atk: 1.15 },
-  Tank: { skill: 1.8, atk: 1.5 }, Enchanter: { skill: 1.8, atk: 1.4 },
+  Assassin: { skill: 2.25, atk: 0.95 }, Mage: { skill: 1.45 }, Fighter: { skill: 1.25, atk: 1.15 },
+  Tank: { skill: 1.8, atk: 1.5 }, Enchanter: { skill: 1.8, atk: 1.4, heal: 2 },
 };
 export const CHAMP_DMG: Record<string, DmgTune> = {
-  quill: { skill: 1.11, atk: 1.11 }, kerrig: { skill: 1.14, atk: 1.14 }, ysol: { skill: 0.76, atk: 0.76 }, ves: { skill: 1.05, atk: 1.05 },
+  mott: { skill: 1.08, atk: 0.85 }, quill: { skill: 1.17, atk: 0.98 }, kerrig: { skill: 1.02, atk: 1.25 }, ysol: { skill: 0.76, atk: 0.76 }, ves: { skill: 1.05, atk: 1.05 },
   wenna: { skill: 1.51, atk: 1.51 }, corvan: { skill: 0.94, atk: 0.94 }, vashti: { skill: 0.94, atk: 0.94 }, rhedan: { skill: 1.07, atk: 1.07 },
   ivo: { skill: 1.12, atk: 1.12 }, teodric: { skill: 1.14, atk: 1.14 }, sedge: { skill: 0.95, atk: 0.95 }, mirren: { skill: 1.03, atk: 1.03 },
   calder: { skill: 1.11, atk: 1.11 }, fenwick: { skill: 1.13, atk: 1.13 }, tavi: { skill: 1.3, atk: 1.3 }, saelo: { skill: 1.41, atk: 1.41 },
