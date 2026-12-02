@@ -2,6 +2,7 @@
 // rules text, the full-engine summary events, and the v6 -> v7 save migration.
 import assert from 'node:assert/strict';
 import { CARDS, CARD_IDS, ROLE_CARDS, TRAIT_CARD, ATTR_CARDS, RENAMED_CARDS, cardView, cardSpec, costOf } from '../js/cards.js';
+import { cardHTML } from '../js/ui/cards.js';
 import { migrate } from '../js/ui/store.js';
 import { SAVE_VERSION } from '../js/world.js';
 import { runFull } from '../js/engine.ts';
@@ -39,6 +40,9 @@ assert.equal(cardView({ id: 'lone-wolf', rarity: 'common' }).when, 'Holder score
 assert.equal(cardView({ id: 'lone-wolf', rarity: 'common' }).then, 'Holder +100% attack speed for the game');
 assert.equal(cardView({ id: 'kingslayer', rarity: 'common' }).then, 'Holder +60% attack speed for the game; enemy Carry −30% attack speed for the game');
 assert.equal(cardView({ id: 'glass-cannon', rarity: 'epic' }).fail, 'Risk: holder −30% max HP for the game, met or not');
+
+// a removed or unknown id (old saved replay, v6 config.cards) does not throw: cardView is null, cardHTML is empty
+for (const id of [...REMOVED, 'no-such-card']) { assert.equal(cardView({ id, rarity: 'common' }), null, id); assert.equal(cardHTML({ id, rarity: 'common' }), '', id); }
 
 // full-engine event: a loaded gamble card reaches the summary as card or card_fail
 let seen = 0;

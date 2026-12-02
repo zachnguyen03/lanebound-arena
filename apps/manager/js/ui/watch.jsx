@@ -23,6 +23,7 @@ function CardBanner({ fires, tick, config, names }) {
   const f = fires.findLast(e => e.tick <= tick && e.tick > tick - 40);
   if (!f) return null;
   const spec = config.cards?.[f.team]?.find(c => c.id === f.card_id), v = cardView({ id: f.card_id, rarity: spec?.rarity ?? 'common', champ: spec?.trigger?.champ });
+  if (!v) return null; // card removed since the replay was saved
   return (
     <div className={`watch-card ${f.team}`} role="status">
       <img src={cardArt(v.id, v.sky, v.art)} alt="" />

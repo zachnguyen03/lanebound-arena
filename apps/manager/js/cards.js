@@ -369,8 +369,11 @@ function failText(d) {
 }
 
 // A held card: { id, rarity, champ? }. Signature cards are always Signature.
+/** Null for an id that is no longer in the catalog (old saves and replays). */
 export function cardView(c) {
-  const d = CARDS[c.id], rarity = d.signature ? 'signature' : c.rarity, R = RARITY[rarity], s = scaled(c);
+  const d = CARDS[c.id];
+  if (!d) return null;
+  const rarity = d.signature ? 'signature' : c.rarity, R = RARITY[rarity], s = scaled(c);
   const targets = [...new Set(s.effects.map(e => (e.target === 'owner' ? 'holder' : e.target)))];
   return { ...d, id: c.id, rarity, R, lv: c.lv ?? 1, cost: costOf({ ...c, rarity }), effects: s.effects, targets,
     fail: failText(d), when: whenText(d.trigger), then: thenText(s.effects) + (d.repeat ? '. [[Repeat]]' : '') };

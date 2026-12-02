@@ -68,6 +68,7 @@ const pips = (n, of = 3, on = '■', off = '□') => on.repeat(n) + off.repeat(o
 // size: 'full' | 'hand'. opts.foil forces the sheen (gallery); otherwise Epic and Signature show it on hover or focus.
 export function cardHTML(held, size = 'full', opts = {}) {
   const v = cardView(held);
+  if (!v) return '';
   const art = `<div class="tc-art"><img class="px" src="${cardArt(v.id, v.sky, v.art)}" alt=""><span class="tc-cost" title="Focus cost">${v.cost}</span><span class="tc-pips" aria-hidden="true">${pips(v.R.pips)}</span></div>`;
   const lv = `<span class="tc-lv">Lv ${v.lv} <span aria-hidden="true">${pips(v.lv, 3, '●', '○')}</span></span>`;
   const tags = v.targets.map(t => `<span class="tc-tag">${TAG_ICON[t]}${size === 'full' ? TAG_LABEL[t] : `<span class="sr">${TAG_LABEL[t]}</span>`}</span>`).join('');
