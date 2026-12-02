@@ -285,12 +285,13 @@ describe("gamble card triggers", () => {
     let won = 0,
       lost = 0;
     for (const seed of SEEDS) {
-      const evs = run(seed, [
+      const withCard = run(seed, [
         {
           ...card({ on: "duel_won" }, NOOP),
           fail: { on: "duel_lost", effects: [{ stat: "respawn_add", v: 8, target: "owner" }] },
         },
-      ]).events;
+      ]);
+      const evs = withCard.events;
       const first = deathsOf(evs).find(
         (d) => unassisted(d) && d.killer_id != null && (d.killer_id === HOLDER || d.unit_id === HOLDER),
       );
@@ -306,6 +307,15 @@ describe("gamble card triggers", () => {
         expect(x.map((e) => e.tick)).toEqual([first.tick]);
         expect(f).toHaveLength(0);
         lost++;
+        // The 8 s covers the death that lost the duel too, not just later deaths.
+        const respawnAfter = (es: SimEvent[]) =>
+          ofType(es, "respawn").find((e) => e.unit_id === HOLDER && (e.tick as number) > first.tick)?.t as number;
+        const had = respawnAfter(evs),
+          base = respawnAfter(run(seed, []).events);
+        if (had != null && base != null) {
+          expect(had - base).toBeGreaterThan(7.5);
+          expect(had - base).toBeLessThan(8.5);
+        }
       }
     }
     expect(won).toBeGreaterThan(0);

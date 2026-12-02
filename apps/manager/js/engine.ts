@@ -224,11 +224,13 @@ export function runFull(teamA: EngineTeam, teamB: EngineTeam, seed: number, opts
           events.push({ t, type: "card", side, id: e.card_id, pid: players[oi]!.pid, ...(e.score ? { score: e.score } : {}) });
         }
         for (let i = 0; i < Number(e.score ?? 0); i++) point(side, "obj", t);
+        for (let i = 0; i < Number(e.enemy_score ?? 0); i++) point(1 - side, "obj", t);
         break;
       }
       case "card_fail": {
         const oi = idx(e.owner);
         if (oi >= 0) events.push({ t, type: "card_fail", side: sideOf(e.team), id: e.card_id, pid: players[oi]!.pid });
+        for (let i = 0; i < Number(e.enemy_score ?? 0); i++) point(1 - sideOf(e.team), "obj", t);
         break;
       }
     }

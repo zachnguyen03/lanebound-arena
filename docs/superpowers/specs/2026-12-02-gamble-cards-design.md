@@ -63,7 +63,7 @@ Definitions:
 - **Skill crit**: only units with `skill_crit` roll crit on skill damage, using their crit chance. Champions without the card keep today's behaviour exactly (my call: keeps all current balance and measurements valid).
 - **Slot-targeted stat effect**: Kingslayer's enemy-ADC debuff uses `target: 'enemy'` plus `slot: 'adc'`.
 - **New triggers**: `solo_kill` (with `t` deadline), `kills_before_death` (n), `fight_takedowns` (n in one fight), `duel_won`, `slot_kills` (holder kills enemy `slot` n times), `solo_capture`, `start` (fires at tick 1, for Glass Cannon's penalty).
-- **Deadline and fail**: optional `by` (seconds) on a card trigger; optional `fail: { on, effects }` on the card. A card whose `by` passes unfired, or whose fail condition happens first, is closed: it can no longer fire and emits `card_fail`. Fail conditions needed: `deadline`, `holder_death` (Untouchable), `duel_lost`. Bounty on Your Head's per-death enemy score is a `repeat` fail effect active until 3:00.
+- **Deadline and fail**: optional `by` (seconds) on a card trigger; optional `fail: { on, effects }` on the card. A card whose `by` passes unfired, or whose fail condition happens first, is closed: it can no longer fire and emits `card_fail`. Fail conditions needed: `deadline`, `holder_death` (Untouchable), `duel_lost`. Bounty on Your Head's per-death enemy score is a `repeat` fail effect active until 2:00.
 - **Rarity**: reward values are fixed (not scaled by rarity), like `score` today. Rarity still sets the card's rest and +1 Focus cost at Epic, capped at 3 (my call: +160% attack speed at Epic would break fights).
 
 ## Manager changes

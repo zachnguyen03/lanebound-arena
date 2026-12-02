@@ -595,8 +595,14 @@ function holds(
   return false;
 }
 
-/** Apply `effects` for `card` now; returns the points our side gained. */
-function applyEffects(state: MatchState, rt: CardRuntime, team: Team, card: CardSpec, effects: CardEffect[]): number {
+/** Apply `effects` for `card` now; returns the points our side and the enemy side gained. */
+function applyEffects(
+  state: MatchState,
+  rt: CardRuntime,
+  team: Team,
+  card: CardSpec,
+  effects: CardEffect[],
+): { score: number; enemyScore: number } {
   const owner = `${team}:${card.owner}` as UnitId;
   let score = 0,
     enemyScore = 0;
@@ -648,7 +654,7 @@ function applyEffects(state: MatchState, rt: CardRuntime, team: Team, card: Card
     if (team === "blue") state.score_red += enemyScore;
     else state.score_blue += enemyScore;
   }
-  return score;
+  return { score, enemyScore };
 }
 
 function fire(
@@ -657,16 +663,17 @@ function fire(
   team: Team,
   card: CardSpec,
   emit: (type: string, p: Record<string, unknown>) => void,
-): number {
+): boolean {
   const owner = `${team}:${card.owner}` as UnitId;
-  const score = applyEffects(state, rt, team, card, card.effects);
+  const { score, enemyScore } = applyEffects(state, rt, team, card, card.effects);
   emit("card_fire", {
     team,
     card_id: card.id,
     owner,
     ...(score ? { score, score_after: team === "blue" ? state.score_blue : state.score_red } : {}),
+    ...(enemyScore ? { enemy_score: enemyScore } : {}),
   });
-  return score;
+  return score + enemyScore > 0;
 }
 
 const NEUTRAL = { atk: 1, as: 1, crit: 0, max_hp: 1 };
@@ -801,7 +808,10 @@ export function tickCards(
 
   for (const team of ["blue", "red"] as Team[]) {
     state.config.cards![team].forEach((card, i) => {
-      if (state.tick === 1 && card.upfront && applyEffects(state, rt, team, card, card.upfront)) scored = true;
+      if (state.tick === 1 && card.upfront) {
+        const g = applyEffects(state, rt, team, card, card.upfront);
+        if (g.score + g.enemyScore > 0) scored = true;
+      }
       if (rt.fired[team][i] && !card.repeat) return;
       const owner = `${team}:${card.owner}` as UnitId;
       // Gamble: a deadline or fail shuts the reward trigger; a repeating fail keeps applying until `until`.
@@ -812,8 +822,16 @@ export function tickCards(
         (fail?.on === "duel_lost" && f.duel[owner] === "lost");
       const failOpen = failNow && (fail!.until == null || state.t < fail!.until - 1e-9);
       const failFx = (): void => {
-        if (applyEffects(state, rt, team, card, fail!.effects)) scored = true;
-        emit("card_fail", { team, card_id: card.id, owner });
+        const g = applyEffects(state, rt, team, card, fail!.effects);
+        if (g.score + g.enemyScore > 0) scored = true;
+        // The duel-losing death set respawn_at before cards ran, so lengthen it here.
+        if (fail!.on === "duel_lost") {
+          const u = state.units.find((x) => x.id === owner);
+          if (u && !u.alive) {
+            for (const e of fail!.effects) if (e.stat === "respawn_add" && e.target === "owner") u.respawn_at += e.v ?? 0;
+          }
+        }
+        emit("card_fail", { team, card_id: card.id, owner, ...(g.enemyScore ? { enemy_score: g.enemyScore } : {}) });
       };
       if (rt.closed[team][i]) {
         if (failOpen && fail!.repeat) failFx();

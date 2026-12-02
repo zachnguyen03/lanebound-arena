@@ -53,6 +53,25 @@ for (let i = 0; i < 20 && !seen; i++) {
 }
 assert.ok(seen > 0, 'duelists-wager never reached the summary in 20 games');
 
+// a failed Bounty on Your Head gives the enemy a point: timeline, split and score must agree
+let bountyFails = 0;
+for (let i = 0; i < 30; i++) {
+  const [a, b] = game(0, i);
+  const s = runFull({ ...a, cards: [cardSpec({ id: 'bounty-on-your-head', rarity: 'common', slot: 1, pid: a.lineup[1].id })] }, b, i + 1);
+  if (!s.events.some(e => e.type === 'card_fail')) continue;
+  bountyFails++;
+  assert.deepEqual(s.timeline.at(-1).s, s.score, `game ${i}: timeline end vs score`);
+  assert.deepEqual([0, 1].map(x => s.split[x].kills + s.split[x].obj), s.score, `game ${i}: split vs score`);
+}
+assert.ok(bountyFails > 0, 'no Bounty fail in 30 games');
+
+// determinism: same seed and inputs, same summary
+{
+  const [a, b] = game(0, 3);
+  const cards = [cardSpec({ id: 'duelists-wager', rarity: 'common', slot: 2, pid: a.lineup[2].id }), cardSpec({ id: 'bounty-on-your-head', rarity: 'common', slot: 1, pid: a.lineup[1].id })];
+  assert.deepEqual(runFull({ ...a, cards }, b, 4), runFull({ ...a, cards }, b, 4));
+}
+
 // v6 save migrates
 const t = { id: 't1', rest: { 'p1:hypercarry': 2, 'p1:gone': 1 } };
 const v6 = { v: 6, teams: [t], series: { s1: { cards: { [t.id]: ['p1:stubborn', 'p2:long-game'] } } } };
