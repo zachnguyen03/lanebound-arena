@@ -82,7 +82,7 @@ const load = [
 ];
 let fires = 0;
 const ids = new Set();
-for (let i = 0; i < 12; i++) {
+for (let i = 0; i < 40; i++) {
   const full = runFull({ ...a, cards: load }, b, i + 20);
   for (const e of full.events.filter(e => e.type === 'card')) {
     fires += 1;

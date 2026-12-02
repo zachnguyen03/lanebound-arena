@@ -84,8 +84,40 @@ export function kitPatch(patch: Opts["patch"] = {}): KitPatch {
     if (m.cd) for (const s of ["Q", "W", "R"] as const) p[s] = { ...base[s], CD_s: (base[s]?.CD_s ?? kit[s].CD_s) * (1 + m.cd) };
     out[id] = p;
   }
+  for (const [id, def] of Object.entries(CHAMPIONS)) {
+    const c = CLASS_DMG[def.class] ?? {}, h = CHAMP_DMG[id] ?? {}, kit = KITS[id];
+    const skill = (c.skill ?? 1) * (h.skill ?? 1), atk = (c.atk ?? 1) * (h.atk ?? 1), cd = (c.cd ?? 1) * (h.cd ?? 1);
+    if (!kit || (skill === 1 && atk === 1 && cd === 1)) continue;
+    const p: KitPatch[string] = { ...out[id] };
+    if (atk !== 1) p.l1 = { ...p.l1, atk: { ...def.l1, ...p.l1 }.atk * atk };
+    for (const s of ["Q", "W", "R"] as const) {
+      const cur = { ...kit[s], ...p[s] }, d = cur.damage;
+      const dmg = d && d !== "none" && skill !== 1 ? { damage: { base: d.base * skill, ...(d.atk ? { atk: d.atk * skill } : {}), ...(d.pow ? { pow: d.pow * skill } : {}) } } : {};
+      p[s] = { ...p[s], ...dmg, ...(cd !== 1 ? { CD_s: cur.CD_s * cd } : {}) };
+    }
+    out[id] = p;
+  }
   return out;
 }
+
+/** Manager damage tuning (2026-12-02), on top of BASE_MODS: class multipliers on skill damage (base and ratios),
+ * level-1 attack and cooldowns, then per-champion trims (multiplied in). Targets, damage per minute to champions vs
+ * Marksman: Assassin 1.2, Mage 0.9, Fighter 0.75, Tank 0.65, Enchanter 0.65; assassin best 3 s burst on one target
+ * ~2x a marksman's. Measured with test/dmg-fit.mjs. */
+type DmgTune = { skill?: number; atk?: number; cd?: number };
+export const CLASS_DMG: Record<string, DmgTune> = {
+  Assassin: { skill: 2.0, atk: 1.3 }, Mage: { skill: 1.45 }, Fighter: { skill: 1.25, atk: 1.15 },
+  Tank: { skill: 1.8, atk: 1.5 }, Enchanter: { skill: 1.8, atk: 1.4 },
+};
+export const CHAMP_DMG: Record<string, DmgTune> = {
+  quill: { skill: 1.11, atk: 1.11 }, kerrig: { skill: 1.14, atk: 1.14 }, ysol: { skill: 0.76, atk: 0.76 }, ves: { skill: 1.05, atk: 1.05 },
+  wenna: { skill: 1.51, atk: 1.51 }, corvan: { skill: 0.94, atk: 0.94 }, vashti: { skill: 0.94, atk: 0.94 }, rhedan: { skill: 1.07, atk: 1.07 },
+  ivo: { skill: 1.12, atk: 1.12 }, teodric: { skill: 1.14, atk: 1.14 }, sedge: { skill: 0.95, atk: 0.95 }, mirren: { skill: 1.03, atk: 1.03 },
+  calder: { skill: 1.11, atk: 1.11 }, fenwick: { skill: 1.13, atk: 1.13 }, tavi: { skill: 1.3, atk: 1.3 }, saelo: { skill: 1.41, atk: 1.41 },
+  isra: { skill: 0.89, atk: 0.89 }, maelis: { skill: 0.93, atk: 0.93 }, pell: { skill: 1.08, atk: 1.08 }, tarq: { skill: 1.27, atk: 1.27 },
+  brannoch: { skill: 0.76, atk: 0.76 }, garrow: { skill: 0.8, atk: 0.8 }, tolle: { skill: 1.12, atk: 1.12 }, torun: { skill: 1.25, atk: 1.25 },
+  ostra: { skill: 1.27, atk: 1.27 }, hobb: { skill: 1.38, atk: 1.38 },
+};
 
 export function matchConfig(teamA: EngineTeam, teamB: EngineTeam, seed: number, opts: Opts = {}): MatchConfig {
   const rng = rngFrom(seed);
