@@ -9,6 +9,10 @@ import { evenOvrConfig } from "../sim/match_config.js";
 import { SANDBOX_KIT_PATCH, withKitPatch } from "../sim/balance.js";
 import { SANDBOX_CONSTANTS, TEAMFIGHT_R3 } from "../sim/cadence.js";
 import type { CardEffect, CardSpec, CardTrigger } from "../sim/cards.js";
+import { evaluateFight } from "../sim/ai/fight.js";
+import { mergeConstants } from "../sim/constants.js";
+import { emptyStatus } from "../sim/status.js";
+import type { UnitState } from "../sim/types.js";
 import type { MatchConfig, SimEvent } from "../sim/types.js";
 
 const arena = (seed: number): MatchConfig => ({
@@ -165,7 +169,8 @@ const OBSERVERS: CardSpec[] = [
 ];
 const seen = new Map<number, SimEvent[]>();
 const observed = (seed: number, id: string) => {
-  if (!seen.has(seed)) seen.set(seed, run(seed, OBSERVERS).events);
+  // debug_pos adds per-tick `pos` events (digest-excluded) so the fight_takedowns test can re-derive fights.
+  if (!seen.has(seed)) seen.set(seed, simulate({ ...arena(seed), debug_pos: true, cards: { blue: OBSERVERS, red: [] } }).events);
   const evs = seen.get(seed)!;
   return { evs, fires: fires(evs).filter((e) => e.card_id === id), fails: fails(evs).filter((e) => e.card_id === id) };
 };
@@ -222,18 +227,58 @@ describe("gamble card triggers", () => {
     expect(total).toBeGreaterThan(0);
   }, SLOW);
 
-  it("fight_takedowns fires on a holder takedown that reaches n", () => {
-    let total = 0;
+  it("fight_takedowns counts per fight: fires the first tick the holder's current-fight takedowns reach n", () => {
+    // Reference model from the log alone: fights come from evaluateFight on the logged positions (pos events) and the
+    // death / respawn events (banish tracked from status_apply / status_expire; power stubs only feed an unused ratio); the count resets when a fight starts and only counts takedowns made during one.
+    const firstReach = (seed: number, evs: SimEvent[], n: number) => {
+      const c = mergeConstants(arena(seed).constants);
+      const alive = new Map<string, boolean>();
+      const banished = new Set<string>();
+      const pos = new Map<number, SimEvent[]>();
+      const other = new Map<number, SimEvent[]>();
+      for (const e of evs) {
+        const bag = e.type === "pos" ? pos : ["death", "respawn", "status_apply", "status_expire"].includes(e.type) ? other : null;
+        if (bag) (bag.get(e.tick as number) ?? bag.set(e.tick as number, []).get(e.tick as number)!).push(e);
+      }
+      let inFight = false,
+        tk: Record<string, number> = {};
+      for (const tick of [...pos.keys()].sort((a, b) => a - b)) {
+        for (const e of other.get(tick) ?? []) {
+          if (e.kind === "banish") {
+            if (e.type === "status_apply") banished.add(e.target_id as string);
+            else banished.delete(e.target_id as string);
+          } else if (e.type === "respawn") {
+            alive.set(e.unit_id as string, true);
+            banished.delete(e.unit_id as string);
+          } else if (e.type === "death") {
+            alive.set(e.unit_id as string, false);
+            banished.delete(e.unit_id as string);
+            if (e.killer_id != null && inFight) for (const id of ids(e) as string[]) tk[id] = (tk[id] ?? 0) + 1;
+          }
+        }
+        const units = pos.get(tick)!.map(
+          (e) =>
+            ({ id: e.unit_id, team: (e.unit_id as string).split(":")[0], x: e.x, y: e.y, alive: alive.get(e.unit_id as string) ?? true, status: banished.has(e.unit_id as string) ? { ...emptyStatus(), effects: [{ kind: "banish", remaining: 1 }] } : emptyStatus(), stats: { atk: 1, as: 1, crit: 0 }, level: 1, hp: 1, max_hp: 1, champ: "" }) as unknown as UnitState,
+        );
+        const exists = evaluateFight(units, c, null).exists;
+        if (exists && !inFight) tk = {};
+        inFight = exists;
+        if ((tk[HOLDER] ?? 0) >= n) return tick;
+      }
+      return null;
+    };
+    let fired = 0,
+      spread = 0; // seeds where the holder has >= 4 takedowns in the match but never 4 in one fight
     for (const seed of SEEDS) {
       const { evs, fires: fs } = observed(seed, "ft");
-      for (const f of fs) {
-        total++;
-        const mine = deathsOf(evs).filter((d) => ids(d).includes(HOLDER) && (d.tick as number) <= (f.tick as number));
-        expect(mine.length).toBeGreaterThanOrEqual(4);
-        expect(mine.at(-1)!.tick).toBe(f.tick);
-      }
+      const want = firstReach(seed, evs, 4);
+      expect(fs.map((e) => e.tick)).toEqual(want == null ? [] : [want]);
+      const total = deathsOf(evs).filter((d) => ids(d).includes(HOLDER)).length;
+      if (want != null) fired++;
+      else if (total >= 4) spread++;
     }
-    expect(total).toBeGreaterThan(0);
+    expect(fired).toBeGreaterThan(0);
+    expect(spread).toBeGreaterThan(0);
   }, SLOW);
 
   it("duel won and lost", () => {
