@@ -77,6 +77,8 @@ export interface CardTrigger {
  * Personal (per unit, for dur s): execute (a hit leaving an enemy under v of max HP kills it), lifesteal (heal v of
  * damage dealt), refund (each takedown cuts current cooldowns by v), tenacity (incoming CC durations × 1 − v),
  * vs_class (+v damage against enemies of class `cls`).
+ * Gamble stats (per unit, rebuilt on level-up): atk / as / max_hp × 1 + v, crit + v (capped at CRIT_CAP when rolled), skill_crit
+ * (the holder's skills roll crit too); atk / as / crit honor `slot` on team / enemy targets. Owner respawn_add delays only the holder.
  * contest (team, for dur s): the side's capture bars keep filling while enemies stand on the point.
  * Wave-2: xp (flat grant), mark (+v damage vs marked unit; never stacks with another mark), tick_rate (zone/majority
  * interval × 1+v; negative = faster), next_score (+v extra ticks on the next claim window we open within dur; never majority/zone ticks), taken_range
@@ -104,7 +106,12 @@ export interface CardEffect {
     | "next_score"
     | "taken_range"
     | "taken_slot"
-    | "respawn_add";
+    | "respawn_add"
+    | "atk"
+    | "as"
+    | "crit"
+    | "skill_crit"
+    | "max_hp";
   v?: number;
   cls?: string;
   r?: number;
@@ -528,13 +535,16 @@ function fire(
   emit: (type: string, p: Record<string, unknown>) => void,
 ): number {
   const owner = `${team}:${card.owner}` as UnitId;
-  let score = 0;
+  let score = 0,
+    enemyScore = 0;
   for (const e of card.effects) {
     const tt = e.target === "enemy" ? other(team) : team,
       v = e.v ?? 0;
     const units = state.units.filter((u) => (e.target === "owner" ? u.id === owner : u.team === tt));
-    if (e.stat === "score") score += v;
-    else if (e.stat === "xp") {
+    if (e.stat === "score") {
+      if (e.target === "enemy") enemyScore += v;
+      else score += v;
+    } else if (e.stat === "xp") {
       for (const u of units) {
         if (!u.alive) continue;
         u.xp += v;
@@ -571,6 +581,10 @@ function fire(
     if (team === "blue") state.score_blue += score;
     else state.score_red += score;
   }
+  if (enemyScore) {
+    if (team === "blue") state.score_red += enemyScore;
+    else state.score_blue += enemyScore;
+  }
   emit("card_fire", {
     team,
     card_id: card.id,
@@ -578,6 +592,34 @@ function fire(
     ...(score ? { score, score_after: team === "blue" ? state.score_blue : state.score_red } : {}),
   });
   return score;
+}
+
+const NEUTRAL = { atk: 1, as: 1, crit: 0, max_hp: 1 };
+
+/** Move `u.stats` from the multipliers it carries (`card_stat`) to `next` (absent = none). Max HP scales current HP too. */
+function moveCardStats(u: UnitState, next: UnitState["card_stat"]): void {
+  const old = u.card_stat ?? NEUTRAL,
+    n = next ?? NEUTRAL;
+  if (old.atk === n.atk && old.as === n.as && old.crit === n.crit && old.max_hp === n.max_hp) return;
+  u.stats.atk *= n.atk / old.atk;
+  u.stats.as *= n.as / old.as;
+  u.stats.crit += n.crit - old.crit;
+  const hpRatio = n.max_hp / old.max_hp;
+  u.stats.hp *= hpRatio;
+  u.max_hp *= hpRatio;
+  u.hp = Math.min(u.max_hp, u.hp * hpRatio);
+  u.card_stat = next && { ...next };
+}
+
+/** After `applyChampStats` rebuilds fresh stats: multiply in the full card multipliers (no division). */
+export function reapplyCardStats(u: UnitState): void {
+  const m = u.card_stat;
+  if (!m) return;
+  u.stats.atk *= m.atk;
+  u.stats.as *= m.as;
+  u.stats.crit += m.crit;
+  u.stats.hp *= m.max_hp;
+  u.max_hp *= m.max_hp;
 }
 
 /** Expire effects and rebuild unit / team multipliers and the sides' tactics. */
@@ -591,11 +633,12 @@ function apply(state: MatchState, rt: CardRuntime): void {
     Object.assign(team === "blue" ? state.config.blue.tactics : state.config.red.tactics, rt.tactics[team]);
   }
   for (const u of state.units) u.card = undefined;
+  const want: Record<string, NonNullable<UnitState["card_stat"]>> = {};
   for (const a of rt.active) {
     if (a.stat === "tactic") Object.assign(a.team === "blue" ? state.config.blue.tactics : state.config.red.tactics, a.tactic);
     else if (a.stat === "contest") rt.team[a.team].contest = true;
     else if (a.stat === "cap" || a.stat === "respawn" || a.stat === "tick_rate") rt.team[a.team][a.stat] *= 1 + a.v;
-    else if (a.stat === "respawn_add") rt.team[a.team].respawn_add += a.v;
+    else if (a.stat === "respawn_add" && !a.unit) rt.team[a.team].respawn_add += a.v;
     else if (a.stat === "taken_slot") {
       for (const u of state.units) {
         if (u.team !== a.team || u.slot !== a.slot) continue;
@@ -610,6 +653,20 @@ function apply(state: MatchState, rt: CardRuntime): void {
       }
     } else if (a.stat === "xp" || a.stat === "mark" || a.stat === "next_score") {
       /* handled at fire */
+    } else if (a.stat === "atk" || a.stat === "as" || a.stat === "crit" || a.stat === "max_hp") {
+      for (const u of state.units) {
+        if (u.team !== a.team || (a.unit && u.id !== a.unit) || (a.slot && u.slot !== a.slot)) continue;
+        const w = (want[u.id] ??= { atk: 1, as: 1, crit: 0, max_hp: 1 });
+        if (a.stat === "crit") w.crit += a.v;
+        else w[a.stat] *= 1 + a.v;
+      }
+    } else if (a.stat === "skill_crit" || a.stat === "respawn_add") {
+      for (const u of state.units) {
+        if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
+        const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+        if (a.stat === "skill_crit") m.skill_crit = true;
+        else m.respawn_add = (m.respawn_add ?? 0) + a.v;
+      }
     } else
       for (const u of state.units) {
         if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
@@ -623,6 +680,7 @@ function apply(state: MatchState, rt: CardRuntime): void {
         } else if (a.stat === "dmg" || a.stat === "taken" || a.stat === "ms" || a.stat === "cd") m[a.stat] *= 1 + a.v;
       }
   }
+  for (const u of state.units) if (u.card_stat || want[u.id]) moveCardStats(u, want[u.id]);
   // Apply active marks: team deals +v to the marked unit (never stacks).
   for (const team of ["blue", "red"] as Team[]) {
     const mk = rt.mark[team];

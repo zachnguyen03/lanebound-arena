@@ -79,7 +79,7 @@ import {
   type ArenaRuntime,
 } from "./arena.js";
 import { cancelRetreatWindupIfMoving } from "./retreat_combat.js";
-import { createCardRuntime, tickCards } from "./cards.js";
+import { createCardRuntime, reapplyCardStats, tickCards } from "./cards.js";
 import { createMilestoneRuntime, tickMilestones } from "./milestones.js";
 import type {
   MatchConfig,
@@ -168,12 +168,14 @@ function applyChampStats(u: UnitState, level: number): void {
     const s = statsAtLevel("huntress", level);
     u.stats = { ...s };
     u.max_hp = s.hp;
+    reapplyCardStats(u);
     if (u.hp > u.max_hp) u.hp = u.max_hp;
     return;
   }
   const s = statsAtLevel(u.champ, level);
   u.stats = { ...s };
   u.max_hp = s.hp;
+  reapplyCardStats(u);
   if (u.hp > u.max_hp) u.hp = u.max_hp;
 }
 
@@ -1100,7 +1102,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
     }
 
     // 5 / phase 8: Damage then heals/shields
-    resolvePendingDamage(state, c, (type, payload) => emit(type, payload));
+    resolvePendingDamage(state, c, rng, (type, payload) => emit(type, payload));
     applyPendingHealsShields(state, c, emit);
 
     // Phase 9 (S3-R5-11 L1976 / L144): (1) tick timers that were already
@@ -1145,7 +1147,8 @@ function simulateInner(config: MatchConfig): SimulateResult {
       const respawnAt =
         state.t +
         (c.RESPAWN_BASE + c.RESPAWN_PER_LEVEL * u.level) * (cardRt ? cardRt.team[u.team].respawn : 1) +
-        (cardRt ? cardRt.team[u.team].respawn_add : 0);
+        (cardRt ? cardRt.team[u.team].respawn_add : 0) +
+        (u.card?.respawn_add ?? 0);
       u.respawn_at = respawnAt;
 
       const killerId = u.last_hit_by;

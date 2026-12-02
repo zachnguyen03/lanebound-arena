@@ -437,6 +437,7 @@ function pickAutoTarget(state: MatchState, atk: UnitState, c: Constants): UnitSt
 export function resolvePendingDamage(
   state: MatchState,
   c: Constants,
+  rng: RngBank,
   emit: (type: string, payload: Record<string, unknown>) => void,
 ): void {
   const pkts = state.pending_damage.slice();
@@ -478,6 +479,13 @@ export function resolvePendingDamage(
     let amp = 1;
     let mitigated: number;
     const isAuto = p.skill_id === "auto";
+    // Gamble skill_crit: only flagged holders draw RNG; autos already rolled theirs at windup.
+    if (!isAuto && p.pre_mitigated === undefined && source.card?.skill_crit) {
+      if (rng.chance("combat", Math.min(c.CRIT_CAP, source.stats.crit), unitKeyFromId(source.id))) {
+        p.raw *= c.CRIT_MULT;
+        p.crit = true;
+      }
+    }
     if (p.pre_mitigated !== undefined) {
       mitigated = p.pre_mitigated;
     } else {

@@ -315,7 +315,13 @@ export interface UnitState {
     vs_unit?: Record<string, number>;
     /** Take less (or more) damage from enemies at tile range ≥ r. */
     taken_range?: { r: number; v: number };
+    /** Gamble: the holder's non-auto hits roll crit too. */
+    skill_crit?: boolean;
+    /** Gamble: seconds added to this unit's own respawn timer. */
+    respawn_add?: number;
   };
+  /** Gamble: card multipliers currently baked into `stats` (atk/as/max_hp multiply, crit adds); absent = none. */
+  card_stat?: { atk: number; as: number; crit: number; max_hp: number };
   /** exp/milestones: on-fire damage and anchor damage-taken multipliers (absent = none). */
   milestone?: { dmg: number; taken: number };
   spawn_shield_until: number;
