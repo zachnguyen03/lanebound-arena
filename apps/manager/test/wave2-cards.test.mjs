@@ -78,7 +78,7 @@ const [a, b] = game(0, 9);
 const load = [
   cardSpec({ id: 'bell-lap', rarity: 'common', slot: 2, pid: a.lineup[2].id }),
   cardSpec({ id: 'clean-sheet', rarity: 'common', slot: 2, pid: a.lineup[2].id }),
-  cardSpec({ id: 'long-game', rarity: 'common', slot: 3, pid: a.lineup[3].id }),
+  cardSpec({ id: 'first-claim', rarity: 'common', slot: 3, pid: a.lineup[3].id }),
 ];
 let fires = 0;
 const ids = new Set();
@@ -91,7 +91,7 @@ for (let i = 0; i < 12; i++) {
   }
 }
 assert.ok(fires > 0, 'expected card_fire events');
-assert.ok([...ids].some(id => WAVE2_MANAGER.includes(id) || id === 'long-game'), `fired ${[...ids]}`);
+assert.ok([...ids].some(id => WAVE2_MANAGER.includes(id) || id === 'first-claim'), `fired ${[...ids]}`);
 
 // Role locks are OR; Carry = ADC. Clean Sheet Mid/Carry; Pit Sitter Top/Jungle/Support; Bodyguard Support.
 assert.deepEqual(cardRoleLocks('clean-sheet'), ['Mid', 'Carry']);

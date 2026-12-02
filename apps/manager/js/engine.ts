@@ -226,6 +226,11 @@ export function runFull(teamA: EngineTeam, teamB: EngineTeam, seed: number, opts
         for (let i = 0; i < Number(e.score ?? 0); i++) point(side, "obj", t);
         break;
       }
+      case "card_fail": {
+        const oi = idx(e.owner);
+        if (oi >= 0) events.push({ t, type: "card_fail", side: sideOf(e.team), id: e.card_id, pid: players[oi]!.pid });
+        break;
+      }
     }
   }
   for (const [u, t0] of Object.entries(anchored)) {

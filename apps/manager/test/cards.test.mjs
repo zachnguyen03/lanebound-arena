@@ -72,10 +72,10 @@ assert.ok(evs > 2000, `card events ${evs}`);
 assert.ok(withCards > without, `cards help in the fast engine: ${withCards} vs ${without}`);
 
 // Full engine: a loaded card fires and shows in the summary; the config replays it.
-const t1 = { ...a, cards: [cardSpec({ id: 'long-game', rarity: 'common', slot: 3, pid: a.lineup[3].id })] };
+const t1 = { ...a, cards: [cardSpec({ id: 'first-claim', rarity: 'common', slot: 3, pid: a.lineup[3].id })] };
 const full = runFull(t1, b, 3), fired = full.events.filter(e => e.type === 'card');
 assert.equal(fired.length, 1);
-assert.deepEqual([fired[0].id, fired[0].pid, fired[0].side], ['long-game', a.lineup[3].id, 0]);
+assert.deepEqual([fired[0].id, fired[0].pid, fired[0].side], ['first-claim', a.lineup[3].id, 0]);
 
 // Award Signatures: one per player, the newest replaces the old; each one fires in some full-engine games.
 const sp = W.players[W.teams[0].starters[0]], n0 = playerCards(sp).length;

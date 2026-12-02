@@ -1,6 +1,6 @@
 // Tactic Cards (CARD_PLAN.md, translated to points mode). Definitions, ownership from standing, loadout rules,
 // AI loadouts, rules text. The sim runs them (sim/cards.ts, MatchConfig.cards); the fast engine uses CARD_STATS.
-// Values are Common; rarity scales every numeric effect except score. Card text is always generated from the data.
+// Values are Common; rarity scales every numeric effect except score, and never scales Gamble cards (fixed rewards). Card text is always generated from the data.
 import { CHAMPS, ATTRS, overall } from './data.js';
 
 export const RARITY = {
@@ -18,18 +18,19 @@ export const CARDS = {
   // Role cards (slot 1)
   'island-lord': { name: 'Island Lord', cost: 1, role: 'Top', tags: ['early'], art: 'shield', sky: 'forest',
     trigger: { on: 'alive', t: 30 }, effects: [{ stat: 'dmg', v: 0.1, ...T('owner', 60) }, { stat: 'taken', v: -0.1, ...T('owner', 60) }] },
-  stubborn: { name: 'Stubborn', cost: 1, role: 'Top', tags: ['comeback'], art: 'shield', sky: 'ember',
-    trigger: { on: 'deaths', n: 2 }, effects: [{ stat: 'taken', v: -0.08, ...T('owner', 45) }] },
+  untouchable: { name: 'Untouchable', cost: 3, gamble: true, role: 'Top', tags: ['gamble'], art: 'shield', sky: 'ember',
+    trigger: { on: 'kills_before_death', n: 3 }, effects: [{ stat: 'atk', v: 1, target: 'owner' }], fail: { on: 'holder_death', effects: [] } },
   'clear-speed': { name: 'Clear Speed', cost: 1, role: 'Jungle', tags: ['early', 'objective'], art: 'boot', sky: 'moss',
     trigger: { on: 'first_capture' }, effects: [{ stat: 'ms', v: 0.15, ...T('team', 45) }, { stat: 'cap', v: 0.7, ...T('team', 45) }, { stat: 'dmg', v: 0.05, ...T('team', 45) }] },
-  'bounty-hunter': { name: 'Bounty Hunter', cost: 2, role: 'Jungle', tags: ['fight'], art: 'bounty', sky: 'olive',
-    trigger: { on: 'deaths', role: 'adc', enemy: true, n: 2 }, effects: [{ stat: 'dmg', v: 0.02, ...T('team', 45) }, { stat: 'respawn', v: 0.05, ...T('enemy', 45) }] },
+  'bounty-on-your-head': { name: 'Bounty on Your Head', cost: 3, gamble: true, role: 'Jungle', tags: ['gamble'], art: 'bounty', sky: 'olive',
+    trigger: { on: 'alive', t: 120 }, effects: [{ stat: 'as', v: 1, target: 'owner' }, { stat: 'crit', v: 0.5, target: 'owner' }],
+    fail: { on: 'holder_death', repeat: true, until: 120, effects: [{ stat: 'score', v: 1, target: 'enemy' }] } },
   'triple-threat': { name: 'Triple Threat', cost: 1, role: 'Mid', tags: ['fight'], art: 'crosshair', sky: 'dusk',
     trigger: { on: 'kills', n: 3 }, effects: [{ stat: 'dmg', v: 0.3, ...T('owner', 60) }, { stat: 'cd', v: 0.15, ...T('owner', 60) }] },
   'called-shot': { name: 'Called Shot', cost: 2, role: 'Mid', tags: ['objective', 'fight'], art: 'crosshair', sky: 'teal',
     trigger: { on: 'majority' }, effects: [{ stat: 'tactic', tactic: { focus: 'adc' }, ...T('team', 45) }, { stat: 'dmg', v: 0.02, ...T('team', 45) }] },
-  hypercarry: { name: 'Hypercarry', cost: 2, role: 'Carry', tags: ['scale', 'fight'], art: 'crosshair', sky: 'ember',
-    trigger: { on: 'kills', n: 4 }, effects: [{ stat: 'dmg', v: 0.035, ...T('owner', 60) }, { stat: 'cd', v: 0.08, ...T('owner', 60) }] },
+  kingslayer: { name: 'Kingslayer', cost: 3, gamble: true, role: 'Carry', tags: ['gamble'], art: 'crosshair', sky: 'ember',
+    trigger: { on: 'slot_kills', role: 'adc', n: 3 }, effects: [{ stat: 'as', v: 0.6, target: 'owner' }, { stat: 'as', v: -0.3, target: 'enemy', slot: 'adc' }] },
   'second-wind': { name: 'Second Wind', cost: 1, role: 'Carry', tags: ['comeback'], art: 'boot', sky: 'dusk',
     trigger: { on: 'deaths', n: 2 }, effects: [{ stat: 'respawn', v: -0.06, ...T('team', 30) }, { stat: 'dmg', v: 0.02, ...T('owner', 60) }] },
   'hold-the-line': { name: 'Hold the Line', cost: 1, role: 'Support', tags: ['objective', 'comeback'], art: 'ward', sky: 'teal', repeat: true,
@@ -37,26 +38,26 @@ export const CARDS = {
   peel: { name: 'Peel', cost: 2, role: 'Support', tags: ['scale'], art: 'shield', sky: 'forest',
     trigger: { on: 'deaths', role: 'adc', n: 1 }, effects: [{ stat: 'shield', v: 0.08, ...T('team', 8) }] },
   // Trait and attribute cards (slot 2, and slot 3 for 70+)
-  'spoils-of-war': { name: 'Spoils of War', cost: 1, tags: ['early', 'fight'], art: 'bounty', sky: 'ember',
-    trigger: { on: 'first_blood', us: true }, effects: [{ stat: 'dmg', v: 0.04, ...T('team', 45) }] },
+  'lone-wolf': { name: 'Lone Wolf', cost: 3, gamble: true, tags: ['gamble'], art: 'bounty', sky: 'ember',
+    trigger: { on: 'solo_kill', by: 60 }, effects: [{ stat: 'as', v: 1, target: 'owner' }], fail: { on: 'deadline', effects: [] } },
   'shake-it-off': { name: 'Shake It Off', cost: 1, tags: ['comeback'], art: 'shield', sky: 'dusk',
     trigger: { on: 'first_blood', us: false }, effects: [{ stat: 'dmg', v: 0.065, ...T('team', 45) }] },
   'never-say-die': { name: 'Never Say Die', cost: 2, tags: ['comeback'], art: 'shield', sky: 'ember',
     trigger: { on: 'behind', x: 5 }, effects: [{ stat: 'taken', v: -0.06, ...T('team', 60) }, { stat: 'dmg', v: 0.05, ...T('team', 60) }] },
   'call-it': { name: 'Call It', cost: 2, tags: ['objective', 'fight'], art: 'crosshair', sky: 'olive',
     trigger: { on: 'hold', s: 20 }, effects: [{ stat: 'dmg', v: 0.05, ...T('team', 45) }] },
-  'press-the-claim': { name: 'Press the Claim', cost: 1, tags: ['objective'], art: 'ward', sky: 'moss',
-    trigger: { on: 'majority' }, effects: [{ stat: 'cap', v: 0.3, ...T('team', 45) }] },
-  'blood-in-the-water': { name: 'Blood in the Water', cost: 1, tags: ['fight'], art: 'bounty', sky: 'ember',
-    trigger: { on: 'multikill', n: 2 }, effects: [{ stat: 'ms', v: 0.035, ...T('team', 30) }, { stat: 'dmg', v: 0.05, ...T('team', 30) }] },
+  gatekeeper: { name: 'Gatekeeper', cost: 3, gamble: true, tags: ['gamble'], art: 'ward', sky: 'moss',
+    trigger: { on: 'solo_capture' }, effects: [{ stat: 'atk', v: 0.5, target: 'owner' }, { stat: 'crit', v: 0.25, target: 'owner' }, { stat: 'skill_crit', target: 'owner' }] },
+  'clean-sweep': { name: 'Clean Sweep', cost: 3, gamble: true, tags: ['gamble'], art: 'bounty', sky: 'ember',
+    trigger: { on: 'fight_takedowns', n: 4 }, effects: [{ stat: 'crit', v: 0.4, target: 'owner' }, { stat: 'skill_crit', target: 'owner' }] },
   'dead-heat': { name: 'Dead Heat', cost: 2, tags: ['scale'], art: 'crosshair', sky: 'teal',
     trigger: { on: 'close', t: 120, x: 3 }, effects: [{ stat: 'dmg', v: 0.035, ...T('team', 60) }] },
-  'long-game': { name: 'Long Game', cost: 1, tags: ['scale'], art: 'ward', sky: 'forest',
-    trigger: { on: 'time', t: 150 }, effects: [{ stat: 'cd', v: 0.04, ...T('team', 60) }] },
+  'duelists-wager': { name: "Duelist's Wager", cost: 3, gamble: true, tags: ['gamble'], art: 'ward', sky: 'forest',
+    trigger: { on: 'duel_won' }, effects: [{ stat: 'atk', v: 1, target: 'owner' }], fail: { on: 'duel_lost', effects: [{ stat: 'respawn_add', v: 8, target: 'owner' }] } },
   'closing-argument': { name: 'Closing Argument', cost: 2, tags: ['early', 'fight'], art: 'bounty', sky: 'olive',
     trigger: { on: 'ahead', x: 6 }, effects: [{ stat: 'score', v: 1, target: 'team' }, { stat: 'ms', v: 0.06, ...T('team', 30) }] },
-  'last-stand': { name: 'Last Stand', cost: 2, tags: ['comeback'], art: 'shield', sky: 'dusk',
-    trigger: { on: 'behind', x: 8 }, effects: [{ stat: 'respawn', v: -0.2, ...T('team', 45) }, { stat: 'taken', v: -0.08, ...T('team', 45) }] },
+  'glass-cannon': { name: 'Glass Cannon', cost: 3, gamble: true, tags: ['gamble'], art: 'shield', sky: 'dusk',
+    trigger: { on: 'kills', n: 5 }, effects: [{ stat: 'atk', v: 1, target: 'owner' }, { stat: 'as', v: 1, target: 'owner' }], upfront: [{ stat: 'max_hp', v: -0.3, target: 'owner' }] },
   'first-claim': { name: 'First Claim', cost: 1, tags: ['early', 'objective'], art: 'ward', sky: 'olive',
     trigger: { on: 'first_capture' }, effects: [{ stat: 'dmg', v: 0.12, ...T('team', 45) }] },
   'closing-time': { name: 'Closing Time', cost: 2, tags: ['objective'], art: 'bounty', sky: 'moss',
@@ -127,18 +128,18 @@ export const CARDS = {
 export const CARD_IDS = Object.keys(CARDS);
 
 // ---------- Ownership (CARD_PLAN §8): role card, then trait › best attribute, a third card at 70+, plus an award Signature ----------
-const ROLE_CARDS = { Top: ['island-lord', 'stubborn'], Jungle: ['clear-speed', 'bounty-hunter'], Mid: ['triple-threat', 'called-shot'], Carry: ['hypercarry', 'second-wind'], Support: ['hold-the-line', 'peel'] };
-const TRAIT_CARD = { Aggressive: 'spoils-of-war', 'Hot-headed': 'blood-in-the-water', 'Clutch performer': 'never-say-die', Shotcaller: 'call-it', 'Team player': 'press-the-claim', 'Ice cold': 'dead-heat', Professional: 'long-game', Sharpshooter: 'closing-time' };
-const ATTR_CARDS = {
+export const ROLE_CARDS = { Top: ['island-lord', 'untouchable'], Jungle: ['clear-speed', 'bounty-on-your-head'], Mid: ['triple-threat', 'called-shot'], Carry: ['kingslayer', 'second-wind'], Support: ['hold-the-line', 'peel'] };
+export const TRAIT_CARD = { Aggressive: 'lone-wolf', 'Hot-headed': 'clean-sweep', 'Clutch performer': 'never-say-die', Shotcaller: 'call-it', 'Team player': 'gatekeeper', 'Ice cold': 'dead-heat', Professional: 'duelists-wager', Sharpshooter: 'closing-time' };
+export const ATTR_CARDS = {
   // Wave-2 ids interleaved at the front of each list so they enter pools the same way as the locked set.
   aim: ['clean-sheet', 'first-in', 'highest-rung', 'first-claim', 'triple-threat', 'giant-slayer'],
   reflexes: ['cold-water', 'pit-sitter', 'shake-it-off', 'unshakeable'],
   execution: ['shell-cracker', 'old-grudge', 'bell-lap', 'executioner', 'closing-argument'],
   decision: ['under-the-arc', 'mixed-company', 'tempo', 'can-opener', 'mage-hunter', 'giant-slayer', 'dead-heat'],
-  positioning: ['clean-sheet', 'flip-the-pit', 'pit-sitter', 'last-stand', 'bloodthirst', 'under-the-arc'],
-  teamwork: ['dig-in', 'blow-for-blow', 'bodyguards-oath', 'press-the-claim'],
-  aggression: ['first-in', 'not-a-scratch', 'old-grudge', 'spoils-of-war', 'blood-in-the-water', 'momentum'],
-  resilience: ['late-bloom', 'backs-to-the-wall', 'long-game', 'unshakeable', 'hold-the-line', 'dig-in'],
+  positioning: ['clean-sheet', 'flip-the-pit', 'pit-sitter', 'glass-cannon', 'bloodthirst', 'under-the-arc'],
+  teamwork: ['dig-in', 'blow-for-blow', 'bodyguards-oath', 'gatekeeper'],
+  aggression: ['first-in', 'not-a-scratch', 'old-grudge', 'lone-wolf', 'clean-sweep', 'momentum'],
+  resilience: ['late-bloom', 'backs-to-the-wall', 'duelists-wager', 'unshakeable', 'hold-the-line', 'dig-in'],
   clutch: ['backs-to-the-wall', 'cold-water', 'never-say-die'],
 };
 const hash = s => [...s].reduce((h, ch) => (Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0), 2166136261);
@@ -209,7 +210,7 @@ export function bestLoadout(pool, used = [], plan) {
 // [fire rate, win-chance gain at Common, at Epic]: one slope per card fitted from both rarities (Epic = 1.6 x Common),
 // clamped to 0.5-2.5 points, since single measurements are +-4 points. Rare is interpolated. Award Signatures: measured as is (1600 games, +-2.5).
 export const CARD_STATS = {
-  "island-lord": [0.6, 0.009, 0.015], "stubborn": [0.95, 0.011, 0.017], "clear-speed": [0.5, 0.02, 0.032], "bounty-hunter": [0.63, 0.015, 0.024], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "hypercarry": [0.8, 0.005, 0.008], "second-wind": [0.62, 0.016, 0.026], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "spoils-of-war": [0.51, 0.012, 0.019], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "press-the-claim": [0.99, 0.01, 0.017], "blood-in-the-water": [0.88, 0.008, 0.012], "dead-heat": [0.43, 0.019, 0.031], "long-game": [1.0, 0.013, 0.021], "closing-argument": [0.49, 0.019, 0.03], "last-stand": [0.3, 0.014, 0.022], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028],   "giant-slayer": [0.82, 0.024, 0.038], "pillar-of-the-split": [1.0, 0.125, 0.125], "finals-poise": [0.5, 0.04, 0.04], "crown-of-the-split": [0.5, 0.015, 0.015], "convergence-crown": [0.27, 0.06, 0.06],
+  "island-lord": [0.6, 0.009, 0.015], "clear-speed": [0.5, 0.02, 0.032], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "second-wind": [0.62, 0.016, 0.026], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "dead-heat": [0.43, 0.019, 0.031], "closing-argument": [0.49, 0.019, 0.03], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028],   "giant-slayer": [0.82, 0.024, 0.038], "pillar-of-the-split": [1.0, 0.125, 0.125], "finals-poise": [0.5, 0.04, 0.04], "crown-of-the-split": [0.5, 0.015, 0.015], "convergence-crown": [0.27, 0.06, 0.06],
   // Wave-2: unmeasured — do not invent Likely % / winGain slopes.
 };
 export function winGain(c) {
@@ -222,13 +223,13 @@ export function winGain(c) {
 // ---------- Sim spec ----------
 // Score ticks stay unscaled (Anh).
 const scaleV = (e, m) => (e.v == null || e.stat === 'score' ? e : { ...e, v: +(e.v * m).toFixed(3) });
-/** Held card -> rarity-scaled effects. */
+/** Held card -> rarity-scaled effects. Gamble rewards are fixed. */
 function scaled(c) {
-  const d = CARDS[c.id], m = RARITY[d.signature ? 'signature' : c.rarity].mult;
+  const d = CARDS[c.id], m = d.gamble ? 1 : RARITY[d.signature ? 'signature' : c.rarity].mult;
   return { trigger: d.trigger, effects: d.effects.map(e => scaleV(e, m)) };
 }
 /** Pool entry -> sim CardSpec (sim/cards.ts) plus the career fields the fast engine reads (rarity, pid). */
-export const cardSpec = c => ({ id: c.id, owner: SLOTS[c.slot], ...scaled(c), ...(CARDS[c.id].repeat ? { repeat: true } : {}), rarity: c.rarity, pid: c.pid });
+export const cardSpec = c => ({ id: c.id, owner: SLOTS[c.slot], ...scaled(c), ...(CARDS[c.id].repeat ? { repeat: true } : {}), ...(CARDS[c.id].fail ? { fail: CARDS[c.id].fail } : {}), ...(CARDS[c.id].upfront ? { upfront: CARDS[c.id].upfront } : {}), rarity: c.rarity, pid: c.pid });
 
 /** Draft-time hint for a loaded card: Live (draft trigger met), Dead (can't fire), or Likely with the measured fire rate. */
 export function triggerStatus(c, d, side) {
@@ -252,12 +253,16 @@ export const GLOSSARY = {
   'claim window': 'While we hold the zone, each scoring tick is a claim window (1 point per tick by default).',
   deny: 'Prevent the enemy from flipping the zone during their capture attempt before the bar fills.',
   'peel save': 'A peel action that keeps our Carry alive through imminent lethal damage.',
+  'solo kill': 'The killing blow, with no assists on the kill.',
+  'solo capture': 'Holder is the only ally on the point, and an enemy stood on it within the last 10 s.',
+  duel: 'The first death involving the holder where neither side had an assist. Killing the enemy wins it, dying loses it. It resolves once.',
   credited: 'Counted on the takedown (damage or assist threshold met when the enemy dies).',
 };
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const pct = v => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
 const ROLE_OF = { top: 'Top', jungle: 'Jungle', mid: 'Mid', adc: 'Carry', support: 'Support' };
-function whenText(t) {
+const whenText = t => whenBase(t) + (t.by != null ? ` before ${clock(t.by)}` : '');
+function whenBase(t) {
   switch (t.on) {
     case 'first_capture': return t.enemy ? 'The enemy makes the first capture' : 'We make the first capture';
     case 'majority': return 'We take the [[majority]]';
@@ -297,6 +302,12 @@ function whenText(t) {
     case 'median_level': return `Our median level reaches ${t.n} while theirs is below ${t.n}`;
     case 'score_pressure': return `The enemy reaches ${t.x} points while we have ${t.y} or fewer`;
     case 'highest_level': return `At ${clock(t.t)} Holder is the highest-level champion on the map (ties count)`;
+    case 'solo_kill': return 'Holder scores a [[solo kill]]';
+    case 'kills_before_death': return `Holder reaches ${t.n} kills before dying`;
+    case 'fight_takedowns': return `Holder gets ${t.n} takedowns in one [[teamfight]]`;
+    case 'duel_won': return 'Holder wins their first [[duel]]';
+    case 'slot_kills': return `Holder kills the enemy ${ROLE_OF[t.role]} ${t.n} times`;
+    case 'solo_capture': return 'Holder makes a [[solo capture]] of a contested point';
     case 'claim_deny': return 'We [[deny]] an enemy [[claim window]]';
   }
   return '';
@@ -305,6 +316,11 @@ const TACTIC = { hunt: 'Hunt', hold_the_pit: 'Hold the pit', starve: 'Starve' };
 function effText(e) {
   switch (e.stat) {
     case 'dmg': return `${pct(e.v)} damage`;
+    case 'atk': return `${pct(e.v)} attack damage`;
+    case 'as': return `${e.slot ? `${ROLE_OF[e.slot]} ` : ''}${pct(e.v)} attack speed`;
+    case 'crit': return `${pct(e.v)} crit chance`;
+    case 'skill_crit': return 'skills can crit';
+    case 'max_hp': return `${pct(e.v)} max HP`;
     case 'taken': return `takes ${Math.round(Math.abs(e.v) * 100)}% ${e.v < 0 ? 'less' : 'more'} damage`;
     case 'ms': return `${pct(e.v)} move speed`;
     case 'cd': return `${pct(e.v)} cooldown recovery`;
@@ -341,10 +357,32 @@ function thenText(effects) {
   }).join('; ');
 }
 
+// Gamble cards: what goes wrong. fail.on names the condition; fail.effects (if any) land when it does.
+const FAIL_IF = { deadline: f => `not met before ${clock(f.by)}`, holder_death: f => `the holder dies${f.until != null ? ` before ${clock(f.until)}` : ''}`, duel_lost: () => 'the holder loses the duel' };
+function failText(d) {
+  const f = d.fail, up = d.upfront;
+  if (!f && !up) return '';
+  const parts = [];
+  if (up) parts.push(`Risk: ${thenText(up).replace(/^./, c => c.toLowerCase())}, met or not`);
+  if (f) parts.push(`Fails if ${FAIL_IF[f.on]({ ...f, by: d.trigger.by })}${f.effects.length ? `: ${thenText(f.effects).replace(/^./, c => c.toLowerCase())}${f.repeat ? ' each time' : ''}` : ''}`);
+  return parts.join('. ');
+}
+
 // A held card: { id, rarity, champ? }. Signature cards are always Signature.
 export function cardView(c) {
   const d = CARDS[c.id], rarity = d.signature ? 'signature' : c.rarity, R = RARITY[rarity], s = scaled(c);
   const targets = [...new Set(s.effects.map(e => (e.target === 'owner' ? 'holder' : e.target)))];
   return { ...d, id: c.id, rarity, R, lv: c.lv ?? 1, cost: costOf({ ...c, rarity }), effects: s.effects, targets,
-    when: whenText(d.trigger), then: thenText(s.effects) + (d.repeat ? '. [[Repeat]]' : '') };
+    fail: failText(d), when: whenText(d.trigger), then: thenText(s.effects) + (d.repeat ? '. [[Repeat]]' : '') };
+}
+
+// ---------- Renamed cards (old saves) ----------
+/** Removed card id -> the gamble card that replaced it. */
+export const RENAMED_CARDS = { stubborn: 'untouchable', 'bounty-hunter': 'bounty-on-your-head', hypercarry: 'kingslayer', 'spoils-of-war': 'lone-wolf', 'press-the-claim': 'gatekeeper', 'blood-in-the-water': 'clean-sweep', 'long-game': 'duelists-wager', 'last-stand': 'glass-cannon' };
+/** Rewrite 'pid:cardId' keys in resting maps and series Fearless lists to the new ids; keys of ids that no longer exist are dropped. */
+export function renameCardIds(W) {
+  const key = k => { const [pid, id] = k.split(':'), nid = RENAMED_CARDS[id] ?? id; return CARDS[nid] ? `${pid}:${nid}` : null; };
+  for (const t of W.teams ?? []) if (t.rest) t.rest = Object.fromEntries(Object.entries(t.rest).flatMap(([k, n]) => (key(k) ? [[key(k), n]] : [])));
+  for (const s of Object.values(W.series ?? {})) for (const tid in s.cards ?? {}) s.cards[tid] = s.cards[tid].map(key).filter(Boolean);
+  return W;
 }

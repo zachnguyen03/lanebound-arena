@@ -3,7 +3,7 @@ import { ROLES, CHAMP_IDS, CHAMPS, REGIONS, REGION_INFO, TIERS, TIER_SIZE, CLUB_
 import TEAMS_DATA from '../data/lol-2026/teams.json';
 import PLAYERS_DATA from '../data/lol-2026/players.json';
 
-export const SAVE_VERSION = 6; // v6: real LoL 2026 clubs and players (older saves can't be converted)
+export const SAVE_VERSION = 7; // v7: gamble cards replace 8 card ids (v6 saves migrate); v6: real LoL 2026 clubs and players (older saves can't be converted)
 export const START_YEAR = 2027;
 export const FIRST_TEAM_MAX = 10, ACADEMY_MAX = 10, ROSTER_MIN = 5;
 // Per-tier wage caps sized for real 2026 payrolls: max club in tier + ~15% headroom, rounded clean.
