@@ -102,8 +102,19 @@ export function kitPatch(patch: Opts["patch"] = {}): KitPatch {
     }
     out[id] = p;
   }
+  for (const [id, o] of Object.entries(KIT_OVERRIDES)) {
+    const p: KitPatch[string] = { ...out[id], ...(o.l1 ? { l1: { ...out[id]?.l1, ...o.l1 } } : {}) };
+    for (const s of ["Q", "W", "R"] as const) if (o[s]) p[s] = { ...p[s], ...o[s] };
+    out[id] = p;
+  }
   return out;
 }
+
+/** Manager per-skill overrides, applied last as absolute values (after the class and champion multipliers below). */
+export const KIT_OVERRIDES: KitPatch = {
+  // Wenna (2026-12-02): her AI casts W as soon as it is up, so a 6 s ward still covers most fights. Win 26% -> 48%.
+  wenna: { W: { spellward_s: 6, shield: { base: 240, pow: 1.0, duration_s: 6 } }, R: { CD_s: 25, ally_dr: { pct: 0.3, duration_s: 6 } } },
+};
 
 /** Manager damage tuning (2026-12-02), on top of BASE_MODS: class multipliers on skill damage (base and ratios),
  * level-1 attack and cooldowns, then per-champion trims (multiplied in). `heal` scales skill heal and shield amounts
