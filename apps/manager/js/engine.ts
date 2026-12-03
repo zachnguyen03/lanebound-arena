@@ -168,7 +168,7 @@ export const ROLE_MEANS: Record<string, { k: number; d: number; a: number; dmg: 
   Support: { k: 1.009, d: 1.057, a: 2.827, dmg: 1627.9, taken: 1828.9, heal: 434.9, obj: 6.7 },
 };
 const DMG_SUM = Object.values(ROLE_MEANS).reduce((n, m) => n + m.dmg, 0);
-/** Centres each role's mean rating on 6 (re-centred after the milestones refit; check with test/fit.mjs run 0 ... ratings by slot). */
+/** Centres each role's mean rating on 6 (re-centred after the milestones refit, 2026-12-03; check with test/fit.mjs run 0 ... ratings by slot). */
 const ROLE_ADJ: Record<string, number> = { Top: -0.01, Jungle: 0, Mid: 0.04, Carry: -0.01, Support: -0.01 };
 
 /** 1-10 rating against the role's average line (ROLE_MEANS), so every role can be player of the game:

@@ -11,10 +11,10 @@ import { runFull, rngFrom, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM } from '
 const KPM = Object.values(RM).reduce((n, m) => n + m.k, 0); // team kills per minute
 // Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-12-03): logit p(blue wins) =
 // c + k·d + kp·x, d = strength gap (a uniform career gap g gives d ≈ g), x = patch value gap (patchValue). Stronger side:
-//   gap 0: full 49.8%, fast 51.2% | gap 4: full 56.3%, fast 63.9% | gap 8: full 68.8%, fast 75.2% | gap 16: full 81.0%, fast 89.9%
-// (fast columns before this fit). Patched games: the more-buffed side wins full 57.9%, fast 54.9%.
+//   gap 0: full 49.8%, fast 49.2% | gap 4: full 56.3%, fast 59.1% | gap 8: full 68.8%, fast 68.3% | gap 16: full 81.0%, fast 82.3%
+// (fast columns re-measured with this fit). Patched games: the more-buffed side wins full 57.9%, fast 55.7%.
 const FIT = { c: -0.0427, k: 0.0964, kp: 2.0101 };
-const LOSER = { mean: 17.7, sd: 5.7 }, P_CLOCK = 0.000, CLOCK_S = 240, PTS_PER_S = 0.3274, KILL_SHARE = [0.656, 0.800], CAPS_PER_MIN = 5.011, CAP_WIN_SHARE = 0.574;
+const LOSER = { mean: 17.7, sd: 5.7 }, P_CLOCK = 0.000 /* no game ended on the clock in the fitted data */, CLOCK_S = 240, PTS_PER_S = 0.3274, KILL_SHARE = [0.656, 0.800], CAPS_PER_MIN = 5.011, CAP_WIN_SHARE = 0.574;
 const SWEEP_SHARE = [0.193, 0.133]; // sweeps per objective point (winner, loser); shutdowns per game 2.18
 const ANC_PM = { Top: 0.37, Jungle: 0.04, Mid: 0.04, Carry: 0.05, Support: 0.89 }; // anchor seconds per minute
 
