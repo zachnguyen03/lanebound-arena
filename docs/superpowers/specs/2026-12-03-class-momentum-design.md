@@ -38,11 +38,11 @@ There is one sensible way to build this: extend the existing milestones layer (`
 
 - **Gaining stacks:** each takedown, kill or assist, gives +1 stack.
 - **Losing stacks:** death clears all stacks.
-- **No cap.** This is the user's decision, and the bonuses add up linearly.
+- **No cap.** This is the user's decision. The bonuses add up linearly, except Fighter damage reduction, which multiplies so it never reaches 100% (also the user's decision).
 
 | Class | Per stack |
 |---|---|
-| Fighter | +4% damage dealt, −4% damage taken (added up: n stacks means damage taken ×(1 − 0.04n)) |
+| Fighter | +4% damage dealt; damage taken ×0.96 per stack, so n stacks means ×0.96ⁿ (10 stacks: −34%) |
 | Assassin | +4% damage dealt, +4% move speed |
 | Mage | +3% ability damage (not auto-attacks), cooldowns recover 3% faster |
 
