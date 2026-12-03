@@ -6,9 +6,9 @@ import { simulate } from "../sim/index.js";
 import { evenOvrConfig } from "../sim/match_config.js";
 import { SANDBOX_KIT_PATCH } from "../sim/balance.js";
 import { SANDBOX_CONSTANTS, TEAMFIGHT_R3 } from "../sim/cadence.js";
-import { momentumMult } from "../sim/milestones.js";
+import { bountyMult, createMilestoneRuntime, momentumMult, tickMilestones } from "../sim/milestones.js";
 import { CHAMPIONS } from "../data/champions/defs.js";
-import type { MatchConfig, SimEvent } from "../sim/types.js";
+import type { MatchConfig, MatchState, SimEvent } from "../sim/types.js";
 
 const arena = (seed: number): MatchConfig => ({
   ...evenOvrConfig(seed), objectives: { mode: "points" }, teamfight: { ...TEAMFIGHT_R3 }, attr_scaling: true,
@@ -49,6 +49,55 @@ describe("exp milestones", () => {
       }
     }
     expect(total).toBeGreaterThan(0);
+  });
+
+  it("bountyMult: +40% per level above, capped at +120%, none when not above", () => {
+    expect([-2, 0, 1, 2, 3, 5].map((g) => bountyMult(g))).toEqual([1, 1, 1.4, 1.8, 2.2, 2.2]);
+  });
+
+  it("assassin reset: only living Assassins on a takedown; bounty XP only with milestones", () => {
+    let resets = 0;
+    for (const seed of SEEDS) {
+      const r = simulate({ ...arena(seed), milestones: true });
+      for (const e of r.events.filter((x) => x.type === "reset")) {
+        resets++;
+        const u = r.state.units.find((x) => x.id === e.unit_id)!;
+        expect(CHAMPIONS[u.champ]!.class).toBe("Assassin");
+        const d = r.events.find((x) => x.type === "death" && x.t === e.t && (x.killer_id === e.unit_id || (x.assists as string[]).includes(e.unit_id as string)));
+        expect(d).toBeTruthy();
+      }
+      const off = simulate(arena(seed)).events.filter((x) => x.type === "xp_gain" && x.source === "kill");
+      for (const x of off) expect(x.amount).toBe(45); // KILL_XP, no bounty with milestones off
+    }
+    expect(resets).toBeGreaterThan(0);
+  });
+
+  it("tickMilestones: no stacks/reset without a living opposing killer; u.milestone values pinned", () => {
+    const byClass = (c: string) => Object.keys(CHAMPIONS).find((k) => CHAMPIONS[k]!.class === c)!;
+    const mk = (id: string, team: string, cls: string, x = 0) => ({ id, team, champ: byClass(cls), alive: true, x, y: 0, status: { effects: [] }, cd_q: 5, cd_w: 5, cd_r: 8 });
+    const units: Array<ReturnType<typeof mk> & { milestone?: Record<string, number> }> = [mk("blue:a", "blue", "Assassin"), mk("blue:f", "blue", "Fighter", 100), mk("blue:m", "blue", "Marksman", 200), mk("blue:t", "blue", "Tank", 300), mk("blue:e", "blue", "Enchanter", 400), mk("red:v", "red", "Fighter", 500), mk("red:w", "red", "Assassin", 600)];
+    const st = { t: 30, units, objectives: [{ id: "p", owner: "blue", x: 100, y: 0, r: 5 }], config: { milestones: true } } as unknown as MatchState;
+    const rt = createMilestoneRuntime(st), evs: SimEvent[] = [], out: SimEvent[] = [];
+    const emit = (type: string, p: Record<string, unknown>) => out.push({ type, t: st.t, ...p } as SimEvent);
+    const death = (killer: string | null, assists: string[]) => evs.push({ type: "death", t: st.t, unit_id: "red:v", killer_id: killer, assists } as unknown as SimEvent);
+    units[6]!.alive = false;
+    death("red:w", []); death("red:v", []); // dead / same-team-as-victim killer -> nothing
+    tickMilestones(st, rt, evs, emit);
+    expect(out.filter((e) => e.type === "momentum" || e.type === "reset")).toEqual([]);
+    expect(units[0]!.cd_q).toBe(5);
+    death("blue:a", ["blue:f"]); // credited takedown
+    tickMilestones(st, rt, evs, emit);
+    expect(out.filter((e) => e.type === "reset").map((e) => e.unit_id)).toEqual(["blue:a"]);
+    expect(units[0]).toMatchObject({ cd_q: 0, cd_w: 0, cd_r: 4 });
+    expect(units[1]).toMatchObject({ cd_q: 5, cd_r: 8 });
+    // Fighter with 1 stack, anchored on a point (anchor_s straight): taken = 0.96 * (1 - anchor_taken)
+    rt.anchor["blue:f"]!.since = 0; st.t = 60;
+    tickMilestones(st, rt, evs, emit);
+    expect(units[1]!.milestone!.taken).toBeCloseTo(0.96 * 0.9, 12);
+    // Marksman/Tank/Enchanter at streak >= 3: fire dmg only, no momentum
+    for (const id of ["blue:m", "blue:t", "blue:e"]) rt.streak[id] = 3;
+    tickMilestones(st, rt, evs, emit);
+    for (const i of [2, 3, 4]) expect(units[i]!.milestone).toEqual({ dmg: 1.05, taken: 1, skill: 1, ms: 1, cd: 1 });
   });
 
   it("on: every milestone fires in seeded games; shutdowns and sweeps add to the score", () => {

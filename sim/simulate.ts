@@ -80,7 +80,7 @@ import {
 } from "./arena.js";
 import { cancelRetreatWindupIfMoving } from "./retreat_combat.js";
 import { createCardRuntime, reapplyCardStats, tickCards } from "./cards.js";
-import { createMilestoneRuntime, tickMilestones } from "./milestones.js";
+import { bountyMult, createMilestoneRuntime, tickMilestones } from "./milestones.js";
 import type {
   MatchConfig,
   MatchState,
@@ -1185,10 +1185,11 @@ function simulateInner(config: MatchConfig): SimulateResult {
             return ai - bi;
           });
 
-          grantXp(killer, c.KILL_XP, "kill", emit);
+          const bm = (l: number) => (state.milestones ? bountyMult(u.level - l, state.milestones.k) : 1);
+          grantXp(killer, c.KILL_XP * bm(killer.level), "kill", emit);
           for (const aid of assists) {
             const asst = state.units.find((x) => x.id === aid);
-            if (asst && asst.alive) grantXp(asst, c.ASSIST_XP, "assist", emit);
+            if (asst && asst.alive) grantXp(asst, c.ASSIST_XP * bm(asst.level), "assist", emit);
           }
           if (s3Live) {
             // Team takedown score +1 (S3); log before phase-11 score events.
