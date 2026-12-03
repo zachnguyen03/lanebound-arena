@@ -82,6 +82,10 @@ export function newsTransfer(W, p, from, to, fee) {
   const head = big ? say([() => `Big money: ${p.name} joins ${to.name}`, () => `${to.name} pay ${$k(fee)} for ${p.name}`]) : `Free agent ${p.name} joins ${to.name}`;
   story(W, 'transfer', big ? 55 : 45, head, big ? `${to.name} sign ${p.name} from ${from?.name ?? 'free agency'} for ${$k(fee)}, one of the biggest fees this season.` : `${p.name}, one of the best players without a club, signs for ${to.name}.`, { clubs: [to.id, from?.id].filter(Boolean), players: [p.id] });
 }
+export function newsCoach(W, t, old, neu, reason) {
+  const why = reason === 'table' ? `after a bottom-two finish` : `after a run of series defeats`;
+  story(W, 'coach', 40, `${t.name} replace head coach ${old.name}`, `${t.name} part ways with ${old.name} ${why} and hire ${neu.name} (rating ${neu.rating}/20).`, { clubs: [t.id], tone: -1 });
+}
 // Top 10% of recent fees (at least 3 recorded).
 const feeBar = W => { const f = [...(W.fees ?? [])].sort((a, b) => b - a); return f.length < 3 ? Infinity : f[Math.floor(f.length * 0.1)]; };
 export function newsPressure(W, t, conf) {

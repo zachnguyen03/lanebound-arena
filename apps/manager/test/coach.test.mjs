@@ -1,6 +1,6 @@
 // Run: npx tsx apps/manager/test/coach.test.mjs — head coach styles, AI plan from coach, v7 -> v8 migration.
 import assert from 'node:assert/strict';
-import { createWorld, newSeason, userTeam, setUserTeam, coachStyle, styleScale, planKeyOf, headOf, draftWeights, draftPrefs, moraleRules, peopleWeekly, scoutReport, strategyHint, teamTalk, teamPlayers, PLAN_KEYS, DRAFT_STYLES, RISKS, MENTAL, STYLE_TAGS } from '../js/career.js';
+import { createWorld, newSeason, userTeam, setUserTeam, coachStyle, styleScale, planKeyOf, headOf, draftWeights, draftPrefs, moraleRules, peopleWeekly, scoutReport, strategyHint, teamTalk, teamPlayers, sackCheck, hireStaff, staffMarket, PLAN_KEYS, DRAFT_STYLES, RISKS, MENTAL, STYLE_TAGS } from '../js/career.js';
 import { PLAN_PRESETS, CHAMPS, CHAMP_IDS, ROLES } from '../js/data.js';
 import { seriesDone } from '../js/calendar.js';
 import { newDraft, aiChoice, applyDraft } from '../js/draft.js';
@@ -149,5 +149,36 @@ assert.equal(scoutReport(W, headless).coach, null);
   const ids = new Set(Array.from({ length: 60 }, (_, i) => strategyHint(d, 0, us, them, pf, 3, i).id));
   assert.equal(ids.size, 2); assert.ok(ids.has(best.id));
   assert.deepEqual(strategyHint(d, 0, us, them, pf, 3, 5), strategyHint(d, 0, us, them, pf, 3, 5));
+}
+
+// Coach market: AI clubs sack after 4 straight series losses (or bottom two in tier 0), never within 8 weeks of a hire; the user is never sacked.
+{
+  const day = () => W.year * 400 + W.day, AI = W.teams.filter(t => t.id !== W.userTeamId), [A1, A2, A3] = AI.filter(t => t.tier === 0), B1 = AI.find(t => t.tier === 1);
+  const pool0 = staffMarket(W).map(c => c.id).join(), poolLen = W.staffPool.list.length;
+  const league = Object.values(W.comps).find(c => c.kind === 'league');
+  const loss = t => { const o = AI.find(x => x !== t); const sr = { id: 'x', comp: league.key, a: t.id, b: o.id, games: [], wins: {}, bestOf: 3 }; seriesDone(W, sr, o.id); };
+  const news0 = () => (W.newsQ ?? []).length;
+  // streak counted in seriesDone; a win resets it
+  A1.coachSince = day() - 70; delete A1.seriesLossStreak; const old1 = A1.staff.head.id, n0 = news0();
+  for (let i = 0; i < 3; i++) loss(A1);
+  assert.equal(A1.seriesLossStreak, 3); assert.equal(A1.staff.head.id, old1);
+  loss(A1);
+  assert.notEqual(A1.staff.head.id, old1); assert.equal(planKeyOf(A1.plan), A1.staff.head.style.plan);
+  assert.equal(A1.seriesLossStreak, 0); assert.equal(A1.coachSince, day()); assert.ok(news0() > n0);
+  assert.equal(W.staffPool.list.length, poolLen); assert.equal(staffMarket(W).map(c => c.id).join(), pool0);
+  // hired 3 weeks ago: unchanged
+  A2.coachSince = day() - 21; A2.seriesLossStreak = 3; const old2 = A2.staff.head.id;
+  loss(A2); assert.equal(A2.staff.head.id, old2);
+  // clubs from before this task have no coachSince: eligible
+  delete A3.coachSince; const old3 = A3.staff.head.id; sackCheck(W, A3, 'streak'); assert.equal(A3.staff.head.id, old3, 'streak below 4 does nothing');
+  A3.seriesLossStreak = 4; sackCheck(W, A3, 'streak'); assert.notEqual(A3.staff.head.id, old3);
+  // user: never sacked
+  const U = userTeam(W), oldU = U.staff.head.id, planU = structuredClone(U.plan); U.coachSince = day() - 100; U.seriesLossStreak = 6;
+  sackCheck(W, U, 'streak'); sackCheck(W, U, 'table'); assert.equal(U.staff.head.id, oldU); assert.deepEqual(U.plan, planU);
+  // table: tier 0 sacks, tier 1 does not
+  B1.coachSince = day() - 100; const oldB = B1.staff.head.id; sackCheck(W, B1, 'table'); assert.equal(B1.staff.head.id, oldB);
+  const A4 = AI.find(t => t.tier === 0 && ![A1, A2, A3].includes(t)); A4.coachSince = day() - 100; const old4 = A4.staff.head.id; sackCheck(W, A4, 'table'); assert.notEqual(A4.staff.head.id, old4);
+  // user hiring a head coach keeps the user's plan
+  U.cash = 1e9; U.staff.head = null; hireStaff(W, 'head', staffMarket(W)[0].id); assert.deepEqual(U.plan, planU); assert.ok(U.staff.head);
 }
 console.log('coach.test OK');

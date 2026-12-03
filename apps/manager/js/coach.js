@@ -1,6 +1,8 @@
 // Head coach identity: a deterministic style per coach id that defines a club's plan, draft and card habits.
 import { PLAN_PRESETS, clonePlan, clamp } from './data.js';
 import { aiChoice } from './draft.js';
+import { makeStaff } from './world.js';
+import { newsCoach } from './news.js';
 
 export const PLAN_KEYS = ['standard', 'early', 'scale', 'split', 'objective'];
 export const DRAFT_STYLES = ['comfort', 'meta', 'counter', 'wildcard'];
@@ -106,4 +108,22 @@ export function strategyHint(d, side, mine, theirs, prefs, rating, seed = d.i) {
   const roll = (Math.imul(seed + 1, 2654435761) >>> 0) / 2 ** 32;
   if (roll < styleScale(rating)) return best;
   return aiChoice({ ...d, bans: [[...d.bans[0], best.id], d.bans[1]] }, side, mine, theirs, steady, prefs);
+}
+
+// Draft preferences of a club: the current patch's meta plus the club's coach-driven weights.
+export const draftPrefs = (W, t) => ({ meta: W.patch?.meta ?? {}, w: draftWeights(t) });
+
+// ---------------- AI coach market ----------------
+const dayKey = W => W.year * 400 + W.day, SACK_GRACE = 56, SACK_STREAK = 4;
+/** AI clubs only. reason 'streak': 4 straight series losses; 'table': top-tier club finished in the bottom two. Skipped within 8 weeks of a hire. */
+export function sackCheck(W, t, reason) {
+  if (t.id === W.userTeamId || !headOf(t)) return;
+  if (t.coachSince != null && dayKey(W) - t.coachSince < SACK_GRACE) return; // missing coachSince: hired long ago
+  if (reason === 'streak' ? (t.seriesLossStreak ?? 0) >= SACK_STREAK : reason === 'table' && t.tier === 0) replaceCoach(W, t, reason);
+}
+/** Replace an AI club's head coach with a fresh hire (never drawn from the user's staff pool); the plan follows the new style. */
+export function replaceCoach(W, t, reason = 'streak') {
+  const old = t.staff.head, neu = makeStaff(W, t.rep);
+  t.staff.head = neu; t.plan = clonePlan(PLAN_PRESETS[neu.style.plan]); t.seriesLossStreak = 0; t.coachSince = dayKey(W);
+  newsCoach(W, t, old, neu, reason);
 }

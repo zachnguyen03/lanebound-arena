@@ -3,7 +3,7 @@
 // and Node tests can run inline.
 import { ROLES, ATTRS, REGIONS, REGION_INFO, EVENTS, clamp } from './data.js';
 import { autoDraft, effProf } from './draft.js';
-import { draftWeights, headOf, moraleRules, passiveCards } from './coach.js';
+import { draftPrefs, headOf, moraleRules, passiveCards, sackCheck } from './coach.js';
 import {
   START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE,
 } from './world.js';
@@ -269,8 +269,6 @@ export function stakesOf(W, s) {
   const decider = Object.values(s.wins).every(w => w === Math.floor(s.bestOf / 2));
   return Math.min(1, (s.match === 'GF' || s.match === 'F' ? 0.7 : 0.4) + (decider ? 0.3 : 0) + rival);
 }
-// Draft preferences of a club: the current patch's meta plus the club's coach-driven weights.
-export const draftPrefs = (W, t) => ({ meta: W.patch?.meta ?? {}, w: draftWeights(t) });
 // A background game: AI draft both sides, return a serializable engine job.
 export function gameJob(W, s) {
   const [blue, red] = nextGameSides(s).map(id => team(W, id));
@@ -351,8 +349,10 @@ export function seriesDone(W, s, winner) {
   for (const id of [winner, loser]) {
     const t = team(W, id), m = moraleRules(t), ps = teamPlayers(W, t), lead = id === loser && ps.some(p => has(p, 'leader')) ? 0.5 : 1; // a leader softens a loss
     if (id === loser) t.lostWeek = true;
+    t.seriesLossStreak = id === loser ? (t.seriesLossStreak ?? 0) + 1 : 0;
     for (const p of ps) p.morale = clamp(p.morale + (id === winner ? 3 * m.win : -3 * lead * m.loss) * swing * (has(p, 'volatile') ? 1.5 : 1), m.lo, m.hi);
   }
+  sackCheck(W, team(W, loser), 'streak');
   newsSeries(W, s, winner, isRivalry(W, s.a, s.b));
   if (s.match === 'GF' || s.match === 'F') addRivalry(W, s.a, s.b, 2);
   if (involvesUser(W, s)) {
@@ -365,6 +365,7 @@ export function seriesDone(W, s, winner) {
     if (!c.done && c.left === 0) {
       c.done = true; c.placements = sortedTable(c.table).map(x => x.id);
       addRivalry(W, c.placements[0], c.placements[1], 1);
+      for (const id of c.placements.slice(-2)) sackCheck(W, team(W, id), 'table');
       if (c.tier === 0) { splitAwards(W, c); startPlayoffs(W, c); }
       boardSplit(W, c);
     }

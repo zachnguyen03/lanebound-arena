@@ -3,7 +3,7 @@ import { CHAMPS, ROLES } from './data.js';
 import { team, userTeam, mail, clamp, overall } from './world.js';
 import { comfortPool } from './meta.js';
 import { newDraft, aiChoice } from './draft.js';
-import { draftPrefs } from './calendar.js';
+import { draftPrefs } from './coach.js';
 import { chemAfterGame, teamChem } from './people.js';
 
 const today = W => W.year * 400 + W.day;

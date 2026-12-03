@@ -179,7 +179,7 @@ export function makeStaff(W, level) {
   // every generated staff gets a style (so the market can show it); only the head's is used
   const r = clamp(Math.round(level / 5 + rand(-3, 3)), 3, 20);
   const id = `c${W.nextPid++}`;
-  return { id, name: newName(W), rating: r, wage: 20000 + r * 5000, style: coachStyle(id) };
+  return { id, name: newName(W), rating: r, wage: Math.round((20000 + r * 5000) * (r >= 15 ? 1.2 : 1)), style: coachStyle(id) };
 }
 
 function emptyClub(W, { id, name, tag, region, tier, color, rep }) {

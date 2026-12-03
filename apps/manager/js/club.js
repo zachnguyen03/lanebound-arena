@@ -330,7 +330,7 @@ export function hireStaff(W, role, sid) {
   const u = userTeam(W), c = staffMarket(W).find(x => x.id === sid);
   if (!c) return 'Candidate not found.';
   if (u.cash < c.wage / 4) return 'Not enough cash.';
-  u.staff[role] = c; W.staffPool.list = W.staffPool.list.filter(x => x.id !== sid);
+  u.staff[role] = c; if (role === 'head') u.coachSince = W.year * 400 + W.day; W.staffPool.list = W.staffPool.list.filter(x => x.id !== sid);
   mail(W, `${c.name} joins as ${STAFF_ROLES[role]}`, `Rating ${c.rating}/20, ${fmtMoney(c.wage)} a year.`, 'news');
   return null;
 }
