@@ -14,7 +14,7 @@ const arena = (seed: number): MatchConfig => ({
   ...evenOvrConfig(seed), objectives: { mode: "points" }, teamfight: { ...TEAMFIGHT_R3 }, attr_scaling: true,
   constants: { ...SANDBOX_CONSTANTS }, kit_patch: SANDBOX_KIT_PATCH,
 });
-const TYPES = ["spree", "shutdown", "anchor_start", "anchor_end", "sweep"];
+const TYPES = ["spree", "shutdown", "anchor_start", "anchor_end", "sweep", "momentum", "reset"];
 const SEEDS = [11, 12, 13, 14, 15, 16];
 
 describe("exp milestones", () => {
@@ -98,6 +98,18 @@ describe("exp milestones", () => {
     for (const id of ["blue:m", "blue:t", "blue:e"]) rt.streak[id] = 3;
     tickMilestones(st, rt, evs, emit);
     for (const i of [2, 3, 4]) expect(units[i]!.milestone).toEqual({ dmg: 1.05, taken: 1, skill: 1, ms: 1, cd: 1 });
+    // A killer who died later in the tick gets nothing, but a living Assassin assister still resets (and none once Q/W are ready).
+    units[4]!.alive = false;
+    out.length = 0;
+    death("blue:e", ["blue:a"]);
+    tickMilestones(st, rt, evs, emit);
+    expect(out.filter((e) => e.type === "reset").map((e) => e.unit_id)).toEqual(["blue:a"]);
+    expect(units[0]).toMatchObject({ cd_q: 1.25, cd_w: 1.25 });
+    units[0]!.cd_q = units[0]!.cd_w = 0;
+    out.length = 0;
+    death("blue:e", ["blue:a"]);
+    tickMilestones(st, rt, evs, emit);
+    expect(out.filter((e) => e.type === "reset")).toEqual([]);
   });
 
   it("on: every milestone fires in seeded games; shutdowns and sweeps add to the score", () => {

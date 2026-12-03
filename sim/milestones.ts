@@ -82,11 +82,11 @@ export function tickMilestones(state: MatchState, rt: MilestoneRuntime, events: 
       rt.streak[e.unit_id as string] = 0;
       rt.stacks[e.unit_id as string] = 0;
       const victim = state.units.find((x) => x.id === e.unit_id), killer = state.units.find((x) => x.id === e.killer_id);
-      if (killer?.alive && victim && killer.team !== victim.team) for (const id of [killer.id, ...((e.assists as UnitId[] | undefined) ?? [])]) {
+      if (killer && victim && killer.team !== victim.team) for (const id of [killer.id, ...((e.assists as UnitId[] | undefined) ?? [])]) {
         const w = state.units.find((x) => x.id === id), cls = w ? CHAMPIONS[w.champ]?.class ?? "" : "";
         if (!w?.alive) continue;
         if (cls in MOMENTUM) emit("momentum", { unit_id: id, n: (rt.stacks[id] = (rt.stacks[id] ?? 0) + 1) });
-        if (cls === "Assassin") { w.cd_q *= k.reset_qw; w.cd_w *= k.reset_qw; emit("reset", { unit_id: id }); }
+        if (cls === "Assassin" && (w.cd_q > 0 || w.cd_w > 0)) { w.cd_q *= k.reset_qw; w.cd_w *= k.reset_qw; emit("reset", { unit_id: id }); }
       }
     }
   }
