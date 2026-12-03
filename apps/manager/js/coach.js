@@ -35,11 +35,13 @@ export const headOf = t => t.staff?.head ?? null;
 
 const DRAFT_DELTAS = { comfort: { comfort: 1.5, meta: 0.5 }, meta: { meta: 2.5 }, counter: { counter: 1 }, wildcard: { noise: 4 } };
 /** A club's AI draft weights: the head coach's draft style scaled by rating; sharper staff drafts with less noise. */
+/** Draft-noise multiplier a strategy coach of this rating applies. */
+export const strategyNoise = r => 1.5 - styleScale(r);
 export function draftWeights(t) {
   const head = headOf(t), w = { comfort: 1, meta: 1, counter: 0, noise: 1 };
   const k = styleScale(head?.rating ?? 6);
   for (const [key, v] of Object.entries(DRAFT_DELTAS[head?.style?.draft] ?? {})) w[key] += v * k;
-  w.noise *= 1.5 - styleScale(t.staff?.strategy?.rating ?? head?.rating ?? 6);
+  w.noise *= strategyNoise(t.staff?.strategy?.rating ?? head?.rating ?? 6);
   return w;
 }
 
@@ -116,12 +118,12 @@ export const draftPrefs = (W, t) => ({ meta: W.patch?.meta ?? {}, w: draftWeight
 
 // ---------------- Visibility ----------------
 const MENTAL_LABEL = { motivator: 'Motivator', disciplinarian: 'Disciplinarian', players: "Players' coach" };
-const sgn = v => `${v < 0 ? '−' : '+'}${Math.abs(Math.round(v))}%`;
+const sgn = (v, d = 0) => `${v < 0 ? '−' : '+'}${+Math.abs(v).toFixed(d)}%`;
 /** One-line style summary: mental · plan · draft · card tags. */
 export const styleLine = st => `${MENTAL_LABEL[st.mental]} · ${PLAN_PRESETS[st.plan].name} · ${st.draft} drafts · ${st.cards.tags.join(' + ')} cards`;
 /** The match-day line for sharpness(u): only non-zero stats. */
 export function sharpLine(t) {
-  const s = sharpness(t), p = (v, n) => v ? `${sgn(v * 100)} ${n}` : null;
+  const s = sharpness(t), p = (v, n) => v ? `${sgn(v * 100, 1)} ${n}` : null;
   return [p(s.dmg, 'damage'), p(s.cap, 'capture'), p(s.taken, 'damage taken'), p(s.ms, 'move speed')].filter(Boolean).join(' · ') || 'none yet';
 }
 /** The four staff roles with the numbers each one's rating produces. */
@@ -135,7 +137,7 @@ export function staffLines(W, t) {
     if (k === 'head') {
       const eff = { motivator: `morale loss after defeats ${sgn((m.loss - 1) * 100)}, bounce back +${+m.drift.toFixed(1)} morale a week`, disciplinarian: `morale swings ${sgn((m.win - 1) * 100)}, demand talks +${+m.demand.toFixed(1)}`, players: `morale swings ${sgn((m.win - 1) * 100)}, morale kept in ${m.lo}–${m.hi}, promises hold ${m.grace} week longer` }[c.style.mental];
       text = `${styleLine(c.style)}: ${eff}, fit ${pf} damage with ${PLAN_PRESETS[c.style.plan].name}`;
-    } else if (k === 'strategy') text = `draft noise ${sgn((styleScale(c.rating) - 0.5) * 100)}, pick hints (best pick ${Math.round(styleScale(c.rating) * 100)}% of the time)`;
+    } else if (k === 'strategy') text = `draft noise ${sgn((strategyNoise(c.rating) - 1) * 100)}, pick hints (best pick ${Math.round(styleScale(c.rating) * 100)}% of the time)`;
     else if (k === 'development') text = `growth ${sgn(((c.rating - 10) / 20) * 100)}`;
     else text = `scouting ${scoutDays(t)} days${c.rating >= 12 ? ', report shows card style' : ''}`;
     return { role, name: c.name, rating: c.rating, text };

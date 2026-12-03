@@ -199,6 +199,7 @@ assert.equal(scoutReport(W, headless).coach, null);
   T.staff = saved;
   T.staff.analyst = { ...(T.staff.analyst ?? T.staff.head), rating: 14 }; assert.match(staffLines(W, T)[3].text, /scouting \d+ days, report shows card style/);
   T.staff.analyst.rating = 8; assert.ok(!/card style/.test(staffLines(W, T)[3].text));
+  T.staff.strategy = { ...T.staff.head, rating: 20 }; assert.match(staffLines(W, T)[1].text, /draft noise −50%/);
   T.staff.development = { ...T.staff.head, rating: 14 }; assert.match(staffLines(W, T)[2].text, /^growth \+20%$/);
 }
 console.log('coach.test OK');
