@@ -22,4 +22,11 @@ assert.deepEqual(Object.keys(s).filter(k => k !== 'fast').sort(), Object.keys(f)
 assert.deepEqual(Object.keys(s.players[0]).sort(), Object.keys(f.players[0]).sort());
 assert.equal(s.players.filter(p => p.side === 0).reduce((n, p) => n + p.k, 0), s.kills[0]);
 assert.ok(s.players.every(p => p.rating >= 1 && p.rating <= 10));
+// A passive fit card (PASSIVE_STATS) raises the fast engine's win chance: same seeds with and without it.
+{
+  const fit = [{ id: 'passive:fit', owner: 'mid', trigger: { on: 'time', t: 1e9 }, effects: [], upfront: [{ stat: 'dmg', v: 0.03, target: 'team' }], passive: true }];
+  let plain = 0, carded = 0;
+  for (let i = 0; i < 400; i++) { const [a, b] = game(0, 9000 + i); plain += fastMatch(a, b, i).winner === 0 ? 1 : 0; carded += fastMatch({ ...a, cards: fit }, b, i).winner === 0 ? 1 : 0; }
+  assert.ok(carded > plain, `fit card should raise win chance (${carded} vs ${plain})`);
+}
 console.log('ok');

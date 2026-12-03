@@ -9,10 +9,10 @@ setUserTeam(W, W.teams[0].id);
 const U = userTeam(W), AI = W.teams.find(t => t.id !== U.id && t.tier === 0);
 
 assert.deepEqual(sharpness({ training: {} }), { dmg: 0, ms: 0, cap: 0, taken: 0 });
-assert.equal(sharpness({ training: { log: Array(10).fill('teamfight') } }).dmg, 0.03);
+assert.equal(sharpness({ training: { log: Array(10).fill('teamfight') } }).dmg, 0.006);
 const mixed = ['teamfight', 'teamfight', 'teamfight', 'macro', 'macro', 'vod', 'rest', 'rest', 'rest', 'rest'];
-assert.deepEqual(sharpness({ training: { log: mixed } }), { dmg: 0.03, ms: 0, cap: 0.04, taken: -0.01 });
-assert.deepEqual(sharpness({ training: { log: ['aggression', 'aim', 'mechanics', 'mental', 'champion'] } }), { dmg: 0.01, ms: 0.01, cap: 0, taken: 0 });
+assert.deepEqual(sharpness({ training: { log: mixed } }), { dmg: 0.006, ms: 0, cap: 0.06, taken: -0.003 });
+assert.deepEqual(sharpness({ training: { log: ['aggression', 'aim', 'mechanics', 'mental', 'champion'] } }), { dmg: 0.002, ms: 0.015, cap: 0, taken: 0 });
 
 U.training.log = [];
 for (let d = 0; d < 21; d++) dailyCondition(W, U, d % 7);

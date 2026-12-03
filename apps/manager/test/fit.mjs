@@ -10,8 +10,8 @@ import { runFull, rngFrom } from '../js/engine.ts';
 import { fastMatch, strength, patchValue } from '../js/fastsim.js';
 
 const player = (name, v, rng) => ({ id: name, name, ...Object.fromEntries(ATTRS.map(a => [a, Math.round(v + (rng() - 0.5) * 16)])), prof: Object.fromEntries(CHAMP_IDS.map(id => [id, 0.85 + rng() * 0.25])) });
-const roster = (tag, v, rng) => ROLES.map(r => player(tag + r, v, rng));
-const team = (name, ps, picks) => ({ name, plan: {}, coach: 10, lineup: ps.map((p, i) => ({ ...p, champ: picks[i], prof: p.prof[picks[i]] })) });
+export const roster = (tag, v, rng) => ROLES.map(r => player(tag + r, v, rng));
+export const team = (name, ps, picks) => ({ name, plan: {}, coach: 10, lineup: ps.map((p, i) => ({ ...p, champ: picks[i], prof: p.prof[picks[i]] })) });
 export function game(gap, i) {
   const r = rngFrom(gap * 100000 + i), A = roster('A', 60 + gap / 2, r), B = roster('B', 60 - gap / 2, r), d = autoDraft(A, B, r);
   return [team('A', A, d.picks[0]), team('B', B, d.picks[1])];

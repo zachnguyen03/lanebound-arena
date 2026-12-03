@@ -137,6 +137,29 @@ AI clubs train by coach style: an `early` coach runs skirmish-heavy weeks, `obje
 - Plans head-to-head at equal strength, and each draft style against the others: no more than 53%, measured with paired seeds (same seeds, sides swapped) and at least 3200 games per pairing so the error is about ±0.9 points. If a plan is outside the bar, retune that plan's fit bonus or sharpness, not the plan presets.
 - Measured rows go into the fast engine's table; until measured, no row (no invented numbers).
 
+### Measured results (Task 10, `apps/manager/test/coach-fit.mjs`)
+
+Full engine, even lineups on a random balance patch, paired seeds (each seed played twice, sides swapped). 95% CI is over seeds; because the two games of a seed are correlated it is about +-1.5 points at 3200 games (+-1.0 at 6400), wider than the +-0.9 of independent games.
+
+Slopes (one passive team card on one side, 6400 games each): dmg +0.06 -> +13.7 points; ms +0.06 -> +1.1; cap +0.12 -> +1.0; taken -0.06 -> +14.5. `PASSIVE_STATS` = gain / amplitude: dmg 2.276, ms 0.185, cap 0.082, taken -2.424. Damage and damage taken are about 12 times as strong as move speed and capture per unit, so the first guesses (FIT_DMG 0.04, vod -0.01) were far above the bar (fit at 14 would have been +7.0, dmg cap +13.7, best week +18.7). Retuned: `FIT_DMG` 0.017; per session teamfight dmg +0.002, aim and mechanics dmg +0.001, aggression ms +0.015, macro cap +0.03, vod taken -0.003.
+
+| Measure (after tuning) | Derived from slopes | Direct run (3200 games) | Bar |
+|---|---|---|---|
+| Fit at rating 6 (dmg 0.0078) | +1.8 | | |
+| Fit at rating 14 (dmg 0.0130) | +3.0 | +3.1 +- 1.4 | +2 to +4 |
+| Fit at rating 20 (dmg 0.0170) | +3.9 | +2.7 +- 1.5 | |
+| dmg at cap (9 sessions, 0.012) | +2.7 | | <= +3 |
+| taken at cap (3 vod, -0.009) | +2.2 | | <= +3 |
+| ms at cap (3 aggression, 0.045) | +0.8 | | <= +3 |
+| cap at cap (3 macro, 0.09) | +0.7 | | <= +3 |
+| Best week (3 vod, 3 teamfight, 3 aggression, 1 macro) | +4.6 | +4.3 +- 1.4 | <= +5 |
+
+Sharpness at 1 session is the per-session value times the slope (vod -0.003 -> +0.7, teamfight +0.002 -> +0.5, aim/mechanics +0.001 -> +0.2, aggression +0.015 -> +0.3, macro +0.03 -> +0.2 points).
+
+Plans vs `standard`, equal strength, 3200 games each (no fit / both sides with a rating-14 fit card; these ran at FIT_DMG 0.04 on both sides, so the fit is symmetrical): early 38.7% / 38.4%, scale 52.3% / 52.9%, split 39.3% / 40.1%, objective 43.8% / 43.7%. No plan above 53%, but early, split and objective lose 6 to 11 points to standard; one fit card (+3) does not make them competitive. Plan presets are out of scope for tuning here.
+
+Draft styles vs neutral weights (rating-14 head, same strategy coach on both sides), 3200 games each: comfort 49.7%, counter 50.5%, meta 52.6%, wildcard 49.8%. All within the bar.
+
 ## Tests
 
 - Coach style generation, seeded migration, and AI plan following the coach.

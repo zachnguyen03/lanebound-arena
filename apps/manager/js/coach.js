@@ -65,7 +65,7 @@ export const AI_WEEKS = {
   objective: ['macro', 'vod', 'macro', 'teamfight', 'macro', 'champion', 'macro', 'mental', 'vod', 'rest'],
 };
 
-const SHARP = { teamfight: ['dmg', 0.01], aim: ['dmg', 0.005], mechanics: ['dmg', 0.005], aggression: ['ms', 0.01], macro: ['cap', 0.02], vod: ['taken', -0.01] };
+export const SHARP = { teamfight: ['dmg', 0.002], aim: ['dmg', 0.001], mechanics: ['dmg', 0.001], aggression: ['ms', 0.015], macro: ['cap', 0.03], vod: ['taken', -0.003] };
 /** Match bonuses from the last 10 training sessions: each drill counts up to 3 times. */
 export function sharpness(t) {
   const s = { dmg: 0, ms: 0, cap: 0, taken: 0 }, n = {};
@@ -76,9 +76,9 @@ export function sharpness(t) {
   return s;
 }
 
-export const FIT_DMG = 0.04;
-/** Win-chance gain per +1.0 of each stat for the fast engine; measured in Task 10. */
-export const PASSIVE_STATS = { dmg: 0, ms: 0, cap: 0, taken: 0 };
+export const FIT_DMG = 0.017;
+/** Win-chance gain (fraction) per +1.0 of each stat for the fast engine; measured on the full engine by test/coach-fit.mjs (see the design spec). */
+export const PASSIVE_STATS = { dmg: 2.276, ms: 0.185, cap: 0.082, taken: -2.424 };
 /** Does the plan match the head coach's favourite? Fit gives a team damage bonus scaled by the coach's rating. */
 export function coachFit(t, plan = t.plan) {
   const head = headOf(t);
