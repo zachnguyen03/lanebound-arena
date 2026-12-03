@@ -29,6 +29,16 @@ export const planKeyOf = plan => PLAN_KEYS.find(k => PLAN_PRESETS[k].preset === 
 
 export const headOf = t => t.staff?.head ?? null;
 
+const DRAFT_DELTAS = { comfort: { comfort: 1.5, meta: 0.5 }, meta: { meta: 2.5 }, counter: { counter: 1 }, wildcard: { noise: 4 } };
+/** A club's AI draft weights: the head coach's draft style scaled by rating; sharper staff drafts with less noise. */
+export function draftWeights(t) {
+  const head = headOf(t), w = { comfort: 1, meta: 1, counter: 0, noise: 1 };
+  const k = styleScale(head?.rating ?? 6);
+  for (const [key, v] of Object.entries(DRAFT_DELTAS[head?.style?.draft] ?? {})) w[key] += v * k;
+  w.noise *= 1.5 - styleScale(t.staff?.strategy?.rating ?? head?.rating ?? 6);
+  return w;
+}
+
 /** v7 -> v8: give every coach a style and point AI plans at their head coach's style. The user's plan is untouched. */
 export function migrateV7(W) {
   const staff = [...W.teams.flatMap(t => Object.values(t.staff ?? {})), ...(W.staffPool?.list ?? [])];

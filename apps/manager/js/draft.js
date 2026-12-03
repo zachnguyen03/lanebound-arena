@@ -32,18 +32,21 @@ export function applyDraft(d, id, slot) {
 // Returns { id, slot, sc, why } — why is the analyst's reason.
 export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
   const free = CHAMP_IDS.filter(id => !isTaken(d, id)), meta = prefs.meta ?? {};
+  const { comfort, meta: mw, counter, noise } = prefs.w ?? { comfort: 1, meta: 1, counter: 0, noise: 1 };
   if (turn(d)[1] === 'ban') {
     const open = d.picks[1 - side].map((v, i) => (v ? -1 : i)).filter(i => i >= 0);
-    const threat = id => Math.max(...open.map(i => effProf(theirs[i], i, id))) + (meta[id] ?? 0) * 0.5 + rng() * 0.04;
+    const threat = id => Math.max(...open.map(i => effProf(theirs[i], i, id))) * (1 + 0.5 * counter) + (meta[id] ?? 0) * 0.5 * mw + rng() * 0.04 * noise;
     const id = free.reduce((a, b) => (threat(b) > threat(a) ? b : a));
     const who = open.reduce((a, i) => (effProf(theirs[i], i, id) > effProf(theirs[a], a, id) ? i : a), open[0] ?? 0);
     return { id, why: `Ban ${CHAMPS[id].name}: comfort pick for ${theirs[who]?.name ?? 'them'}${meta[id] > 0.02 ? ', strong this patch' : ''}.` };
   }
   let best = null;
+  const opp = d.picks[1 - side].map((v, i) => (v ? -1 : i)).filter(i => i >= 0);
   d.picks[side].forEach((taken, slot) => {
     if (taken) return;
     for (const id of free) {
-      const sc = effProf(mine[slot], slot, id) + rng() * 0.03 + (meta[id] ?? 0);
+      const deny = counter > 0 && opp.length ? 0.3 * counter * Math.max(...opp.map(i => effProf(theirs[i], i, id))) : 0;
+      const sc = comfort * effProf(mine[slot], slot, id) + rng() * 0.03 * noise + mw * (meta[id] ?? 0) + deny;
       if (!best || sc > best.sc) best = { id, slot, sc };
     }
   });

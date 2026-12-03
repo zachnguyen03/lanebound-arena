@@ -79,7 +79,7 @@ function renderDraft(app) {
   const myTurn = cur && cur[0] === us, mine = md.players[us], theirs = md.players[1 - us];
   if (!done && !myTurn) setTimeout(() => aiStep(app), 500);
   const steady = () => 0.5; // steady rng: the suggestion doesn't flicker between renders
-  const suggestion = myTurn ? aiChoice(d, us, mine, theirs, steady, draftPrefs(W)) : null;
+  const suggestion = myTurn ? aiChoice(d, us, mine, theirs, steady, draftPrefs(W, team(W, us ? md.red : md.blue))) : null;
   if (myTurn && cur[1] === 'pick' && (md.slot == null || d.picks[us][md.slot])) md.slot = suggestion?.slot ?? d.picks[us].indexOf(null);
   const teams = [team(W, md.blue), team(W, md.red)];
   const used = side => s.games.map(gid => W.games.find(g => g.id === gid)).filter(Boolean).map((g, i) => { const tid = side ? md.red : md.blue, sd = g.blue === tid ? 0 : 1; return `<div class="used"><span class="caps">G${i + 1}</span>${g.picks[sd].map(id => champSprite(id, 28)).join('')}<span class="f ${g.winner === tid ? 'w' : 'l'}">${g.winner === tid ? 'W' : 'L'}</span></div>`; }).join('');
@@ -141,7 +141,7 @@ function aiStep(app) {
   if (!md || md.phase !== 'draft' || !location.hash.startsWith('#/match')) return;
   const d = md.draft, cur = turn(d);
   if (!cur || cur[0] === md.userSide) return;
-  const c = aiChoice(d, cur[0], md.players[cur[0]], md.players[1 - cur[0]], Math.random, draftPrefs(state.W));
+  const c = aiChoice(d, cur[0], md.players[cur[0]], md.players[1 - cur[0]], Math.random, draftPrefs(state.W, team(state.W, cur[0] ? md.red : md.blue)));
   applyDraft(d, c.id, c.slot); md.clock = CLOCK;
   renderDraft(app);
 }

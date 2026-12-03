@@ -3,6 +3,7 @@
 // and Node tests can run inline.
 import { ROLES, ATTRS, REGIONS, REGION_INFO, EVENTS, clamp } from './data.js';
 import { autoDraft, effProf } from './draft.js';
+import { draftWeights } from './coach.js';
 import {
   START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE,
 } from './world.js';
@@ -268,13 +269,13 @@ export function stakesOf(W, s) {
   const decider = Object.values(s.wins).every(w => w === Math.floor(s.bestOf / 2));
   return Math.min(1, (s.match === 'GF' || s.match === 'F' ? 0.7 : 0.4) + (decider ? 0.3 : 0) + rival);
 }
-// Draft preferences of a club: the current patch's meta.
-export const draftPrefs = W => ({ meta: W.patch?.meta ?? {} });
+// Draft preferences of a club: the current patch's meta plus the club's coach-driven weights.
+export const draftPrefs = (W, t) => ({ meta: W.patch?.meta ?? {}, w: draftWeights(t) });
 // A background game: AI draft both sides, return a serializable engine job.
 export function gameJob(W, s) {
   const [blue, red] = nextGameSides(s).map(id => team(W, id));
   const c = W.comps[s.comp];
-  const d = autoDraft(starterPlayers(W, blue), starterPlayers(W, red), Math.random, { prefs: [draftPrefs(W), draftPrefs(W)] });
+  const d = autoDraft(starterPlayers(W, blue), starterPlayers(W, red), Math.random, { prefs: [draftPrefs(W, blue), draftPrefs(W, red)] });
   const full = involvesUser(W, s) || CFG.simDetail === 'all' || (CFG.simDetail === 'top' && (c.tier === 0 || c.kind === 'intl'));
   const [cb, cr] = [blue, red].map(t => loadCards(s, t, aiLoadout(W, s, t)));
   return { s, blue: blue.id, red: red.id, draft: { picks: d.picks, bans: d.bans }, payload: { teamA: engineTeam(W, blue, d.picks[0], blue.plan, cb), teamB: engineTeam(W, red, d.picks[1], red.plan, cr), seed: Math.floor(Math.random() * 2 ** 31), fast: !full, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods } } };
