@@ -9,14 +9,14 @@ import { PASSIVE_STATS } from './coach.js';
 import { runFull, rngFrom, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM } from './engine.ts';
 
 const KPM = Object.values(RM).reduce((n, m) => n + m.k, 0); // team kills per minute
-// Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-11-26): logit p(blue wins) =
+// Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-12-03): logit p(blue wins) =
 // c + k·d + kp·x, d = strength gap (a uniform career gap g gives d ≈ g), x = patch value gap (patchValue). Stronger side:
-//   gap 0: full 51.7%, fast 50.2% | gap 4: full 60.5%, fast 62.2% | gap 8: full 75.5%, fast 71.7% | gap 16: full 89.5%, fast 85.8%
-// (fast columns before this fit). Patched games: the more-buffed side wins 56.5%.
-const FIT = { c: 0.0356, k: 0.1302, kp: 1.7299 };
-const LOSER = { mean: 18.7, sd: 5.3 }, P_CLOCK = 0.013, CLOCK_S = 240, PTS_PER_S = 0.2562, KILL_SHARE = [0.588, 0.728], CAPS_PER_MIN = 4.493, CAP_WIN_SHARE = 0.544;
-const SWEEP_SHARE = [0.172, 0.131]; // sweeps per objective point (winner, loser); shutdowns per game 1.76
-const ANC_PM = { Top: 0.43, Jungle: 0.07, Mid: 0.05, Carry: 0.03, Support: 0.92 }; // anchor seconds per minute
+//   gap 0: full 49.8%, fast 51.2% | gap 4: full 56.3%, fast 63.9% | gap 8: full 68.8%, fast 75.2% | gap 16: full 81.0%, fast 89.9%
+// (fast columns before this fit). Patched games: the more-buffed side wins full 57.9%, fast 54.9%.
+const FIT = { c: -0.0427, k: 0.0964, kp: 2.0101 };
+const LOSER = { mean: 17.7, sd: 5.7 }, P_CLOCK = 0.000, CLOCK_S = 240, PTS_PER_S = 0.3274, KILL_SHARE = [0.656, 0.800], CAPS_PER_MIN = 5.011, CAP_WIN_SHARE = 0.574;
+const SWEEP_SHARE = [0.193, 0.133]; // sweeps per objective point (winner, loser); shutdowns per game 2.18
+const ANC_PM = { Top: 0.37, Jungle: 0.04, Mid: 0.04, Carry: 0.05, Support: 0.89 }; // anchor seconds per minute
 
 /** Net balance-patch buff of a lineup's champions (sum of hp + atk - cd fractions). */
 export const patchValue = (lineup, patch) => lineup.reduce((n, p) => { const m = patch?.[p.champ]; return n + (m ? (m.hp ?? 0) + (m.atk ?? 0) - (m.cd ?? 0) : 0); }, 0);

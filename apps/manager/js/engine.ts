@@ -158,18 +158,18 @@ export interface Line {
 }
 export type Ev = { t: number; type: string; side: number; [k: string]: unknown };
 
-// Measured on the full engine, career config with milestones (npm run manager:refit, 3,000 games at gaps 0/4/8/16 + patched):
+// Measured on the full engine, career config with milestones (npm run manager:refit, 2026-12-03, 3,000 games at gaps 0/4/8/16 + patched):
 // per-role per-minute means; obj = seconds on capture points. No game had a death without a killer.
 export const ROLE_MEANS: Record<string, { k: number; d: number; a: number; dmg: number; taken: number; heal: number; obj: number }> = {
-  Top: { k: 0.644, d: 1.118, a: 1.887, dmg: 1437, taken: 2129, heal: 18, obj: 9.9 },
-  Jungle: { k: 0.557, d: 0.98, a: 2.122, dmg: 1224, taken: 2065, heal: 109, obj: 20.6 },
-  Mid: { k: 0.865, d: 1.051, a: 2.182, dmg: 1676, taken: 1678, heal: 39, obj: 15.6 },
-  Carry: { k: 1.718, d: 0.572, a: 2.137, dmg: 2573, taken: 1066, heal: 11, obj: 12.2 },
-  Support: { k: 0.797, d: 0.858, a: 2.182, dmg: 1463, taken: 1434, heal: 324, obj: 6.4 },
+  Top: { k: 0.826, d: 1.5, a: 2.322, dmg: 1662.6, taken: 2709.4, heal: 11.5, obj: 10.1 },
+  Jungle: { k: 1.244, d: 1.54, a: 2.772, dmg: 2251.9, taken: 2572.3, heal: 60.6, obj: 18.2 },
+  Mid: { k: 1.626, d: 1.424, a: 2.78, dmg: 2811.1, taken: 2073.7, heal: 26.3, obj: 16 },
+  Carry: { k: 1.669, d: 0.852, a: 3.172, dmg: 2308.6, taken: 1358.8, heal: 0.5, obj: 13.7 },
+  Support: { k: 1.009, d: 1.057, a: 2.827, dmg: 1627.9, taken: 1828.9, heal: 434.9, obj: 6.7 },
 };
 const DMG_SUM = Object.values(ROLE_MEANS).reduce((n, m) => n + m.dmg, 0);
 /** Centres each role's mean rating on 6 (re-centred after the milestones refit; check with test/fit.mjs run 0 ... ratings by slot). */
-const ROLE_ADJ: Record<string, number> = { Top: 0, Jungle: 0.03, Mid: 0.01, Carry: 0.02, Support: 0.02 };
+const ROLE_ADJ: Record<string, number> = { Top: -0.01, Jungle: 0, Mid: 0.04, Carry: -0.01, Support: -0.01 };
 
 /** 1-10 rating against the role's average line (ROLE_MEANS), so every role can be player of the game:
  * K/D/A, damage share, healing, seconds on points, plus the result. */
