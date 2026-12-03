@@ -18,7 +18,7 @@ export interface Milestones {
   anchor_taken: number;
   sweep_s: number;
   sweep_score: number;
-  reset_r: number;
+  reset_qw: number;
   bounty_per_level: number;
   bounty_cap: number;
 }
@@ -33,7 +33,7 @@ export function momentumMult(cls: string, n: number): { dmg: number; taken: numb
   return { dmg: 1 + (m.dmg ?? 0) * n, taken: (m.taken ?? 1) ** n, skill: 1 + (m.skill ?? 0) * n, ms: 1 + (m.ms ?? 0) * n, cd: 1 + (m.cd ?? 0) * n };
 }
 
-export const MILESTONES: Milestones = { spree: 3, fire_dmg: 0.05, bounty: 1, anchor_s: 20, anchor_taken: 0.1, sweep_s: 10, sweep_score: 1, reset_r: 0.5, bounty_per_level: 0.4, bounty_cap: 1.2 };
+export const MILESTONES: Milestones = { spree: 3, fire_dmg: 0.05, bounty: 1, anchor_s: 20, anchor_taken: 0.1, sweep_s: 10, sweep_score: 1, reset_qw: 0.5, bounty_per_level: 0.4, bounty_cap: 1.2 };
 
 /** Kill/assist XP multiplier for a victim `gap` levels above the taker. */
 export function bountyMult(gap: number, k: Milestones = MILESTONES): number {
@@ -86,7 +86,7 @@ export function tickMilestones(state: MatchState, rt: MilestoneRuntime, events: 
         const w = state.units.find((x) => x.id === id), cls = w ? CHAMPIONS[w.champ]?.class ?? "" : "";
         if (!w?.alive) continue;
         if (cls in MOMENTUM) emit("momentum", { unit_id: id, n: (rt.stacks[id] = (rt.stacks[id] ?? 0) + 1) });
-        if (cls === "Assassin") { w.cd_q = 0; w.cd_w = 0; w.cd_r *= k.reset_r; emit("reset", { unit_id: id }); }
+        if (cls === "Assassin") { w.cd_q *= k.reset_qw; w.cd_w *= k.reset_qw; emit("reset", { unit_id: id }); }
       }
     }
   }

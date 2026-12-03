@@ -88,7 +88,7 @@ describe("exp milestones", () => {
     death("blue:a", ["blue:f"]); // credited takedown
     tickMilestones(st, rt, evs, emit);
     expect(out.filter((e) => e.type === "reset").map((e) => e.unit_id)).toEqual(["blue:a"]);
-    expect(units[0]).toMatchObject({ cd_q: 0, cd_w: 0, cd_r: 4 });
+    expect(units[0]).toMatchObject({ cd_q: 2.5, cd_w: 2.5, cd_r: 8 });
     expect(units[1]).toMatchObject({ cd_q: 5, cd_r: 8 });
     // Fighter with 1 stack, anchored on a point (anchor_s straight): taken = 0.96 * (1 - anchor_taken)
     rt.anchor["blue:f"]!.since = 0; st.t = 60;
