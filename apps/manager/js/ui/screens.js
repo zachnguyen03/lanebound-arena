@@ -5,7 +5,7 @@ import {
   nextUserSeries, involvesUser, userLeague, sortedTable, currentSplit, autoStarters, setStarter, promote, demote, transferList, releaseCompensation, releasePlayer,
   termsLikelihood, playerAsk, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
   staffMarket, hireStaff, fireStaff, upgradeFacility, FACILITIES, STAFF_ROLES, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
-  conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, weeksTo, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
+  conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, weeksTo, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
 } from '../career.js';
 import { state, go } from './state.js';
 import { playerCards } from '../cards.js';
@@ -13,6 +13,7 @@ import { cardMini } from './cards.js';
 import { esc, $, on, money, pct, num, crest, sprite, bar, condColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT } from './dom.js';
 
 const rr = () => state.rerender();
+const sgnPct = v => `+${+(v * 100).toFixed(1)}%`;
 // Champion portrait: the Watch app's painted 64 px art (apps/watch/public).
 export const champSprite = (id, size = 32) => `<span class="sprite" style="width:${size}px;height:${size}px" title="${esc(CHAMPS[id]?.name)}"><img src="/champions/portraits/painted/${id}/${id}-64.png" alt="" width="${size}" height="${size}"></span>`;
 export const pLink = p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`;
@@ -175,6 +176,7 @@ export function training(el) {
   el.innerHTML = `<div class="pad training">
     ${card('Weekly plan', `10 sessions · weekly fatigue ${fatigue > 0 ? '+' : ''}${fatigue}`, `<div class="sessions">${SESSION_LABEL.map((l, i) => `<div class="session"><span class="caps">${l}</span>${select(`sess="${i}"`, Object.entries(DRILLS).map(([k, d]) => [k, d.name]), plan[i])}<span class="dim small">${DRILLS[plan[i]].attrs.map(a => ATTR_SHORT[a]).join(' · ') || (plan[i] === 'rest' ? 'Recovers condition' : 'Champion mastery')}</span></div>`).join('')}</div>
       <div class="drills">${Object.entries(DRILLS).map(([k, d]) => `<div class="drill"><b>${d.name}</b><span class="dim small">${d.attrs.map(a => ATTR_LABEL[a]).join(', ') || (k === 'rest' ? 'Restores condition' : 'Raises focus-champion mastery')}</span><span class="pill ${d.fatigue > 5 ? 'hi' : ''}">${d.fatigue > 0 ? '+' : ''}${d.fatigue} fatigue</span></div>`).join('')}</div>`)}
+    <p class="dim small">This week's sharpness: ${esc(sharpLine(u))}</p>
     ${card('Individual focus', `<b class="${focusSpent(W, u) > FOCUS_POINTS ? 'bad' : ''}">${FOCUS_POINTS - focusSpent(W, u)}</b> of ${FOCUS_POINTS} focus points left`, `<div class="scroll"><table><thead><tr><th>Player</th><th class="n">OVR</th><th class="n">POT</th><th>Growth room</th><th>Focus</th><th>Condition · next 7 days</th></tr></thead><tbody>
       ${ps.map(p => { const fc = conditionForecast(W, u, p, 7); return `<tr><td><span class="tm">${sprite(p.id, u.color, 24)} ${pLink(p)} <span class="dim small">${p.squad === 'academy' ? 'ACA' : ROLE_SHORT[p.role]}</span></span></td><td class="n">${overall(p)}</td><td class="n">${p.potential}</td><td>${bar((overall(p) / Math.max(1, p.potential)) * 100, 'var(--c-blue)', '90px')}</td><td>${select(`focus="${p.id}"`, focusOpts, p.focus ?? '')}${CHAMPS[p.focus] ? `<span class="dim small"> ${MASTERY(p.prof[p.focus] ?? 0.7)} now${(p.prof[p.focus] ?? 0.7) < 1.08 ? ` · ${(p.prof[p.focus] ?? 0.7) < 0.98 ? `A in ${weeksTo(p.prof[p.focus] ?? 0.7, 0.98, champSessions)} wk` : `S in ${weeksTo(p.prof[p.focus] ?? 0.7, 1.08, champSessions)} wk`}` : ''}</span>` : ''}</td><td><span class="fc">${fc.map(c => `<i style="height:${c / 5}px;background:${condColor(c)}" title="${c}"></i>`).join('')}</span> <span class="num small">${Math.round(p.condition)}→${fc.at(-1)}</span></td></tr>`; }).join('')}</tbody></table></div>`)}
   </div>`;
@@ -184,9 +186,10 @@ export function training(el) {
 
 // ================= Tactics (09) =================
 export function tactics(el) {
-  const W = state.W, u = userTeam(W), plan = u.plan;
+  const W = state.W, u = userTeam(W), plan = u.plan, fit = coachFit(u);
   el.innerHTML = `<div class="pad split-wide">
     ${card('Game plan', `Preset ${select('preset', [['', 'Custom'], ...Object.entries(PLAN_PRESETS).map(([k, p]) => [k, p.name])], Object.keys(PLAN_PRESETS).find(k => PLAN_PRESETS[k].name === plan.name) ?? '')}`, `<div class="pad-s form">
+      <p class="small ${fit.fit ? 'good' : 'warn'}">${fit.want ? (fit.fit ? `Coach fit: ${sgnPct(fit.dmg)} damage (${PLAN_PRESETS[fit.want].name})` : `No fit: your coach prefers ${PLAN_PRESETS[fit.want].name}`) : 'No head coach: no fit bonus'}</p>
       <p class="dim">The plan is fixed for the whole game. Team Aggression can shift the posture one step.</p>
       <label>Approach ${seg('preset', [['hold_the_pit', 'Hold the pit'], ['hunt', 'Hunt'], ['starve', 'Starve']], plan.preset)}<small class="dim">Hold: group on the centre point. Hunt: chase fights and take enemy-held points. Starve: spread over the points and avoid fights.</small></label>
       <label>Posture ${seg('posture', [['aggressive', 'Aggressive'], ['balanced', 'Balanced'], ['defensive', 'Defensive']], plan.posture)}</label>
@@ -292,7 +295,7 @@ const negState = {};
 
 // ================= Club (11) =================
 export function club(el) {
-  const W = state.W, u = userTeam(W), led = ledger(u).slice(-6);
+  const W = state.W, u = userTeam(W), led = ledger(u).slice(-6), lines = staffLines(W, u);
   initManager(W);
   const maxAbs = Math.max(1, ...led.map(m => Math.abs(m.net)));
   el.innerHTML = `<div class="pad g2 club">
@@ -310,7 +313,7 @@ export function club(el) {
     ${card('Manager', `Reputation <b>${W.manager.rep}</b>`, `<div class="pad-s">${W.manager.offers.filter(o => o.kind === 'approach').map(o => { const t = team(W, o.teamId); return `<div class="kv"><span class="tm">${crest(t, 20)} <b>${esc(t.name)}</b> want you (rep ${t.rep}, ${esc(tierName(t.region, t.tier))})</span><button class="btn btn-secondary" data-job="${t.id}">Accept</button></div>`; }).join('')}
       <table><thead><tr><th>Club</th><th>Years</th><th class="n">W-L</th><th class="n">Trophies</th><th>Left</th></tr></thead><tbody>${[...W.manager.history, { club: u.name, from: W.manager.since, to: 'now', w: '', l: '', trophies: '', how: '' }].map(h => `<tr><td>${esc(h.club)}</td><td>${h.from}–${h.to}</td><td class="n">${h.w === '' ? '' : `${h.w}-${h.l}`}</td><td class="n">${h.trophies}</td><td class="${h.how === 'sacked' ? 'bad' : ''}">${h.how}</td></tr>`).join('')}</tbody></table></div>`)}
     ${card('Facilities', u.build ? `Building: ${FACILITIES[u.build.key].name}, done ${fmtDate(u.build.year, u.build.done)}` : 'One build at a time', `<table><tbody>${Object.entries(FACILITIES).map(([k, f]) => `<tr><td><b>${f.name}</b><div class="dim small">${f.effect}</div></td><td><span class="dots">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= u.facilities[k] ? 'on' : ''}"></i>`).join('')}</span></td><td class="n">${u.facilities[k] >= 5 ? 'Max' : `${money(f.cost(u.facilities[k] + 1))} · ${f.days(u.facilities[k] + 1)} d`}</td><td>${u.facilities[k] < 5 ? `<button class="btn btn-secondary" data-build="${k}" ${u.build ? 'disabled' : ''}>Upgrade</button>` : ''}</td></tr>`).join('')}</tbody></table>`)}
-    ${card('Staff and sponsors', '', `<table><tbody>${Object.entries(STAFF_ROLES).map(([k, label]) => { const c = u.staff[k]; return `<tr><td>${label}</td>${c ? `<td><b>${esc(c.name)}</b></td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}</td><td><button class="btn btn-ghost" data-fire="${k}">Release</button></td>` : `<td colspan="3" class="warn">Open role</td><td><button class="btn btn-secondary" data-hire="${k}">Hire</button></td>`}</tr>`; }).join('')}
+    ${card('Staff and sponsors', '', `<table><tbody>${Object.entries(STAFF_ROLES).map(([k, label], i) => { const c = u.staff[k], sl = lines[i]; return `<tr><td>${label}</td>${c ? `<td><b>${esc(c.name)}</b><div class="dim small">${esc(sl.text)}</div></td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}</td><td><button class="btn btn-ghost" data-fire="${k}">Release</button></td>` : `<td colspan="3" class="warn">Open role</td><td><button class="btn btn-secondary" data-hire="${k}">Hire</button></td>`}</tr>`; }).join('')}
       ${u.sponsors.map(s => `<tr><td>Sponsor</td><td><b>${esc(s.name)}</b></td><td class="n">${money(s.weekly)}/wk</td><td class="n">to ${s.until}</td><td></td></tr>`).join('')}</tbody></table>`)}
   </div>`;
   on(el, '[data-build]', 'click', b => { const e = upgradeFacility(W, b.dataset.build); toast(e ?? 'Construction started.', !!e); rr(); });
@@ -319,7 +322,7 @@ export function club(el) {
   on(el, '[data-fire]', 'click', b => { fireStaff(W, b.dataset.fire); rr(); });
   on(el, '[data-hire]', 'click', b => {
     const role = b.dataset.hire;
-    modal(`<div class="ch"><h3>Hire ${STAFF_ROLES[role]}</h3><span class="meta">Candidates refresh weekly</span></div><table><tbody>${staffMarket(W).map(c => `<tr><td>${esc(c.name)}${role === 'head' && c.style ? ` <span class="dim small">${esc(`${c.style.plan} · ${c.style.draft} draft · ${c.style.mental}`)}</span>` : ''}</td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}/yr</td><td><button class="btn btn-secondary" data-pick="${c.id}">Hire</button></td></tr>`).join('')}</tbody></table><div class="mfoot"><button class="btn btn-ghost" data-close>Cancel</button></div>`,
+    modal(`<div class="ch"><h3>Hire ${STAFF_ROLES[role]}</h3><span class="meta">Candidates refresh weekly</span></div><table><tbody>${staffMarket(W).map(c => `<tr><td>${esc(c.name)}${role === 'head' && c.style ? ` <span class="dim small">${esc(styleLine(c.style))}</span>` : ''}</td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}/yr</td><td><button class="btn btn-secondary" data-pick="${c.id}">Hire</button></td></tr>`).join('')}</tbody></table><div class="mfoot"><button class="btn btn-ghost" data-close>Cancel</button></div>`,
       (m, close) => on(m, '[data-pick]', 'click', x => { const e = hireStaff(W, role, x.dataset.pick); toast(e ?? 'Hired.', !!e); close(); rr(); }));
   });
 }
@@ -347,7 +350,7 @@ export function teamView(el, [tid]) {
   const W = state.W, t = team(W, tid);
   if (!t) { el.innerHTML = `<div class="pad">${empty('Club not found')}</div>`; return; }
   el.innerHTML = `<div class="pad split-wide">
-    <section class="card"><div class="pp-head">${crest(t, 72)}<div><span class="caps">${esc(tierName(t.region, t.tier))} · rep ${t.rep}</span><h1 class="disp xxl">${esc(t.name)}</h1><span class="dim">Strength ${strength(W, t)} · ${money(t.cash)} · coach ${coachRating(t)}/20</span></div></div>
+    <section class="card"><div class="pp-head">${crest(t, 72)}<div><span class="caps">${esc(tierName(t.region, t.tier))} · rep ${t.rep}</span><h1 class="disp xxl">${esc(t.name)}</h1><span class="dim">Strength ${strength(W, t)} · ${money(t.cash)} · coach ${coachRating(t)}/20</span>${headOf(t)?.style ? `<br><span class="dim small">${esc(headOf(t).name)} · ${esc(styleLine(headOf(t).style))}</span>` : ''}</div></div>
       <table><thead><tr><th>Role</th><th>Player</th><th class="n">Age</th><th class="n">OVR</th><th>Contract</th></tr></thead><tbody>${t.starters.map((id, i) => { const p = W.players[id]; return `<tr><td class="dim">${ROLES[i]}</td><td><span class="tm">${sprite(p.id, t.color, 24)} ${pLink(p)}</span></td><td class="n">${p.age}</td><td class="n">${t.id === W.userTeamId || knowledge(W, p).exact ? overall(p) : '?'}</td><td>${p.contractEnd}</td></tr>`; }).join('')}
       ${teamPlayers(W, t).filter(p => !t.starters.includes(p.id)).map(p => `<tr><td class="dim">Sub</td><td>${pLink(p)}</td><td class="n">${p.age}</td><td class="n">${knowledge(W, p).exact ? overall(p) : '?'}</td><td>${p.contractEnd}</td></tr>`).join('')}</tbody></table></section>
     ${card('Honours', '', `<div class="pad-s">${t.trophies.map(x => `<div class="award">🏆 ${esc(x)}</div>`).join('') || '<span class="dim">No trophies yet</span>'}</div>`)}</div>`;

@@ -84,7 +84,7 @@ export function peopleWeekly(W) {
       if (pr && p.benchWeeks >= 4 + mr.grace) {
         pr.broken = true; newsBrokenPromise(W, p, t); p.morale = clamp(p.morale - 15, 20, 100); p.wantsOut = true;
         for (const o of t.starters) if (t.chem) t.chem[key(p.id, o)] = clamp((t.chem[key(p.id, o)] ?? 50) - 8, 0, 100);
-        mail(W, `${p.name} feels betrayed`, `You promised ${p.name} a starting spot. After four weeks on the bench, they want to leave.`, 'squad', { choices: [{ label: 'Put them back in the lineup', act: 'start', pid: p.id }, { label: 'Transfer-list them', act: 'list', pid: p.id }] });
+        mail(W, `${p.name} feels betrayed`, `You promised ${p.name} a starting spot. After ${4 + mr.grace} weeks on the bench, they want to leave.`, 'squad', { choices: [{ label: 'Put them back in the lineup', act: 'start', pid: p.id }, { label: 'Transfer-list them', act: 'list', pid: p.id }] });
       } else if (!pr && !starter && (st === 'star' || st === 'starter') && p.benchWeeks === 3) {
         mail(W, `${p.name} wants to talk`, `${p.name} expects to be a ${STATUS_LABEL[st].toLowerCase()} and has been on the bench for three weeks.`, 'squad', {
           choices: [{ label: 'Promise a starting spot', act: 'promise', pid: p.id }, { label: 'Tell them to fight for it', act: 'fight', pid: p.id }, { label: 'Transfer-list them', act: 'list', pid: p.id }],
@@ -114,7 +114,7 @@ export function applyChoice(W, msg, i) {
   const o = c.other && W.players[c.other];
   msg.data.chosen = i;
   switch (c.act) {
-    case 'promise': addPromises(W, p, ['start']); p.morale = clamp(p.morale + 8, 20, 100); return `${p.name} is happy, for now. Start them within four weeks.`;
+    case 'promise': addPromises(W, p, ['start']); p.morale = clamp(p.morale + 8, 20, 100); return `${p.name} is happy, for now. Start them within ${4 + moraleRules(u).grace} weeks.`;
     case 'fight': { const ok = has(p, 'leader') || has(p, 'loyal') || Math.random() < 0.4; p.morale = clamp(p.morale + (ok ? 3 : -8), 20, 100); return ok ? `${p.name} accepts the challenge.` : `${p.name} is not impressed.`; }
     case 'list': p.listed = true; p.morale = clamp(p.morale - 5, 20, 100); return `${p.name} is on the transfer list.`;
     case 'start': if (!u.starters.includes(p.id)) { const slot = u.starters.findIndex(id => W.players[id]?.role === p.role); if (slot >= 0) u.starters[slot] = p.id; } p.morale = clamp(p.morale + 5, 20, 100); p.wantsOut = false; return `${p.name} is back in the lineup.`;

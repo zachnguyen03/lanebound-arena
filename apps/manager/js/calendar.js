@@ -352,7 +352,7 @@ export function seriesDone(W, s, winner) {
     if (c.kind === 'league') t.seriesLossStreak = id === loser ? (t.seriesLossStreak ?? 0) + 1 : 0;
     for (const p of ps) p.morale = clamp(p.morale + (id === winner ? 3 * m.win : -3 * lead * m.loss) * swing * (has(p, 'volatile') ? 1.5 : 1), m.lo, m.hi);
   }
-  sackCheck(W, team(W, loser), 'streak');
+  if (c.kind === 'league') sackCheck(W, team(W, loser), 'streak');
   newsSeries(W, s, winner, isRivalry(W, s.a, s.b));
   if (s.match === 'GF' || s.match === 'F') addRivalry(W, s.a, s.b, 2);
   if (involvesUser(W, s)) {

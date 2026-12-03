@@ -1,7 +1,8 @@
 // Head coach identity: a deterministic style per coach id that defines a club's plan, draft and card habits.
 import { PLAN_PRESETS, clonePlan, clamp } from './data.js';
+import { scoutDays } from './club.js';
 import { aiChoice } from './draft.js';
-import { makeStaff } from './world.js';
+import { makeStaff, STAFF_ROLES } from './world.js';
 import { newsCoach } from './news.js';
 
 export const PLAN_KEYS = ['standard', 'early', 'scale', 'split', 'objective'];
@@ -112,6 +113,34 @@ export function strategyHint(d, side, mine, theirs, prefs, rating, seed = d.i) {
 
 // Draft preferences of a club: the current patch's meta plus the club's coach-driven weights.
 export const draftPrefs = (W, t) => ({ meta: W.patch?.meta ?? {}, w: draftWeights(t) });
+
+// ---------------- Visibility ----------------
+const MENTAL_LABEL = { motivator: 'Motivator', disciplinarian: 'Disciplinarian', players: "Players' coach" };
+const sgn = v => `${v < 0 ? '−' : '+'}${Math.abs(Math.round(v))}%`;
+/** One-line style summary: mental · plan · draft · card tags. */
+export const styleLine = st => `${MENTAL_LABEL[st.mental]} · ${PLAN_PRESETS[st.plan].name} · ${st.draft} drafts · ${st.cards.tags.join(' + ')} cards`;
+/** The match-day line for sharpness(u): only non-zero stats. */
+export function sharpLine(t) {
+  const s = sharpness(t), p = (v, n) => v ? `${sgn(v * 100)} ${n}` : null;
+  return [p(s.dmg, 'damage'), p(s.cap, 'capture'), p(s.taken, 'damage taken'), p(s.ms, 'move speed')].filter(Boolean).join(' · ') || 'none yet';
+}
+/** The four staff roles with the numbers each one's rating produces. */
+export function staffLines(W, t) {
+  const m = moraleRules(t);
+  return Object.entries(STAFF_ROLES).map(([k, role]) => {
+    const c = t.staff?.[k];
+    if (!c) return { role, name: null, text: `No ${role.toLowerCase()}` };
+    const pf = sgn(FIT_DMG * styleScale(c.rating) * 100);
+    let text;
+    if (k === 'head') {
+      const eff = { motivator: `morale loss after defeats ${sgn((m.loss - 1) * 100)}, bounce back +${+m.drift.toFixed(1)} morale a week`, disciplinarian: `morale swings ${sgn((m.win - 1) * 100)}, demand talks +${+m.demand.toFixed(1)}`, players: `morale swings ${sgn((m.win - 1) * 100)}, morale kept in ${m.lo}–${m.hi}, promises hold ${m.grace} week longer` }[c.style.mental];
+      text = `${styleLine(c.style)}: ${eff}, fit ${pf} damage with ${PLAN_PRESETS[c.style.plan].name}`;
+    } else if (k === 'strategy') text = `draft noise ${sgn((styleScale(c.rating) - 0.5) * 100)}, pick hints (best pick ${Math.round(styleScale(c.rating) * 100)}% of the time)`;
+    else if (k === 'development') text = `growth ${sgn(((c.rating - 10) / 20) * 100)}`;
+    else text = `scouting ${scoutDays(t)} days${c.rating >= 12 ? ', report shows card style' : ''}`;
+    return { role, name: c.name, rating: c.rating, text };
+  });
+}
 
 // ---------------- AI coach market ----------------
 const dayKey = W => W.year * 400 + W.day, SACK_GRACE = 182, SACK_STREAK = 6;

@@ -1,6 +1,6 @@
 // Run: npx tsx apps/manager/test/coach.test.mjs — head coach styles, AI plan from coach, v7 -> v8 migration.
 import assert from 'node:assert/strict';
-import { createWorld, newSeason, userTeam, setUserTeam, coachStyle, styleScale, planKeyOf, headOf, draftWeights, draftPrefs, moraleRules, peopleWeekly, scoutReport, strategyHint, teamTalk, teamPlayers, sackCheck, hireStaff, staffMarket, PLAN_KEYS, DRAFT_STYLES, RISKS, MENTAL, STYLE_TAGS } from '../js/career.js';
+import { createWorld, newSeason, userTeam, setUserTeam, coachStyle, styleScale, planKeyOf, headOf, draftWeights, draftPrefs, moraleRules, peopleWeekly, scoutReport, strategyHint, teamTalk, teamPlayers, sackCheck, staffLines, hireStaff, staffMarket, PLAN_KEYS, DRAFT_STYLES, RISKS, MENTAL, STYLE_TAGS } from '../js/career.js';
 import { PLAN_PRESETS, CHAMPS, CHAMP_IDS, ROLES } from '../js/data.js';
 import { seriesDone } from '../js/calendar.js';
 import { newDraft, aiChoice, applyDraft } from '../js/draft.js';
@@ -151,7 +151,7 @@ assert.equal(scoutReport(W, headless).coach, null);
   assert.deepEqual(strategyHint(d, 0, us, them, pf, 3, 5), strategyHint(d, 0, us, them, pf, 3, 5));
 }
 
-// Coach market: AI clubs sack after 4 straight series losses (or bottom two in tier 0), never within 8 weeks of a hire; the user is never sacked.
+// Coach market: AI clubs sack after 6 straight league series losses (or bottom two in tier 0), never within 26 weeks of a hire; the user is never sacked.
 {
   const day = () => W.year * 400 + W.day, AI = W.teams.filter(t => t.id !== W.userTeamId), [A1, A2, A3] = AI.filter(t => t.tier === 0), B1 = AI.find(t => t.tier === 1);
   const pool0 = staffMarket(W).map(c => c.id).join(), poolLen = W.staffPool.list.length;
@@ -182,5 +182,23 @@ assert.equal(scoutReport(W, headless).coach, null);
   const A4 = AI.find(t => t.tier === 0 && ![A1, A2, A3].includes(t)); A4.coachSince = day() - 200; const old4 = A4.staff.head.id; sackCheck(W, A4, 'table'); assert.notEqual(A4.staff.head.id, old4);
   // user hiring a head coach keeps the user's plan
   U.cash = 1e9; U.staff.head = null; hireStaff(W, 'head', staffMarket(W)[0].id); assert.deepEqual(U.plan, planU); assert.ok(U.staff.head);
+}
+// Staff panel text: numbers present, no undefined/NaN, empty roles say "No ..."
+{
+  const T = userTeam(W), keep = T.staff.head.style.mental, bad = /undefined|NaN/;
+  for (const m of MENTAL) {
+    T.staff.head.style.mental = m;
+    const [h, st, dv, an] = staffLines(W, T);
+    for (const l of [h, st, dv, an]) assert.ok(!bad.test(l.text), l.text);
+    assert.match(h.text, /%/); assert.match(h.text, new RegExp(`fit \\+\\d+% damage with ${PLAN_PRESETS[T.staff.head.style.plan].name}`));
+  }
+  T.staff.head.style.mental = keep;
+  const saved = { ...T.staff }; T.staff.strategy = null; T.staff.analyst = null;
+  const L = staffLines(W, T);
+  assert.equal(L[1].name, null); assert.equal(L[1].text, 'No strategy coach'); assert.equal(L[3].text, 'No analyst');
+  T.staff = saved;
+  T.staff.analyst = { ...(T.staff.analyst ?? T.staff.head), rating: 14 }; assert.match(staffLines(W, T)[3].text, /scouting \d+ days, report shows card style/);
+  T.staff.analyst.rating = 8; assert.ok(!/card style/.test(staffLines(W, T)[3].text));
+  T.staff.development = { ...T.staff.head, rating: 14 }; assert.match(staffLines(W, T)[2].text, /^growth \+20%$/);
 }
 console.log('coach.test OK');
