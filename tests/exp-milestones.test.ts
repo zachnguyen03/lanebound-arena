@@ -6,6 +6,8 @@ import { simulate } from "../sim/index.js";
 import { evenOvrConfig } from "../sim/match_config.js";
 import { SANDBOX_KIT_PATCH } from "../sim/balance.js";
 import { SANDBOX_CONSTANTS, TEAMFIGHT_R3 } from "../sim/cadence.js";
+import { momentumMult } from "../sim/milestones.js";
+import { CHAMPIONS } from "../data/champions/defs.js";
 import type { MatchConfig, SimEvent } from "../sim/types.js";
 
 const arena = (seed: number): MatchConfig => ({
@@ -20,6 +22,33 @@ describe("exp milestones", () => {
     const r = simulate(arena(11));
     expect(r.events.some((e) => TYPES.includes(e.type))).toBe(false);
     expect(simulate({ ...arena(11), milestones: undefined }).digest).toBe(r.digest);
+  });
+
+  it("momentumMult: per-class values, uncapped, others neutral", () => {
+    expect(momentumMult("Fighter", 5)).toMatchObject({ dmg: 1.2, ms: 1, skill: 1, cd: 1 });
+    expect(momentumMult("Fighter", 10).taken).toBeCloseTo(0.96 ** 10, 10);
+    expect(momentumMult("Assassin", 30)).toMatchObject({ dmg: 2.2, ms: 2.2, taken: 1 });
+    expect(momentumMult("Mage", 4)).toMatchObject({ dmg: 1, skill: 1.12, cd: 1.12 });
+    for (const cls of ["Marksman", "Tank", "Enchanter"]) expect(momentumMult(cls, 9)).toEqual({ dmg: 1, taken: 1, skill: 1, ms: 1, cd: 1 });
+  });
+
+  it("momentum: stacks only for Fighter/Assassin/Mage, never for a dead unit, cleared by death", () => {
+    let total = 0;
+    for (const seed of SEEDS) {
+      const r = simulate({ ...arena(seed), milestones: true }), n: Record<string, number> = {}, dead = new Set<string>();
+      for (const e of r.events) {
+        if (e.type === "death") { n[e.unit_id as string] = 0; dead.add(e.unit_id as string); }
+        if (e.type === "respawn") dead.delete(e.unit_id as string);
+        if (e.type === "momentum") {
+          const id = e.unit_id as string, champ = r.state.units.find((u) => u.id === id)!.champ;
+          expect(["Fighter", "Assassin", "Mage"]).toContain(CHAMPIONS[champ]!.class);
+          expect(dead.has(id)).toBe(false);
+          n[id] = (n[id] ?? 0) + 1; total++;
+          expect(e.n).toBe(n[id]);
+        }
+      }
+    }
+    expect(total).toBeGreaterThan(0);
   });
 
   it("on: every milestone fires in seeded games; shutdowns and sweeps add to the score", () => {

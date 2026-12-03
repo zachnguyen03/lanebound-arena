@@ -6,6 +6,7 @@
  * - anchor: `anchor_s` straight on a point its team owns -> −anchor_taken damage taken while on it -> `anchor_start` / `anchor_end`.
  * - sweep: one team owns all 3 points for `sweep_s` straight -> +sweep_score once per sweep -> `sweep`.
  */
+import { CHAMPIONS } from "../data/champions/defs.js";
 import { isBanished } from "./status.js";
 import type { MatchState, SimEvent, Team, UnitId } from "./types.js";
 
@@ -19,12 +20,23 @@ export interface Milestones {
   sweep_score: number;
 }
 
+/** Class momentum: per kill/assist stack, uncapped, cleared on death. */
+const MOMENTUM: Record<string, { dmg?: number; taken?: number; ms?: number; skill?: number; cd?: number }> = {
+  Fighter: { dmg: 0.04, taken: 0.96 }, Assassin: { dmg: 0.04, ms: 0.04 }, Mage: { skill: 0.03, cd: 0.03 },
+};
+
+export function momentumMult(cls: string, n: number): { dmg: number; taken: number; skill: number; ms: number; cd: number } {
+  const m = MOMENTUM[cls] ?? {};
+  return { dmg: 1 + (m.dmg ?? 0) * n, taken: (m.taken ?? 1) ** n, skill: 1 + (m.skill ?? 0) * n, ms: 1 + (m.ms ?? 0) * n, cd: 1 + (m.cd ?? 0) * n };
+}
+
 export const MILESTONES: Milestones = { spree: 3, fire_dmg: 0.05, bounty: 1, anchor_s: 20, anchor_taken: 0.1, sweep_s: 10, sweep_score: 1 };
 
 export interface MilestoneRuntime {
   k: Milestones;
   seen: number;
   streak: Record<string, number>;
+  stacks: Record<string, number>;
   anchor: Record<string, { point: string; since: number; on: boolean }>;
   sweepSince: Record<Team, number | null>;
   swept: Record<Team, boolean>;
@@ -32,7 +44,7 @@ export interface MilestoneRuntime {
 
 export function createMilestoneRuntime(state: MatchState): MilestoneRuntime {
   const cfg = state.config.milestones!;
-  return { k: cfg === true ? MILESTONES : { ...MILESTONES, ...cfg }, seen: 0, streak: {}, anchor: {}, sweepSince: { blue: null, red: null }, swept: { blue: false, red: false } };
+  return { k: cfg === true ? MILESTONES : { ...MILESTONES, ...cfg }, seen: 0, streak: {}, stacks: {}, anchor: {}, sweepSince: { blue: null, red: null }, swept: { blue: false, red: false } };
 }
 
 type Emit = (type: string, p: Record<string, unknown>) => void;
@@ -58,7 +70,14 @@ export function tickMilestones(state: MatchState, rt: MilestoneRuntime, events: 
       }
       const n = (rt.streak[killer] = (rt.streak[killer] ?? 0) + 1);
       if (n === k.spree || n === k.spree + 2) emit("spree", { unit_id: killer, n });
-    } else if (e.type === "death") rt.streak[e.unit_id as string] = 0;
+    } else if (e.type === "death") {
+      rt.streak[e.unit_id as string] = 0;
+      rt.stacks[e.unit_id as string] = 0;
+      if (e.killer_id) for (const id of [e.killer_id as UnitId, ...((e.assists as UnitId[] | undefined) ?? [])]) {
+        const w = state.units.find((x) => x.id === id);
+        if (w?.alive && (CHAMPIONS[w.champ]?.class ?? "") in MOMENTUM) emit("momentum", { unit_id: id, n: (rt.stacks[id] = (rt.stacks[id] ?? 0) + 1) });
+      }
+    }
   }
   const pts = state.objectives ?? [];
   for (const u of state.units) {
@@ -75,7 +94,9 @@ export function tickMilestones(state: MatchState, rt: MilestoneRuntime, events: 
       emit("anchor_start", { unit_id: u.id, point_id: b.point });
     }
     const fire = (rt.streak[u.id] ?? 0) >= k.spree;
-    u.milestone = fire || b?.on ? { dmg: fire ? 1 + k.fire_dmg : 1, taken: b?.on ? 1 - k.anchor_taken : 1 } : undefined;
+    const cls = CHAMPIONS[u.champ]?.class ?? "", mm = momentumMult(cls, rt.stacks[u.id] ?? 0), mom = cls in MOMENTUM;
+    const dmg = mom ? mm.dmg : fire ? 1 + k.fire_dmg : 1, taken = mm.taken * (b?.on ? 1 - k.anchor_taken : 1);
+    u.milestone = dmg !== 1 || taken !== 1 || mm.skill !== 1 || mm.ms !== 1 || mm.cd !== 1 ? { dmg, taken, skill: mm.skill, ms: mm.ms, cd: mm.cd } : undefined;
   }
   for (const team of ["blue", "red"] as Team[]) {
     const all = pts.length === 3 && pts.every((q) => q.owner === team);

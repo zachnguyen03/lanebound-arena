@@ -530,7 +530,7 @@ export function resolvePendingDamage(
         (source.card?.vs_unit?.[target.id] ?? 0) + (source.card?.vs?.[target.champ] ?? 0);
       mitigated *= (source.card?.dmg ?? 1) * takenMult * (1 + vs);
     }
-    if (source.milestone || target.milestone) mitigated *= (source.milestone?.dmg ?? 1) * (target.milestone?.taken ?? 1);
+    if (source.milestone || target.milestone) mitigated *= (source.milestone?.dmg ?? 1) * (target.milestone?.taken ?? 1) * (isAuto ? 1 : source.milestone?.skill ?? 1);
     const abs = absorbDamage(target.status, mitigated, state.t, {
       pierceSpawnShield: scriptedPierce,
     });

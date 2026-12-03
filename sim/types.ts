@@ -323,7 +323,7 @@ export interface UnitState {
   /** Gamble: card multipliers currently baked into `stats` (atk/as/max_hp multiply, crit adds); absent = none. */
   card_stat?: { atk: number; as: number; crit: number; max_hp: number };
   /** exp/milestones: on-fire damage and anchor damage-taken multipliers (absent = none). */
-  milestone?: { dmg: number; taken: number };
+  milestone?: { dmg: number; taken: number; skill?: number; ms?: number; cd?: number };
   spawn_shield_until: number;
   auto_cd: number;
   /** Remaining windup time (s); 0 = not winding up. */
