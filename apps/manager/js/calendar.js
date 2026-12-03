@@ -349,7 +349,7 @@ export function seriesDone(W, s, winner) {
   for (const id of [winner, loser]) {
     const t = team(W, id), m = moraleRules(t), ps = teamPlayers(W, t), lead = id === loser && ps.some(p => has(p, 'leader')) ? 0.5 : 1; // a leader softens a loss
     if (id === loser) t.lostWeek = true;
-    t.seriesLossStreak = id === loser ? (t.seriesLossStreak ?? 0) + 1 : 0;
+    if (c.kind === 'league') t.seriesLossStreak = id === loser ? (t.seriesLossStreak ?? 0) + 1 : 0;
     for (const p of ps) p.morale = clamp(p.morale + (id === winner ? 3 * m.win : -3 * lead * m.loss) * swing * (has(p, 'volatile') ? 1.5 : 1), m.lo, m.hi);
   }
   sackCheck(W, team(W, loser), 'streak');

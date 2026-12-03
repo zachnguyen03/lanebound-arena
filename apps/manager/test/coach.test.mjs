@@ -159,25 +159,27 @@ assert.equal(scoutReport(W, headless).coach, null);
   const loss = t => { const o = AI.find(x => x !== t); const sr = { id: 'x', comp: league.key, a: t.id, b: o.id, games: [], wins: {}, bestOf: 3 }; seriesDone(W, sr, o.id); };
   const news0 = () => (W.newsQ ?? []).length;
   // streak counted in seriesDone; a win resets it
-  A1.coachSince = day() - 70; delete A1.seriesLossStreak; const old1 = A1.staff.head.id, n0 = news0();
-  for (let i = 0; i < 3; i++) loss(A1);
-  assert.equal(A1.seriesLossStreak, 3); assert.equal(A1.staff.head.id, old1);
+  A1.coachSince = day() - 200; delete A1.seriesLossStreak; const old1 = A1.staff.head.id, n0 = news0();
+  for (let i = 0; i < 5; i++) loss(A1);
+  assert.equal(A1.seriesLossStreak, 5); assert.equal(A1.staff.head.id, old1);
   loss(A1);
   assert.notEqual(A1.staff.head.id, old1); assert.equal(planKeyOf(A1.plan), A1.staff.head.style.plan);
   assert.equal(A1.seriesLossStreak, 0); assert.equal(A1.coachSince, day()); assert.ok(news0() > n0);
   assert.equal(W.staffPool.list.length, poolLen); assert.equal(staffMarket(W).map(c => c.id).join(), pool0);
-  // hired 3 weeks ago: unchanged
-  A2.coachSince = day() - 21; A2.seriesLossStreak = 3; const old2 = A2.staff.head.id;
+  // one sacking per club per season
+  A1.coachSince = day() - 200; A1.seriesLossStreak = 6; const again = A1.staff.head.id; sackCheck(W, A1, 'streak'); assert.equal(A1.staff.head.id, again);
+  // hired under 26 weeks ago: unchanged
+  A2.coachSince = day() - 100; A2.seriesLossStreak = 5; const old2 = A2.staff.head.id;
   loss(A2); assert.equal(A2.staff.head.id, old2);
   // clubs from before this task have no coachSince: eligible
-  delete A3.coachSince; const old3 = A3.staff.head.id; sackCheck(W, A3, 'streak'); assert.equal(A3.staff.head.id, old3, 'streak below 4 does nothing');
-  A3.seriesLossStreak = 4; sackCheck(W, A3, 'streak'); assert.notEqual(A3.staff.head.id, old3);
+  delete A3.coachSince; const old3 = A3.staff.head.id; sackCheck(W, A3, 'streak'); assert.equal(A3.staff.head.id, old3, 'streak below 6 does nothing');
+  A3.seriesLossStreak = 6; sackCheck(W, A3, 'streak'); assert.notEqual(A3.staff.head.id, old3);
   // user: never sacked
-  const U = userTeam(W), oldU = U.staff.head.id, planU = structuredClone(U.plan); U.coachSince = day() - 100; U.seriesLossStreak = 6;
+  const U = userTeam(W), oldU = U.staff.head.id, planU = structuredClone(U.plan); U.coachSince = day() - 200; U.seriesLossStreak = 6;
   sackCheck(W, U, 'streak'); sackCheck(W, U, 'table'); assert.equal(U.staff.head.id, oldU); assert.deepEqual(U.plan, planU);
   // table: tier 0 sacks, tier 1 does not
-  B1.coachSince = day() - 100; const oldB = B1.staff.head.id; sackCheck(W, B1, 'table'); assert.equal(B1.staff.head.id, oldB);
-  const A4 = AI.find(t => t.tier === 0 && ![A1, A2, A3].includes(t)); A4.coachSince = day() - 100; const old4 = A4.staff.head.id; sackCheck(W, A4, 'table'); assert.notEqual(A4.staff.head.id, old4);
+  B1.coachSince = day() - 200; const oldB = B1.staff.head.id; sackCheck(W, B1, 'table'); assert.equal(B1.staff.head.id, oldB);
+  const A4 = AI.find(t => t.tier === 0 && ![A1, A2, A3].includes(t)); A4.coachSince = day() - 200; const old4 = A4.staff.head.id; sackCheck(W, A4, 'table'); assert.notEqual(A4.staff.head.id, old4);
   // user hiring a head coach keeps the user's plan
   U.cash = 1e9; U.staff.head = null; hireStaff(W, 'head', staffMarket(W)[0].id); assert.deepEqual(U.plan, planU); assert.ok(U.staff.head);
 }
