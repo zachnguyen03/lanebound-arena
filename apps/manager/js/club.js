@@ -1,6 +1,7 @@
 // Squad, contracts, transfers, scouting, training, development, staff, facilities, sponsors and finances.
 // User actions return an error string (or null / a result object). No DOM.
-import { ROLES, CHAMPS, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO } from './data.js';
+import { ROLE_WEIGHTS, ROLES, CHAMPS, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO } from './data.js';
+import { AI_WEEKS, moraleRules, planKeyOf } from './coach.js';
 import { metaFit } from './meta.js';
 import { scrimWeekly } from './scrims.js';
 import { weeklyDigest } from './highlights.js';
@@ -38,7 +39,8 @@ export const DEFAULT_PLAN = ['aim', 'vod', 'mechanics', 'teamfight', 'macro', 'c
 export const SESSION_LABEL = ['Mon AM', 'Mon PM', 'Tue AM', 'Tue PM', 'Wed AM', 'Wed PM', 'Thu AM', 'Thu PM', 'Fri AM', 'Fri PM'];
 export const FOCUS_COST = { attr: 2, champ: 1 };
 export const FOCUS_POINTS = 15;
-export const trainingPlan = t => t.training.plan ?? DEFAULT_PLAN;
+// With W, an AI club follows the fixed week for its plan; without W (or for the user club) the club's own plan.
+export const trainingPlan = (t, W) => (!W || t.id === W.userTeamId ? t.training.plan ?? DEFAULT_PLAN : AI_WEEKS[planKeyOf(t.plan)] ?? DEFAULT_PLAN);
 export const focusSpent = (W, t) => allPlayers(W, t).reduce((n, p) => n + (p.focus ? (CHAMP_IDS.includes(p.focus) ? FOCUS_COST.champ : FOCUS_COST.attr) : 0), 0);
 
 export function setFocus(W, pid, focus) {
@@ -53,8 +55,11 @@ export function setSession(W, i, drill) { const u = userTeam(W); u.training.plan
 
 // Daily: weekday sessions cost condition; weekends and rest restore it. Matches cost condition separately.
 export function dailyCondition(W, t, dow) {
-  const plan = trainingPlan(t);
+  const plan = trainingPlan(t, W);
   const sessions = dow >= 1 && dow <= 5 ? [plan[(dow - 1) * 2], plan[(dow - 1) * 2 + 1]] : [];
+  const log = t.training.log = [...(t.training.log ?? []), ...sessions].slice(-10);
+  const mr = moraleRules(t), mental = sessions.filter(d => d === 'mental').length;
+  if (mental) for (const id of t.starters) { const p = W.players[id]; if (p) p.morale = clamp(p.morale + mental, mr.lo, mr.hi); }
   const fatigue = sessions.reduce((n, d) => n + DRILLS[d].fatigue, 0);
   for (const p of allPlayers(W, t)) {
     const prof = 1.2 - p.professionalism / 50;
@@ -68,7 +73,7 @@ export function conditionForecast(W, t, p, days) {
   let c = p.condition; const out = [];
   for (let d = 1; d <= days; d++) {
     const dow = (new Date(Date.UTC(W.year, 0, 1 + W.day + d)).getUTCDay());
-    const plan = trainingPlan(t);
+    const plan = trainingPlan(t, W);
     const s = dow >= 1 && dow <= 5 ? DRILLS[plan[(dow - 1) * 2]].fatigue + DRILLS[plan[(dow - 1) * 2 + 1]].fatigue : 0;
     c = clamp(c - Math.max(s, -20) * (1.2 - p.professionalism / 50) * 0.5 + (dow === 0 || dow === 6 ? 9 : 5), 20, 100);
     out.push(Math.round(c));
@@ -76,29 +81,34 @@ export function conditionForecast(W, t, p, days) {
   return out;
 }
 
+const rawOverall = p => ATTRS.reduce((n, k) => n + p[k] * ROLE_WEIGHTS[p.role][k], 0);
 // Weekly growth: age, potential gap, professionalism, staff, facilities, playing time, the week's drills and focus.
 export function develop(W, p) {
   const t = p.teamId && team(W, p.teamId), starter = t && t.starters.includes(p.id), academy = p.squad === 'academy';
-  const gap = Math.max(0, p.potential - overall(p)) / 20;
+  const ovr0 = overall(p), below = ovr0 < p.potential, gap = Math.max(0, p.potential - ovr0) / 20;
+  let devF = 1;
+  const raw0 = rawOverall(p);
   const age = p.age;
   let rate = age <= 21 ? 0.3 * gap : age <= 25 ? 0.12 * gap : age <= 28 ? 0 : -0.07 * (age - 28);
   if (rate > 0 && t) {
     rate *= 1 + 0.05 * ((academy ? t.facilities.academy : t.facilities.training) - 1);
-    rate *= 1 + ((t.staff.development?.rating ?? 6) - 10) / 40;
+    rate *= devF = 1 + ((t.staff.development?.rating ?? 6) - 10) / 20;
     rate *= 0.8 + p.professionalism / 50;
     if (p.traits.includes('Professional')) rate *= 1.15;
     if (has(p, 'lazy')) rate *= 0.85;
     if (academy && teamPlayers(W, t).some(x => has(x, 'mentor'))) rate *= 1.15;
   }
-  const plan = t ? trainingPlan(t) : [];
+  const plan = t ? trainingPlan(t, W) : [];
   const drillCount = {};
   for (const d of plan) for (const a of DRILLS[d].attrs) drillCount[a] = (drillCount[a] ?? 0) + 1;
   for (const k of ATTRS) {
     let d = rate * rand(0.3, 1.7) * (starter ? 1.2 : academy ? 1 : 0.8);
-    if (rate > 0) d += (drillCount[k] ?? 0) * 0.015 * Math.min(1, gap + 0.3);
+    if (rate > 0 && below) d += (drillCount[k] ?? 0) * 0.06 * Math.min(1, gap + 0.3);
     if (p.focus === k && d > -0.2) d += 0.25;
     p[k] = clamp(+(p[k] + d).toFixed(2), 8, 99);
   }
+  const delta = +(rawOverall(p) - raw0).toFixed(2);
+  p.growth = [...(p.growth ?? []), { week: Math.floor(W.day / 7), delta, dev: delta > 0 && devF > 1 ? +(delta * (devF - 1) / devF).toFixed(2) : 0 }].slice(-4);
   const champPractice = plan.filter(d => d === 'champion').length;
   if (p.focus && CHAMP_IDS.includes(p.focus)) p.prof[p.focus] = Math.min(1.2, +((p.prof[p.focus] ?? 0.7) + 0.01 + champPractice * 0.003).toFixed(3));
   // AI clubs practise the patch's buffed champions for each player's role.

@@ -50,6 +50,26 @@ export function moraleRules(t) {
   return r;
 }
 
+/** A fixed 10-session AI training week per plan (Mon AM .. Fri PM), fitted to the plan; each has one rest. */
+export const AI_WEEKS = {
+  standard: ['aim', 'vod', 'mechanics', 'teamfight', 'macro', 'champion', 'teamfight', 'mental', 'vod', 'rest'],
+  early: ['aggression', 'aim', 'aggression', 'mechanics', 'teamfight', 'aggression', 'champion', 'vod', 'mental', 'rest'],
+  scale: ['teamfight', 'vod', 'teamfight', 'macro', 'teamfight', 'champion', 'teamfight', 'mental', 'vod', 'rest'],
+  split: ['macro', 'vod', 'macro', 'mechanics', 'macro', 'champion', 'teamfight', 'macro', 'mental', 'rest'],
+  objective: ['macro', 'vod', 'macro', 'teamfight', 'macro', 'champion', 'macro', 'mental', 'vod', 'rest'],
+};
+
+const SHARP = { teamfight: ['dmg', 0.01], aim: ['dmg', 0.005], mechanics: ['dmg', 0.005], aggression: ['ms', 0.01], macro: ['cap', 0.02], vod: ['taken', -0.01] };
+/** Match bonuses from the last 10 training sessions: each drill counts up to 3 times. */
+export function sharpness(t) {
+  const s = { dmg: 0, ms: 0, cap: 0, taken: 0 }, n = {};
+  for (const d of t.training?.log ?? []) {
+    const e = SHARP[d];
+    if (e && (n[d] = (n[d] ?? 0) + 1) <= 3) s[e[0]] = +(s[e[0]] + e[1]).toFixed(4);
+  }
+  return s;
+}
+
 /** v7 -> v8: give every coach a style and point AI plans at their head coach's style. The user's plan is untouched. */
 export function migrateV7(W) {
   const staff = [...W.teams.flatMap(t => Object.values(t.staff ?? {})), ...(W.staffPool?.list ?? [])];
