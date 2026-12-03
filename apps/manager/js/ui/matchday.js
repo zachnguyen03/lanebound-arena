@@ -17,7 +17,7 @@ const CLOCK = 30;
 /** One-line post-game summary of the passive bonuses: training sharpness and coach fit. */
 function postPassive(t) {
   const s = sharpness(t), f = coachFit(t), pct = v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
-  const tr = [['dmg', 'damage'], ['ms', 'score'], ['cap', 'capture'], ['taken', 'damage taken']].filter(([k]) => s[k]).map(([k, n]) => `${pct(s[k])} ${n}`).join(', ');
+  const tr = [['dmg', 'damage'], ['ms', 'move speed'], ['cap', 'capture'], ['taken', 'damage taken']].filter(([k]) => s[k]).map(([k, n]) => `${pct(s[k])} ${n}`).join(', ');
   return `<div class="post-cards small dim">Training ${tr || 'none'} · Coach fit ${f.fit ? `${pct(f.dmg)} damage` : f.want ? `no (wants ${f.want})` : 'no head coach'}</div>`;
 }
 function newGame(W, s) {

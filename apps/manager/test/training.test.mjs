@@ -1,7 +1,7 @@
 // Run: npx tsx apps/manager/test/training.test.mjs — training log, sharpness, drill growth, AI training weeks.
 import assert from 'node:assert/strict';
 import { PLAN_PRESETS } from '../js/data.js';
-import { createWorld, newSeason, setUserTeam, userTeam, team, sharpness, coachFit, passiveCards, engineTeam, AI_WEEKS, PLAN_KEYS, planKeyOf, overall } from '../js/career.js';
+import { createWorld, newSeason, setUserTeam, userTeam, team, sharpness, coachFit, passiveCards, engineTeam, starterPlayers, AI_WEEKS, PLAN_KEYS, planKeyOf, overall } from '../js/career.js';
 import { DRILLS, DEFAULT_PLAN, trainingPlan, dailyCondition, develop } from '../js/club.js';
 
 const W = createWorld(); newSeason(W);
@@ -44,7 +44,7 @@ for (const k of PLAN_KEYS) { const w = AI_WEEKS[k]; assert.equal(w.length, 10); 
 
 // Passive cards: coach fit + sharpness.
 import { CHAMPS } from '../js/data.js';
-import { loadoutError } from '../js/cards.js';
+import { poolOf, bestLoadout, cardSpec, loadoutError } from '../js/cards.js';
 import { runFull } from '../js/engine.ts';
 U.staff.head.style.plan = 'early'; U.training.log = [];
 U.plan = structuredClone(PLAN_PRESETS.early);
@@ -69,7 +69,13 @@ assert.ok(!passiveCards(U, U.plan).some(c => c.id === 'passive:fit'));
 U.staff.head = keep;
 const et = engineTeam(W, U, P5, U.plan, []);
 assert.equal(et.cards.filter(c => c.id === 'passive:fit').length, 1);
-assert.ok(!loadoutError([]), 'loaded cards list is unaffected by passives');
+{
+  const loaded = bestLoadout(poolOf(starterPlayers(W, U)), [], U.plan, null);
+  assert.ok(loaded.length > 0 && !loadoutError(loaded));
+  const e2 = engineTeam(W, U, P5, U.plan, loaded);
+  assert.deepEqual(e2.cards.filter(c => !c.passive), loaded.map(cardSpec), 'loaded cards unchanged by passives');
+  assert.ok(e2.cards.some(c => c.id === 'passive:fit'));
+}
 W.classic = true;
 assert.equal(engineTeam(W, U, P5, U.plan, []).cards.map(c => c.id).join(), 'passive:fit,passive:training', 'classic: passives only, no tactic cards');
 W.classic = false;
