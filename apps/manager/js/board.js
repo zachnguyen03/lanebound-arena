@@ -1,7 +1,7 @@
 // Career stakes: board confidence (0-100), warnings and sacking, the manager's reputation and history,
 // job offers (after a sacking, or approaches from bigger clubs), budget requests and long-term club goals.
 // W.board = { conf, warned }  ·  W.manager = { rep, history: [...], offers: [...], unemployedSince }
-import { REGIONS } from './data.js';
+import { REGIONS, PLAN_PRESETS, clonePlan } from './data.js';
 import { team, userTeam, mail, clamp, teamPlayers } from './world.js';
 import { newsPressure } from './news.js';
 
@@ -87,7 +87,7 @@ function approach(W) {
 // Take a job (setUserTeam comes from calendar to avoid an import cycle).
 export function takeJob(W, teamId, setUserTeam) {
   const u = userTeam(W);
-  if (u) closeSpell(W, u, 'left');
+  if (u) { closeSpell(W, u, 'left'); if (u.staff?.head) u.plan = clonePlan(PLAN_PRESETS[u.staff.head.style.plan]); }
   W.manager.offers = []; W.manager.unemployedSince = null;
   W.board = { conf: 60, warned: 0 };
   setUserTeam(W, teamId);

@@ -39,7 +39,7 @@ This is issue #2 of five raised by the user (2026-12-03). The others (AI transfe
 How the match-time bonuses (fit bonus, training sharpness) reach the engine:
 
 - **A. Attribute multipliers**, like morale and condition today (`calendar.js` enginePlayer). Least code, but every bonus becomes a generic stat bump; fight drills and objective drills feel the same. Rejected.
-- **B. Hidden passive cards (chosen by the user).** Each bonus is an invisible, always-on team card using the existing `upfront` trigger (applies at tick 1, emits no `card_fire`) and existing card stats with `target: 'team'` (`dmg`, `taken`, `cap`, `ms`). Specific flavour per drill, no new sim code, and `card-fit.mjs` can measure each one. Cost: passive cards must sit outside the loadout rules (3 cards, 6 Focus, per-player, rest, Fearless) and need measured rows for the fast engine.
+- **B. Hidden passive cards (chosen by the user).** Each bonus is an invisible, always-on team card using the existing `upfront` trigger (applies at tick 1, emits no `card_fire`) and existing card stats with `target: 'team'` (`dmg`, `taken`, `cap`, `ms`). Specific flavour per drill, no new sim code, and `coach-fit.mjs` can measure each one. Cost: passive cards must sit outside the loadout rules (3 cards, 6 Focus, per-player, rest, Fearless) and need measured rows for the fast engine.
 - **C. New team modifiers in `sim/`.** Most precise, but changes shared combat code and its tests for nothing B cannot do. Rejected.
 
 The AI-side identity (draft weights, card choice, plan, morale, coach market) is Manager logic in every approach.
@@ -104,7 +104,7 @@ AI clubs train by coach style: an `early` coach runs skirmish-heavy weeks, `obje
 - Built per game in `engineTeam` (`calendar.js`) from the club's fit and training state; passed to the sim with the loaded cards but flagged `passive: true`.
 - Not part of the pool, loadout rules, Focus, per-player limit, rest or Fearless bookkeeping; never drawn by `bestLoadout`.
 - Reveal feed: passive cards do not emit visible card reveals in the live feed; the post-game report shows them in one line ("Training: +3% damage, +6% capture speed. Coach fit: +3% damage.").
-- Fast engine: `fastsim.js` adds their measured win gain like loaded cards, from measured rows (same rule as `CARD_STATS`: no invented numbers; measure with `card-fit.mjs` before shipping).
+- Fast engine: `fastsim.js` adds their measured win gain like loaded cards, from measured rows (same rule as `CARD_STATS`: no invented numbers; measure with `coach-fit.mjs` before shipping).
 
 ### Other staff
 
@@ -114,7 +114,7 @@ AI clubs train by coach style: an `early` coach runs skirmish-heavy weeks, `obje
 
 ### Coach market
 
-- AI clubs sack their head coach after 4 straight series losses (any tier), or when they finish a split in the bottom two of a top-tier league. A coach is safe for their first 8 weeks. The replacement is generated at the club's reputation level (`makeStaff(W, rep)`), not taken from the user's `staffMarket` pool, so AI hires never drain the user's candidates and no AI staff budget is needed.
+- AI clubs sack their head coach after 6 straight league series losses (cup and playoff series do not count), or when they finish a split in the bottom two of a top-tier league. A coach is safe for their first 26 weeks, and a club sacks at most once per season. The replacement is generated at the club's reputation level (`makeStaff(W, rep)`), not taken from the user's `staffMarket` pool, so AI hires never drain the user's candidates and no AI staff budget is needed.
 - Staff pool candidates show their style. Wage keeps rating-based pricing, plus +20% for coaches rated 15+.
 - News story on every AI coaching change ("X sacks coach; new coach brings an aggressive, gamble-heavy style").
 - The user's board is not involved in coach hiring (unchanged).
@@ -132,7 +132,7 @@ AI clubs train by coach style: an `early` coach runs skirmish-heavy weeks, `obje
 
 ## Measurement and ship bar
 
-- `card-fit.mjs` (or a sibling harness) measures each passive card: fit bonus at ratings 6, 14, 20; each sharpness stat at 1 and 3 sessions.
+- `coach-fit.mjs` measures each passive card: fit bonus at ratings 6, 14, 20; each sharpness stat at 1 and 3 sessions.
 - Fit bonus at rating 14: +2 to +4 win points. Any single sharpness stat at cap: no more than +3 points. A full "best" training week: no more than +5 points.
 - Plans head-to-head at equal strength, and each draft style against the others: no more than 53%, measured with paired seeds (same seeds, sides swapped) and at least 3200 games per pairing so the error is about ±0.9 points. If a plan is outside the bar, retune that plan's fit bonus or sharpness, not the plan presets.
 - Measured rows go into the fast engine's table; until measured, no row (no invented numbers).
@@ -145,7 +145,7 @@ Slopes (one passive team card on one side, 6400 games each): dmg +0.06 -> +13.7 
 
 | Measure (after tuning) | Derived from slopes | Direct run (3200 games) | Bar |
 |---|---|---|---|
-| Fit at rating 6 (dmg 0.0078) | +1.8 | | |
+| Fit at rating 6 (dmg 0.0077) | +1.8 | | |
 | Fit at rating 14 (dmg 0.0130) | +3.0 | +3.1 +- 1.4 | +2 to +4 |
 | Fit at rating 20 (dmg 0.0170) | +3.9 | +2.7 +- 1.5 | |
 | dmg at cap (9 sessions, 0.012) | +2.7 | | <= +3 |
@@ -169,7 +169,7 @@ Draft styles vs neutral weights (rating-14 head, same strategy coach on both sid
 - Fit: matching preset + posture gives the bonus; changing focus or protect keeps it.
 - Passive cards: excluded from `loadoutError`, pool, rest and Fearless; present in the sim payload; no live-feed reveal.
 - Sharpness cap at 3 sessions; rolling window of the last 10 completed sessions.
-- Coach sacking after 4 straight series losses; news story queued.
+- Coach sacking after 6 straight league series losses; news story queued.
 - Determinism: same seed and inputs give the same summary.
 
 ## Decisions I made (the user can override)

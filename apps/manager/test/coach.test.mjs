@@ -1,6 +1,6 @@
 // Run: npx tsx apps/manager/test/coach.test.mjs — head coach styles, AI plan from coach, v7 -> v8 migration.
 import assert from 'node:assert/strict';
-import { createWorld, newSeason, userTeam, setUserTeam, coachStyle, styleScale, planKeyOf, headOf, draftWeights, draftPrefs, moraleRules, peopleWeekly, scoutReport, strategyHint, teamTalk, teamPlayers, sackCheck, staffLines, hireStaff, staffMarket, PLAN_KEYS, DRAFT_STYLES, RISKS, MENTAL, STYLE_TAGS } from '../js/career.js';
+import { createWorld, newSeason, userTeam, setUserTeam, coachStyle, styleScale, planKeyOf, headOf, draftWeights, draftPrefs, moraleRules, peopleWeekly, scoutReport, strategyHint, teamTalk, teamPlayers, sackCheck, staffLines, bonusPct, sharpLine, takeJob, FIT_DMG, devFactor, hireStaff, staffMarket, PLAN_KEYS, DRAFT_STYLES, RISKS, MENTAL, STYLE_TAGS } from '../js/career.js';
 import { PLAN_PRESETS, CHAMPS, CHAMP_IDS, ROLES } from '../js/data.js';
 import { seriesDone } from '../js/calendar.js';
 import { newDraft, aiChoice, applyDraft } from '../js/draft.js';
@@ -143,7 +143,7 @@ assert.equal(scoutReport(W, headless).coach, null);
 // Strategy hint: none without a strategy coach; rating 20 always the best pick; low rating sometimes the second best.
 {
   const us = UT.starters.map(id => W.players[id]), them = OT.starters.map(id => W.players[id]), pf = draftPrefs(W, UT), steady = () => 0.5;
-  const d = newDraft(); const best = aiChoice(d, 0, us, them, steady, pf);
+  const d = newDraft(), neutral = { meta: pf.meta, w: { comfort: 1, meta: 1, counter: 0, noise: 1 } }; const best = aiChoice(d, 0, us, them, steady, neutral);
   assert.equal(strategyHint(d, 0, us, them, pf, undefined), null);
   for (let i = 0; i < 20; i++) assert.equal(strategyHint({ ...d, i: 0 }, 0, us, them, pf, 20, i).id, best.id);
   const ids = new Set(Array.from({ length: 60 }, (_, i) => strategyHint(d, 0, us, them, pf, 3, i).id));
@@ -190,7 +190,7 @@ assert.equal(scoutReport(W, headless).coach, null);
     T.staff.head.style.mental = m;
     const [h, st, dv, an] = staffLines(W, T);
     for (const l of [h, st, dv, an]) assert.ok(!bad.test(l.text), l.text);
-    assert.match(h.text, /%/); assert.match(h.text, new RegExp(`fit \\+\\d+% damage with ${PLAN_PRESETS[T.staff.head.style.plan].name}`));
+    assert.match(h.text, /%/); assert.match(h.text, new RegExp(`fit \\+\\d+(\\.\\d)?% damage with ${PLAN_PRESETS[T.staff.head.style.plan].name}`));
   }
   T.staff.head.style.mental = keep;
   const saved = { ...T.staff }; T.staff.strategy = null; T.staff.analyst = null;
@@ -203,3 +203,51 @@ assert.equal(scoutReport(W, headless).coach, null);
   T.staff.development = { ...T.staff.head, rating: 14 }; assert.match(staffLines(W, T)[2].text, /^growth \+20%$/);
 }
 console.log('coach.test OK');
+
+// Non-league series never touch the loss streak or sack.
+{
+  const AI = W.teams.filter(t => t.id !== W.userTeamId), T = AI.find(t => t.tier === 0 && t.staff.head), o = AI.find(x => x !== T);
+  const cup = { ...Object.values(W.comps).find(c => c.kind === 'league'), key: 'testcup', kind: 'playoffs', matches: [{ id: 'F', sid: 'none' }] }; W.comps.testcup = cup;
+  const head = T.staff.head.id; T.coachSince = null; T.lastSackYear = null;
+  for (const start of [0, 5]) {
+    T.seriesLossStreak = start;
+    for (let i = 0; i < 3; i++) seriesDone(W, { id: 'c' + i, comp: 'testcup', a: T.id, b: o.id, games: [], wins: {}, bestOf: 3 }, o.id);
+    assert.equal(T.seriesLossStreak, start, 'cup loss leaves the streak alone');
+    seriesDone(W, { id: 'cw', comp: 'testcup', a: T.id, b: o.id, games: [], wins: {}, bestOf: 3 }, T.id);
+    assert.equal(T.seriesLossStreak, start, 'cup win does not reset it');
+  }
+  assert.equal(T.staff.head.id, head, 'no streak sacking from non-league series');
+  delete W.comps.testcup;
+}
+
+// Bonus text: one formatter, 1 decimal, Unicode minus, same on every screen.
+{
+  assert.equal(bonusPct(-0.003), '−0.3%'); assert.equal(bonusPct(0.013), '+1.3%'); assert.equal(bonusPct(0.02), '+2%');
+  const t = userTeam(W), h = t.staff.head, keep = [h.rating, t.training];
+  h.rating = 6; const fit = bonusPct(FIT_DMG * styleScale(6));
+  t.training = { log: ['vod'] };
+  assert.ok(sharpLine(t).includes('−0.3% damage taken'), sharpLine(t));
+  assert.ok(staffLines(W, t).find(l => l.role === 'Head coach').text.includes(`fit ${fit} damage`));
+  assert.equal(fit, '+0.8%');
+  [h.rating, t.training] = keep;
+  // missing development coach: growth from the same factor develop uses
+  const dev = t.staff.development; t.staff.development = null;
+  assert.equal(staffLines(W, t).find(l => l.role === 'Development coach').text, 'No development coach: growth −20%');
+  assert.equal(devFactor(undefined), 0.8); t.staff.development = dev;
+}
+
+// Strategy hint ignores the user's head-coach draft style: same hint whatever the head draft style is.
+{
+  const UT2 = userTeam(W), OT2 = W.teams.find(t => t.id !== W.userTeamId), us = UT2.starters.map(id => W.players[id]), them = OT2.starters.map(id => W.players[id]), d = newDraft();
+  const head = UT2.staff.head, orig = head.style.draft, pick = st => { head.style.draft = st; return strategyHint(d, 0, us, them, draftPrefs(W, UT2), 20).id; };
+  const ids = new Set(DRAFT_STYLES.map(pick)); head.style.draft = orig;
+  assert.equal(ids.size, 1);
+}
+
+// Leaving a club resets the old plan to its head coach's preset.
+{
+  const old = userTeam(W), other = W.teams.find(t => t.id !== old.id && t.tier === old.tier);
+  old.plan = { ...old.plan, preset: 'hunt', posture: 'defensive' };
+  takeJob(W, other.id, setUserTeam);
+  assert.equal(planKeyOf(old.plan), old.staff.head.style.plan);
+}

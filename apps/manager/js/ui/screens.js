@@ -5,7 +5,7 @@ import {
   nextUserSeries, involvesUser, userLeague, sortedTable, currentSplit, autoStarters, setStarter, promote, demote, transferList, releaseCompensation, releasePlayer,
   termsLikelihood, playerAsk, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
   staffMarket, hireStaff, fireStaff, upgradeFacility, FACILITIES, STAFF_ROLES, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
-  conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, weeksTo, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
+  conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, weeksTo, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
 } from '../career.js';
 import { state, go } from './state.js';
 import { playerCards } from '../cards.js';
@@ -13,7 +13,6 @@ import { cardMini } from './cards.js';
 import { esc, $, on, money, pct, num, crest, sprite, bar, condColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT } from './dom.js';
 
 const rr = () => state.rerender();
-const sgnPct = v => `+${+(v * 100).toFixed(1)}%`;
 // Champion portrait: the Watch app's painted 64 px art (apps/watch/public).
 export const champSprite = (id, size = 32) => `<span class="sprite" style="width:${size}px;height:${size}px" title="${esc(CHAMPS[id]?.name)}"><img src="/champions/portraits/painted/${id}/${id}-64.png" alt="" width="${size}" height="${size}"></span>`;
 export const pLink = p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`;
@@ -189,7 +188,7 @@ export function tactics(el) {
   const W = state.W, u = userTeam(W), plan = u.plan, fit = coachFit(u);
   el.innerHTML = `<div class="pad split-wide">
     ${card('Game plan', `Preset ${select('preset', [['', 'Custom'], ...Object.entries(PLAN_PRESETS).map(([k, p]) => [k, p.name])], Object.keys(PLAN_PRESETS).find(k => PLAN_PRESETS[k].name === plan.name) ?? '')}`, `<div class="pad-s form">
-      <p class="small ${fit.fit ? 'good' : 'warn'}">${fit.want ? (fit.fit ? `Coach fit: ${sgnPct(fit.dmg)} damage (${PLAN_PRESETS[fit.want].name})` : `No fit: your coach prefers ${PLAN_PRESETS[fit.want].name}`) : 'No head coach: no fit bonus'}</p>
+      <p class="small ${fit.fit ? 'good' : 'warn'}">${fit.want ? (fit.fit ? `Coach fit: ${bonusPct(fit.dmg)} damage (${PLAN_PRESETS[fit.want].name})` : `No fit: your coach prefers ${PLAN_PRESETS[fit.want].name}`) : 'No head coach: no fit bonus'}</p>
       <p class="dim">The plan is fixed for the whole game. Team Aggression can shift the posture one step.</p>
       <label>Approach ${seg('preset', [['hold_the_pit', 'Hold the pit'], ['hunt', 'Hunt'], ['starve', 'Starve']], plan.preset)}<small class="dim">Hold: group on the centre point. Hunt: chase fights and take enemy-held points. Starve: spread over the points and avoid fights.</small></label>
       <label>Posture ${seg('posture', [['aggressive', 'Aggressive'], ['balanced', 'Balanced'], ['defensive', 'Defensive']], plan.posture)}</label>

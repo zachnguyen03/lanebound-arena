@@ -1,7 +1,7 @@
 // Squad, contracts, transfers, scouting, training, development, staff, facilities, sponsors and finances.
 // User actions return an error string (or null / a result object). No DOM.
 import { ROLE_WEIGHTS, ROLES, CHAMPS, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO } from './data.js';
-import { AI_WEEKS, moraleRules, planKeyOf } from './coach.js';
+import { AI_WEEKS, moraleRules, planKeyOf, devFactor } from './coach.js';
 import { metaFit } from './meta.js';
 import { scrimWeekly } from './scrims.js';
 import { weeklyDigest } from './highlights.js';
@@ -92,7 +92,7 @@ export function develop(W, p) {
   let rate = age <= 21 ? 0.3 * gap : age <= 25 ? 0.12 * gap : age <= 28 ? 0 : -0.07 * (age - 28);
   if (rate > 0 && t) {
     rate *= 1 + 0.05 * ((academy ? t.facilities.academy : t.facilities.training) - 1);
-    rate *= devF = 1 + ((t.staff.development?.rating ?? 6) - 10) / 20;
+    rate *= devF = devFactor(t.staff.development?.rating);
     rate *= 0.8 + p.professionalism / 50;
     if (p.traits.includes('Professional')) rate *= 1.15;
     if (has(p, 'lazy')) rate *= 0.85;

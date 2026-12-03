@@ -34,9 +34,9 @@ export const planKeyOf = plan => PLAN_KEYS.find(k => PLAN_PRESETS[k].preset === 
 export const headOf = t => t.staff?.head ?? null;
 
 const DRAFT_DELTAS = { comfort: { comfort: 1.5, meta: 0.5 }, meta: { meta: 2.5 }, counter: { counter: 1 }, wildcard: { noise: 4 } };
-/** A club's AI draft weights: the head coach's draft style scaled by rating; sharper staff drafts with less noise. */
 /** Draft-noise multiplier a strategy coach of this rating applies. */
 export const strategyNoise = r => 1.5 - styleScale(r);
+/** A club's AI draft weights: the head coach's draft style scaled by rating; sharper staff drafts with less noise. */
 export function draftWeights(t) {
   const head = headOf(t), w = { comfort: 1, meta: 1, counter: 0, noise: 1 };
   const k = styleScale(head?.rating ?? 6);
@@ -76,6 +76,8 @@ export function sharpness(t) {
   return s;
 }
 
+/** Player growth multiplier of a development coach (missing coach counts as rating 6). */
+export const devFactor = r => 1 + ((r ?? 6) - 10) / 20;
 export const FIT_DMG = 0.017;
 /** Win-chance gain (fraction) per +1.0 of each stat for the fast engine; measured on the full engine by test/coach-fit.mjs (see the design spec). */
 export const PASSIVE_STATS = { dmg: 2.276, ms: 0.185, cap: 0.082, taken: -2.424 };
@@ -103,10 +105,13 @@ export function migrateV7(W) {
   return { ...W, v: 8 };
 }
 
+/** Hint prefs: the club's meta, neutral draft weights and only the strategy coach's noise (not the head coach's draft style). */
+const hintPrefs = (prefs, rating) => ({ meta: prefs.meta, w: { comfort: 1, meta: 1, counter: 0, noise: strategyNoise(rating) } });
 // Strategy coach hint: the best aiChoice with probability styleScale(rating), else the second best (best treated as banned).
 // rating undefined (no strategy coach) -> null. seed makes the roll stable across re-renders.
 export function strategyHint(d, side, mine, theirs, prefs, rating, seed = d.i) {
   if (rating == null) return null;
+  prefs = hintPrefs(prefs, rating);
   const steady = () => 0.5, best = aiChoice(d, side, mine, theirs, steady, prefs);
   const roll = (Math.imul(seed + 1, 2654435761) >>> 0) / 2 ** 32;
   if (roll < styleScale(rating)) return best;
@@ -118,12 +123,13 @@ export const draftPrefs = (W, t) => ({ meta: W.patch?.meta ?? {}, w: draftWeight
 
 // ---------------- Visibility ----------------
 const MENTAL_LABEL = { motivator: 'Motivator', disciplinarian: 'Disciplinarian', players: "Players' coach" };
-const sgn = (v, d = 0) => `${v < 0 ? '−' : '+'}${+Math.abs(v).toFixed(d)}%`;
+/** The one bonus formatter: fraction -> signed percent, 1 decimal, no trailing .0, Unicode minus. */
+export const bonusPct = v => `${v < 0 ? '−' : '+'}${+Math.abs(v * 100).toFixed(1)}%`;
 /** One-line style summary: mental · plan · draft · card tags. */
 export const styleLine = st => `${MENTAL_LABEL[st.mental]} · ${PLAN_PRESETS[st.plan].name} · ${st.draft} drafts · ${st.cards.tags.join(' + ')} cards`;
 /** The match-day line for sharpness(u): only non-zero stats. */
 export function sharpLine(t) {
-  const s = sharpness(t), p = (v, n) => v ? `${sgn(v * 100, 1)} ${n}` : null;
+  const s = sharpness(t), p = (v, n) => v ? `${bonusPct(v)} ${n}` : null;
   return [p(s.dmg, 'damage'), p(s.cap, 'capture'), p(s.taken, 'damage taken'), p(s.ms, 'move speed')].filter(Boolean).join(' · ') || 'none yet';
 }
 /** The four staff roles with the numbers each one's rating produces. */
@@ -131,14 +137,14 @@ export function staffLines(W, t) {
   const m = moraleRules(t);
   return Object.entries(STAFF_ROLES).map(([k, role]) => {
     const c = t.staff?.[k];
-    if (!c) return { role, name: null, text: `No ${role.toLowerCase()}` };
-    const pf = sgn(FIT_DMG * styleScale(c.rating) * 100);
+    if (!c) return { role, name: null, text: k === 'development' ? `No development coach: growth ${bonusPct(devFactor(undefined) - 1)}` : `No ${role.toLowerCase()}` };
+    const pf = bonusPct(FIT_DMG * styleScale(c.rating));
     let text;
     if (k === 'head') {
-      const eff = { motivator: `morale loss after defeats ${sgn((m.loss - 1) * 100)}, bounce back +${+m.drift.toFixed(1)} morale a week`, disciplinarian: `morale swings ${sgn((m.win - 1) * 100)}, demand talks +${+m.demand.toFixed(1)}`, players: `morale swings ${sgn((m.win - 1) * 100)}, morale kept in ${m.lo}–${m.hi}, promises hold ${m.grace} week longer` }[c.style.mental];
+      const eff = { motivator: `morale loss after defeats ${bonusPct(m.loss - 1)}, bounce back +${+m.drift.toFixed(1)} morale a week`, disciplinarian: `morale swings ${bonusPct(m.win - 1)}, demand talks +${+m.demand.toFixed(1)}`, players: `morale swings ${bonusPct(m.win - 1)}, morale kept in ${m.lo}–${m.hi}, promises hold ${m.grace} week longer` }[c.style.mental];
       text = `${styleLine(c.style)}: ${eff}, fit ${pf} damage with ${PLAN_PRESETS[c.style.plan].name}`;
-    } else if (k === 'strategy') text = `draft noise ${sgn((strategyNoise(c.rating) - 1) * 100)}, pick hints (best pick ${Math.round(styleScale(c.rating) * 100)}% of the time)`;
-    else if (k === 'development') text = `growth ${sgn(((c.rating - 10) / 20) * 100)}`;
+    } else if (k === 'strategy') text = `draft noise ${bonusPct(strategyNoise(c.rating) - 1)}, pick hints (best pick ${Math.round(styleScale(c.rating) * 100)}% of the time)`;
+    else if (k === 'development') text = `growth ${bonusPct(devFactor(c.rating) - 1)}`;
     else text = `scouting ${scoutDays(t)} days${c.rating >= 12 ? ', report shows card style' : ''}`;
     return { role, name: c.name, rating: c.rating, text };
   });

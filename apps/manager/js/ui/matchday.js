@@ -3,7 +3,7 @@
 import { ROLES, CHAMPS, CHAMP_IDS, fmt } from '../data.js';
 import { DRAFT_ORDER, newDraft, turn, draftDone, applyDraft, aiChoice, effProf } from '../draft.js';
 import { runPayload } from '../fastsim.js';
-import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint } from '../career.js';
+import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint, bonusPct } from '../career.js';
 import { CARDS, LOADOUT, bestLoadout, loadoutError, costOf, cardView, triggerStatus } from '../cards.js';
 import { cardHTML } from './cards.js';
 import { state, go, save } from './state.js';
@@ -16,7 +16,7 @@ const CLOCK = 30;
 
 /** One-line post-game summary of the passive bonuses: training sharpness and coach fit. */
 function postPassive(t) {
-  const s = sharpness(t), f = coachFit(t), pct = v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
+  const s = sharpness(t), f = coachFit(t), pct = bonusPct;
   const tr = [['dmg', 'damage'], ['ms', 'move speed'], ['cap', 'capture'], ['taken', 'damage taken']].filter(([k]) => s[k]).map(([k, n]) => `${pct(s[k])} ${n}`).join(', ');
   return `<div class="post-cards small dim">Training ${tr || 'none'} · Coach fit ${f.fit ? `${pct(f.dmg)} damage` : f.want ? `no (wants ${f.want})` : 'no head coach'}</div>`;
 }

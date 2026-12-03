@@ -191,7 +191,7 @@ function newCareer(region) {
             <h4 class="caps mt">Starting five</h4>
             ${t.starters.map(id => W.players[id]).map(p => `<div class="kv"><span>${p.role} · ${esc(p.name)}</span><b>${overall(p)}</b></div>`).join('')}
           </div>
-          <div class="mfoot"><label class="small">Tactic Cards ${seg('classic', [[false, 'On'], [true, 'Classic (off)']], classic)}</label><button class="btn btn-primary btn-lg" id="start">Start career ▸</button></div></section>
+          <div class="mfoot"><label class="small">Tactic Cards ${seg('classic', [[false, 'On'], [true, 'Classic (off) · coach and training bonuses stay']], classic)}</label><button class="btn btn-primary btn-lg" id="start">Start career ▸</button></div></section>
       </div><div class="focus-foot"><a class="btn btn-ghost" href="#/new">◂ Regions</a></div></main>`;
     on(app, '[data-club]', 'click', r => { sel = r.dataset.club; draw(); });
     on(app, '[data-tier]', 'click', b => { tierSel = +b.dataset.tier; sel = tiers[tierSel].at(-1).id; draw(); });
@@ -222,7 +222,7 @@ function settings(el) {
       <label>Pause when a scouting report arrives ${seg('pauseScouting', [[true, 'On'], [false, 'Off']], s.pauseScouting)}</label>
       <label>Confirm before Continue ${seg('confirmContinue', [[true, 'On'], [false, 'Off']], s.confirmContinue)}</label>
       <label>Autosave ${seg('autosave', [['weekly', 'Weekly'], ['daily', 'Daily']], s.autosave)}</label>
-      ${state.W ? `<div class="kv"><span>Tactic Cards</span><b>${state.W.classic ? 'Off (Classic mode)' : 'On'}</b></div>` : ''}
+      ${state.W ? `<div class="kv"><span>Tactic Cards</span><b>${state.W.classic ? 'Off (Classic mode); coach and training bonuses stay' : 'On'}</b></div>` : ''}
       ${state.W ? `<div class="row">Save to ${SLOTS.slice(0, 3).map(sl => `<button class="btn btn-secondary" data-save="${sl}">${SLOT_LABEL[sl]}${sl === state.slot ? ' (current)' : ''}</button>`).join('')}</div>
       <div class="row"><button class="btn btn-ghost" id="export">Download save (.json)</button><a class="btn btn-ghost" href="#/menu" id="quit">Main menu</a></div>` : '<a class="btn btn-ghost" href="#/menu">◂ Main menu</a>'}
     </div>`)}</div>`;
