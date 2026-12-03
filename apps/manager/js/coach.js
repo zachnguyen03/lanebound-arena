@@ -70,6 +70,25 @@ export function sharpness(t) {
   return s;
 }
 
+export const FIT_DMG = 0.04;
+/** Win-chance gain per +1.0 of each stat for the fast engine; measured in Task 10. */
+export const PASSIVE_STATS = { dmg: 0, ms: 0, cap: 0, taken: 0 };
+/** Does the plan match the head coach's favourite? Fit gives a team damage bonus scaled by the coach's rating. */
+export function coachFit(t, plan = t.plan) {
+  const head = headOf(t);
+  if (!head) return { fit: false, want: null, dmg: 0 };
+  const fit = planKeyOf(plan) === head.style.plan;
+  return { fit, want: head.style.plan, dmg: fit ? +(FIT_DMG * styleScale(head.rating)).toFixed(4) : 0 };
+}
+/** Always-on match cards (upfront team stats for the whole game; never loaded, rested, revealed or fired as events). */
+export function passiveCards(t, plan = t.plan) {
+  const mk = (id, stats) => {
+    const upfront = Object.entries(stats).filter(([, v]) => v).map(([stat, v]) => ({ stat, v, target: 'team' }));
+    return upfront.length ? [{ id, owner: 'mid', trigger: { on: 'time', t: 1e9 }, effects: [], upfront, passive: true, rarity: 'common', pid: null }] : [];
+  };
+  return [...mk('passive:fit', { dmg: coachFit(t, plan).dmg }), ...mk('passive:training', sharpness(t))];
+}
+
 /** v7 -> v8: give every coach a style and point AI plans at their head coach's style. The user's plan is untouched. */
 export function migrateV7(W) {
   const staff = [...W.teams.flatMap(t => Object.values(t.staff ?? {})), ...(W.staffPool?.list ?? [])];

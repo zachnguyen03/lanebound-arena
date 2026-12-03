@@ -19,7 +19,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export interface EnginePlayer { id: string; name: string; champ: string; prof: number; [attr: string]: number | string }
 export interface Plan { name?: string; preset?: Tactics["preset"]; posture?: string; focus?: string; protect?: boolean }
 /** Loaded Tactic Cards (js/cards.js cardSpec): the sim spec plus rarity and the holder's id. */
-export type TeamCard = CardSpec & { rarity?: string; pid?: string };
+export type TeamCard = CardSpec & { rarity?: string; pid?: string | null; passive?: true };
 export interface EngineTeam { name: string; plan?: Plan; coach?: number; lineup: EnginePlayer[]; cards?: TeamCard[] }
 export interface Opts { stakes?: number; attr_scaling?: MatchConfig["attr_scaling"]; milestones?: MatchConfig["milestones"] | false; patch?: Record<string, { hp?: number; atk?: number; cd?: number }> }
 

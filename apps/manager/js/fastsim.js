@@ -5,6 +5,7 @@
 // paste the constants block it prints over the one below.
 import { ROLES, ROLE_WEIGHTS, CHAMPS } from './data.js';
 import { CARD_STATS } from './cards.js';
+import { PASSIVE_STATS } from './coach.js';
 import { runFull, rngFrom, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM } from './engine.ts';
 
 const KPM = Object.values(RM).reduce((n, m) => n + m.k, 0); // team kills per minute
@@ -33,6 +34,7 @@ export function strength(t, stakes = 0) {
 // Draft triggers are known exactly from the picks (gain / fire rate if met, else 0); the rest add fire rate × gain on firing = the measured gain.
 const draftMet = (c, theirs) => (c.trigger.on === 'enemy_class' ? theirs.lineup.filter(p => CHAMPS[p.champ]?.cls === c.trigger.cls).length >= c.trigger.n : null);
 function cardGain(c, mine, theirs) {
+  if (c.passive) return { p: 0, gain: c.upfront.reduce((n, e) => n + (PASSIVE_STATS[e.stat] ?? 0) * e.v, 0) };
   const [fire, lo, hi] = CARD_STATS[c.id] ?? [0, 0, 0], g = c.rarity === 'epic' ? hi : c.rarity === 'rare' ? (lo + hi) / 2 : lo, met = draftMet(c, theirs);
   return { p: met === null ? fire : met ? 1 : 0, gain: met === null ? g : met ? g / Math.max(0.05, fire) : 0 };
 }

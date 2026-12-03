@@ -50,13 +50,14 @@ for (const tid of [s.a, s.b]) {
 const s2 = { ...s, cards: {}, games: [], wins: { [s.a]: 0, [s.b]: 0 }, winner: null };
 W.series.x = s2;
 const job = gameJob(W, s2);
-assert.ok(job.payload.teamA.cards.length >= 1 && job.payload.teamA.cards.length <= LOADOUT.size); // a cost-3 gamble card can leave a legal 2-card loadout
-assert.equal(s2.cards[s.a].length + s2.cards[s.b].length, job.payload.teamA.cards.length + job.payload.teamB.cards.length);
+const tac = t => t.cards.filter(c => !c.passive); // passive coach/training cards are not loaded cards
+assert.ok(tac(job.payload.teamA).length >= 1 && tac(job.payload.teamA).length <= LOADOUT.size); // a cost-3 gamble card can leave a legal 2-card loadout
+assert.equal(s2.cards[s.a].length + s2.cards[s.b].length, tac(job.payload.teamA).length + tac(job.payload.teamB).length);
 // Resting: the cards a team just loaded can't be loaded in its next game, even in a new series.
 const rest = team(W, s.a).rest, rested = Object.keys(rest), s3 = { ...s2, cards: {} };
-assert.equal(rested.length, job.payload.teamA.cards.length);
+assert.equal(rested.length, tac(job.payload.teamA).length);
 const want = { common: 1, rare: 2, epic: 3, signature: 3 };
-for (const c of job.payload.teamA.cards) assert.equal(rest[`${c.pid}:${c.id}`], want[CARDS[c.id].signature ? 'signature' : c.rarity]);
+for (const c of tac(job.payload.teamA)) assert.equal(rest[`${c.pid}:${c.id}`], want[CARDS[c.id].signature ? 'signature' : c.rarity]);
 assert.ok(aiLoadout(W, s3, team(W, s.a)).every(c => !rested.includes(c.key)), 'resting cards reloaded');
 delete W.series.x;
 

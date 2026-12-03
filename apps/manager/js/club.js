@@ -59,7 +59,7 @@ export function dailyCondition(W, t, dow) {
   const sessions = dow >= 1 && dow <= 5 ? [plan[(dow - 1) * 2], plan[(dow - 1) * 2 + 1]] : [];
   const log = t.training.log = [...(t.training.log ?? []), ...sessions].slice(-10);
   const mr = moraleRules(t), mental = sessions.filter(d => d === 'mental').length;
-  if (mental) for (const id of t.starters) { const p = W.players[id]; if (p) p.morale = clamp(p.morale + mental, mr.lo, mr.hi); }
+  if (mental) for (const id of t.starters) { const p = W.players[id]; if (p) p.morale = Math.max(p.morale, clamp(p.morale + mental, mr.lo, mr.hi)); }
   const fatigue = sessions.reduce((n, d) => n + DRILLS[d].fatigue, 0);
   for (const p of allPlayers(W, t)) {
     const prof = 1.2 - p.professionalism / 50;
