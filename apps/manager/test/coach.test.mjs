@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createWorld, newSeason, userTeam, setUserTeam, coachStyle, styleScale, planKeyOf, headOf, draftWeights, draftPrefs, PLAN_KEYS, DRAFT_STYLES, RISKS, MENTAL, STYLE_TAGS } from '../js/career.js';
 import { PLAN_PRESETS, CHAMPS, CHAMP_IDS, ROLES } from '../js/data.js';
 import { newDraft, aiChoice, applyDraft } from '../js/draft.js';
+import { bestLoadout, cardValue, CARD_STATS } from '../js/cards.js';
 import { migrate } from '../js/ui/store.js';
 
 const s = coachStyle('c42');
@@ -76,4 +77,21 @@ assert.deepEqual([w0.comfort, w0.meta, w0.counter], [1, 1, 0]);
 assert.ok(Number.isFinite(w0.noise) && w0.noise > 0);
 assert.doesNotThrow(() => draftPrefs(W, bare));
 assert.deepEqual(draftPrefs(W, bare).w, w0);
+
+// card style in AI loadouts
+const pc = (id, pid, slot, rarity = 'common') => ({ id, rarity, key: `${pid}:${id}`, pid, slot });
+const cpool = [pc('glass-cannon', 'a', 0), pc('clean-sweep', 'b', 1), pc('clear-speed', 'c', 2), pc('peel', 'd', 3), pc('called-shot', 'e', 4)];
+const ids = l => l.map(c => c.id);
+const sty = (risk, tags = []) => ({ cards: { risk, tags } });
+assert.ok(CARD_STATS['clean-sweep'][1] >= 0.03);
+for (let i = 0; i < 20; i++) {
+  const pl = [...cpool].sort(() => Math.random() - 0.5);
+  const safe = ids(bestLoadout(pl, [], PLAN_PRESETS.scale, sty('safe')));
+  assert.ok(!safe.includes('glass-cannon'));
+  assert.ok(!ids(bestLoadout(pl, [], PLAN_PRESETS.scale, sty('gambler'))).includes('glass-cannon'));
+}
+assert.ok(ids(bestLoadout(cpool, [], PLAN_PRESETS.scale, sty('safe'))).includes('clean-sweep'));
+assert.equal(cardValue(cpool[0], PLAN_PRESETS.scale, sty('safe')), -Infinity);
+assert.deepEqual(ids(bestLoadout(cpool, [], PLAN_PRESETS.scale)), ids(bestLoadout(cpool, [], PLAN_PRESETS.scale, undefined)));
+assert.equal(cardValue(cpool[2], PLAN_PRESETS.scale), cardValue(cpool[2], PLAN_PRESETS.scale, undefined));
 console.log('coach.test OK');

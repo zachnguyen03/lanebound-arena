@@ -192,13 +192,20 @@ export function loadoutError(cards, used = []) {
 // Plan fit for the AI: tags each plan likes.
 const PLAN_TAGS = { early: ['early', 'fight'], scale: ['scale', 'comeback'], split: ['objective'], objective: ['objective', 'scale'], standard: ['fight', 'objective'] };
 const planKey = plan => Object.entries({ early: 'hunt', split: 'starve' }).find(([, v]) => plan?.preset === v)?.[0] ?? (plan?.posture === 'defensive' ? (plan?.preset === 'starve' ? 'objective' : 'scale') : 'standard');
-/** Expected win-chance gain of a held card (measured, CARD_STATS), plus a nudge for cards that fit the plan. */
-export const cardValue = (c, plan) => winGain(c) + (CARDS[c.id].tags.some(t => PLAN_TAGS[planKey(plan)]?.includes(t)) ? 0.005 : 0);
+/** Expected win-chance gain of a held card (measured, CARD_STATS), plus a nudge for cards that fit the plan, or the head coach's card tags and risk when `style` is given (AI only). */
+export function cardValue(c, plan, style) {
+  const d = CARDS[c.id], g = winGain(c);
+  if (!style) return g + (d.tags.some(t => PLAN_TAGS[planKey(plan)]?.includes(t)) ? 0.005 : 0);
+  const nudge = d.tags.some(t => style.cards.tags.includes(t)) ? 0.005 : 0;
+  if (!d.gamble) return g + nudge;
+  const { risk } = style.cards;
+  return risk === 'safe' && g < 0.03 ? -Infinity : g + nudge + (risk === 'gambler' ? 0.01 : 0);
+}
 /** Best legal loadout from a pool (every 1-3 card combination). */
-export function bestLoadout(pool, used = [], plan) {
+export function bestLoadout(pool, used = [], plan, style) {
   const free = pool.filter(c => !used.includes(c.key));
   let best = [], bestV = -1;
-  const val = cs => cs.reduce((n, c) => n + cardValue(c, plan), 0);
+  const val = cs => cs.reduce((n, c) => n + cardValue(c, plan, style), 0);
   for (let i = 0; i < free.length; i++) for (let j = i; j < free.length; j++) for (let k = j; k < free.length; k++) {
     const cs = [...new Set([free[i], free[j], free[k]])];
     if (!loadoutError(cs) && val(cs) > bestV) { best = cs; bestV = val(cs); }

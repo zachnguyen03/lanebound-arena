@@ -3,7 +3,7 @@
 // and Node tests can run inline.
 import { ROLES, ATTRS, REGIONS, REGION_INFO, EVENTS, clamp } from './data.js';
 import { autoDraft, effProf } from './draft.js';
-import { draftWeights } from './coach.js';
+import { draftWeights, headOf } from './coach.js';
 import {
   START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE,
 } from './world.js';
@@ -253,7 +253,7 @@ export const restOf = t => (t.rest ??= {});
 /** Cards a team can't load: used this series (Fearless) plus resting ones. */
 export const usedCards = (s, t) => [...new Set([...(s.cards?.[t.id] ?? []), ...Object.keys(restOf(t))])];
 /** The AI coach's loadout: the best measured cards still legal this series, nudged toward the club's plan. Classic mode: none. */
-export const aiLoadout = (W, s, t) => (W.classic ? [] : bestLoadout(cardPool(W, t), usedCards(s, t), t.plan));
+export const aiLoadout = (W, s, t) => (W.classic ? [] : bestLoadout(cardPool(W, t), usedCards(s, t), t.plan, headOf(t)?.style));
 /** Mark a loadout used for the rest of the series (Fearless cards); it then rests for the team's next 1 (Common), 2 (Rare) or 3 (Epic, Signature) games. Called once per team game. */
 export function loadCards(s, t, cards) {
   const rest = restOf(t);
