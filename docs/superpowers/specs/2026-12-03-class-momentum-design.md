@@ -53,10 +53,10 @@ There is one sensible way to build this: extend the existing milestones layer (`
 ### 2. Assassin reset
 
 When an Assassin is the killer or an assister on a takedown:
-- Q and W cooldowns go to 0.
-- The R cooldown is halved.
+- The remaining Q and W cooldowns are halved.
+- The R cooldown is untouched.
 
-This is my call; a full R reset would chain ultimates.
+**Revised 2026-12-03 (user's decision).** The first build set Q/W to 0 and halved R, which pushed Assassin win rate from 52.8% to 69.4% over 240 games. Halving Q/W and leaving R measured about 58.5%. The user accepted that: the 55% line is a guide, not a gate.
 
 ### 3. Level-gap bounty
 
