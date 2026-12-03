@@ -1,5 +1,6 @@
 // Career facade: one import for the UI and tests.
 export * from './world.js';
+export * from './coach.js';
 export * from './club.js';
 export * from './calendar.js';
 export * from './stats.js';

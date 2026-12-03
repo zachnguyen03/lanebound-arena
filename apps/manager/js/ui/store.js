@@ -1,5 +1,6 @@
 // Saves (IndexedDB: 3 slots + autosave, each with a .bak copy; export/import as .json) and global settings.
 import { SAVE_VERSION } from '../career.js';
+import { migrateV7 } from '../coach.js';
 import { renameCardIds } from '../cards.js';
 
 export const SLOTS = ['slot1', 'slot2', 'slot3', 'auto'];
@@ -72,7 +73,8 @@ export async function deleteSave(slot) {
 // Schema migrations: add `[from]: W => W'` steps as the save format changes.
 // v5 and older (pre-real LoL rosters / pre-Lanebound) can't be converted — start a new career.
 // v6 -> v7: eight card ids were replaced by gamble cards.
-const MIGRATIONS = { 6: W => ({ ...renameCardIds(W), v: 7 }) };
+// v7 -> v8: head coach styles; AI plans follow them.
+const MIGRATIONS = { 6: W => ({ ...renameCardIds(W), v: 7 }), 7: migrateV7 };
 // Import a downloaded .json save; returns { W } or { error }.
 export function importSave(text) {
   try { const W = migrate(JSON.parse(text)); return W ? { W } : { error: 'That save is too old to load.' }; } catch { return { error: 'Not a Lanebreak save file.' }; }

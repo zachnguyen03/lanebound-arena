@@ -1,0 +1,38 @@
+// Head coach identity: a deterministic style per coach id that defines a club's plan, draft and card habits.
+import { PLAN_PRESETS, clonePlan, clamp } from './data.js';
+
+export const PLAN_KEYS = ['standard', 'early', 'scale', 'split', 'objective'];
+export const DRAFT_STYLES = ['comfort', 'meta', 'counter', 'wildcard'];
+export const RISKS = ['safe', 'balanced', 'gambler'];
+export const MENTAL = ['motivator', 'disciplinarian', 'players'];
+export const STYLE_TAGS = ['fight', 'objective', 'comeback', 'early', 'scale'];
+
+const hash = s => [...s].reduce((h, ch) => (Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0), 2166136261);
+
+/** The coach's style, fixed by id. */
+export function coachStyle(id) {
+  const h = k => hash(`${id}:${k}`), at = (list, k) => list[h(k) % list.length];
+  const t1 = at(STYLE_TAGS, 'tag1'), t2 = at(STYLE_TAGS, 'tag2');
+  return {
+    draft: at(DRAFT_STYLES, 'draft'),
+    cards: { tags: h('two') % 2 && t2 !== t1 ? [t1, t2] : [t1], risk: at(RISKS, 'risk') },
+    plan: at(PLAN_KEYS, 'plan'),
+    mental: at(MENTAL, 'mental'),
+  };
+}
+
+/** Coach rating -> 1/3 .. 1 strength of the style's effects. */
+export const styleScale = r => 1 / 3 + (2 / 3) * clamp((r - 3) / 17, 0, 1);
+
+/** The PLAN_PRESETS key whose preset and posture match the plan (focus/protect/name ignored). */
+export const planKeyOf = plan => PLAN_KEYS.find(k => PLAN_PRESETS[k].preset === plan?.preset && PLAN_PRESETS[k].posture === plan?.posture) ?? null;
+
+export const headOf = t => t.staff?.head ?? null;
+
+/** v7 -> v8: give every coach a style and point AI plans at their head coach's style. The user's plan is untouched. */
+export function migrateV7(W) {
+  const staff = [...W.teams.flatMap(t => Object.values(t.staff ?? {})), ...(W.staffPool?.list ?? [])];
+  for (const c of staff) if (c && !c.style) c.style = coachStyle(c.id);
+  for (const t of W.teams) if (t.id !== W.userTeamId && headOf(t)) t.plan = clonePlan(PLAN_PRESETS[headOf(t).style.plan]);
+  return { ...W, v: 8 };
+}

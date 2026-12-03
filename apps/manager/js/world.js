@@ -1,9 +1,10 @@
 // World state: generation, clubs, players and shared helpers. Pure data logic (no DOM).
 import { ROLES, CHAMP_IDS, CHAMPS, REGIONS, REGION_INFO, TIERS, TIER_SIZE, CLUB_PARTS, TEAM_COLORS, REAL_TEAM_COLORS, NAME_A, NAME_B, ATTRS, ROLE_WEIGHTS, overall, clamp, PLAN_PRESETS, clonePlan, regionOfNationality } from './data.js';
+import { coachStyle } from './coach.js';
 import TEAMS_DATA from '../data/lol-2026/teams.json';
 import PLAYERS_DATA from '../data/lol-2026/players.json';
 
-export const SAVE_VERSION = 7; // v7: gamble cards replace 8 card ids (v6 saves migrate); v6: real LoL 2026 clubs and players (older saves can't be converted)
+export const SAVE_VERSION = 8; // v8: head coaches have a style and AI plans follow it (v7 saves migrate); v7: gamble cards replace 8 card ids (v6 saves migrate); v6: real LoL 2026 clubs and players (older saves can't be converted)
 export const START_YEAR = 2027;
 export const FIRST_TEAM_MAX = 10, ACADEMY_MAX = 10, ROSTER_MIN = 5;
 // Per-tier wage caps sized for real 2026 payrolls: max club in tier + ~15% headroom, rounded clean.
@@ -175,20 +176,23 @@ export const FACILITIES = {
 };
 export const STAFF_ROLES = { head: 'Head coach', strategy: 'Strategy coach', development: 'Development coach', analyst: 'Analyst' };
 export function makeStaff(W, level) {
+  // every generated staff gets a style (so the market can show it); only the head's is used
   const r = clamp(Math.round(level / 5 + rand(-3, 3)), 3, 20);
-  return { id: `c${W.nextPid++}`, name: newName(W), rating: r, wage: 20000 + r * 5000 };
+  const id = `c${W.nextPid++}`;
+  return { id, name: newName(W), rating: r, wage: 20000 + r * 5000, style: coachStyle(id) };
 }
 
 function emptyClub(W, { id, name, tag, region, tier, color, rep }) {
   const t = {
     id, name, tag, region, tier, color, rep,
     cash: Math.round((tier === 0 ? 800000 + rep * 25000 : tier === 1 ? 250000 + rep * 6000 : 80000 + rep * 2000) * ECONOMY_SCALE),
-    players: [], academy: [], starters: [], plan: clonePlan(PLAN_PRESETS[pick(Object.keys(PLAN_PRESETS))]),
+    players: [], academy: [], starters: [], plan: null,
     facilities: { training: 1 + Math.floor(rep / 30), analytics: 1 + Math.floor(rep / 35), academy: 1 + Math.floor(rep / 35), media: 1 + Math.floor(rep / 30) },
     build: null, sponsors: [], staff: {}, fin: {}, trophies: [], history: [], season: {}, target: '', targetPlace: 6,
     training: { plan: null }, focusPoints: 15, scrims: [],
   };
   for (const k of Object.keys(STAFF_ROLES)) t.staff[k] = tier === 0 || k === 'head' ? makeStaff(W, rep) : null;
+  t.plan = clonePlan(PLAN_PRESETS[t.staff.head.style.plan]);
   t.sponsors = [{ name: sponsorName(), weekly: sponsorBase(t), until: W.year + randInt(0, 1) }];
   W.teams.push(t);
   return t;
