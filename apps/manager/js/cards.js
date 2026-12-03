@@ -127,7 +127,7 @@ export const CARDS = {
 };
 export const CARD_IDS = Object.keys(CARDS);
 
-// ---------- Ownership (CARD_PLAN §8): role card, then trait › best attribute, a third card at 70+, plus an award Signature ----------
+// ---------- Ownership (CARD_PLAN §8): role card, then trait › best attribute, a third card at 70+; an award Signature takes the third slot (max 3) ----------
 export const ROLE_CARDS = { Top: ['island-lord', 'untouchable'], Jungle: ['clear-speed', 'bounty-on-your-head'], Mid: ['triple-threat', 'called-shot'], Carry: ['kingslayer', 'second-wind'], Support: ['hold-the-line', 'peel'] };
 export const TRAIT_CARD = { Aggressive: 'lone-wolf', 'Hot-headed': 'clean-sweep', 'Clutch performer': 'never-say-die', Shotcaller: 'call-it', 'Team player': 'gatekeeper', 'Ice cold': 'dead-heat', Professional: 'duelists-wager', Sharpshooter: 'closing-time' };
 export const ATTR_CARDS = {
@@ -154,7 +154,7 @@ export function cardRoleLocks(id) {
   return null;
 }
 
-/** A player's cards: [{ id, rarity }]. Derived from role, traits, attributes and overall, so they change as the player does; p.sig is the award Signature. */
+/** A player's cards: [{ id, rarity }]. Derived from role, traits, attributes and overall, so they change as the player does; p.sig is the award Signature, which replaces the 70+ third card (max 3). */
 export function playerCards(p) {
   const ov = overall(p), first = ROLE_CARDS[p.role][hash(p.id) % 2];
   const roleOk = id => { const locks = cardRoleLocks(id); return !locks || locks.includes(p.role); };
@@ -163,7 +163,7 @@ export function playerCards(p) {
   const rar = (isBest) => (ov >= 80 ? 'epic' : ov >= 70 ? (isBest ? 'epic' : 'rare') : ov >= 60 && isBest ? 'rare' : 'common');
   const out = [{ id: first, rarity: rar(false) }];
   if (second) out.push({ id: second, rarity: rar(true) });
-  if (ov >= 70 && third) out.push({ id: third, rarity: rar(false) });
+  if (ov >= 70 && third && !p.sig) out.push({ id: third, rarity: rar(false) });
   if (p.sig) out.push({ id: p.sig, rarity: 'signature' });
   return out;
 }

@@ -81,7 +81,7 @@ assert.deepEqual([fired[0].id, fired[0].pid, fired[0].side], ['first-claim', a.l
 const sp = W.players[W.teams[0].starters[0]], n0 = playerCards(sp).length;
 grantSignature(sp, 'pillar-of-the-split'); grantSignature(sp, 'finals-poise');
 assert.deepEqual(playerCards(sp).filter(c => c.rarity === 'signature'), [{ id: 'finals-poise', rarity: 'signature' }]);
-assert.equal(playerCards(sp).length, n0 + 1);
+assert.equal(playerCards(sp).length, Math.min(3, n0 + 1)); // the Signature takes the 70+ third slot
 delete sp.sig;
 for (const id of CARD_IDS.filter(id => CARDS[id].award)) {
   let n = 0;
