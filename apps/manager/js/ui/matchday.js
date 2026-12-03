@@ -3,7 +3,7 @@
 import { ROLES, CHAMPS, CHAMP_IDS, fmt } from '../data.js';
 import { DRAFT_ORDER, newDraft, turn, draftDone, applyDraft, aiChoice, effProf } from '../draft.js';
 import { runPayload } from '../fastsim.js';
-import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit } from '../career.js';
+import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint } from '../career.js';
 import { CARDS, LOADOUT, bestLoadout, loadoutError, costOf, cardView, triggerStatus } from '../cards.js';
 import { cardHTML } from './cards.js';
 import { state, go, save } from './state.js';
@@ -85,7 +85,8 @@ function renderDraft(app) {
   const myTurn = cur && cur[0] === us, mine = md.players[us], theirs = md.players[1 - us];
   if (!done && !myTurn) setTimeout(() => aiStep(app), 500);
   const steady = () => 0.5; // steady rng: the suggestion doesn't flicker between renders
-  const suggestion = myTurn ? aiChoice(d, us, mine, theirs, steady, draftPrefs(W, team(W, us ? md.red : md.blue))) : null;
+  const prefs = draftPrefs(W, team(W, us ? md.red : md.blue)), strat = userTeam(W).staff.strategy;
+  const suggestion = myTurn && strat ? strategyHint(d, us, mine, theirs, prefs, strat.rating, d.i + 7 * s.games.length) : null;
   if (myTurn && cur[1] === 'pick' && (md.slot == null || d.picks[us][md.slot])) md.slot = suggestion?.slot ?? d.picks[us].indexOf(null);
   const teams = [team(W, md.blue), team(W, md.red)];
   const used = side => s.games.map(gid => W.games.find(g => g.id === gid)).filter(Boolean).map((g, i) => { const tid = side ? md.red : md.blue, sd = g.blue === tid ? 0 : 1; return `<div class="used"><span class="caps">G${i + 1}</span>${g.picks[sd].map(id => champSprite(id, 28)).join('')}<span class="f ${g.winner === tid ? 'w' : 'l'}">${g.winner === tid ? 'W' : 'L'}</span></div>`; }).join('');
@@ -100,7 +101,7 @@ function renderDraft(app) {
   const talk = md.talk ? `<div class="small">${md.talk.map(r => `${esc(r.name)} <b class="${r.d > 0 ? 'good' : r.d < 0 ? 'bad' : ''}">${r.mood}</b>`).join(' · ')}</div>`
     : `<div class="row wrap"><span class="caps">Team talk</span>${Object.entries(TALKS).map(([k, l]) => `<button class="btn btn-ghost" data-talk="${k}">${l}</button>`).join('')}</div>`;
   const analyst = done ? `Draft complete. Click two of your slots to trade champions between players, then start.${isRivalry(W, s.a, s.b) ? ' <b class="bad">Rivalry game</b>: higher stakes, bigger mood swings.' : ''}${talk}` : !myTurn ? `${sideName(cur[0])} is ${cur[1] === 'ban' ? 'banning' : 'picking'}…`
-    : esc(suggestion.why);
+    : suggestion ? `Strategy coach: ${esc(suggestion.why)}` : 'No strategy coach: hire one for pick suggestions.';
   app.innerHTML = `<div class="draft">
     <header class="d-head"><div class="d-team">${crest(teams[0], 40)}<div><h2 class="disp xl">${esc(teams[0].name)}</h2><span class="blue caps">Blue side</span></div><div class="bans">${bans(0)}</div></div>
       <div class="d-mid"><span class="dim small">${seriesHeader(W, s)}</span><b class="disp score">${s.wins[md.blue]} – ${s.wins[md.red]}</b><span class="caps ${cur ? (cur[0] ? 'red' : 'blue') : ''}">${cur ? `${sideName(cur[0])} ${cur[1]}s · step ${d.i + 1} of ${DRAFT_ORDER.length}` : 'Draft complete'}</span>${myTurn ? `<b class="disp clock" id="clock">0:${String(md.clock).padStart(2, '0')}</b>` : ''}</div>
@@ -108,9 +109,9 @@ function renderDraft(app) {
     <div class="d-body">${col(0)}
       <section class="d-center">
         <div class="d-filters">${[['', 'All'], ...ROLES.map(r => [r, ROLE_SHORT[r]])].map(([r, l]) => `<button class="chip ${md.role === r ? 'on' : ''}" data-role="${r}">${l}</button>`).join('')}<button class="chip ${md.hide ? 'on' : ''}" id="hide">Hide unavailable · ${unavailable}</button><input type="search" id="q" placeholder="Search champions" value="${esc(md.q)}" aria-label="Search champions"></div>
-        <div class="d-legend small"><span class="gold">◆</span> Analyst pick · off-role champions play at 85% mastery</div>
+        <div class="d-legend small">${suggestion ? '<span class="gold">◆</span> Strategy coach pick · ' : ''} off-role champions play at 85% mastery</div>
         <div class="d-grid">${list.map(id => { const why = lockReason(d, id), by = [0, 1].find(sd => d.picks[sd].includes(id)); return `<button class="d-tile ${why ? 'locked' : ''} ${id === selId ? 'sel' : ''} ${d.bans.flat().includes(id) ? 'banned' : ''}" data-champ="${id}" ${why ? `title="${esc(why)}" aria-disabled="true"` : `title="${esc(CHAMPS[id].name)} · ${CHAMPS[id].cls}"`}>${champSprite(id, 64)}${by != null ? `<span class="d-by ${by ? 'red' : 'blue'}">${by ? 'RED' : 'BLUE'}</span>` : ''}${suggestion?.id === id ? '<span class="d-ana">◆</span>' : ''}<span class="small">${esc(CHAMPS[id].name)}</span></button>`; }).join('') || empty('No champions match')}</div>
-        <div class="d-analyst"><b class="gold">Analyst:</b> ${analyst}</div>
+        <div class="d-analyst"><b class="gold">${suggestion || !myTurn ? 'Analyst' : 'Staff'}:</b> ${analyst}</div>
         <div class="d-detail">${selC ? `${champSprite(selId, 72)}<div><h2 class="disp xl">${esc(selC.name)}</h2><span class="dim">${selC.cls} · ${selC.roles.join('/')}${slotP && cur?.[1] === 'pick' ? ` · for ${esc(slotP.name)}` : ''}</span>
           <div class="row"><span><span class="caps">Mastery</span><b>${slotP ? MASTERY(effProf(slotP, md.slot, selId)) : '–'}</b></span>${mod ? `<span class="pill">Patch ${Object.entries(mod).map(([k, v]) => `${{ hp: 'HP', atk: 'ATK', cd: 'CD' }[k]} ${v > 0 ? '+' : ''}${Math.round(v * 100)}%`).join(' ')}</span>` : ''}</div></div>` : ''}
           <span class="sp"></span>${done ? '<button class="btn btn-blue btn-lg" id="start">Start game ▸</button>' : myTurn ? `<button class="btn btn-blue btn-lg" id="lock" ${selId ? '' : 'disabled'}>${cur[1] === 'ban' ? 'Ban' : 'Lock in'}</button>` : ''}</div>
@@ -154,6 +155,8 @@ function aiStep(app) {
 function intel(W, t) {
   const r = scoutReport(W, t);
   return `<div class="d-comp small"><span class="caps">Scouting</span><div>Form <b>${r.form || '–'}</b> · plan <b>${esc(r.plan)}</b> · chemistry <b>${r.chem}</b></div>
+    ${r.coach ? `<div>Coach <b>${esc(r.coach.name)}</b> · ${r.coach.style.draft} drafts, ${r.coach.style.cards.risk} cards${r.tags ? ` · likes ${r.tags.join(', ')}` : ''}</div>` : ''}
+    ${r.bans.length ? `<div>Likely bans ${r.bans.map(id => esc(CHAMPS[id].name)).join(', ')}</div>` : ''}
     ${!W.classic ? `<div>Resting cards ${Object.entries(restOf(t)).map(([k, n]) => `${esc(CARDS[k.split(':')[1]]?.name ?? k.split(':')[1])} (${n})`).join(', ') || 'none'}</div>` : ''}
     ${r.recent.length ? `<div>Recent picks ${r.recent.map(x => `${esc(CHAMPS[x.id].name)}×${x.n}`).join(', ')}</div>` : ''}
     ${r.known ? r.players.map(p => `<div>${ROLE_SHORT[p.role]} ${esc(p.name)}: ${p.comfort.map(c => esc(CHAMPS[c].name)).join(', ') || '–'}</div>`).join('') : '<div class="dim">Comfort picks unknown. Scrim them, or build a level-4 analytics room.</div>'}</div>`;

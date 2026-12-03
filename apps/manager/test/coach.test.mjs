@@ -1,6 +1,6 @@
 // Run: npx tsx apps/manager/test/coach.test.mjs — head coach styles, AI plan from coach, v7 -> v8 migration.
 import assert from 'node:assert/strict';
-import { createWorld, newSeason, userTeam, setUserTeam, coachStyle, styleScale, planKeyOf, headOf, draftWeights, draftPrefs, moraleRules, peopleWeekly, teamTalk, teamPlayers, PLAN_KEYS, DRAFT_STYLES, RISKS, MENTAL, STYLE_TAGS } from '../js/career.js';
+import { createWorld, newSeason, userTeam, setUserTeam, coachStyle, styleScale, planKeyOf, headOf, draftWeights, draftPrefs, moraleRules, peopleWeekly, scoutReport, strategyHint, teamTalk, teamPlayers, PLAN_KEYS, DRAFT_STYLES, RISKS, MENTAL, STYLE_TAGS } from '../js/career.js';
 import { PLAN_PRESETS, CHAMPS, CHAMP_IDS, ROLES } from '../js/data.js';
 import { seriesDone } from '../js/calendar.js';
 import { newDraft, aiChoice, applyDraft } from '../js/draft.js';
@@ -116,13 +116,38 @@ assert.equal(starter().morale, 45);
 
 // Motivator drift after a series loss: toward 75, never past, only after a loss week.
 setMental(TA, 'motivator'); starter().morale = 60;
-lose(TA); const after = starter().morale; peopleWeekly(W);
+const weekly = () => { const r = Math.random; Math.random = () => 0.5; try { peopleWeekly(W); } finally { Math.random = r; } }; // no random clashes
+lose(TA); const after = starter().morale; weekly();
 assert.ok(Math.abs(starter().morale - after - 2) < 1e-9, `${after} -> ${starter().morale}`);
-peopleWeekly(W); assert.ok(Math.abs(starter().morale - after - 2) < 1e-9); // no loss since: no drift
-starter().morale = 74; TA.lostWeek = true; peopleWeekly(W); assert.equal(starter().morale, 75);
-starter().morale = 90; TA.lostWeek = true; peopleWeekly(W); assert.equal(starter().morale, 90);
+weekly(); assert.ok(Math.abs(starter().morale - after - 2) < 1e-9); // no loss since: no drift
+starter().morale = 74; TA.lostWeek = true; weekly(); assert.equal(starter().morale, 75);
+starter().morale = 90; TA.lostWeek = true; weekly(); assert.equal(starter().morale, 90);
 
 // Disciplinarian demand talk: +3 over neutral for the same player.
 const talk = m => { setMental(TA, m); if (!m) delete TA.staff.head.style.mental; const r = Math.random; Math.random = () => 0.5; try { return teamTalk(W, TA, 'demand').find(x => x.name === starter().name).d; } finally { Math.random = r; } };
 assert.equal(talk('disciplinarian') - talk(undefined), 3);
+
+// Scouting report: coach style, two distinct likely bans, tags only with a good analyst.
+const UT = userTeam(W), OT = W.teams.find(t => t.id !== UT.id);
+UT.staff.analyst = { ...(UT.staff.analyst ?? {}), rating: 8 };
+let rep = scoutReport(W, OT);
+assert.equal(rep.coach.style.draft, OT.staff.head.style.draft); assert.equal(rep.coach.name, OT.staff.head.name);
+assert.equal(rep.bans.length, 2); assert.notEqual(rep.bans[0], rep.bans[1]); rep.bans.forEach(b => assert.ok(CHAMPS[b]));
+assert.deepEqual(rep.bans, scoutReport(W, OT).bans);
+assert.equal(rep.tags, undefined);
+UT.staff.analyst.rating = 12; rep = scoutReport(W, OT);
+assert.deepEqual(rep.tags, OT.staff.head.style.cards.tags);
+const headless = { ...OT, staff: { ...OT.staff, head: null } };
+assert.equal(scoutReport(W, headless).coach, null);
+
+// Strategy hint: none without a strategy coach; rating 20 always the best pick; low rating sometimes the second best.
+{
+  const us = UT.starters.map(id => W.players[id]), them = OT.starters.map(id => W.players[id]), pf = draftPrefs(W, UT), steady = () => 0.5;
+  const d = newDraft(); const best = aiChoice(d, 0, us, them, steady, pf);
+  assert.equal(strategyHint(d, 0, us, them, pf, undefined), null);
+  for (let i = 0; i < 20; i++) assert.equal(strategyHint({ ...d, i: 0 }, 0, us, them, pf, 20, i).id, best.id);
+  const ids = new Set(Array.from({ length: 60 }, (_, i) => strategyHint(d, 0, us, them, pf, 3, i).id));
+  assert.equal(ids.size, 2); assert.ok(ids.has(best.id));
+  assert.deepEqual(strategyHint(d, 0, us, them, pf, 3, 5), strategyHint(d, 0, us, them, pf, 3, 5));
+}
 console.log('coach.test OK');

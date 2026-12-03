@@ -1,5 +1,6 @@
 // Head coach identity: a deterministic style per coach id that defines a club's plan, draft and card habits.
 import { PLAN_PRESETS, clonePlan, clamp } from './data.js';
+import { aiChoice } from './draft.js';
 
 export const PLAN_KEYS = ['standard', 'early', 'scale', 'split', 'objective'];
 export const DRAFT_STYLES = ['comfort', 'meta', 'counter', 'wildcard'];
@@ -95,4 +96,14 @@ export function migrateV7(W) {
   for (const c of staff) if (c && !c.style) c.style = coachStyle(c.id);
   for (const t of W.teams) if (t.id !== W.userTeamId && headOf(t)) t.plan = clonePlan(PLAN_PRESETS[headOf(t).style.plan]);
   return { ...W, v: 8 };
+}
+
+// Strategy coach hint: the best aiChoice with probability styleScale(rating), else the second best (best treated as banned).
+// rating undefined (no strategy coach) -> null. seed makes the roll stable across re-renders.
+export function strategyHint(d, side, mine, theirs, prefs, rating, seed = d.i) {
+  if (rating == null) return null;
+  const steady = () => 0.5, best = aiChoice(d, side, mine, theirs, steady, prefs);
+  const roll = (Math.imul(seed + 1, 2654435761) >>> 0) / 2 ** 32;
+  if (roll < styleScale(rating)) return best;
+  return aiChoice({ ...d, bans: [[...d.bans[0], best.id], d.bans[1]] }, side, mine, theirs, steady, prefs);
 }

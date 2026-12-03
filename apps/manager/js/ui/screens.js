@@ -109,6 +109,7 @@ function playerPanel(W, p, u) {
     <div class="pad-s"><h4 class="caps">Traits</h4><div class="chips">${p.traits.map(t => `<span class="chip">${esc(t)}</span>`).join('') || '<span class="dim">None</span>'}</div>
     <h4 class="caps mt">Champion pool · mastery</h4><div class="pool">${top.map(id => `<div>${champSprite(id, 44)}<span class="small">${CHAMPS[id].name}</span><b class="${MASTERY(p.prof[id]) === 'S' ? 'gold' : ''}">${MASTERY(p.prof[id])}</b></div>`).join('')}</div>
     <h4 class="caps mt">Development</h4><p>Overall <b>${overall(p)}</b> · potential <b>${p.potential}</b> · focus <b>${p.focus ? (ATTR_LABEL[p.focus] ?? CHAMPS[p.focus]?.name) : 'none'}</b> · professionalism ${p.professionalism}/20</p>
+    ${p.growth?.length ? `<p>Last ${p.growth.length} weeks ${p.growth.map(g => `<b class="${g.delta > 0 ? 'good' : g.delta < 0 ? 'bad' : 'dim'}">${g.delta > 0 ? '+' : ''}${g.delta}</b>${g.dev ? `<span class="dim small"> (${g.dev} dev)</span>` : ''}`).join(' · ')}</p>` : ''}
     <p>Comfort pool <b>${comfortPool(p).length}</b> champions at A or S${comfortPool(p).length ? ` <span class="dim small">(${comfortPool(p).map(id => CHAMPS[id].name).join(', ')})</span>` : ''} · meta fit <b class="${metaFit(W, p) > 0.05 ? 'good' : metaFit(W, p) < -0.05 ? 'bad' : ''}">${metaFit(W, p) > 0.05 ? 'strong' : metaFit(W, p) < -0.05 ? 'weak' : 'neutral'}</b> on patch ${esc(W.patch?.id ?? '')}</p>${peopleLine(W, p, u)}</div></section>`;
 }
 
