@@ -3,7 +3,7 @@
 // and Node tests can run inline.
 import { ROLES, ATTRS, REGIONS, REGION_INFO, EVENTS, clamp } from './data.js';
 import { autoDraft, effProf } from './draft.js';
-import { draftWeights, headOf } from './coach.js';
+import { draftWeights, headOf, moraleRules } from './coach.js';
 import {
   START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE,
 } from './world.js';
@@ -335,7 +335,7 @@ export function recordGame(W, s, sum, blue, red, draft) {
   return g;
 }
 
-function seriesDone(W, s, winner) {
+export function seriesDone(W, s, winner) {
   s.winner = winner;
   const loser = winner === s.a ? s.b : s.a, c = W.comps[s.comp];
   c.left--;
@@ -349,8 +349,9 @@ function seriesDone(W, s, winner) {
   }
   const swing = isRivalry(W, s.a, s.b) ? 2 : 1; // rival games: double the morale swing
   for (const id of [winner, loser]) {
-    const ps = teamPlayers(W, team(W, id)), lead = id === loser && ps.some(p => has(p, 'leader')) ? 0.5 : 1; // a leader softens a loss
-    for (const p of ps) p.morale = clamp(p.morale + (id === winner ? 3 : -3 * lead) * swing * (has(p, 'volatile') ? 1.5 : 1), 20, 100);
+    const t = team(W, id), m = moraleRules(t), ps = teamPlayers(W, t), lead = id === loser && ps.some(p => has(p, 'leader')) ? 0.5 : 1; // a leader softens a loss
+    if (id === loser) t.lostWeek = true;
+    for (const p of ps) p.morale = clamp(p.morale + (id === winner ? 3 * m.win : -3 * lead * m.loss) * swing * (has(p, 'volatile') ? 1.5 : 1), m.lo, m.hi);
   }
   newsSeries(W, s, winner, isRivalry(W, s.a, s.b));
   if (s.match === 'GF' || s.match === 'F') addRivalry(W, s.a, s.b, 2);

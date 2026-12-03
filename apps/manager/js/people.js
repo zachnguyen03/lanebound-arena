@@ -2,6 +2,7 @@
 // rivalries, and player conversations in the inbox (messages with choices).
 import { userTeam, mail, clamp, overall, teamPlayers, pick, rand } from './world.js';
 import { newsBrokenPromise } from './news.js';
+import { moraleRules } from './coach.js';
 
 // ---------- Personalities (hidden until scouted or after 60 days at the club) ----------
 export const PERSONAS = {
@@ -69,16 +70,18 @@ export function addPromises(W, p, promises = []) {
 export function peopleWeekly(W) {
   const u = userTeam(W), met = [];
   for (const t of W.teams) {
+    const mr = moraleRules(t), lost = t.lostWeek; t.lostWeek = false;
     for (const id of t.academy) if (W.players[id]) ensurePeople(W, W.players[id]);
     for (const p of teamPlayers(W, t)) {
       ensurePeople(W, p);
       const starter = t.starters.includes(p.id), st = statusOf(W, t, p);
       p.benchWeeks = starter ? 0 : (p.benchWeeks ?? 0) + 1;
+      if (lost && mr.drift && p.morale < 75) p.morale = clamp(p.morale + mr.drift, mr.lo, Math.min(75, mr.hi)); // motivator: bounce back toward 75
       if (!starter && (st === 'star' || st === 'starter')) p.morale = clamp(p.morale - (has(p, 'ambitious') ? 2 : has(p, 'loyal') ? 0.5 : 1), 20, 100);
       if (t !== u) continue;
       // Broken "you will start" promise after 4 weeks on the bench.
       const pr = (p.promises ?? []).find(x => x.kind === 'start' && !x.broken);
-      if (pr && p.benchWeeks >= 4) {
+      if (pr && p.benchWeeks >= 4 + mr.grace) {
         pr.broken = true; newsBrokenPromise(W, p, t); p.morale = clamp(p.morale - 15, 20, 100); p.wantsOut = true;
         for (const o of t.starters) if (t.chem) t.chem[key(p.id, o)] = clamp((t.chem[key(p.id, o)] ?? 50) - 8, 0, 100);
         mail(W, `${p.name} feels betrayed`, `You promised ${p.name} a starting spot. After four weeks on the bench, they want to leave.`, 'squad', { choices: [{ label: 'Put them back in the lineup', act: 'start', pid: p.id }, { label: 'Transfer-list them', act: 'list', pid: p.id }] });
@@ -131,6 +134,7 @@ export function teamTalk(W, t, kind, diff = 0) {
     ensurePeople(W, p);
     let d = kind === 'calm' ? (diff < 0 ? 4 : 2) : kind === 'motivate' ? (diff < 0 ? 6 : diff > 0 ? 1 : 4) : (diff > 0 ? -4 : 3);
     if (kind === 'demand') d += has(p, 'ambitious') || has(p, 'leader') ? 4 : has(p, 'volatile') ? -6 : 0;
+    if (kind === 'demand') d += moraleRules(t).demand;
     if (kind === 'motivate' && has(p, 'lazy')) d -= 2;
     if (has(p, 'volatile')) d *= 1.5;
     d = Math.round(d + rand(-1.5, 1.5));

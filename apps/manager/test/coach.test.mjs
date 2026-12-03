@@ -1,7 +1,8 @@
 // Run: npx tsx apps/manager/test/coach.test.mjs — head coach styles, AI plan from coach, v7 -> v8 migration.
 import assert from 'node:assert/strict';
-import { createWorld, newSeason, userTeam, setUserTeam, coachStyle, styleScale, planKeyOf, headOf, draftWeights, draftPrefs, PLAN_KEYS, DRAFT_STYLES, RISKS, MENTAL, STYLE_TAGS } from '../js/career.js';
+import { createWorld, newSeason, userTeam, setUserTeam, coachStyle, styleScale, planKeyOf, headOf, draftWeights, draftPrefs, moraleRules, peopleWeekly, teamTalk, teamPlayers, PLAN_KEYS, DRAFT_STYLES, RISKS, MENTAL, STYLE_TAGS } from '../js/career.js';
 import { PLAN_PRESETS, CHAMPS, CHAMP_IDS, ROLES } from '../js/data.js';
+import { seriesDone } from '../js/calendar.js';
 import { newDraft, aiChoice, applyDraft } from '../js/draft.js';
 import { bestLoadout, cardValue, CARD_STATS } from '../js/cards.js';
 import { migrate } from '../js/ui/store.js';
@@ -94,4 +95,34 @@ assert.ok(ids(bestLoadout(cpool, [], PLAN_PRESETS.scale, sty('safe'))).includes(
 assert.equal(cardValue(cpool[0], PLAN_PRESETS.scale, sty('safe')), -Infinity);
 assert.deepEqual(ids(bestLoadout(cpool, [], PLAN_PRESETS.scale)), ids(bestLoadout(cpool, [], PLAN_PRESETS.scale, undefined)));
 assert.equal(cardValue(cpool[2], PLAN_PRESETS.scale), cardValue(cpool[2], PLAN_PRESETS.scale, undefined));
+// Mental style and morale: loss swing from 70, non-volatile non-leader players, no rivalry.
+W.rivals = {};
+const [TA, TB] = [W.teams[0], W.teams[1]];
+const calm = t => { for (const p of teamPlayers(W, t)) p.persona = ['loyal']; };
+const setMental = (t, m, r = 20) => { t.staff.head.style.mental = m; t.staff.head.rating = r; t.lostWeek = false; for (const p of teamPlayers(W, t)) p.morale = 70; };
+const lose = t => { const o = t === TA ? TB : TA, c = Object.values(W.comps).find(c => c.kind === 'league'); const sr = { id: 'x', comp: c.key, a: t.id, b: o.id, games: [], wins: {}, bestOf: 3 }; seriesDone(W, sr, o.id); };
+calm(TA); calm(TB);
+const starter = () => W.players[TA.starters[0]];
+for (const [m, d] of [['motivator', -1.5], ['disciplinarian', -4.5], ['players', -1.8], [undefined, -3]]) {
+  setMental(TA, m); setMental(TB, undefined);
+  if (!m) delete TA.staff.head.style.mental;
+  lose(TA);
+  assert.ok(Math.abs(starter().morale - 70 - d) < 1e-9, `${m}: ${starter().morale}`);
+}
+assert.deepEqual(moraleRules({ staff: {} }), { win: 1, loss: 1, lo: 20, hi: 100, demand: 0, drift: 0, grace: 0 });
+setMental(TA, 'players'); starter().morale = 50;
+for (let i = 0; i < 10; i++) lose(TA);
+assert.equal(starter().morale, 45);
+
+// Motivator drift after a series loss: toward 75, never past, only after a loss week.
+setMental(TA, 'motivator'); starter().morale = 60;
+lose(TA); const after = starter().morale; peopleWeekly(W);
+assert.ok(Math.abs(starter().morale - after - 2) < 1e-9, `${after} -> ${starter().morale}`);
+peopleWeekly(W); assert.ok(Math.abs(starter().morale - after - 2) < 1e-9); // no loss since: no drift
+starter().morale = 74; TA.lostWeek = true; peopleWeekly(W); assert.equal(starter().morale, 75);
+starter().morale = 90; TA.lostWeek = true; peopleWeekly(W); assert.equal(starter().morale, 90);
+
+// Disciplinarian demand talk: +3 over neutral for the same player.
+const talk = m => { setMental(TA, m); if (!m) delete TA.staff.head.style.mental; const r = Math.random; Math.random = () => 0.5; try { return teamTalk(W, TA, 'demand').find(x => x.name === starter().name).d; } finally { Math.random = r; } };
+assert.equal(talk('disciplinarian') - talk(undefined), 3);
 console.log('coach.test OK');

@@ -39,6 +39,17 @@ export function draftWeights(t) {
   return w;
 }
 
+/** Morale rules from the head coach's mental style: series swing multipliers, morale [lo, hi], demand-talk bonus, weekly drift after a series loss, promise grace weeks. */
+export function moraleRules(t) {
+  const head = headOf(t), k = styleScale(head?.rating ?? 6), r = { win: 1, loss: 1, lo: 20, hi: 100, demand: 0, drift: 0, grace: 0 };
+  switch (head?.style?.mental) {
+    case 'motivator': r.loss = 1 - 0.5 * k; r.drift = 2 * k; break;
+    case 'disciplinarian': r.win = r.loss = 1 + 0.5 * k; r.demand = 3 * k; break;
+    case 'players': r.win = r.loss = 1 - 0.4 * k; r.lo = 45; r.hi = 85; r.grace = 1; break;
+  }
+  return r;
+}
+
 /** v7 -> v8: give every coach a style and point AI plans at their head coach's style. The user's plan is untouched. */
 export function migrateV7(W) {
   const staff = [...W.teams.flatMap(t => Object.values(t.staff ?? {})), ...(W.staffPool?.list ?? [])];
