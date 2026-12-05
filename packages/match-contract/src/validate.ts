@@ -207,6 +207,9 @@ function readScoreParts(value: unknown, key: string): { kills: number; ticks: nu
 function readStats(value: unknown, index: number): PlayerMatchStats {
   if (!isRecord(value)) fail(`players[${index}]`);
   const denies = value.claim_denies === undefined ? 0 : reqInt(value, "claim_denies");
+  const rating = reqNum(value, "rating");
+  if (rating < 1 || rating > 10) fail(`players[${index}].rating must be between 1 and 10`);
+  const z = reqNum(value, "z");
   return {
     player_id: reqString(value, "player_id"),
     slot: readSlot(value.slot, `players[${index}].slot`),
@@ -221,8 +224,8 @@ function readStats(value: unknown, index: number): PlayerMatchStats {
     orbs: reqInt(value, "orbs"),
     peels: reqInt(value, "peels"),
     claim_denies: denies,
-    rating: reqNum(value, "rating"),
-    z: reqNum(value, "z"),
+    rating,
+    z,
   };
 }
 

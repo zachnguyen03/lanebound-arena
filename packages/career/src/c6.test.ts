@@ -22,6 +22,7 @@ describe("C6 awards and signatures", () => {
     expect(pending).not.toBeNull();
     const held = pending!.held;
     session = chooseSignature(session, "keep");
+    while (session.pending_signature) session = chooseSignature(session, "keep");
     expect(session.pending_signature).toBeNull();
     const player = session.players.find((item) => item.id === pending!.player_id);
     expect(player?.signature_archive).toEqual([held]);

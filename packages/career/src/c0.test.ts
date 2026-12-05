@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { sha256Hex, validateMatchResult } from "@lanebound/match-contract";
+import { rateMatchPlayer, sha256Hex, validateMatchResult } from "@lanebound/match-contract";
 import type { ContractPlayer, MatchConfig, SeriesContext } from "@lanebound/match-contract";
 import { generateFakeMatch, SUDDEN_DEATH_SCORES } from "./fake.js";
+import { FAKE_RATING_OPTIONS } from "./rating.js";
 import { sideBase, tacticEdge, teamStrength, winProbabilityBlue } from "./strength.js";
 import { OPENING_WORLD_SHA256, openingWorld, selectStarters, STANDIN_LABEL } from "./world.js";
 import dump from "../data/opening-world-20261123.json";
@@ -89,6 +90,53 @@ describe("C0 fake runner and stand-in world", () => {
       expect(result.duration_s).toBeGreaterThan(240);
       expect(result.duration_s).toBeLessThanOrEqual(270);
     }
+  });
+
+  it("derives fake ratings from the generated box score instead of z", () => {
+    const { context, config } = pair(29);
+    const result = generateFakeMatch(context, config);
+    for (const player of result.players) {
+      const teamDamage = result.players
+        .filter((other) => other.side === player.side)
+        .reduce((sum, other) => sum + other.dmg, 0);
+      const expected = rateMatchPlayer(
+        {
+          role: player.slot,
+          k: player.k,
+          d: player.d,
+          a: player.a,
+          dmg: player.dmg,
+          heal: player.heals,
+          obj: player.zone_seconds,
+          deny: player.claim_denies ?? 0,
+          won: player.side === result.winner,
+          team_damage_total: teamDamage,
+        },
+        FAKE_RATING_OPTIONS,
+      );
+      expect(player.rating).toBe(expected.rating);
+      expect(player.rating).toBeGreaterThanOrEqual(3);
+      expect(player.rating).toBeLessThanOrEqual(10);
+    }
+
+    const base = {
+      role: "adc" as const,
+      k: 1,
+      d: 1,
+      a: 1,
+      dmg: 10000,
+      heal: 450,
+      obj: 15,
+      deny: 0,
+      won: true,
+      team_damage_total: 35500,
+    };
+    const strong = rateMatchPlayer(
+      { ...base, k: 4, d: 0, a: 4, dmg: 15000, obj: 30 },
+      FAKE_RATING_OPTIONS,
+    );
+    const weak = rateMatchPlayer({ ...base, k: 0, d: 4, a: 0, dmg: 5000 }, FAKE_RATING_OPTIONS);
+    expect(strong.rating).toBeGreaterThan(weak.rating);
   });
 
   it("applies the C-R-3 strength formula and no +1.2 human edge", () => {

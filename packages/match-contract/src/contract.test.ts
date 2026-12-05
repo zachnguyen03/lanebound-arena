@@ -125,4 +125,26 @@ describe("career-match/1", () => {
     expect(validateSeriesContext(context).source).toBe("fake");
     expect(() => validateSeriesContext({ ...context, contract_version: "career-match/2" })).toThrow();
   });
+
+  it("requires player ratings to stay between 1 and 10", () => {
+    const { context, config } = sample();
+    const raw = structuredClone(generateFakeMatch(context, config));
+    const setRating = (rating: number) => {
+      const changed = structuredClone(raw);
+      changed.players[0]!.rating = rating;
+      changed.digest = fakeDigest(changed);
+      return changed;
+    };
+    expect(validateMatchResult(setRating(1)).players[0]!.rating).toBe(1);
+    expect(validateMatchResult(setRating(10)).players[0]!.rating).toBe(10);
+    expect(() => validateMatchResult(setRating(0.9))).toThrow(/rating must be between 1 and 10/);
+    expect(() => validateMatchResult(setRating(10.1))).toThrow(/rating must be between 1 and 10/);
+  });
+
+  it("requires z to be finite", () => {
+    const { context, config } = sample();
+    const raw = structuredClone(generateFakeMatch(context, config));
+    raw.players[0]!.z = Number.NaN;
+    expect(() => validateMatchResult(raw)).toThrow(/z must be a finite number/);
+  });
 });

@@ -2,6 +2,14 @@ export { canonicalString, canonicalize } from "./canonical.js";
 export { FAKE_CONSTANTS_HASH, assertAcceptableSimReplay, fakeConstantsHash, fakeDigest, isFakeDigest } from "./digest.js";
 export { sha256Hex } from "./sha256.js";
 export {
+  rateMatchPlayer,
+  type RatingInput,
+  type RatingOptions,
+  type RatingResult,
+  type RatingRoleMeans,
+  type RatingWeights,
+} from "./rating.js";
+export {
   CAREER_MATCH_VERSION,
   COMP_ARCHETYPES,
   SLOTS,

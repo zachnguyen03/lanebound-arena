@@ -10,6 +10,7 @@ import type { CardSpec } from "@sim/cards";
 import type { Doctrine, RoleDuty, SideStrategy, StrategyRule } from "@sim/strategy";
 import { compFitScore, counterRelation, doctrineToPreset } from "@sim/strategy";
 import { RULE_BY_ID, defaultAiRules, doctrineOfPlan } from "./strategy.js";
+import { rateMatchPlayer, type RatingRoleMeans } from "../../../packages/match-contract/src/rating.js";
 
 const ROLES = ["Top", "Jungle", "Mid", "Carry", "Support"];
 const SLOTS = ["top", "jungle", "mid", "adc", "support"] as const;
@@ -200,7 +201,7 @@ export type Ev = { t: number; type: string; side: number; [k: string]: unknown }
 
 // Measured on the full engine, career config with milestones (npm run manager:refit, 2026-12-03, 3,000 games at gaps 0/4/8/16 + patched):
 // per-role per-minute means; obj = seconds on capture points. No game had a death without a killer.
-export const ROLE_MEANS: Record<string, { k: number; d: number; a: number; dmg: number; taken: number; heal: number; obj: number }> = {
+export const ROLE_MEANS: Record<string, RatingRoleMeans & { taken: number }> = {
   Top: { k: 0.827, d: 1.48, a: 2.347, dmg: 1713.9, taken: 2681.7, heal: 11.9, obj: 10.3 },
   Jungle: { k: 1.166, d: 1.512, a: 2.739, dmg: 2092.7, taken: 2522.1, heal: 60.9, obj: 18.2 },
   Mid: { k: 1.48, d: 1.401, a: 2.76, dmg: 2556.1, taken: 2028.5, heal: 26.2, obj: 15.9 },
@@ -242,42 +243,36 @@ export function classMeans(role: string, champ?: string): ClassMean {
   return { ...m, anc: 0.1, sd: 0.08, share: m.dmg / DMG_SUM, tshare: m.taken / TAKEN_SUM, kp: 0.62, scale: 1.1 };
 }
 
-/** 1-10 rating against the role/class baseline (CLASS_MEANS), so every role and champion class can be MVP:
- * duration-normalized K/D/A, kill participation, damage share, frontline soak, healing (for healers),
- * objective control, milestones (shutdowns + anchor time), plus the match result. */
+/** Centres each role's mean rating on 6 (re-centred after the milestones refit, 2026-12-03; check with test/fit.mjs run 0 ... ratings by slot). */
+const ROLE_ADJ: Record<string, number> = { Top: 0, Jungle: 0.01, Mid: 0.04, Carry: -0.01, Support: -0.02 };
+
+/** 1-10 unified rating via match-contract's rateMatchPlayer against ROLE_MEANS, so every role can be player of the game. */
 export function rate(players: Line[], winner: number, duration: number) {
   const mins = Math.max(1, duration / 60);
-  const teamDmg = [0, 0], teamTaken = [0, 0], teamKills = [0, 0];
-  for (const y of players) {
-    teamDmg[y.side]! += y.dmg;
-    teamTaken[y.side]! += y.taken;
-    teamKills[y.side]! += y.k;
-  }
-  let bestPid = players[0]?.pid ?? "", bestExact = -Infinity;
   for (const x of players) {
-    const m = classMeans(x.role, x.champ);
-    const td = teamDmg[x.side]! || 1, tt = teamTaken[x.side]! || 1, tk = teamKills[x.side]!;
-    x.share = +(x.dmg / td).toFixed(3);
-    const tshare = x.taken / tt;
-    const kp = tk > 0 ? Math.min(1, (x.k + x.a) / tk) : m.kp;
-    const tankW = m.tshare >= 0.22 ? 3.5 : 1.2;
-    const healTerm = m.heal > 20 ? (x.heal / mins - m.heal) / 450 : 0;
-    const raw =
-      (x.k / mins - m.k) * 0.65 +
-      (x.a / mins - m.a) * 0.25 -
-      (x.d / mins - m.d) * 0.70 +
-      (kp - m.kp) * 1.8 +
-      (x.share - m.share) * 5.0 +
-      (tshare - m.tshare) * tankW +
-      healTerm +
-      (x.obj / mins - m.obj) / 25 +
-      (x.sd - m.sd * mins) * 0.40 +
-      (x.anc / mins - m.anc) * 0.18;
-    const exact = clamp(6 + raw * m.scale + (x.side === winner ? 0.5 : -0.5), 1, 10);
-    x.rating = +exact.toFixed(1);
-    if (x.side === winner && exact > bestExact) { bestExact = exact; bestPid = x.pid; }
+    const team = players.filter((y) => y.side === x.side).reduce((n, y) => n + y.dmg, 0);
+    const rated = rateMatchPlayer(
+      {
+        role: x.role,
+        k: x.k,
+        d: x.d,
+        a: x.a,
+        dmg: x.dmg,
+        heal: x.heal,
+        obj: x.obj,
+        won: x.side === winner,
+        team_damage_total: team,
+      },
+      {
+        role_means: ROLE_MEANS,
+        role_adjustments: ROLE_ADJ,
+        duration_minutes: mins,
+      },
+    );
+    x.share = rated.share;
+    x.rating = rated.rating;
   }
-  return bestPid;
+  return players.filter((x) => x.side === winner).reduce((a, b) => (b.rating > a.rating ? b : a)).pid;
 }
 
 /** Convert a completed SimulateResult into the career match summary. */
