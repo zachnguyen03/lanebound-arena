@@ -41,4 +41,9 @@
 .watch-card b { display: block; font: 700 18px/1.1 var(--font-condensed); text-transform: uppercase; }
 .watch-card span { font-size: 12px; color: var(--color-dim); }
 @keyframes watch-card-in { from { opacity: 0; transform: translate(-50%, -8px); } }
-@media (prefers-reduced-motion: reduce) { .watch-card { animation: none; } }
+.watch-strat { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 7px 16px; background: rgba(11, 14, 20, .92); border: 2px solid var(--color-gold); max-width: 560px; animation: watch-card-in .2s ease-out; }
+.watch-strat.blue { border-color: var(--color-team-blue); } .watch-strat.red { border-color: var(--color-team-red); }
+.watch-strat.shout { box-shadow: 0 0 18px rgba(242, 193, 78, .35); }
+.watch-strat b { font: 700 17px/1.15 var(--font-condensed); text-transform: uppercase; letter-spacing: .04em; }
+.watch-strat span { font-size: 12px; color: var(--color-dim); }
+@media (prefers-reduced-motion: reduce) { .watch-card, .watch-strat { animation: none; } }

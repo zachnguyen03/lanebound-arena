@@ -250,3 +250,9 @@ a.bx-wrap:hover .bx{border-color:var(--c-text)}
 .cs-text{font-size:11px;line-height:1.35;color:var(--c-dim);display:flex;flex-direction:column;gap:4px;min-width:0} .cs-text p{margin:0} .cs-text b{color:var(--c-text);font:700 9px/1 var(--f-mono);text-transform:uppercase}
 .cs-foot{display:flex;align-items:center;gap:12px;border-top:1px solid var(--c-line);padding-top:12px}
 .post-cards{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;margin-top:12px}
+.rule-list{display:flex;flex-wrap:wrap;gap:6px}
+.rule-chip{text-align:left;font-size:12px}
+.l-matchup{padding:6px 8px;border:1px solid var(--c-line);background:var(--c-surface-2);border-radius:4px;line-height:1.4}
+.l-strat{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.l-strat .row{gap:6px;align-items:center}
+.btn-xs{padding:3px 8px;font-size:11px}

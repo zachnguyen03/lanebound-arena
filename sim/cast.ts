@@ -1647,7 +1647,7 @@ export function tickCasts(
     const paused = isTimeStopped(u.status);
 
     if (!paused) {
-      const dt = c.DT * (u.card?.cd ?? 1) * (u.milestone?.cd ?? 1);
+      const dt = c.DT * (u.card?.cd ?? 1) * (u.milestone?.cd ?? 1) * (u.strategy?.cd ?? 1);
       if (u.cd_q > 0) u.cd_q = Math.max(0, u.cd_q - dt);
       if (u.cd_w > 0) u.cd_w = Math.max(0, u.cd_w - dt);
       if (u.cd_r > 0) u.cd_r = Math.max(0, u.cd_r - dt);

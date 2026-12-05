@@ -12,6 +12,7 @@ import { TeamRail } from '@watch/components/TeamRail';
 import { KillBanner } from '@watch/components/KillBanner';
 import { cardView } from '../cards.js';
 import { cardArt } from './cards.js';
+import { DOCTRINES, SHOUTS } from '../strategy.js';
 import './watch.css';
 
 export const STAGE = { w: 1280, h: 572 };
@@ -32,7 +33,34 @@ function CardBanner({ fires, tick, config, names }) {
   );
 }
 
-function Stage({ assets, engine, tick, next, subTick, names, tags, players, fires, config }) {
+// Coach Strategy Call / Pivot banner: shown for 3.5 s after a strategy_shout or strategy_shift.
+function StrategyBanner({ stratEvents, tick, names }) {
+  const f = stratEvents.findLast(e => e.tick <= tick && e.tick > tick - 35);
+  if (!f) return null;
+  const sideName = names[f.team === 'blue' ? 0 : 1];
+  if (f.type === 'strategy_shout') {
+    const sh = SHOUTS[f.shout];
+    if (!sh) return null;
+    return (
+      <div className={`watch-strat ${f.team} shout`} role="status">
+        <span>{sideName} · Coach Shout ({sh.dur}s)</span>
+        <b>{sh.name}</b>
+        <span>{sh.effect}</span>
+      </div>
+    );
+  }
+  const doc = DOCTRINES[f.doctrine];
+  const srcLabel = f.source === 'live_pivot' ? 'Live pivot' : f.source === 'ai_adapt' ? 'Coach adaptation' : 'Auto-rule';
+  return (
+    <div className={`watch-strat ${f.team}`} role="status">
+      <span>{sideName} · {srcLabel}</span>
+      <b>{doc ? doc.name : f.doctrine}</b>
+      <span>{f.label ? f.label : (doc?.buffs ?? '')}</span>
+    </div>
+  );
+}
+
+function Stage({ assets, engine, tick, next, subTick, names, tags, players, fires, stratEvents, config }) {
   const state = engine.stateAt(tick);
   return (
     <div className="watch-stage relative bg-field" style={{ width: STAGE.w, height: STAGE.h }}>
@@ -47,43 +75,61 @@ function Stage({ assets, engine, tick, next, subTick, names, tags, players, fire
         <KillBanner events={engine.events} currentTick={tick} state={state} portraits={assets?.portraits} />
       </div>
       <CardBanner fires={fires} tick={tick} config={config} names={names} />
+      <StrategyBanner stratEvents={stratEvents} tick={tick} names={names} />
     </div>
   );
 }
 
 // Mounts the view in el. opts: { names: [blue, red], tags: [blue, red], speed, paused, startT, scale, onTick(t), onEnd() }.
-// Returns a controller: setSpeed(n) (0 pauses), seek(t), toEnd(), destroy(). t is in seconds.
+// Returns a controller: setSpeed(n) (0 pauses), seek(t), toEnd(), currentTick(), updateConfig(cfg), destroy(). t is in seconds.
 export function mountMatch(el, config, opts = {}) {
-  const events = simulate({ ...config, debug_pos: true }).events, fires = events.filter(e => e.type === 'card_fire');
-  const engine = new ReplayEngine(events, new Set([...CHAMP_ART, ...config.blue.picks, ...config.red.picks]));
-  const root = createRoot(el), players = { blue: config.blue.players.map(p => p.name), red: config.red.players.map(p => p.name) };
-  let assets = null, tick = Math.min(engine.maxTick, Math.round((opts.startT ?? 0) * 10)), speed = opts.paused ? 0 : (opts.speed ?? 1), acc = 0, last = null, raf = 0, ended = false;
+  let curConfig = config;
+  const build = cfg => {
+    const evs = simulate({ ...cfg, debug_pos: true }).events;
+    return {
+      events: evs,
+      fires: evs.filter(e => e.type === 'card_fire'),
+      stratEvents: evs.filter(e => e.type === 'strategy_shout' || e.type === 'strategy_shift'),
+      engine: new ReplayEngine(evs, new Set([...CHAMP_ART, ...cfg.blue.picks, ...cfg.red.picks])),
+    };
+  };
+  let sim = build(curConfig);
+  const root = createRoot(el), players = { blue: curConfig.blue.players.map(p => p.name), red: curConfig.red.players.map(p => p.name) };
+  let assets = null, tick = Math.min(sim.engine.maxTick, Math.round((opts.startT ?? 0) * 10)), speed = opts.paused ? 0 : (opts.speed ?? 1), acc = 0, last = null, raf = 0, ended = false;
   if (opts.scale && opts.scale !== 1) Object.assign(el.style, { width: `${STAGE.w * opts.scale}px`, height: `${STAGE.h * opts.scale}px`, overflow: 'hidden' });
   const subTick = () => (acc * speed) / 100;
   const draw = () => {
-    const playing = speed > 0 && tick < engine.maxTick;
+    const playing = speed > 0 && tick < sim.engine.maxTick;
     root.render(<div style={opts.scale ? { transform: `scale(${opts.scale})`, transformOrigin: 'top left' } : undefined}>
-      <Stage assets={assets} engine={engine} tick={tick} next={playing ? engine.stateAt(tick + 1) : null} subTick={playing ? subTick : undefined} names={opts.names ?? ['Blue', 'Red']} tags={opts.tags && { blue: opts.tags[0], red: opts.tags[1] }} players={players} fires={fires} config={config} />
+      <Stage assets={assets} engine={sim.engine} tick={tick} next={playing ? sim.engine.stateAt(tick + 1) : null} subTick={playing ? subTick : undefined} names={opts.names ?? ['Blue', 'Red']} tags={opts.tags && { blue: opts.tags[0], red: opts.tags[1] }} players={players} fires={sim.fires} stratEvents={sim.stratEvents} config={curConfig} />
     </div>);
     opts.onTick?.(tick / 10);
-    if (tick >= engine.maxTick && !ended) { ended = true; opts.onEnd?.(); }
+    if (tick >= sim.engine.maxTick && !ended) { ended = true; opts.onEnd?.(); }
   };
   const loop = ts => {
     if (!el.isConnected) return api.destroy();
-    if (speed > 0 && tick < engine.maxTick) {
+    if (speed > 0 && tick < sim.engine.maxTick) {
       acc += ts - (last ?? ts);
       const ms = 100 / speed; let n = 0;
       while (acc >= ms) { acc -= ms; n++; }
-      if (n) { tick = Math.min(engine.maxTick, tick + n); draw(); }
+      if (n) { tick = Math.min(sim.engine.maxTick, tick + n); draw(); }
     }
     last = ts;
     raf = requestAnimationFrame(loop);
   };
   const api = {
-    maxT: engine.maxTick / 10,
+    get maxT() { return sim.engine.maxTick / 10; },
+    currentTick() { return tick; },
     setSpeed(s) { speed = s; acc = 0; draw(); },
-    seek(t) { tick = Math.max(0, Math.min(engine.maxTick, Math.round(t * 10))); acc = 0; if (tick < engine.maxTick) ended = false; draw(); },
+    seek(t) { tick = Math.max(0, Math.min(sim.engine.maxTick, Math.round(t * 10))); acc = 0; if (tick < sim.engine.maxTick) ended = false; draw(); },
     toEnd() { api.seek(api.maxT); },
+    updateConfig(nextCfg) {
+      curConfig = nextCfg;
+      sim = build(curConfig);
+      tick = Math.min(tick, sim.engine.maxTick);
+      if (tick < sim.engine.maxTick) ended = false;
+      draw();
+    },
     destroy() { cancelAnimationFrame(raf); setTimeout(() => root.unmount()); },
   };
   (assetsP ??= loadWatchAssets()).then(a => { assets = a; if (el.isConnected) draw(); }).catch(e => console.warn('Arena art failed to load', e));

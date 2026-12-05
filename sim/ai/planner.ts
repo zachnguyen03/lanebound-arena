@@ -10,6 +10,7 @@ import type { Constants } from "../constants.js";
 import { inOwnSanctuary } from "../map.js";
 import { pitOpensIn } from "../objectives.js";
 import { isBanished } from "../status.js";
+import { activeRoleDuty } from "../strategy.js";
 import type { MatchState, Team, UnitId, UnitState } from "../types.js";
 
 export type TacticPreset = "hold_the_pit" | "hunt" | "starve";
@@ -311,10 +312,14 @@ function objectivePlan(state: MatchState, u: UnitState, tactic: TacticPreset, si
   } else {
     home = POINT_HOME[tactic][u.slot];
   }
+  // Strategy per-role duty override (or live shout override).
+  const duty = activeRoleDuty(state, u);
+  if (duty === "roam") home = undefined;
+  else if (duty === "north" || duty === "centre" || duty === "south") home = duty;
   if (live.length === 0) return null;
-  // Hunt chasers (no home point): with no enemy close, take a point we do not
+  // Hunt chasers or explicit "roam" duty (no home point): with no enemy close, take a point we do not
   // own (enemy-held first) so the enemy has to come to us.
-  if (!home && mode === "points" && tactic === "hunt" && !sideOnly) {
+  if (!home && mode === "points" && (tactic === "hunt" || duty === "roam") && !sideOnly) {
     const take = live
       .filter((x) => x.owner !== u.team)
       .sort(

@@ -83,7 +83,7 @@ export function tickObjectives(
     for (const p of points) Object.assign(p, { owner: null, bar_blue: 0, bar_red: 0, paid: false });
     return false;
   }
-  const capRate = (t: Team) => state.cards?.team[t].cap ?? 1;
+  const capRate = (t: Team) => (state.cards?.team[t].cap ?? 1) * (state.strategy?.team[t].cap ?? 1);
   for (const p of points) {
     if (!pointLive(p, mode, state.t)) continue;
     const b = presence(state.units, p, "blue");
@@ -95,9 +95,9 @@ export function tickObjectives(
       if (p.owner !== "red") p.bar_red += capRate("red");
       p.bar_blue = Math.max(0, p.bar_blue - 1);
     } else if (b > 0 && r > 0) {
-      // Contested: frozen, unless a card lets a side capture through it.
-      if (state.cards?.team.blue.contest && p.owner !== "blue") p.bar_blue += capRate("blue");
-      if (state.cards?.team.red.contest && p.owner !== "red") p.bar_red += capRate("red");
+      // Contested: frozen, unless a card or strategy shout lets a side capture through it.
+      if ((state.cards?.team.blue.contest || state.strategy?.team.blue.contest) && p.owner !== "blue") p.bar_blue += capRate("blue");
+      if ((state.cards?.team.red.contest || state.strategy?.team.red.contest) && p.owner !== "red") p.bar_red += capRate("red");
     } else if (b === 0 && r === 0) {
       p.bar_blue = Math.max(0, p.bar_blue - 1);
       p.bar_red = Math.max(0, p.bar_red - 1);

@@ -116,13 +116,16 @@ export const overall = (p, role = p.role) => Math.round(ATTRS.reduce((n, k) => n
 // preset: hold_the_pit (group on the centre point), hunt (chase fights, take enemy points), starve (spread over the points, avoid fights).
 // posture: aggressive | balanced | defensive (team Aggression can shift it one step). focus: auto or an enemy role. protect: peel for the carry.
 export const PLAN_PRESETS = {
-  standard: { name: 'Standard', preset: 'hold_the_pit', posture: 'balanced', focus: 'auto', protect: true },
-  early: { name: 'Early aggression', preset: 'hunt', posture: 'aggressive', focus: 'auto', protect: false },
-  scale: { name: 'Scale and teamfight', preset: 'hold_the_pit', posture: 'defensive', focus: 'Carry', protect: true },
-  split: { name: 'Split map', preset: 'starve', posture: 'balanced', focus: 'auto', protect: true },
-  objective: { name: 'Objective control', preset: 'starve', posture: 'defensive', focus: 'auto', protect: true },
+  standard: { name: 'Standard', preset: 'hold_the_pit', doctrine: 'hold_the_pit', posture: 'balanced', focus: 'auto', protect: true, combo: 'auto', duties: {}, rules: ['behind_hunt'] },
+  early: { name: 'Early aggression', preset: 'hunt', doctrine: 'hunt', posture: 'aggressive', focus: 'auto', protect: false, combo: 'auto', duties: {}, rules: ['ahead_fortress'] },
+  scale: { name: 'Scale and teamfight', preset: 'hold_the_pit', doctrine: 'siege', posture: 'defensive', focus: 'Carry', protect: true, combo: 'hold_R', duties: {}, rules: ['late_close_carry'] },
+  split: { name: 'Split map', preset: 'starve', doctrine: 'starve', posture: 'balanced', focus: 'auto', protect: true, combo: 'auto', duties: {}, rules: ['behind_hunt'] },
+  objective: { name: 'Objective control', preset: 'starve', doctrine: 'starve', posture: 'defensive', focus: 'auto', protect: true, combo: 'hold_R', duties: {}, rules: ['late_pit'] },
 };
-export const clonePlan = p => ({ ...(p ?? PLAN_PRESETS.standard) });
+export const clonePlan = p => {
+  const base = p ?? PLAN_PRESETS.standard;
+  return { ...base, duties: { ...(base.duties ?? {}) }, rules: [...(base.rules ?? [])] };
+};
 export const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 export const NAME_A = ['Ka', 'Ze', 'Vo', 'Mi', 'Ru', 'Ny', 'Sol', 'Tor', 'Ax', 'Li', 'Fen', 'Qu', 'Da', 'Ori', 'Bel', 'Cy', 'Jin', 'Mar', 'Pyr', 'Vex', 'Wy', 'Hal', 'Isk', 'Ro'];

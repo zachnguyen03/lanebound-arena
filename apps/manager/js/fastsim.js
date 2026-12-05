@@ -6,7 +6,8 @@
 import { ROLES, ROLE_WEIGHTS, CHAMPS } from './data.js';
 import { CARD_STATS } from './cards.js';
 import { PASSIVE_STATS } from './coach.js';
-import { runFull, rngFrom, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM } from './engine.ts';
+import { compFit, counterState, doctrineOfPlan } from './strategy.js';
+import { runFull, rngFrom, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM, classMeans } from './engine.ts';
 
 const KPM = Object.values(RM).reduce((n, m) => n + m.k, 0); // team kills per minute
 // Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-12-03): logit p(blue wins) =
@@ -40,11 +41,22 @@ function cardGain(c, mine, theirs) {
 }
 // Win-chance gain -> strength gap: dp ≈ p(1-p)·k·dd, so dd = 4·dp / k at even odds.
 const cardEdge = (mine, theirs) => (mine.cards ?? []).reduce((n, c) => n + (4 * cardGain(c, mine, theirs).gain) / FIT.k, 0);
+// Strategy edge (doctrine counterplay + draft comp fit) expressed as strength gap.
+function strategyEdge(mine, theirs) {
+  const dA = doctrineOfPlan(mine.plan), dB = doctrineOfPlan(theirs.plan);
+  const rel = counterState(dA, dB);
+  const counterDp = rel === 'counter' ? 0.14 : rel === 'countered' ? -0.14 : 0;
+  const fitA = compFit(mine.lineup.map(p => p.champ), dA);
+  const fitB = compFit(theirs.lineup.map(p => p.champ), dB);
+  const fitDp = ((fitA - fitB) / 30) * 0.08;
+  return (4 * (counterDp + fitDp)) / FIT.k;
+}
 
 export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
   const rng = rngFrom(seed), gauss = () => (rng() + rng() + rng() - 1.5) * 1.41;
   const teams = [teamA, teamB];
   const d = strength(teamA, opts.stakes) - strength(teamB, opts.stakes) + cardEdge(teamA, teamB) - cardEdge(teamB, teamA)
+    + strategyEdge(teamA, teamB)
     + (FIT.kp / FIT.k) * (patchValue(teamA.lineup, opts.patch) - patchValue(teamB.lineup, opts.patch));
   const winner = rng() < 1 / (1 + Math.exp(-(FIT.c + FIT.k * d))) ? 0 : 1, loser = 1 - winner;
   const clock = rng() < P_CLOCK, score = [];
@@ -75,8 +87,8 @@ export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
     }
     if (owed[x.side]) { owed[x.side]--; continue; }
     const mine = players.filter(y => y.side === x.side), theirs = players.filter(y => y.side !== x.side);
-    const k = pick(mine, y => RM[y.role].k), v = pick(theirs, y => RM[y.role].d * (1.6 - y._p.positioning / 100));
-    const as = mine.filter(y => y !== k && rng() < RM[y.role].a / (KPM - RM[y.role].k));
+    const k = pick(mine, y => classMeans(y.role, y.champ).k), v = pick(theirs, y => classMeans(y.role, y.champ).d * (1.6 - y._p.positioning / 100));
+    const as = mine.filter(y => y !== k && rng() < classMeans(y.role, y.champ).a / (KPM - RM[y.role].k));
     k.k++; v.d++; for (const y of as) y.a++;
     const vs = streak.get(v.pid) ?? 0, ks = (streak.get(k.pid) ?? 0) + 1; streak.set(v.pid, 0); streak.set(k.pid, ks);
     if (ks === 3 || ks === 5) k.sp++;
@@ -95,12 +107,12 @@ export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
   events.sort((a, b) => a.t - b.t);
 
   for (const x of players) {
-    const m = RM[x.role], won = x.side === winner ? 1.08 : 0.94;
-    x.dmg = Math.round(m.dmg * mins * won * (1 + gauss() * 0.2));
-    x.taken = Math.round(m.taken * mins * (1 + gauss() * 0.2));
-    x.heal = Math.round(m.heal * mins * (1 + gauss() * 0.2));
+    const m = classMeans(x.role, x.champ), won = x.side === winner ? 1.08 : 0.94;
+    x.dmg = Math.round(Math.max(0, m.dmg * mins * won * (1 + gauss() * 0.2)));
+    x.taken = Math.round(Math.max(0, m.taken * mins * (1 + gauss() * 0.2)));
+    x.heal = Math.round(Math.max(0, m.heal * mins * (1 + gauss() * 0.2)));
     x.obj = Math.round(Math.max(0, m.obj * mins * won * (1 + gauss() * 0.3)));
-    x.anc = Math.round(Math.max(0, ANC_PM[x.role] * mins * won * (1 + gauss() * 0.3)));
+    x.anc = Math.round(Math.max(0, m.anc * mins * won * (1 + gauss() * 0.3)));
     delete x._p;
   }
   const mvp = rate(players, winner, duration), at60 = timeline.filter(x => x.t <= 60).at(-1).s;

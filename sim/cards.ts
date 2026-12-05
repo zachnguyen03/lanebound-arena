@@ -14,6 +14,7 @@ import { CHAMPIONS } from "../data/champions/defs.js";
 import { evaluateFight } from "./ai/fight.js";
 import type { Constants } from "./constants.js";
 import { addShield } from "./status.js";
+import { applyStrategy } from "./strategy.js";
 import type { MatchState, SimEvent, Slot, Tactics, Team, UnitId, UnitState } from "./types.js";
 
 /** One trigger: `on` plus the fields that trigger reads. */
@@ -712,8 +713,11 @@ function apply(state: MatchState, rt: CardRuntime): void {
     const keepUntil = rt.team[team].next_score_until;
     rt.team[team] = { ...emptyTeamMods(), next_score: keepNext, next_score_until: keepUntil };
     if (rt.mark[team] && rt.mark[team]!.until <= state.t + 1e-9) rt.mark[team] = null;
-    Object.assign(team === "blue" ? state.config.blue.tactics : state.config.red.tactics, rt.tactics[team]);
+    if (!state.strategy) {
+      Object.assign(team === "blue" ? state.config.blue.tactics : state.config.red.tactics, rt.tactics[team]);
+    }
   }
+  if (state.strategy) applyStrategy(state, state.strategy);
   for (const u of state.units) u.card = undefined;
   const want: Record<string, NonNullable<UnitState["card_stat"]>> = {};
   for (const a of rt.active) {

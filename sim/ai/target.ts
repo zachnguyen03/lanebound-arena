@@ -54,6 +54,7 @@ export function targetingScore(
     all: UnitState[];
     intentTarget: Partial<Record<UnitId, UnitId | null>>;
     coachFocusSlot?: string | null;
+    coachFocusMult?: number;
     teamwork?: number;
     tf?: Teamfight;
     /** exp/objectives points: Hunt values enemies standing on a point ×1.3. */
@@ -67,7 +68,7 @@ export function targetingScore(
   const missing = 1 - target.hp / Math.max(1, target.max_hp);
   // §9.3 L1125 VALUE × (1 + 0.4 × missing_hp); coach Focus slot ×1.25 (§12 L1352 / R #3).
   let value = (VALUE[cls] ?? 1) * (1 + 0.4 * missing);
-  if (opts.coachFocusSlot && target.slot === opts.coachFocusSlot) value *= 1.25;
+  if (opts.coachFocusSlot && target.slot === opts.coachFocusSlot) value *= opts.coachFocusMult ?? 1.25;
 
   const ttk = estTtk(self, target, opts.all, opts.intentTarget);
   let killability = 1 / (ttk + 0.5);
@@ -139,6 +140,7 @@ export function chooseFocus(
     zoneR: number;
     intentTarget: Partial<Record<UnitId, UnitId | null>>;
     coachFocusSlot?: string | null;
+    coachFocusMult?: number;
   },
 ): UnitId | null {
   const enemies = units.filter(
@@ -172,6 +174,7 @@ export function chooseFocus(
       all: units,
       intentTarget: opts.intentTarget,
       coachFocusSlot: opts.coachFocusSlot,
+      coachFocusMult: opts.coachFocusMult,
     });
     const score = closestScore * (1 - blend) + trueScore * blend;
     if (score > bestScore) {
@@ -197,6 +200,7 @@ export function pickUnitTarget(
     all: UnitState[];
     intentTarget: Partial<Record<UnitId, UnitId | null>>;
     coachFocusSlot?: string | null;
+    coachFocusMult?: number;
     teamwork?: number;
     commitDisengage?: boolean;
     tf?: Teamfight;
@@ -235,6 +239,7 @@ export function pickUnitTarget(
       all: opts.all,
       intentTarget: opts.intentTarget,
       coachFocusSlot: opts.coachFocusSlot,
+      coachFocusMult: opts.coachFocusMult,
       teamwork: opts.teamwork ?? self.attrs.teamwork,
       tf: opts.tf,
       points: opts.points,

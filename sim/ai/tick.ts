@@ -259,6 +259,7 @@ export function tickAi(
           zoneR: c.ZONE_RADIUS,
           intentTarget: {},
           coachFocusSlot: side.tactics.focus === "auto" ? null : side.tactics.focus ?? null,
+          coachFocusMult: state.strategy?.team[team].focus_mult,
         });
       }
       ai.focus[team] = focus;

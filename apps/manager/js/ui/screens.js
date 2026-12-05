@@ -1,5 +1,6 @@
 // Club-side screens: Home (03), Squad (02/18/18b), Training (08), Tactics (09), Transfers (10/10b), Club (11), player and team pages.
 import { ROLES, CHAMPS, CHAMP_IDS, ATTRS, ATTR_LABEL, ATTR_SHORT, REGIONS, PLAN_PRESETS, clonePlan } from '../data.js';
+import { DOCTRINES, DOCTRINE_IDS, ROLE_DUTIES, RULE_TEMPLATES, compFit, doctrineOfPlan } from '../strategy.js';
 import {
   userTeam, team, teamPlayers, academyPlayers, allPlayers, overall, strength, payroll, wageCap, capRoom, valueOf, wageFor, MASTERY, potentialStars, fmtDate, weekday,
   nextUserSeries, involvesUser, userLeague, sortedTable, currentSplit, autoStarters, setStarter, promote, demote, transferList, releaseCompensation, releasePlayer,
@@ -184,22 +185,62 @@ export function training(el) {
 }
 
 // ================= Tactics (09) =================
+const SLOTS_EN = ['top', 'jungle', 'mid', 'adc', 'support'];
 export function tactics(el) {
   const W = state.W, u = userTeam(W), plan = u.plan, fit = coachFit(u);
+  plan.duties ??= {};
+  plan.rules ??= [];
+  const docId = doctrineOfPlan(plan), doc = DOCTRINES[docId];
+  const comfortPicks = u.starters.map(id => {
+    const p = W.players[id];
+    return CHAMP_IDS.slice().sort((a, b) => p.prof[b] - p.prof[a])[0];
+  });
+  const cFit = compFit(comfortPicks, docId);
+  const fitClass = cFit >= 80 ? 'good' : cFit < 60 ? 'bad' : 'warn';
+  const matchupLine = doc.beats
+    ? `Beats <b>${DOCTRINES[doc.beats].name}</b> (+6% dmg, −5% taken, +18% cap) · Loses to <b>${DOCTRINES[doc.losesTo].name}</b>`
+    : 'Neutral matchup triangle · High draft-synergy ceiling';
   el.innerHTML = `<div class="pad split-wide">
-    ${card('Game plan', `Preset ${select('preset', [['', 'Custom'], ...Object.entries(PLAN_PRESETS).map(([k, p]) => [k, p.name])], Object.keys(PLAN_PRESETS).find(k => PLAN_PRESETS[k].name === plan.name) ?? '')}`, `<div class="pad-s form">
+    ${card('Game plan & doctrine', `Preset ${select('preset', [['', 'Custom'], ...Object.entries(PLAN_PRESETS).map(([k, p]) => [k, p.name])], Object.keys(PLAN_PRESETS).find(k => PLAN_PRESETS[k].name === plan.name) ?? '')}`, `<div class="pad-s form">
       <p class="small ${fit.fit ? 'good' : 'warn'}">${fit.want ? (fit.fit ? `Coach fit: ${bonusPct(fit.dmg)} damage (${PLAN_PRESETS[fit.want].name})` : `No fit: your coach prefers ${PLAN_PRESETS[fit.want].name}`) : 'No head coach: no fit bonus'}</p>
-      <p class="dim">The plan is fixed for the whole game. Team Aggression can shift the posture one step.</p>
-      <label>Approach ${seg('preset', [['hold_the_pit', 'Hold the pit'], ['hunt', 'Hunt'], ['starve', 'Starve']], plan.preset)}<small class="dim">Hold: group on the centre point. Hunt: chase fights and take enemy-held points. Starve: spread over the points and avoid fights.</small></label>
+      <p class="dim small">Opening blueprint — conditional rules auto-pivot during the match, and you can issue live pivots &amp; tactical shouts while watching.</p>
+      <label>Doctrine ${seg('doctrine', DOCTRINE_IDS.map(id => [id, DOCTRINES[id].name]), docId)}
+        <small class="dim">${esc(doc.summary)}</small>
+        <small class="small"><b>Stats:</b> ${esc(doc.buffs)} · <span class="${fitClass}">Comfort comp fit ${cFit}%</span> (likes ${doc.likes.join(', ')})</small>
+        <small class="small dim">${matchupLine}</small></label>
       <label>Posture ${seg('posture', [['aggressive', 'Aggressive'], ['balanced', 'Balanced'], ['defensive', 'Defensive']], plan.posture)}</label>
       <label>Target focus ${seg('focus', [['auto', 'Auto'], ...ROLES.map(r => [r, ROLE_SHORT[r]])], plan.focus)}</label>
       <label>Protect the carry ${seg('protect', [[true, 'On'], [false, 'Off']], plan.protect)}</label>
+      <label>Ult discipline ${seg('combo', [['auto', 'Auto'], ['hold_R', 'Hold R (Combo)']], plan.combo ?? 'auto')}<small class="dim">Hold R saves ultimates for multi-target CC combos and high-value fights.</small></label>
       <label>Scrim partner ${select('scrim', [['', 'None'], ...scrimPartners(W, u).map(t => [t.id, `${t.name} (rep ${t.rep})`])], u.scrim ?? '')}<small class="dim">Weekly: starters gain mastery on their best champions (more against stronger clubs), chemistry grows, and you learn the partner's comfort picks. Costs a little condition.</small></label></div>`)}
-    ${card('Lanes and mastery', `Coach rating ${coachRating(u)}/20`, `<table><thead><tr><th>Lane</th><th>Player</th><th>Best champions</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id], top = CHAMP_IDS.slice().sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 3); return `<tr><td>${select(`lane="${i}"`, ROLES.map((r, j) => [j, r]), i)}</td><td>${pLink(p)}</td><td class="mastery">${top.map(c => `<span title="${CHAMPS[c].name}">${champSprite(c, 24)}<b class="${MASTERY(p.prof[c]) === 'S' ? 'gold' : ''}">${MASTERY(p.prof[c])}</b></span>`).join('')}</td></tr>`; }).join('')}</tbody></table>
-      <p class="pad-s dim small">Lane swap: pick a different lane for a player and they trade places with whoever holds it.</p>`)}</div>`;
+    <div class="stack">
+    ${card('Lanes, map duties & mastery', `Coach rating ${coachRating(u)}/20`, `<table><thead><tr><th>Lane</th><th>Player</th><th>Map duty</th><th>Best champions</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id], slot = SLOTS_EN[i], top = CHAMP_IDS.slice().sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 3); return `<tr><td>${select(`lane="${i}"`, ROLES.map((r, j) => [j, r]), i)}</td><td>${pLink(p)}</td><td>${select(`duty="${slot}"`, ROLE_DUTIES, plan.duties[slot] ?? 'auto')}</td><td class="mastery">${top.map(c => `<span title="${CHAMPS[c].name}">${champSprite(c, 24)}<b class="${MASTERY(p.prof[c]) === 'S' ? 'gold' : ''}">${MASTERY(p.prof[c])}</b></span>`).join('')}</td></tr>`; }).join('')}</tbody></table>
+      <p class="pad-s dim small">Map duty overrides where a player operates out of fights (Auto follows the active doctrine; Roam hunts fights &amp; open points).</p>`)}
+    ${card('Conditional auto-pivots', `${plan.rules.length}/3 active`, `<div class="pad-s rule-list">${RULE_TEMPLATES.map(r => {
+      const onRule = plan.rules.includes(r.id);
+      return `<button class="chip rule-chip ${onRule ? 'on' : ''}" data-rule="${r.id}" aria-pressed="${onRule}">${onRule ? '✓ ' : '+ '}${esc(r.label)}</button>`;
+    }).join('')}
+      <p class="dim small">Rules evaluate every second during a match and trigger once when the condition is met.</p></div>`)}
+    </div></div>`;
   const set = (k, v) => { plan[k] = v; plan.name = 'Custom'; rr(); };
-  for (const k of ['preset', 'posture', 'focus']) on(el, `[data-${k}]:not(select)`, 'click', b => set(k, b.dataset[k]));
+  on(el, '[data-doctrine]', 'click', b => {
+    const id = b.dataset.doctrine;
+    plan.doctrine = id;
+    plan.preset = DOCTRINES[id].preset;
+    plan.name = 'Custom';
+    rr();
+  });
+  for (const k of ['posture', 'focus', 'combo']) on(el, `[data-${k}]:not(select)`, 'click', b => set(k, b.dataset[k]));
   on(el, '[data-protect]', 'click', b => set('protect', b.dataset.protect === 'true'));
+  on(el, 'select[data-duty]', 'change', s => { plan.duties[s.dataset.duty] = s.value; plan.name = 'Custom'; rr(); });
+  on(el, '[data-rule]', 'click', b => {
+    const id = b.dataset.rule;
+    if (plan.rules.includes(id)) plan.rules = plan.rules.filter(x => x !== id);
+    else if (plan.rules.length >= 3) return toast('At most 3 conditional rules.', true);
+    else plan.rules = [...plan.rules, id];
+    plan.name = 'Custom';
+    rr();
+  });
   $('select[data-scrim]', el)?.addEventListener('change', e => { u.scrim = e.target.value || null; toast(u.scrim ? 'Scrims booked for Mondays.' : 'Scrims cancelled.'); });
   $('select[data-preset]', el).onchange = e => { if (e.target.value) { u.plan = clonePlan(PLAN_PRESETS[e.target.value]); rr(); } };
   on(el, 'select[data-lane]', 'change', s => { const from = +s.dataset.lane, to = +s.value; [u.starters[from], u.starters[to]] = [u.starters[to], u.starters[from]]; rr(); });

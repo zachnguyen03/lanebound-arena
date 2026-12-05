@@ -3,8 +3,10 @@
 import { ROLES, CHAMPS, CHAMP_IDS, fmt } from '../data.js';
 import { DRAFT_ORDER, newDraft, turn, draftDone, applyDraft, aiChoice, effProf } from '../draft.js';
 import { runPayload } from '../fastsim.js';
+import { resummarizeConfig } from '../engine.ts';
 import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint, bonusPct } from '../career.js';
 import { CARDS, LOADOUT, bestLoadout, loadoutError, costOf, cardView, triggerStatus } from '../cards.js';
+import { DOCTRINES, DOCTRINE_IDS, SHOUTS, SHOUT_IDS, SHOUT_COOLDOWN_S, SHOUT_MAX_USES, compFit, counterState, doctrineOfPlan } from '../strategy.js';
 import { cardHTML } from './cards.js';
 import { state, go, save } from './state.js';
 import { esc, $, on, crest, kfmt, empty, toast, card, ROLE_SHORT } from './dom.js';
@@ -92,7 +94,7 @@ function renderDraft(app) {
   const used = side => s.games.map(gid => W.games.find(g => g.id === gid)).filter(Boolean).map((g, i) => { const tid = side ? md.red : md.blue, sd = g.blue === tid ? 0 : 1; return `<div class="used"><span class="caps">G${i + 1}</span>${g.picks[sd].map(id => champSprite(id, 28)).join('')}<span class="f ${g.winner === tid ? 'w' : 'l'}">${g.winner === tid ? 'W' : 'L'}</span></div>`; }).join('');
   const bans = side => Array.from({ length: DRAFT_ORDER.filter(x => x[0] === side && x[1] === 'ban').length }, (_, i) => (d.bans[side][i] ? `<span class="ban">${champSprite(d.bans[side][i], 30)}</span>` : '<span class="ban empty"></span>')).join('');
   const col = side => `<aside class="d-col ${side ? 'rside' : ''}">${ROLES.map((role, i) => { const p = md.players[side][i], id = d.picks[side][i], me = side === us; const active = me && ((myTurn && cur[1] === 'pick' && md.slot === i) || md.swap === i); return `<div class="d-slot ${active ? 'active' : ''} ${cur && cur[0] === side && cur[1] === 'pick' && !id ? 'turn' : ''}" ${me ? `data-slot="${i}" role="button" tabindex="0"` : ''}>${id ? champSprite(id, 56) : `<span class="d-empty">${active ? '?' : ''}</span>`}<div><span class="caps">${role}${id ? ` · ${esc(p.name)}` : ''}</span><b class="${id ? 'disp lg' : ''}">${id ? esc(CHAMPS[id].name) : esc(p.name)}</b>${id && me ? `<span class="small dim">Mastery ${MASTERY(effProf(p, i, id))}</span>` : ''}</div></div>`; }).join('')}
-    ${side !== us ? intel(W, team(W, side ? md.red : md.blue)) : md.load[us].length ? `<div class="d-used"><span class="caps">Your cards</span>${md.load[us].map(c => { const st = triggerStatus(c, d, us); return `<div class="small">${esc(cardView(c).name)} <b class="${st === 'Live' ? 'good' : st === 'Dead' ? 'bad' : 'dim'}">${st}</b></div>`; }).join('')}</div>` : ''}<div class="d-used"><span class="caps">Used this series</span>${used(side) || '<span class="dim small">First game</span>'}</div></aside>`;
+    ${side !== us ? intel(W, team(W, side ? md.red : md.blue)) : (() => { const uPlan = team(W, us ? md.red : md.blue).plan; const docId = doctrineOfPlan(uPlan); const picked = d.picks[us].filter(Boolean); const fit = compFit(picked, docId); const cls = fit >= 80 ? 'good' : fit < 60 ? 'bad' : 'warn'; return `<div class="d-used"><span class="caps">Strategy</span><div class="small"><b>${esc(DOCTRINES[docId].name)}</b> · Comp fit <b class="${cls}">${fit}%</b></div></div>${md.load[us].length ? `<div class="d-used"><span class="caps">Your cards</span>${md.load[us].map(c => { const st = triggerStatus(c, d, us); return `<div class="small">${esc(cardView(c).name)} <b class="${st === 'Live' ? 'good' : st === 'Dead' ? 'bad' : 'dim'}">${st}</b></div>`; }).join('')}</div>` : ''}`; })()}<div class="d-used"><span class="caps">Used this series</span>${used(side) || '<span class="dim small">First game</span>'}</div></aside>`;
   const list = CHAMP_IDS.filter(id => (!md.role || CHAMPS[id].roles.includes(md.role)) && (!md.q || CHAMPS[id].name.toLowerCase().includes(md.q.toLowerCase())) && (!md.hide || !lockReason(d, id)));
   const unavailable = CHAMP_IDS.filter(id => lockReason(d, id)).length;
   const selId = md.sel && !lockReason(d, md.sel) ? md.sel : suggestion?.id;
@@ -185,42 +187,145 @@ function feedLine(players, names, e, jump = false) {
   if (e.type === 'kill') return `<div class="feed-row"${attr}>${at}<b ${side}>${nm(e.k)}</b>${champSprite(e.kc, 20)}<span class="dim">›</span>${champSprite(e.vc, 20)}<span>${nm(e.v)}</span>${e.fb ? '<span class="pill">First blood</span>' : ''}${e.shutdown ? '<span class="pill hi">Shutdown</span>' : ''}${e.streak >= 3 ? `<span class="pill">${e.streak} streak</span>` : ''}</div>`;
   if (e.type === 'card') return `<div class="feed-row"${attr}>${at}<span ${side}>▮</span><span>${esc(names[e.side])} revealed <b>${esc(CARDS[e.id]?.name ?? e.id)}</b>${e.score ? ` (+${e.score})` : ''}</span></div>`;
   if (e.type === 'card_fail') return `<div class="feed-row"${attr}>${at}<span ${side}>▮</span><span>${esc(names[e.side])}'s <b>${esc(CARDS[e.id]?.name ?? e.id)}</b> failed</span></div>`;
+  if (e.type === 'strategy_shout') return `<div class="feed-row"${attr}>${at}<span ${side}>★</span><span>${esc(names[e.side])} called <b>${esc(SHOUTS[e.shout]?.name ?? e.shout)}</b></span></div>`;
+  if (e.type === 'strategy_shift') {
+    const docName = DOCTRINES[e.doctrine]?.name ?? e.doctrine;
+    const tag = e.source === 'live_pivot' ? 'pivoted to' : e.source === 'ai_adapt' ? 'adapted to' : 'triggered rule →';
+    return `<div class="feed-row"${attr}>${at}<span ${side}>▸</span><span>${esc(names[e.side])} ${tag} <b>${esc(docName)}</b>${e.label ? ` <span class="dim">(${esc(e.label)})</span>` : ''}</span></div>`;
+  }
   const txt = { ace: `ACE for ${esc(names[e.side])}`, capture: `${esc(names[e.side])} captured ${esc(String(e.point ?? 'a point'))}`, claim: `${esc(names[e.side])} won a fight claim`, sweep: `${esc(names[e.side])} swept all three points (+1)` }[e.type];
   return txt ? `<div class="feed-row"${attr}>${at}<span ${side}>◆</span><span>${txt}</span></div>` : '';
 }
-const planText = tac => `${{ hold_the_pit: 'Hold the pit', hunt: 'Hunt', starve: 'Starve' }[tac.preset] ?? tac.preset} · ${['defensive', 'balanced', 'aggressive'][tac.aggression + 1]} · focus ${tac.focus && tac.focus !== 'auto' ? ROLE_SHORT[ROLES[['top', 'jungle', 'mid', 'adc', 'support'].indexOf(tac.focus)]] : 'auto'} · ${tac.protect_the_carry ? 'protect the carry' : 'no peel'}`;
+const planText = tac => `${{ hold_the_pit: 'Pit Fortress', hunt: 'Skirmish Hunt', starve: 'Map Starve', siege: 'Siege & Scale' }[tac.doctrine ?? tac.preset] ?? tac.preset} · ${['defensive', 'balanced', 'aggressive'][(tac.aggression ?? 0) + 1]} · focus ${tac.focus && tac.focus !== 'auto' ? ROLE_SHORT[ROLES[['top', 'jungle', 'mid', 'adc', 'support'].indexOf(tac.focus)]] : 'auto'} · ${tac.protect_the_carry ? 'protect the carry' : 'no peel'}`;
+
+const PIVOT_CD_S = 15;
+const SLOTS_EN = ['top', 'jungle', 'mid', 'adc', 'support'];
+
+/** Compute active doctrine & live state for both sides at time t (seconds) from config + events. */
+function liveStratAt(sum, t) {
+  const cfg = sum.config?.strategy;
+  const cur = [cfg?.blue.doctrine ?? 'hold_the_pit', cfg?.red.doctrine ?? 'hold_the_pit'];
+  let activeShout = null;
+  for (const e of sum.events) {
+    if (e.t > t) break;
+    if (e.type === 'strategy_shift' && e.doctrine) cur[e.side] = e.doctrine;
+    if (e.type === 'strategy_shout' && e.side === md.userSide && t < e.t + (SHOUTS[e.shout]?.dur ?? 20)) {
+      activeShout = { id: e.shout, rem: Math.ceil(e.t + (SHOUTS[e.shout]?.dur ?? 20) - t) };
+    }
+  }
+  return { docs: cur, activeShout };
+}
 
 // ================= Live (05) =================
 function startLive(app) {
   const W = state.W, s = W.series[md.sid];
   const [b, r] = [md.blue, md.red].map(id => team(W, id));
   md.load.forEach((cs, side) => loadCards(s, team(W, side ? md.red : md.blue), cs));
-  md.sum = runPayload({ teamA: engineTeam(W, b, md.draft.picks[0], b.plan, md.load[0]), teamB: engineTeam(W, r, md.draft.picks[1], r.plan, md.load[1]), seed: Math.floor(Math.random() * 2 ** 31), fast: false, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods } });
+  md.teamA = engineTeam(W, b, md.draft.picks[0], b.plan, md.load[0]);
+  md.teamB = engineTeam(W, r, md.draft.picks[1], r.plan, md.load[1]);
+  md.sum = runPayload({ teamA: md.teamA, teamB: md.teamB, seed: Math.floor(Math.random() * 2 ** 31), fast: false, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods } });
+  const myCfg = md.sum.config?.strategy?.[md.userSide ? 'red' : 'blue'];
+  md.live = {
+    doctrine: myCfg?.doctrine ?? doctrineOfPlan(team(W, W.userTeamId).plan),
+    aggression: myCfg?.aggression ?? 0,
+    focus: myCfg?.focus ?? 'auto',
+    protect: myCfg?.protect_the_carry ?? true,
+    lastPivotT: -Infinity,
+    lastShoutT: -Infinity,
+    shoutsUsed: 0,
+  };
   md.phase = 'live'; md.speed = state.settings.speed; md.paused = false;
   renderLive(app);
 }
 function renderLive(app) {
-  const W = state.W, ser = W.series[md.sid], sum = md.sum, us = md.userSide;
+  const W = state.W, ser = W.series[md.sid], us = md.userSide, mySide = us ? 'red' : 'blue';
   const teams = [team(W, md.blue), team(W, md.red)], names = teams.map(t => t.name);
   app.innerHTML = `<div class="live"><div class="l-stage" id="stage"></div>
     <div class="l-low">
       <div class="l-ctl"><span class="caps dim">${seriesHeader(W, ser)} · series ${ser.wins[md.blue]} – ${ser.wins[md.red]}</span>
         <div class="row"><span class="seg">${[[0, '❚❚'], [1, '1×'], [2, '2×'], [4, '4×']].map(([v, l]) => `<span role="button" tabindex="0" data-speed="${v}" class="${(md.paused ? 0 : md.speed) === v ? 'on' : ''}" aria-label="${v ? `Speed ${l}` : 'Pause'}">${l}</span>`).join('')}</span><button class="btn btn-ghost" id="skip">Skip to end</button></div>
-        <div class="small"><span class="caps dim">Your plan</span> ${esc(planText(sum.config[us ? 'red' : 'blue'].tactics))}</div>
-        <div class="small dim">The plan is fixed for the game. Click a feed line to watch that moment again.</div></div>
+        <div id="lmatchup" class="l-matchup small"></div>
+        <div class="l-strat">
+          <div class="row wrap small"><span class="caps dim">Doctrine</span><span class="seg">${DOCTRINE_IDS.map(id => `<span role="button" tabindex="0" data-ldoc="${id}" class="${md.live.doctrine === id ? 'on' : ''}" title="${esc(DOCTRINES[id].summary)}">${DOCTRINES[id].short}</span>`).join('')}</span></div>
+          <div class="row wrap small"><span class="caps dim">Posture</span><span class="seg">${[[-1, 'Def'], [0, 'Bal'], [1, 'Agg']].map(([v, l]) => `<span role="button" tabindex="0" data-lagg="${v}" class="${md.live.aggression === v ? 'on' : ''}">${l}</span>`).join('')}</span>
+            <span class="caps dim">Focus</span><span class="seg">${[['auto', 'Auto'], ...SLOTS_EN.map((s, i) => [s, ROLE_SHORT[ROLES[i]]])].map(([v, l]) => `<span role="button" tabindex="0" data-lfoc="${v}" class="${md.live.focus === v ? 'on' : ''}">${l}</span>`).join('')}</span>
+            <button class="chip ${md.live.protect ? 'on' : ''}" id="lpeel" title="Toggle Protect the Carry">Peel: ${md.live.protect ? 'On' : 'Off'}</button></div>
+          <div class="row wrap small"><span class="caps dim">Shouts <b id="lshoutn">(${SHOUT_MAX_USES - md.live.shoutsUsed} left)</b></span>${SHOUT_IDS.map(id => `<button class="btn btn-ghost btn-xs" data-lshout="${id}" title="${esc(`${SHOUTS[id].effect} | Tradeoff: ${SHOUTS[id].tradeoff}`)}">${esc(SHOUTS[id].name)}</button>`).join('')}</div>
+        </div></div>
       <div class="l-gold"><div class="row between"><h3 class="disp">Score lead</h3><span class="small dim"><span class="blue">■</span> ${esc(teams[0].tag)} · <span class="red">■</span> ${esc(teams[1].tag)} · <b id="lscore"></b></span></div><div id="gold"></div></div>
       <div class="l-feed"><h3 class="disp">Feed</h3><div id="feed"></div></div></div></div>`;
-  let shown = -1;
-  const ctl = mountMatch($('#stage', app), sum.config, {
+  let shown = -1, curT = 0;
+  const syncStrategyHud = t => {
+    const sum = md.sum;
+    const { docs, activeShout } = liveStratAt(sum, t);
+    const myDoc = docs[us], oppDoc = docs[1 - us];
+    const rel = counterState(myDoc, oppDoc);
+    const badge = rel === 'counter' ? '<b class="good">COUNTERING (+6% dmg)</b>' : rel === 'countered' ? '<b class="bad">COUNTERED (−2% dmg)</b>' : '<span class="dim">Neutral</span>';
+    const fit = compFit(sum.config[mySide].picks, myDoc);
+    const pivCd = Math.max(0, Math.ceil(md.live.lastPivotT + PIVOT_CD_S - t));
+    const shCd = Math.max(0, Math.ceil(md.live.lastShoutT + SHOUT_COOLDOWN_S - t));
+    const shRem = SHOUT_MAX_USES - md.live.shoutsUsed;
+    $('#lmatchup', app).innerHTML = `<span>You: <b>${esc(DOCTRINES[myDoc].short)}</b> (${fit}% fit)</span> · <span>Opp: <b>${esc(DOCTRINES[oppDoc].short)}</b></span> · ${badge}${activeShout ? ` · <span class="pill hi">${esc(SHOUTS[activeShout.id].name)} ${activeShout.rem}s</span>` : ''}${pivCd > 0 ? ` · <span class="dim">Pivot CD ${pivCd}s</span>` : ''}`;
+    const sn = $('#lshoutn', app);
+    if (sn) sn.textContent = shCd > 0 ? `(CD ${shCd}s · ${shRem} left)` : `(${shRem} left)`;
+    app.querySelectorAll('[data-ldoc]').forEach(x => x.classList.toggle('on', x.dataset.ldoc === myDoc));
+    app.querySelectorAll('[data-lshout]').forEach(x => { x.disabled = shCd > 0 || shRem <= 0; });
+  };
+  const ctl = mountMatch($('#stage', app), md.sum.config, {
     names, tags: teams.map(x => x?.tag), speed: md.speed, paused: md.paused,
     onTick: t => {
+      curT = t;
       const sec = Math.floor(t); if (sec === shown) return; shown = sec;
+      const sum = md.sum;
       const sc = sum.timeline.filter(x => x.t <= t).at(-1).s;
       $('#lscore', app).textContent = `${sc[0]} – ${sc[1]}`;
       $('#gold', app).innerHTML = scoreGraph(sum.timeline, 340, 110, null, t);
       $('#feed', app).innerHTML = sum.events.filter(e => e.t <= t).reverse().map(e => feedLine(sum.players, names, e, true)).join('') || '<span class="dim small">The teams are heading to the points.</span>';
+      syncStrategyHud(t);
     },
     onEnd: () => setTimeout(() => finishGame(app), 1200),
+  });
+  const issueOrder = (order, msg) => {
+    const cfg = md.sum.config;
+    if (!cfg?.strategy) return;
+    const tick = Math.max(1, ctl.currentTick() + 1);
+    const nextOrders = [...(cfg.strategy.live_orders ?? []).filter(o => o.tick < tick), { ...order, tick, team: mySide }];
+    const nextCfg = { ...cfg, strategy: { ...cfg.strategy, live_orders: nextOrders } };
+    md.sum = resummarizeConfig(nextCfg, md.teamA, md.teamB);
+    shown = -1;
+    ctl.updateConfig(md.sum.config);
+    syncStrategyHud(curT);
+    toast(msg);
+  };
+  const pivot = (patch, msg) => {
+    const rem = Math.ceil(md.live.lastPivotT + PIVOT_CD_S - curT);
+    if (rem > 0) return toast(`Pivot on cooldown (${rem}s).`, true);
+    md.live.lastPivotT = curT;
+    Object.assign(md.live, {
+      ...(patch.doctrine !== undefined ? { doctrine: patch.doctrine } : {}),
+      ...(patch.aggression !== undefined ? { aggression: patch.aggression } : {}),
+      ...(patch.focus !== undefined ? { focus: patch.focus } : {}),
+      ...(patch.protect_the_carry !== undefined ? { protect: patch.protect_the_carry } : {}),
+    });
+    app.querySelectorAll('[data-lagg]').forEach(x => x.classList.toggle('on', +x.dataset.lagg === md.live.aggression));
+    app.querySelectorAll('[data-lfoc]').forEach(x => x.classList.toggle('on', x.dataset.lfoc === md.live.focus));
+    const peelBtn = $('#lpeel', app);
+    if (peelBtn) { peelBtn.classList.toggle('on', md.live.protect); peelBtn.textContent = `Peel: ${md.live.protect ? 'On' : 'Off'}`; }
+    issueOrder({ kind: 'pivot', patch }, msg);
+  };
+  on(app, '[data-ldoc]', 'click', b => pivot({ doctrine: b.dataset.ldoc }, `Pivoted to ${DOCTRINES[b.dataset.ldoc].name}!`));
+  on(app, '[data-lagg]', 'click', b => pivot({ aggression: +b.dataset.lagg }, `Posture → ${['Defensive', 'Balanced', 'Aggressive'][+b.dataset.lagg + 1]}`));
+  on(app, '[data-lfoc]', 'click', b => pivot({ focus: b.dataset.lfoc }, `Target focus → ${b.dataset.lfoc === 'auto' ? 'Auto' : b.dataset.lfoc.toUpperCase()}`));
+  $('#lpeel', app).onclick = () => pivot({ protect_the_carry: !md.live.protect }, `Protect the Carry → ${!md.live.protect ? 'On' : 'Off'}`);
+  on(app, '[data-lshout]', 'click', b => {
+    const id = b.dataset.lshout;
+    const rem = Math.ceil(md.live.lastShoutT + SHOUT_COOLDOWN_S - curT);
+    if (rem > 0) return toast(`Shouts on cooldown (${rem}s).`, true);
+    if (md.live.shoutsUsed >= SHOUT_MAX_USES) return toast('No shouts left this game.', true);
+    md.live.lastShoutT = curT;
+    md.live.shoutsUsed++;
+    const focus = id === 'dive_carry' && md.live.focus !== 'auto' ? md.live.focus : undefined;
+    issueOrder({ kind: 'shout', shout: id, ...(focus ? { focus } : {}) }, `Called ${SHOUTS[id].name} (20s)!`);
   });
   on(app, '[data-speed]', 'click', b => { const v = +b.dataset.speed; md.paused = v === 0; if (v) md.speed = v; ctl.setSpeed(v); app.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('on', x === b)); });
   $('#skip', app).onclick = () => ctl.toEnd();
@@ -246,6 +351,17 @@ const statTable = (sum, side, short = false) => `<table><thead><tr><th>Player</t
 const milestoneText = (sum, side) => { const ps = sum.players.filter(p => p.side === side), n = k => ps.reduce((a, p) => a + (p[k] ?? 0), 0); return n('sp') + n('anc') ? ` · ${n('sp')} sprees · ${n('anc')} s anchored` : ''; };
 const howEnded = sum => (sum.endReason === 'score' ? `first to ${Math.max(...sum.score)}` : 'on the clock');
 
+const postStrategy = (sum, teams) => {
+  const st = sum.strategy;
+  if (!st) return '';
+  const fmtSide = side => {
+    const s = DOCTRINES[st.start[side]]?.short ?? st.start[side];
+    const e = DOCTRINES[st.end[side]]?.short ?? st.end[side];
+    return `<b class="${side ? 'red' : 'blue'}">${esc(teams[side].tag)}</b> ${esc(s === e ? s : `${s} → ${e}`)} (${st.compFit[side]}% fit)`;
+  };
+  return `<div class="post-cards small dim">Strategy: ${fmtSide(0)} vs ${fmtSide(1)} · ${st.shifts} shifts · ${st.shouts} shouts</div>`;
+};
+
 function renderPost(app) {
   const W = state.W, s = W.series[md.sid], sum = md.sum, teams = [team(W, md.blue), team(W, md.red)];
   const win = teams[sum.winner], mvp = sum.players.find(p => p.pid === sum.mvp);
@@ -257,6 +373,7 @@ function renderPost(app) {
       <section class="card"><div class="ch"><h3>Team comparison</h3><span class="meta"><span class="blue">${esc(teams[0].tag)}</span> v <span class="red">${esc(teams[1].tag)}</span></span></div><div class="pad-s">${compareBars(sum)}</div></section>
       <section class="card"><div class="ch"><h3>Score lead</h3></div><div class="pad-s">${scoreGraph(sum.timeline)}</div></section></div>
     ${postPassive(team(W, md.userSide ? md.red : md.blue))}
+    ${postStrategy(sum, teams)}
     ${md.load[0].length + md.load[1].length ? `<div class="post-cards small">${[md.userSide, 1 - md.userSide].map(side => { const fired = sum.events.filter(e => e.type === 'card' && e.side === side); const shown = side === md.userSide ? md.load[side] : md.load[side].filter(c => fired.some(e => e.id === c.id && e.pid === c.pid)); return `<span class="caps ${side ? 'red' : 'blue'}">${side === md.userSide ? 'Your cards' : 'Revealed'}</span>${shown.map(c => { const f = fired.find(e => e.id === c.id && e.pid === c.pid); return `<span class="pill ${f ? 'hi' : ''}">${esc(cardView(c).name)} · ${f ? `fired ${fmt(f.t)}` : sum.events.some(e => e.type === 'card_fail' && e.side === side && e.id === c.id && e.pid === c.pid) ? 'failed' : 'not fired'}</span>`; }).join('') || '<span class="dim">none</span>'}`; }).join('')}</div>` : ''}
     <div class="g2 mt">${[0, 1].map(side => `<section class="card"><div class="ch"><h3 class="${side ? 'red' : 'blue'}">${esc(teams[side].name)}</h3><span class="meta">${sum.score[side]} points · ${sum.kills[side]} kills · ${sum.caps[side]} captures${milestoneText(sum, side)}</span></div><div class="scroll">${statTable(sum, side)}</div></section>`).join('')}</div>
     <div class="post-foot"><a class="btn btn-secondary" href="#/report/${md.gid}">Match report</a>${done ? `<b>${esc(team(W, s.winner).name)} take the series ${s.wins[s.winner]}–${s.wins[s.winner === s.a ? s.b : s.a]}.</b><button class="btn btn-primary btn-lg" id="done">Finish ▸</button>` : '<button class="btn btn-primary btn-lg" id="next">Next game ▸</button>'}</div></div>`;

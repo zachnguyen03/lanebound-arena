@@ -153,6 +153,8 @@ export interface MatchConfig {
   cards?: import("./cards.js").Cards;
   /** Experimental in-game milestones (sim/milestones.ts: streaks, shutdowns, anchor, sweep); absent = off. */
   milestones?: true | Partial<import("./milestones.js").Milestones>;
+  /** Experimental deep in-game strategy (sim/strategy.ts: doctrines, comp fit, role duties, conditional rules, live coaching orders); absent = off. */
+  strategy?: import("./strategy.js").StrategyConfig;
   constants?: Partial<Record<string, unknown>>;
   blue: SideConfig;
   red: SideConfig;
@@ -473,6 +475,8 @@ export interface UnitState {
   ms_buff_until?: number;
   /** Wave 2: Yarrow R ward snapshot at cast_start (flag d). */
   harvest_ward_at_start?: boolean;
+  /** Experimental deep strategy multipliers (only when MatchConfig.strategy is set). */
+  strategy?: import("./strategy.js").StrategyUnitMods;
 }
 
 export interface Displacement {
@@ -610,6 +614,8 @@ export interface MatchState {
   cards?: import("./cards.js").CardRuntime;
   /** exp/milestones runtime (only when MatchConfig.milestones is set). */
   milestones?: import("./milestones.js").MilestoneRuntime;
+  /** exp/strategy runtime (only when MatchConfig.strategy is set). */
+  strategy?: import("./strategy.js").StrategyRuntime;
   /** Wave 2 runtime registries. */
   reed_curtains?: import("./wave2.js").ReedCurtain[];
   ground_fields?: import("./wave2.js").GroundField[];

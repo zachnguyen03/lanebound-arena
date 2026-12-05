@@ -4,7 +4,7 @@
 //   node test/refit.mjs                         -> runs it all in parallel (npm run manager:refit)
 // Lineups: career-scale players at 60 ± gap/2 per attribute (±8 noise), random mastery, AI draft. Blue = A = stronger.
 import { createInterface } from 'node:readline';
-import { CHAMP_IDS, ROLES, ATTRS } from '../js/data.js';
+import { CHAMP_IDS, CHAMPS, ROLES, ATTRS } from '../js/data.js';
 import { autoDraft } from '../js/draft.js';
 import { runFull, rngFrom } from '../js/engine.ts';
 import { fastMatch, strength, patchValue } from '../js/fastsim.js';
@@ -30,7 +30,7 @@ if (process.argv[2] === 'run') {
   for (let i = off; i < off + n; i++) {
     const [a, b] = game(gap, i), patch = patched ? randomPatch(rngFrom(9e6 + i)) : undefined, s = runFull(a, b, i + 1, { patch });
     const w = s.winner, l = 1 - w;
-    out.games.push({ d: strength(a) - strength(b), x: patch ? patchValue(a.lineup, patch) - patchValue(b.lineup, patch) : 0, w, sw: s.sweeps, obj: [s.split[0].obj, s.split[1].obj], sd: s.players.reduce((n, p) => n + p.sd, 0), dur: s.duration, ls: s.score[l], wk: s.split[w].kills, lk: s.split[l].kills, caps: s.caps, execs: s.events.filter(e => e.type === 'death').length, rt: s.players.map(p => p.rating) });
+    out.games.push({ d: strength(a) - strength(b), x: patch ? patchValue(a.lineup, patch) - patchValue(b.lineup, patch) : 0, w, sw: s.sweeps, obj: [s.split[0].obj, s.split[1].obj], sd: s.players.reduce((n, p) => n + p.sd, 0), dur: s.duration, ls: s.score[l], wk: s.split[w].kills, lk: s.split[l].kills, caps: s.caps, execs: s.events.filter(e => e.type === 'death').length, rt: s.players.map(p => p.rating), rc: s.players.map(p => `${p.role}/${CHAMPS[p.champ]?.cls ?? '?'}`), mvpIdx: s.players.findIndex(p => p.pid === s.mvp) });
     for (const p of s.players) { const x = out.role[p.role]; for (const f of F) x[f] += p[f]; x.mins += s.duration / 60; }
   }
   console.log(JSON.stringify(out));
@@ -46,6 +46,15 @@ if (process.argv[2] === 'run') {
   console.log(`kill share of points: winner ${(mean(games.map(g => g.wk / 28))).toFixed(3)}, loser ${(mean(games.filter(g => g.ls).map(g => g.lk / g.ls))).toFixed(3)}; caps/min ${(mean(games.map(g => (g.caps[0] + g.caps[1]) / g.dur * 60))).toFixed(3)} winner share ${mean(games.map(g => g.caps[g.w] / Math.max(1, g.caps[0] + g.caps[1]))).toFixed(3)}; deaths without a killer per game ${mean(games.map(g => g.execs)).toFixed(2)}`);
   const rts = games.flatMap(g => g.rt.map((v, i) => [v, (i < 5 ? 0 : 1) === g.w]));
   console.log(`ratings: winners ${mean(rts.filter(x => x[1]).map(x => x[0])).toFixed(2)}, losers ${mean(rts.filter(x => !x[1]).map(x => x[0])).toFixed(2)}, share at 10 ${(rts.filter(x => x[0] >= 10).length / rts.length * 100).toFixed(1)}%, at 1 ${(rts.filter(x => x[0] <= 1).length / rts.length * 100).toFixed(1)}%`);
+  if (games[0]?.rc) {
+    const byRC = {}, mvpRC = {};
+    for (const g of games) {
+      g.rt.forEach((v, i) => { const k = g.rc[i]; (byRC[k] ??= []).push(v); });
+      if (g.mvpIdx >= 0) { const k = g.rc[g.mvpIdx]; mvpRC[k] = (mvpRC[k] ?? 0) + 1; }
+    }
+    console.log('ratings by role/class (mean ± sd | mvp%):');
+    for (const [k, arr] of Object.entries(byRC).sort()) if (arr.length >= 10) console.log(`  ${k.padEnd(18)} ${mean(arr).toFixed(2)} ± ${sd(arr).toFixed(2)} | mvp ${((mvpRC[k] ?? 0) / arr.length * 100).toFixed(1)}%`);
+  }
   // Logistic fit p(A wins) = 1 / (1 + exp(-(c + k d + kp x))) by Newton's method (d = strength gap, x = patch value gap).
   const beta = [0, 0, 0], X = g => [1, g.d, g.x];
   for (let it = 0; it < 50; it++) {

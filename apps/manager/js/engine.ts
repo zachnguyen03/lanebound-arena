@@ -5,8 +5,11 @@ import { SANDBOX_KIT_PATCH, type KitPatch } from "@sim/balance";
 import { SANDBOX_CONSTANTS, TEAMFIGHT_R3 } from "@sim/cadence";
 import { CHAMPIONS } from "@data/champions/defs";
 import { KITS } from "@data/champions/kits";
-import type { MatchConfig, PlayerConfig, SideConfig, Tactics } from "@sim/types";
+import type { MatchConfig, PlayerConfig, SideConfig, Slot, Tactics } from "@sim/types";
 import type { CardSpec } from "@sim/cards";
+import type { Doctrine, RoleDuty, SideStrategy, StrategyRule } from "@sim/strategy";
+import { compFitScore, counterRelation, doctrineToPreset } from "@sim/strategy";
+import { RULE_BY_ID, defaultAiRules, doctrineOfPlan } from "./strategy.js";
 
 const ROLES = ["Top", "Jungle", "Mid", "Carry", "Support"];
 const SLOTS = ["top", "jungle", "mid", "adc", "support"] as const;
@@ -17,10 +20,20 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Career player as calendar.enginePlayer builds it: 1-99 attributes, prof = effective mastery (~0.6-1.2). */
 export interface EnginePlayer { id: string; name: string; champ: string; prof: number; [attr: string]: number | string }
-export interface Plan { name?: string; preset?: Tactics["preset"]; posture?: string; focus?: string; protect?: boolean }
+export interface Plan {
+  name?: string;
+  preset?: Tactics["preset"];
+  doctrine?: Doctrine;
+  posture?: string;
+  focus?: string;
+  protect?: boolean;
+  combo?: Tactics["combo_style"];
+  duties?: Partial<Record<Slot, RoleDuty>>;
+  rules?: Array<string | StrategyRule>;
+}
 /** Loaded Tactic Cards (js/cards.js cardSpec): the sim spec plus rarity and the holder's id. */
 export type TeamCard = CardSpec & { rarity?: string; pid?: string | null; passive?: true };
-export interface EngineTeam { name: string; plan?: Plan; coach?: number; lineup: EnginePlayer[]; cards?: TeamCard[] }
+export interface EngineTeam { name: string; ai?: boolean; plan?: Plan; coach?: number; lineup: EnginePlayer[]; cards?: TeamCard[] }
 export interface Opts { stakes?: number; attr_scaling?: MatchConfig["attr_scaling"]; milestones?: MatchConfig["milestones"] | false; patch?: Record<string, { hp?: number; atk?: number; cd?: number }> }
 
 export function rngFrom(seed: number): () => number { // mulberry32
@@ -51,12 +64,38 @@ export function simPlayer(p: EnginePlayer, form: number, coach = 10): PlayerConf
 export function simTactics(plan: Plan = {}, lineup: EnginePlayer[]): Tactics {
   const agg = lineup.reduce((n, p) => n + Number(p.aggression), 0) / lineup.length;
   const focus = plan.focus && plan.focus !== "auto" ? SLOTS[ROLES.indexOf(plan.focus)] : undefined;
+  const doctrine = doctrineOfPlan(plan) as Doctrine;
   return {
-    preset: plan.preset ?? "hold_the_pit",
+    preset: doctrineToPreset(doctrine),
     aggression: clamp(Math.round((POSTURE[plan.posture ?? "balanced"] ?? 0) + (agg - 60) / 20), -1, 1) as Tactics["aggression"],
     protect_the_carry: plan.protect ?? true,
-    combo_style: "auto",
+    combo_style: plan.combo ?? (doctrine === "siege" ? "hold_R" : "auto"),
     focus: focus ?? "auto",
+  };
+}
+
+function resolveRules(rules: Plan["rules"], doctrine: Doctrine, isAi?: boolean): StrategyRule[] {
+  if (rules && rules.length > 0) {
+    return rules
+      .map((r) => (typeof r === "string" ? (RULE_BY_ID[r] as StrategyRule | undefined) : r))
+      .filter((r): r is StrategyRule => Boolean(r));
+  }
+  return isAi ? (defaultAiRules(doctrine) as StrategyRule[]) : [];
+}
+
+export function simStrategy(t: EngineTeam): SideStrategy {
+  const plan = t.plan ?? {};
+  const tac = simTactics(plan, t.lineup);
+  const doctrine = doctrineOfPlan(plan) as Doctrine;
+  return {
+    doctrine,
+    aggression: tac.aggression,
+    focus: tac.focus ?? "auto",
+    protect_the_carry: tac.protect_the_carry,
+    combo_style: tac.combo_style,
+    duties: { ...(plan.duties ?? {}) },
+    rules: resolveRules(plan.rules, doctrine, t.ai),
+    ...(t.ai ? { ai_react: { rating: t.coach ?? 10 } } : {}),
   };
 }
 
@@ -146,6 +185,7 @@ export function matchConfig(teamA: EngineTeam, teamB: EngineTeam, seed: number, 
     seed, blue: side(teamA), red: side(teamB), objectives: { mode: "points" }, teamfight: { ...TEAMFIGHT_R3 }, attr_scaling: opts.attr_scaling ?? true,
     ...(opts.milestones === false ? {} : { milestones: opts.milestones ?? true }),
     constants: { ...SANDBOX_CONSTANTS }, kit_patch: kitPatch(opts.patch), ai_enabled: true, draft_mode: "fixed", forced_clock_end: false,
+    strategy: { blue: simStrategy(teamA), red: simStrategy(teamB), live_orders: [] },
     ...(teamA.cards?.length || teamB.cards?.length ? { cards: { blue: teamA.cards ?? [], red: teamB.cards ?? [] } } : {}),
   };
 }
@@ -167,28 +207,82 @@ export const ROLE_MEANS: Record<string, { k: number; d: number; a: number; dmg: 
   Carry: { k: 1.723, d: 0.784, a: 3.143, dmg: 2393.8, taken: 1273.6, heal: 0.5, obj: 13.3 },
   Support: { k: 1.018, d: 1.038, a: 2.814, dmg: 1669.9, taken: 1800.2, heal: 440.1, obj: 6.9 },
 };
-const DMG_SUM = Object.values(ROLE_MEANS).reduce((n, m) => n + m.dmg, 0);
-/** Centres each role's mean rating on 6 (re-centred after the milestones refit, 2026-12-03; check with test/fit.mjs run 0 ... ratings by slot). */
-const ROLE_ADJ: Record<string, number> = { Top: 0, Jungle: 0.01, Mid: 0.04, Carry: -0.01, Support: -0.02 };
-
-/** 1-10 rating against the role's average line (ROLE_MEANS), so every role can be player of the game:
- * K/D/A, damage share, healing, seconds on points, plus the result. */
-export function rate(players: Line[], winner: number, duration: number) {
-  const mins = Math.max(1, duration / 60);
-  for (const x of players) {
-    const team = players.filter((y) => y.side === x.side).reduce((n, y) => n + y.dmg, 0) || 1;
-    x.share = +(x.dmg / team).toFixed(3);
-    const m = ROLE_MEANS[x.role]!;
-    x.rating = +clamp(6 + ROLE_ADJ[x.role]! + (x.k - m.k * mins) * 0.3 + (x.a - m.a * mins) * 0.12 - (x.d - m.d * mins) * 0.3 + (x.share - m.dmg / DMG_SUM) * 6
-      + (x.heal - m.heal * mins) / 900 + ((x.obj - m.obj * mins) / 60) * 2 + (x.side === winner ? 0.5 : -0.5), 1, 10).toFixed(1);
-  }
-  return players.filter((x) => x.side === winner).reduce((a, b) => (b.rating > a.rating ? b : a)).pid;
+export interface ClassMean {
+  k: number; d: number; a: number; dmg: number; taken: number; heal: number; obj: number;
+  anc: number; sd: number; share: number; tshare: number; kp: number; scale: number;
 }
 
-/** Run one game on the Lanebound sim and convert it to the career summary. Blue = teamA = side 0. */
-export function runFull(teamA: EngineTeam, teamB: EngineTeam, seed: number, opts: Opts = {}) {
-  const config = matchConfig(teamA, teamB, seed, opts);
-  const r = simulate(config), st = r.state;
+// Measured on the full engine, career config with milestones (300 games at gaps 0/4/8, 2026-12-05):
+// per-role/class per-minute means + team shares + variance scale so every role and champion class
+// (e.g. Support/Tank vs Support/Enchanter) is judged against its own kit and has balanced spread.
+export const CLASS_MEANS: Record<string, ClassMean> = {
+  "Carry/Marksman":    { k: 1.701, d: 0.769, a: 3.120, dmg: 2398.9, taken: 1248.5, heal: 0.0,   obj: 13.2, anc: 0.02, sd: 0.116, share: 0.229, tshare: 0.121, kp: 0.771, scale: 1.04 },
+  "Jungle/Assassin":   { k: 2.258, d: 2.173, a: 2.190, dmg: 3191.2, taken: 2483.5, heal: 0.0,   obj: 13.5, anc: 0.00, sd: 0.187, share: 0.284, tshare: 0.250, kp: 0.663, scale: 1.18 },
+  "Jungle/Fighter":    { k: 1.060, d: 1.726, a: 2.401, dmg: 1848.3, taken: 2887.2, heal: 0.0,   obj: 17.6, anc: 0.00, sd: 0.066, share: 0.179, tshare: 0.271, kp: 0.567, scale: 1.21 },
+  "Jungle/Mage":       { k: 1.159, d: 1.519, a: 3.153, dmg: 2257.4, taken: 2127.1, heal: 0.0,   obj: 16.5, anc: 0.02, sd: 0.072, share: 0.214, tshare: 0.208, kp: 0.683, scale: 1.02 },
+  "Jungle/Tank":       { k: 0.766, d: 1.163, a: 2.625, dmg: 1529.9, taken: 2777.9, heal: 163.0, obj: 22.3, anc: 0.04, sd: 0.041, share: 0.151, tshare: 0.268, kp: 0.561, scale: 1.29 },
+  "Mid/Assassin":      { k: 1.993, d: 1.877, a: 2.179, dmg: 3020.7, taken: 2480.1, heal: 0.0,   obj: 17.2, anc: 0.05, sd: 0.140, share: 0.276, tshare: 0.241, kp: 0.638, scale: 0.97 },
+  "Mid/Mage":          { k: 1.232, d: 1.171, a: 3.012, dmg: 2314.2, taken: 1802.4, heal: 39.8,  obj: 14.9, anc: 0.02, sd: 0.090, share: 0.226, tshare: 0.175, kp: 0.693, scale: 1.00 },
+  "Support/Enchanter": { k: 0.909, d: 1.043, a: 3.104, dmg: 1567.9, taken: 1528.3, heal: 761.0, obj: 5.6,  anc: 0.60, sd: 0.050, share: 0.153, tshare: 0.145, kp: 0.662, scale: 0.86 },
+  "Support/Mage":      { k: 1.348, d: 0.921, a: 3.007, dmg: 2363.8, taken: 1587.5, heal: 294.0, obj: 6.2,  anc: 0.46, sd: 0.102, share: 0.212, tshare: 0.160, kp: 0.650, scale: 1.04 },
+  "Support/Tank":      { k: 0.978, d: 1.113, a: 2.463, dmg: 1556.3, taken: 2366.3, heal: 0.0,   obj: 9.5,  anc: 0.53, sd: 0.056, share: 0.151, tshare: 0.231, kp: 0.555, scale: 1.41 },
+  "Top/Fighter":       { k: 0.939, d: 1.614, a: 2.242, dmg: 1851.8, taken: 2621.7, heal: 18.9,  obj: 10.0, anc: 0.26, sd: 0.068, share: 0.176, tshare: 0.254, kp: 0.509, scale: 1.38 },
+  "Top/Tank":          { k: 0.694, d: 1.191, a: 2.518, dmg: 1469.4, taken: 2781.9, heal: 0.0,   obj: 11.9, anc: 0.37, sd: 0.046, share: 0.143, tshare: 0.269, kp: 0.522, scale: 1.55 },
+};
+
+const DMG_SUM = Object.values(ROLE_MEANS).reduce((n, m) => n + m.dmg, 0);
+const TAKEN_SUM = Object.values(ROLE_MEANS).reduce((n, m) => n + m.taken, 0);
+
+/** Baseline stats for a player's role + champion class, falling back to ROLE_MEANS for off-class flex picks. */
+export function classMeans(role: string, champ?: string): ClassMean {
+  const cls = champ ? CHAMPIONS[champ as keyof typeof CHAMPIONS]?.class : undefined;
+  const hit = cls ? CLASS_MEANS[`${role}/${cls}`] : undefined;
+  if (hit) return hit;
+  const m = ROLE_MEANS[role] ?? ROLE_MEANS.Mid!;
+  return { ...m, anc: 0.1, sd: 0.08, share: m.dmg / DMG_SUM, tshare: m.taken / TAKEN_SUM, kp: 0.62, scale: 1.1 };
+}
+
+/** 1-10 rating against the role/class baseline (CLASS_MEANS), so every role and champion class can be MVP:
+ * duration-normalized K/D/A, kill participation, damage share, frontline soak, healing (for healers),
+ * objective control, milestones (shutdowns + anchor time), plus the match result. */
+export function rate(players: Line[], winner: number, duration: number) {
+  const mins = Math.max(1, duration / 60);
+  const teamDmg = [0, 0], teamTaken = [0, 0], teamKills = [0, 0];
+  for (const y of players) {
+    teamDmg[y.side]! += y.dmg;
+    teamTaken[y.side]! += y.taken;
+    teamKills[y.side]! += y.k;
+  }
+  let bestPid = players[0]?.pid ?? "", bestExact = -Infinity;
+  for (const x of players) {
+    const m = classMeans(x.role, x.champ);
+    const td = teamDmg[x.side]! || 1, tt = teamTaken[x.side]! || 1, tk = teamKills[x.side]!;
+    x.share = +(x.dmg / td).toFixed(3);
+    const tshare = x.taken / tt;
+    const kp = tk > 0 ? Math.min(1, (x.k + x.a) / tk) : m.kp;
+    const tankW = m.tshare >= 0.22 ? 3.5 : 1.2;
+    const healTerm = m.heal > 20 ? (x.heal / mins - m.heal) / 450 : 0;
+    const raw =
+      (x.k / mins - m.k) * 0.65 +
+      (x.a / mins - m.a) * 0.25 -
+      (x.d / mins - m.d) * 0.70 +
+      (kp - m.kp) * 1.8 +
+      (x.share - m.share) * 5.0 +
+      (tshare - m.tshare) * tankW +
+      healTerm +
+      (x.obj / mins - m.obj) / 25 +
+      (x.sd - m.sd * mins) * 0.40 +
+      (x.anc / mins - m.anc) * 0.18;
+    const exact = clamp(6 + raw * m.scale + (x.side === winner ? 0.5 : -0.5), 1, 10);
+    x.rating = +exact.toFixed(1);
+    if (x.side === winner && exact > bestExact) { bestExact = exact; bestPid = x.pid; }
+  }
+  return bestPid;
+}
+
+/** Convert a completed SimulateResult into the career match summary. */
+export function summarizeSim(r: ReturnType<typeof simulate>, teamA: EngineTeam, teamB: EngineTeam, config: MatchConfig) {
+  const st = r.state;
   const idx = (uid: unknown) => {
     const [team, slot] = String(uid).split(":");
     const si = SLOTS.indexOf(slot as (typeof SLOTS)[number]);
@@ -281,6 +375,14 @@ export function runFull(teamA: EngineTeam, teamB: EngineTeam, seed: number, opts
         for (let i = 0; i < Number(e.enemy_score ?? 0); i++) point(1 - sideOf(e.team), "obj", t);
         break;
       }
+      case "strategy_shift": {
+        events.push({ t, type: "strategy_shift", side: sideOf(e.team), source: e.source, doctrine: e.doctrine, label: e.label ?? null });
+        break;
+      }
+      case "strategy_shout": {
+        events.push({ t, type: "strategy_shout", side: sideOf(e.team), shout: e.shout, focus: e.focus ?? null });
+        break;
+      }
     }
   }
   for (const [u, t0] of Object.entries(anchored)) {
@@ -291,8 +393,28 @@ export function runFull(teamA: EngineTeam, teamB: EngineTeam, seed: number, opts
   const winner = st.winner === "red" ? 1 : st.winner === "blue" ? 0 : st.score_red > st.score_blue ? 1 : 0;
   const duration = Math.round(st.t * 10) / 10, mvp = rate(players, winner, duration);
   const at60 = timeline.filter((x) => x.t <= 60).at(-1)!.s;
+  const strat = config.strategy ? {
+    start: [config.strategy.blue.doctrine, config.strategy.red.doctrine] as [Doctrine, Doctrine],
+    end: [st.strategy?.sides.blue.doctrine ?? config.strategy.blue.doctrine, st.strategy?.sides.red.doctrine ?? config.strategy.red.doctrine] as [Doctrine, Doctrine],
+    compFit: [compFitScore(config.blue.picks, st.strategy?.sides.blue.doctrine ?? config.strategy.blue.doctrine), compFitScore(config.red.picks, st.strategy?.sides.red.doctrine ?? config.strategy.red.doctrine)] as [number, number],
+    counterStart: counterRelation(config.strategy.blue.doctrine, config.strategy.red.doctrine),
+    counterEnd: counterRelation(st.strategy?.sides.blue.doctrine ?? config.strategy.blue.doctrine, st.strategy?.sides.red.doctrine ?? config.strategy.red.doctrine),
+    shifts: events.filter((e) => e.type === "strategy_shift").length,
+    shouts: events.filter((e) => e.type === "strategy_shout").length,
+  } : null;
   return {
     winner, duration, score: [st.score_blue, st.score_red], split, caps, kills, fbSide: events.find((e) => e.type === "kill")?.side ?? -1,
-    endReason: st.end_reason === "first_to_10" ? "score" : st.end_reason ?? "", players, mvp, sd60: at60[0]! - at60[1]!, timeline, events, config, sweeps,
+    endReason: st.end_reason === "first_to_10" ? "score" : st.end_reason ?? "", players, mvp, sd60: at60[0]! - at60[1]!, timeline, events, config, sweeps, strategy: strat,
   };
+}
+
+/** Run one game on the Lanebound sim and convert it to the career summary. Blue = teamA = side 0. */
+export function runFull(teamA: EngineTeam, teamB: EngineTeam, seed: number, opts: Opts = {}) {
+  const config = matchConfig(teamA, teamB, seed, opts);
+  return summarizeSim(simulate(config), teamA, teamB, config);
+}
+
+/** Re-simulate an existing MatchConfig (e.g. after live coaching orders) and rebuild the summary. */
+export function resummarizeConfig(config: MatchConfig, teamA: EngineTeam, teamB: EngineTeam) {
+  return summarizeSim(simulate(config), teamA, teamB, config);
 }

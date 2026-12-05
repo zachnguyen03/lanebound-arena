@@ -81,6 +81,7 @@ import {
 import { cancelRetreatWindupIfMoving } from "./retreat_combat.js";
 import { createCardRuntime, reapplyCardStats, tickCards } from "./cards.js";
 import { bountyMult, createMilestoneRuntime, tickMilestones } from "./milestones.js";
+import { createStrategyRuntime, tickStrategy } from "./strategy.js";
 import type {
   MatchConfig,
   MatchState,
@@ -688,8 +689,8 @@ function landPhasedHits(
 }
 
 export function simulate(config: MatchConfig): SimulateResult {
-  // exp/cards: tactic-shift cards edit the sides' tactics during the run, so work on a copy.
-  const cfg = config.cards
+  // exp/cards & exp/strategy: tactic-shift cards and strategy runtime edit the sides' tactics during the run, so work on a copy.
+  const cfg = config.cards || config.strategy
     ? { ...config, blue: { ...config.blue, tactics: { ...config.blue.tactics } }, red: { ...config.red, tactics: { ...config.red.tactics } } }
     : config;
   return withKitPatch(cfg.kit_patch, () => simulateInner(cfg));
@@ -801,6 +802,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
   let scoredThisTick = false;
   const cardRt = config.cards ? (state.cards = createCardRuntime(state)) : null;
   const msRt = config.milestones ? (state.milestones = createMilestoneRuntime(state)) : null;
+  const stratRt = config.strategy ? (state.strategy = createStrategyRuntime(state)) : null;
 
   // Publish initial S3 public state (unowned zone, pads down until spawn).
   publishArena(state, arena, rng);
@@ -1270,6 +1272,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
     }
 
     publishArena(state, arena, rng);
+    if (stratRt) tickStrategy(state, stratRt, emit);
     if (msRt && tickMilestones(state, msRt, events, emit)) scoredThisTick = true;
     if (cardRt && tickCards(state, c, cardRt, events, emit)) scoredThisTick = true;
 
