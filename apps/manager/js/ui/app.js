@@ -23,7 +23,7 @@ const SUBS = {
   squad: [['players', 'Players'], ['lineup', 'Lineup'], ['contracts', 'Contracts'], ['academy', 'Academy']],
   transfers: [['market', 'Market'], ['shortlist', 'Shortlist'], ['offers', 'Offers']],
   competitions: [['league', 'League'], ['bracket', 'Bracket'], ['international', 'International'], ['schedule', 'Schedule'], ['awards', 'Awards'], ['meta', 'Meta']],
-  stats: [['overview', 'Overview'], ['players', 'Players'], ['champions', 'Champions'], ['teams', 'Teams'], ['games', 'Games'], ['replays', 'Replays'], ['economy', 'Economy']],
+  stats: [['overview', 'Overview'], ['players', 'Players'], ['champions', 'Champions'], ['cards', 'Cards'], ['teams', 'Teams'], ['games', 'Games'], ['replays', 'Replays'], ['economy', 'Economy']],
 };
 const VIEWS = {
   home: S.home, squad: S.squad, training: S.training, tactics: S.tactics, transfers: S.transfers, club: S.club, player: S.player, team: S.teamView, negotiate: S.negotiate,

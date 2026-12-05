@@ -4,6 +4,7 @@ export * from './coach.js';
 export * from './club.js';
 export * from './calendar.js';
 export * from './stats.js';
+export * from './card-stats.js';
 export * from './meta.js';
 export * from './board.js';
 export * from './people.js';
