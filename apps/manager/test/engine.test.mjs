@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { CHAMPS, CHAMP_IDS, ROLES, ATTRS } from '../js/data.js';
 import { autoDraft, DRAFT_ORDER } from '../js/draft.js';
-import { runFull, rngFrom, kitPatch } from '../js/engine.ts';
+import { runFull, rngFrom, kitPatch, ROLE_MEANS } from '../js/engine.ts';
 import { simulate } from '../../../sim/simulate.ts';
 import { CHAMPIONS } from '../../../data/champions/defs.ts';
 
@@ -42,6 +42,30 @@ assert.deepEqual(sum.timeline.at(-1).s, sum.score);
 assert.ok(sum.players.every(p => p.rating >= 1 && p.rating <= 10 && p.obj <= sum.duration));
 assert.ok(sum.events.some(e => e.type === 'kill') && sum.events.some(e => e.type === 'capture') && sum.events.some(e => e.type === 'majority'));
 assert.ok(sum.players.find(p => p.pid === sum.mvp).side === sum.winner);
+
+// Rating extraction is behavior-preserving: compare every player with the
+// legacy Manager formula used before the shared contract module was added.
+{
+  const adjustments = { Top: 0, Jungle: 0.01, Mid: 0.04, Carry: -0.01, Support: -0.02 };
+  const damageSum = Object.values(ROLE_MEANS).reduce((n, m) => n + m.dmg, 0);
+  const minutes = Math.max(1, sum.duration / 60);
+  for (const player of sum.players) {
+    const team = sum.players.filter((other) => other.side === player.side).reduce((n, other) => n + other.dmg, 0) || 1;
+    const share = +(player.dmg / team).toFixed(3);
+    const mean = ROLE_MEANS[player.role];
+    const raw = 6 + adjustments[player.role]
+      + (player.k - mean.k * minutes) * 0.3
+      + (player.a - mean.a * minutes) * 0.12
+      - (player.d - mean.d * minutes) * 0.3
+      + (share - mean.dmg / damageSum) * 6
+      + (player.heal - mean.heal * minutes) / 900
+      + ((player.obj - mean.obj * minutes) / 60) * 2
+      + (player.side === sum.winner ? 0.5 : -0.5);
+    const expected = +Math.max(1, Math.min(10, raw)).toFixed(1);
+    assert.equal(player.share, share);
+    assert.equal(player.rating, expected);
+  }
+}
 
 // Skill matters: an 85-rated roster beats a 35-rated one most of the time.
 let wins = 0;

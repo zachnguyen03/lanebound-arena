@@ -7,6 +7,7 @@ import { CHAMPIONS } from "@data/champions/defs";
 import { KITS } from "@data/champions/kits";
 import type { MatchConfig, PlayerConfig, SideConfig, Tactics } from "@sim/types";
 import type { CardSpec } from "@sim/cards";
+import { rateMatchPlayer, type RatingRoleMeans } from "../../../packages/match-contract/src/rating.js";
 
 const ROLES = ["Top", "Jungle", "Mid", "Carry", "Support"];
 const SLOTS = ["top", "jungle", "mid", "adc", "support"] as const;
@@ -160,14 +161,13 @@ export type Ev = { t: number; type: string; side: number; [k: string]: unknown }
 
 // Measured on the full engine, career config with milestones (npm run manager:refit, 2026-12-03, 3,000 games at gaps 0/4/8/16 + patched):
 // per-role per-minute means; obj = seconds on capture points. No game had a death without a killer.
-export const ROLE_MEANS: Record<string, { k: number; d: number; a: number; dmg: number; taken: number; heal: number; obj: number }> = {
+export const ROLE_MEANS: Record<string, RatingRoleMeans & { taken: number }> = {
   Top: { k: 0.827, d: 1.48, a: 2.347, dmg: 1713.9, taken: 2681.7, heal: 11.9, obj: 10.3 },
   Jungle: { k: 1.166, d: 1.512, a: 2.739, dmg: 2092.7, taken: 2522.1, heal: 60.9, obj: 18.2 },
   Mid: { k: 1.48, d: 1.401, a: 2.76, dmg: 2556.1, taken: 2028.5, heal: 26.2, obj: 15.9 },
   Carry: { k: 1.723, d: 0.784, a: 3.143, dmg: 2393.8, taken: 1273.6, heal: 0.5, obj: 13.3 },
   Support: { k: 1.018, d: 1.038, a: 2.814, dmg: 1669.9, taken: 1800.2, heal: 440.1, obj: 6.9 },
 };
-const DMG_SUM = Object.values(ROLE_MEANS).reduce((n, m) => n + m.dmg, 0);
 /** Centres each role's mean rating on 6 (re-centred after the milestones refit, 2026-12-03; check with test/fit.mjs run 0 ... ratings by slot). */
 const ROLE_ADJ: Record<string, number> = { Top: 0, Jungle: 0.01, Mid: 0.04, Carry: -0.01, Support: -0.02 };
 
@@ -176,11 +176,27 @@ const ROLE_ADJ: Record<string, number> = { Top: 0, Jungle: 0.01, Mid: 0.04, Carr
 export function rate(players: Line[], winner: number, duration: number) {
   const mins = Math.max(1, duration / 60);
   for (const x of players) {
-    const team = players.filter((y) => y.side === x.side).reduce((n, y) => n + y.dmg, 0) || 1;
-    x.share = +(x.dmg / team).toFixed(3);
-    const m = ROLE_MEANS[x.role]!;
-    x.rating = +clamp(6 + ROLE_ADJ[x.role]! + (x.k - m.k * mins) * 0.3 + (x.a - m.a * mins) * 0.12 - (x.d - m.d * mins) * 0.3 + (x.share - m.dmg / DMG_SUM) * 6
-      + (x.heal - m.heal * mins) / 900 + ((x.obj - m.obj * mins) / 60) * 2 + (x.side === winner ? 0.5 : -0.5), 1, 10).toFixed(1);
+    const team = players.filter((y) => y.side === x.side).reduce((n, y) => n + y.dmg, 0);
+    const rated = rateMatchPlayer(
+      {
+        role: x.role,
+        k: x.k,
+        d: x.d,
+        a: x.a,
+        dmg: x.dmg,
+        heal: x.heal,
+        obj: x.obj,
+        won: x.side === winner,
+        team_damage_total: team,
+      },
+      {
+        role_means: ROLE_MEANS,
+        role_adjustments: ROLE_ADJ,
+        duration_minutes: mins,
+      },
+    );
+    x.share = rated.share;
+    x.rating = rated.rating;
   }
   return players.filter((x) => x.side === winner).reduce((a, b) => (b.rating > a.rating ? b : a)).pid;
 }

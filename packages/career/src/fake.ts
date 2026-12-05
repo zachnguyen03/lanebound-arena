@@ -1,5 +1,6 @@
 import {
   FAKE_CONSTANTS_HASH,
+  rateMatchPlayer,
   SLOTS,
   fakeDigest,
   type CardMatchLog,
@@ -13,6 +14,7 @@ import {
   type Slot,
 } from "@lanebound/match-contract";
 import { compArchetype } from "./archetype.js";
+import { FAKE_RATING_OPTIONS } from "./rating.js";
 import { SplitMix32 } from "./rng.js";
 import { teamStrength, winProbabilityBlue } from "./strength.js";
 
@@ -152,11 +154,6 @@ function normal(rng: SplitMix32): number {
   return mag * Math.cos(2 * Math.PI * u2);
 }
 
-function clampRating(z: number, won: boolean): number {
-  const raw = 6 + z + 0.3 * (won ? 1 : 0);
-  return Math.min(10, Math.max(3, raw));
-}
-
 function sideWeights(table: Record<Slot, number>): number[] {
   return SLOTS.map((slot) => table[slot]);
 }
@@ -263,7 +260,7 @@ export function generateFakeMatch(context: SeriesContext, config: MatchConfig): 
   const deniesRed = allocate(claimDeniedRed, sideWeights(DENY_W));
 
   const players: PlayerMatchStats[] = [];
-  const fill = (side: Side, won: boolean, kills: number[], deaths: number[], assists: number[], denies: number[]) => {
+  const fill = (side: Side, kills: number[], deaths: number[], assists: number[], denies: number[]) => {
     const sideConfig = side === "blue" ? config.blue : config.red;
     for (let i = 0; i < 5; i++) {
       const player = sideConfig.players[i]!;
@@ -288,13 +285,35 @@ export function generateFakeMatch(context: SeriesContext, config: MatchConfig): 
         orbs,
         peels,
         claim_denies: denies[i] ?? 0,
-        rating: clampRating(z, won),
+        rating: 0,
         z,
       });
     }
   };
-  fill("blue", blueWins, killsBlue, deathsBlue, assistsBlue, deniesBlue);
-  fill("red", !blueWins, killsRed, deathsRed, assistsRed, deniesRed);
+  fill("blue", killsBlue, deathsBlue, assistsBlue, deniesBlue);
+  fill("red", killsRed, deathsRed, assistsRed, deniesRed);
+  for (const side of ["blue", "red"] as const) {
+    const teamDamage = players
+      .filter((player) => player.side === side)
+      .reduce((sum, player) => sum + player.dmg, 0);
+    for (const player of players.filter((row) => row.side === side)) {
+      player.rating = rateMatchPlayer(
+        {
+          role: player.slot,
+          k: player.k,
+          d: player.d,
+          a: player.a,
+          dmg: player.dmg,
+          heal: player.heals,
+          obj: player.zone_seconds,
+          deny: player.claim_denies ?? 0,
+          won: side === winner,
+          team_damage_total: teamDamage,
+        },
+        FAKE_RATING_OPTIONS,
+      ).rating;
+    }
+  }
 
   const cards: CardMatchLog[] = [];
   const logCards = (side: Side) => {

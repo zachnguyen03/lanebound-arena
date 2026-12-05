@@ -11,7 +11,7 @@ import { seriesMvp } from "./series.js";
 import { openingWorld } from "./world.js";
 
 /** Canonical save for career seed 20261123, club juniper-rush. Moves when fake match fields change. */
-const JUNIPER_SEASON_SHA256 = "139e1e070ca514940c5b61bb64991075440e66cd95696475b1cd5c4b5f9ebc2b";
+const JUNIPER_SEASON_SHA256 = "883540f67d25874feb4c33766e3c689bf6cdc8e42cdea0af15004dfd5fa4becc";
 
 function maps(playerId: string, count: number, stats: { rating?: number; dmg?: number; peels?: number; zone?: number; denies?: number; z?: number }): SeriesResult[] {
   const out: SeriesResult[] = [];
@@ -290,9 +290,10 @@ describe("C2 glicko, points, awards, contracts", () => {
   });
 
   it("is byte-identical across two processes", () => {
-    const tsx = "node_modules/.bin/tsx";
+    const tsx = process.execPath;
+    const tsxCli = "node_modules/tsx/dist/cli.mjs";
     const run = () => {
-      const result = spawnSync(tsx, ["apps/lab/career-season.ts", "--seed", "20261123", "--club", "juniper-rush"], {
+      const result = spawnSync(tsx, [tsxCli, "apps/lab/career-season.ts", "--seed", "20261123", "--club", "juniper-rush"], {
         encoding: "utf8",
       });
       expect(result.status).toBe(0);
