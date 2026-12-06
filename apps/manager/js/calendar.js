@@ -16,6 +16,7 @@ import { initManager, boardSeries, boardSplit, boardWeekly, boardReview, setGoal
 import { dailyCondition, matchFatigue, weekly, scoutingTick, expireOffers, money, offseasonPlayers, aiMarket, fillAndStart, boardTarget } from './club.js';
 import { resetSeasonBudgets } from './finance.js';
 import { moraleAfterGame } from './morale.js';
+import { fansAfterGame } from './fans.js';
 
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
@@ -329,6 +330,7 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
   }
   matchFatigue(W, sum.players.map(p => p.pid));
   moraleAfterGame(W, sum, blue, red);
+  g.viewers = fansAfterGame(W, sum, blue, red, stakesOf(W, s));
   for (const side of [0, 1]) chemAfterGame(W, team(W, side === 0 ? blue : red), sum.players.filter(p => p.side === side).map(p => p.pid), (side === 0 ? blue : red) === winner);
   [blue, red].forEach((tid, side) => {
     const ts = team(W, tid).season[s.comp] ??= emptyTeam();

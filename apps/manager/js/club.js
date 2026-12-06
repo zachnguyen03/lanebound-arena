@@ -13,6 +13,9 @@ import {
   aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts,
 } from './transfers.js';
 import { patchWeekly } from './meta.js';
+import { devLabWeekly } from './devlab.js';
+import { buildSponsorPackage, sponsorEventsWeekly, resolveSponsorEvent } from './sponsors.js';
+import { fansWeekly } from './fans.js';
 import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from './people.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
@@ -377,16 +380,20 @@ function buildTick(W, t) {
 export function sponsorOffer(W) {
   const u = userTeam(W);
   if (!u || u.sponsors.length >= 3 || W.offers.some(o => o.kind === 'sponsor' && o.status === 'open')) return;
-  const o = { id: `o${W.nextMsg}`, kind: 'sponsor', name: sponsorName(), weekly: Math.round(sponsorBase(u) * rand(0.2, 0.45) / 100) * 100, bonus: Math.round(u.rep * rand(400, 900) / 1000) * 1000, until: W.year, expires: W.day + 7, year: W.year, status: 'open' };
+  const o = buildSponsorPackage(W, u);
   W.offers.push(o);
-  mail(W, `Sponsor offer: ${o.name}`, `$${(o.weekly / 1000).toFixed(1)}k a week until the end of ${o.until}, plus a ${fmtMoney(o.bonus)} bonus for a top-4 domestic finish. Answer within 7 days.`, 'board', { offer: o.id });
+  mail(W, `Sponsor package: ${o.name}`, `${fmtMoney(o.upfront)} upfront + $${(o.weekly / 1000).toFixed(1)}k/wk until ${o.until}, plus ${fmtMoney(o.bonus)} top-4 bonus (${o.eventsLeft} engagement events). Answer within 7 days.`, 'board', { offer: o.id });
 }
 export function acceptSponsor(W, oid) {
   const o = W.offers.find(x => x.id === oid), u = userTeam(W);
   if (!o || o.status !== 'open') return 'This offer is no longer open.';
-  u.sponsors.push({ name: o.name, weekly: o.weekly, until: o.until, bonus: o.bonus });
+  if (o.upfront) money(W, u, o.upfront, 'sponsors');
+  u.sponsors.push({ name: o.name, upfront: o.upfront ?? 0, weekly: o.weekly, until: o.until, bonus: o.bonus, eventsLeft: o.eventsLeft ?? 2 });
   o.status = 'accepted';
   return null;
+}
+export function answerSponsorEvent(W, eventId, choiceId) {
+  return resolveSponsorEvent(W, eventId, choiceId, money);
 }
 
 // ---------------- Weekly / daily ticks ----------------
@@ -407,6 +414,9 @@ export function weekly(W) {
   peopleWeekly(W);
   moraleWeekly(W);
   patchWeekly(W);
+  devLabWeekly(W);
+  sponsorEventsWeekly(W);
+  fansWeekly(W);
   scrimWeekly(W);
   weeklyDigest(W);
   newsWeekly(W);

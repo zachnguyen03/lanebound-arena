@@ -13,3 +13,6 @@ export * from './highlights.js';
 export * from './finance.js';
 export * from './morale.js';
 export * from './transfers.js';
+export * from './devlab.js';
+export * from './sponsors.js';
+export * from './fans.js';

@@ -276,4 +276,27 @@ a.bx-wrap:hover .bx{border-color:var(--c-text)}
 .tx-dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex-shrink:0}
 .tx-dot.open{background:var(--c-good);box-shadow:0 0 8px rgba(61,220,151,.65)}
 .tx-dot.closed{background:var(--c-warn);box-shadow:0 0 6px rgba(255,181,71,.45)}
-@media (max-width:1100px){.fin-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pp-dash{height:calc(100vh - var(--topbar));padding:14px 20px;display:flex;flex-direction:column;gap:12px;overflow:hidden;box-sizing:border-box}
+.pp-dash .ch{padding:10px 14px;flex-shrink:0}
+.pp-pad{padding:10px 14px;flex:1;min-height:0;overflow:auto}
+.pp-hero{padding:12px 16px;flex-shrink:0}
+.pp-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;flex-shrink:0}
+.pp-kpi{padding:10px 14px;display:flex;flex-direction:column;gap:4px}
+.pp-kpi .bar{margin:2px 0}
+.pp-sub{font-size:12px;line-height:1.25}
+.pp-grid{flex:1;min-height:0;display:grid;grid-template-columns:1.2fr 1.15fr 0.95fr;gap:12px;align-items:stretch}
+.pp-col{display:flex;flex-direction:column;gap:12px;min-height:0;height:100%}
+.pp-col>.card{flex:1;min-height:0;display:flex;flex-direction:column}
+.pp-attr-groups{gap:16px;align-items:start}
+.pp-attr{margin-top:8px} .pp-attr .bar{margin-top:4px;display:block}
+.pp-key{color:var(--c-text);font-weight:600}
+.pp-traits-bar{border-top:1px solid var(--c-line);display:flex;align-items:center;gap:10px;padding:8px 14px;flex-shrink:0}
+.pp-chip{padding:3px 9px;font-size:12px}
+.pp-champs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
+.pp-champ{display:flex;gap:10px;align-items:center;padding:8px 10px;background:var(--c-panel-2);border:1px solid var(--c-line)}
+.pp-champ-info{flex:1;min-width:0}
+.pp-card-row{padding:8px 10px;background:var(--c-panel-2);border:1px solid var(--c-line);display:flex;flex-direction:column;gap:3px}
+.pp-ctext{font-size:12px;line-height:1.35}
+.pp-kv .kv{padding:5px 0}
+.pp-scroll{flex:1;min-height:0;overflow:auto}
+@media (max-width:1100px){.pp-dash{height:auto;overflow:visible}.fin-kpis,.pp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-grid{grid-template-columns:1fr}}

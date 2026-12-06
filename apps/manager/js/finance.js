@@ -6,6 +6,7 @@ import {
   ROSTER_MIN, ECONOMY_SCALE, valueOf, randInt,
 } from './world.js';
 import { boardDelta } from './board.js';
+import { SENTIMENT_NEUTRAL, sentimentRevMult } from './fans.js';
 
 const fmtMoney = n => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}k`);
 const monthKey = W => `${W.year}-${String(Math.min(12, Math.floor((W.day ?? 0) / 30) + 1)).padStart(2, '0')}`;
@@ -37,6 +38,7 @@ export function initialFans(t) {
 /** Ensure every finance v1 field exists on a club (idempotent; preserves existing t.cash). */
 export function initFinance(W, t) {
   if (typeof t.fans !== 'number') t.fans = initialFans(t);
+  if (typeof t.sentiment !== 'number') t.sentiment = SENTIMENT_NEUTRAL;
   t.loans ??= [];
   t.crisis ??= { redWeeks: 0, forcedSale: null };
   if (!t.budgets) t.budgets = computeSeasonBudgets(W, t);
@@ -50,11 +52,12 @@ export function weeklyRevenues(t) {
   const mediaLvl = t.facilities?.media ?? 1;
   const fans = t.fans ?? initialFans(t);
 
+  const sentMult = sentimentRevMult(t);
   const sponsors = Math.round((t.sponsors ?? []).reduce((n, s) => n + s.weekly, 0));
-  // Merchandise: ~$0.38/fan/yr scaled by media studio (+12% per level)
-  const merch = Math.round((fans * 0.38 * (1 + 0.12 * (mediaLvl - 1)) * ECONOMY_SCALE) / 52);
-  // Streaming & viewership: fanbase + tier + regional market
-  const streaming = Math.round((fans * 0.24 * regMult * (1 + 0.08 * (mediaLvl - 1)) * ECONOMY_SCALE) / 52);
+  // Merchandise: ~$0.38/fan/yr scaled by media studio (+12% per level) and fan sentiment
+  const merch = Math.round((fans * 0.38 * (1 + 0.12 * (mediaLvl - 1)) * sentMult * ECONOMY_SCALE) / 52);
+  // Streaming & viewership: fanbase + tier + regional market + fan sentiment
+  const streaming = Math.round((fans * 0.24 * regMult * (1 + 0.08 * (mediaLvl - 1)) * sentMult * ECONOMY_SCALE) / 52);
   // League broadcast share: fixed by tier & region
   const leagueShare = Math.round(13500 * tierMult * regMult * ECONOMY_SCALE);
 
