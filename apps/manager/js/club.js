@@ -12,6 +12,7 @@ import {
   transferWindow, smartAskingPrice, sellerAcceptRatio, checkBiddingWar,
   aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts,
 } from './transfers.js';
+import { patchWeekly } from './meta.js';
 import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from './people.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
@@ -405,6 +406,7 @@ export function weekly(W) {
   aiTransfers(W, money, join, removeFromClub);
   peopleWeekly(W);
   moraleWeekly(W);
+  patchWeekly(W);
   scrimWeekly(W);
   weeklyDigest(W);
   newsWeekly(W);
