@@ -18,6 +18,7 @@ import {
   withDecisions,
   type CareerSession,
   type CardSlot,
+  type SignatureChoice,
 } from "./session.js";
 import { openingWorld, selectStarters, type CareerPlayer } from "./world.js";
 
@@ -233,9 +234,22 @@ export function dismissCoach(session: CareerSession, step: number): CareerSessio
 export function chooseSignature(session: CareerSession, choice: "keep" | "replace"): CareerSession {
   const pending = session.pending_signature;
   if (!pending) throw new Error("career save rejected: no signature choice");
+  const choices: SignatureChoice[] = [
+    ...session.signature_choices,
+    { player_id: pending.player_id, incoming: pending.incoming, choice },
+  ];
+  if (choice === "keep") {
+    // A "keep" decision covers every later award for the same held signature in
+    // this season; otherwise a Split/Finals double can open a second prompt.
+    for (const grant of session.signature_grants) {
+      if (grant.player_id === pending.player_id && grant.signature !== pending.incoming) {
+        choices.push({ player_id: grant.player_id, incoming: grant.signature, choice });
+      }
+    }
+  }
   return withDecisions(session, session.series, {
     ...decisionsOf(session),
-    signature_choices: [...session.signature_choices, { player_id: pending.player_id, incoming: pending.incoming, choice }],
+    signature_choices: choices,
   });
 }
 

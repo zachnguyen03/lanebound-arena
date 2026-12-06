@@ -29,4 +29,5 @@ export {
   type TacticPreset,
   type Tactics,
 } from "./types.js";
+export { ratingForPlayer, type RatingStats, type RoleRatingMean, type RoleRatingTables } from "./rating.js";
 export { ContractError, validateMatchConfig, validateMatchResult, validateSeriesContext, validateSeriesResult } from "./validate.js";

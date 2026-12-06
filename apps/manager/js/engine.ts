@@ -7,6 +7,7 @@ import { CHAMPIONS } from "@data/champions/defs";
 import { KITS } from "@data/champions/kits";
 import type { MatchConfig, PlayerConfig, SideConfig, Tactics } from "@sim/types";
 import type { CardSpec } from "@sim/cards";
+import { ratingForPlayer, type RatingStats, type RoleRatingTables } from "@lanebound/match-contract";
 
 const ROLES = ["Top", "Jungle", "Mid", "Carry", "Support"];
 const SLOTS = ["top", "jungle", "mid", "adc", "support"] as const;
@@ -167,20 +168,27 @@ export const ROLE_MEANS: Record<string, { k: number; d: number; a: number; dmg: 
   Carry: { k: 1.723, d: 0.784, a: 3.143, dmg: 2393.8, taken: 1273.6, heal: 0.5, obj: 13.3 },
   Support: { k: 1.018, d: 1.038, a: 2.814, dmg: 1669.9, taken: 1800.2, heal: 440.1, obj: 6.9 },
 };
-const DMG_SUM = Object.values(ROLE_MEANS).reduce((n, m) => n + m.dmg, 0);
 /** Centres each role's mean rating on 6 (re-centred after the milestones refit, 2026-12-03; check with test/fit.mjs run 0 ... ratings by slot). */
 const ROLE_ADJ: Record<string, number> = { Top: 0, Jungle: 0.01, Mid: 0.04, Carry: -0.01, Support: -0.02 };
+const MANAGER_RATING_TABLES: RoleRatingTables = { means: ROLE_MEANS, adjustments: ROLE_ADJ };
 
 /** 1-10 rating against the role's average line (ROLE_MEANS), so every role can be player of the game:
  * K/D/A, damage share, healing, seconds on points, plus the result. */
 export function rate(players: Line[], winner: number, duration: number) {
-  const mins = Math.max(1, duration / 60);
   for (const x of players) {
     const team = players.filter((y) => y.side === x.side).reduce((n, y) => n + y.dmg, 0) || 1;
     x.share = +(x.dmg / team).toFixed(3);
-    const m = ROLE_MEANS[x.role]!;
-    x.rating = +clamp(6 + ROLE_ADJ[x.role]! + (x.k - m.k * mins) * 0.3 + (x.a - m.a * mins) * 0.12 - (x.d - m.d * mins) * 0.3 + (x.share - m.dmg / DMG_SUM) * 6
-      + (x.heal - m.heal * mins) / 900 + ((x.obj - m.obj * mins) / 60) * 2 + (x.side === winner ? 0.5 : -0.5), 1, 10).toFixed(1);
+    const stats: RatingStats = {
+      role: x.role,
+      k: x.k,
+      d: x.d,
+      a: x.a,
+      dmg: x.dmg,
+      heal: x.heal,
+      obj: x.obj,
+      share: x.share,
+    };
+    x.rating = ratingForPlayer(stats, team, x.side === winner, duration, MANAGER_RATING_TABLES);
   }
   return players.filter((x) => x.side === winner).reduce((a, b) => (b.rating > a.rating ? b : a)).pid;
 }

@@ -12,6 +12,7 @@ import {
   type Side,
   type Slot,
 } from "@lanebound/match-contract";
+import { ratingForPlayer, type RatingStats, type RoleRatingTables } from "@lanebound/match-contract";
 import { compArchetype } from "./archetype.js";
 import { SplitMix32 } from "./rng.js";
 import { teamStrength, winProbabilityBlue } from "./strength.js";
@@ -152,10 +153,20 @@ function normal(rng: SplitMix32): number {
   return mag * Math.cos(2 * Math.PI * u2);
 }
 
-function clampRating(z: number, won: boolean): number {
-  const raw = 6 + z + 0.3 * (won ? 1 : 0);
-  return Math.min(10, Math.max(3, raw));
-}
+/**
+ * Fake matches use the same rating formula as the Manager, but a fake-specific
+ * role table. The table is centred on the ranges drawn above (per 4-minute game),
+ * so a normal fake performance starts near 6 and outliers move the rating.
+ */
+export const fakeRatingTables: RoleRatingTables = {
+  means: {
+    Top: { k: 0.16, d: 0.16, a: 0.308, dmg: 6000, heal: 212.5, obj: 12.5 },
+    Jungle: { k: 0.18, d: 0.18, a: 0.252, dmg: 7000, heal: 175, obj: 5.625 },
+    Mid: { k: 0.24, d: 0.24, a: 0.252, dmg: 9000, heal: 212.5, obj: 4.375 },
+    Carry: { k: 0.26, d: 0.26, a: 0.224, dmg: 10000, heal: 112.5, obj: 3.75 },
+    Support: { k: 0.16, d: 0.16, a: 0.364, dmg: 3500, heal: 1125, obj: 11.25 },
+  },
+};
 
 function sideWeights(table: Record<Slot, number>): number[] {
   return SLOTS.map((slot) => table[slot]);
@@ -265,6 +276,8 @@ export function generateFakeMatch(context: SeriesContext, config: MatchConfig): 
   const players: PlayerMatchStats[] = [];
   const fill = (side: Side, won: boolean, kills: number[], deaths: number[], assists: number[], denies: number[]) => {
     const sideConfig = side === "blue" ? config.blue : config.red;
+    const sideStats: PlayerMatchStats[] = [];
+    let teamDamage = 0;
     for (let i = 0; i < 5; i++) {
       const player = sideConfig.players[i]!;
       const slot = SLOTS[i]!;
@@ -274,7 +287,8 @@ export function generateFakeMatch(context: SeriesContext, config: MatchConfig): 
       const orbs = randInt(rng, 0, 8);
       const peels = randInt(rng, slot === "support" ? 2 : slot === "top" ? 1 : 0, slot === "support" ? 8 : slot === "top" ? 5 : 3);
       const z = Z_SHRINK * normal(rng);
-      players.push({
+      teamDamage += dmg;
+      sideStats.push({
         player_id: player.id,
         slot,
         champ_id: sideConfig.picks[i]!,
@@ -288,10 +302,28 @@ export function generateFakeMatch(context: SeriesContext, config: MatchConfig): 
         orbs,
         peels,
         claim_denies: denies[i] ?? 0,
-        rating: clampRating(z, won),
+        rating: 0,
         z,
       });
     }
+    for (const stats of sideStats) {
+      stats.rating = ratingForPlayer(
+        {
+          role: stats.slot,
+          k: stats.k,
+          d: stats.d,
+          a: stats.a,
+          dmg: stats.dmg,
+          heal: stats.heals,
+          obj: stats.zone_seconds,
+        } satisfies RatingStats,
+        teamDamage,
+        won,
+        duration,
+        fakeRatingTables,
+      );
+    }
+    players.push(...sideStats);
   };
   fill("blue", blueWins, killsBlue, deathsBlue, assistsBlue, deniesBlue);
   fill("red", !blueWins, killsRed, deathsRed, assistsRed, deniesRed);

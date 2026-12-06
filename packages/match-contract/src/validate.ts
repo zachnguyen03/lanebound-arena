@@ -221,7 +221,11 @@ function readStats(value: unknown, index: number): PlayerMatchStats {
     orbs: reqInt(value, "orbs"),
     peels: reqInt(value, "peels"),
     claim_denies: denies,
-    rating: reqNum(value, "rating"),
+    rating: (() => {
+      const rating = reqNum(value, "rating");
+      if (rating < 1 || rating > 10) fail("rating must be between 1 and 10");
+      return rating;
+    })(),
     z: reqNum(value, "z"),
   };
 }
