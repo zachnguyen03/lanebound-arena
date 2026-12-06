@@ -9,7 +9,8 @@ import {
   conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, weeksTo, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
   financeSummary, shiftBudget, transferRoom, effectiveWageBudget, takeLoan, repayLoan, maxLoanAmount, executeForcedSale, LOAN_APR, LOAN_WEEKS,
   moraleFormNudge, moraleLabel, moraleColor, moraleRules,
-  transferWindow, marketValue, counterIncomingOffer, loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, canPreContract, offerPreContract, isRivalry,
+  transferWindow, marketValue, counterIncomingOffer, loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, canPreContract, offerPreContract, isRivalry, dynamicsData,
+  agentOf, agentRel, agentLabel, agentClosed, agentLikelihoodBonus, agentFeeFactor, canAgentMediate, agentMediate,
 } from '../career.js';
 import { state, go } from './state.js';
 import { playerCards } from '../cards.js';
@@ -93,6 +94,7 @@ function squadPlayers(el) {
   const p = W.players[selPlayer] && W.players[selPlayer].teamId === u.id ? W.players[selPlayer] : starters[2];
   const mr = moraleRules(u), head = headOf(u);
   const avgMorale = Math.round(starters.reduce((n, q) => n + (q.morale ?? 60), 0) / Math.max(1, starters.length));
+  const dyn = dynamicsData(W, u);
   const row = (q, role) => `<tr class="link ${q === p ? 'me' : ''}" data-sel="${q.id}"><td class="dim">${role}</td><td><span class="tm">${sprite(q.id, u.color, 28)} <b>${esc(q.name)}</b></span></td><td class="n">${q.age}</td><td class="n">${overall(q)}</td><td><span class="tm">${bar(q.condition, condColor(q.condition), '80px')} <span class="num">${Math.round(q.condition)}</span></span></td><td><span class="tm">${spark(q.form)}</span></td><td class="${q.contractEnd <= W.year ? 'warn' : ''}">${q.contractEnd}</td><td class="n">${money(q.wage)}</td></tr>`;
   const mRow = (q, role) => {
     const m = Math.round(q.morale ?? 60), d = q.moraleDelta ?? 0, fn = moraleFormNudge(m) * 100;
@@ -105,6 +107,14 @@ function squadPlayers(el) {
       <tbody><tr class="group"><td colspan="8">Starting five</td></tr>${starters.map((q, i) => row(q, ROLES[i])).join('')}<tr class="group"><td colspan="8">Substitutes</td></tr>${subs.map(q => row(q, q.role)).join('') || '<tr><td colspan="8" class="dim">No substitutes. Sign players or promote from the academy.</td></tr>'}</tbody></table></div>`)}
     ${card('Squad morale', `Starter avg <b>${avgMorale}</b> · bounds ${mr.lo}–${mr.hi}${head?.style?.mental ? ` · coach ${head.style.mental}` : ''}`, `<div class="scroll"><table><thead><tr><th>Role</th><th>Player</th><th>Morale</th><th class="n">Last wk</th><th class="n" title="Bounded form-roll modifier">Form</th><th>Drivers</th></tr></thead>
       <tbody>${starters.map((q, i) => mRow(q, ROLE_SHORT[ROLES[i]])).join('')}${subs.map(q => mRow(q, 'SUB')).join('')}</tbody></table></div>`)}
+    ${card('Squad dynamics', `Average relationship <b class="${dyn.avg >= 60 ? 'good' : dyn.avg < 40 ? 'bad' : ''}">${dyn.avg}</b>`, `<div class="scroll">
+      <div class="kv small"><span>Squad leader</span><b>${dyn.leader ? `${sprite(dyn.leader.id, u.color, 20)} ${esc(dyn.leader.name)}` : 'None'}</b></div>
+      <div class="kv small"><span>Groups</span><b>${dyn.cliques.length ? dyn.cliques.map(c => `${esc(c.region)} (${c.names.length})`).join(', ') : 'No shared-region group'}</b></div>
+      <h4 class="caps mt">Top tensions</h4>
+      ${dyn.tensions.length ? `<table><thead><tr><th>Pair</th><th class="n">Chem</th></tr></thead><tbody>${dyn.tensions.map(x => `<tr><td>${pLink(x.a)} &amp; ${pLink(x.b)}${x.rivalry ? ' <span class="tag bad">rivals</span>' : ''}</td><td class="n bad">${x.chem}</td></tr>`).join('')}</tbody></table>` : '<p class="dim small">No meaningful friction right now.</p>'}
+      <h4 class="caps mt">Needs a talk</h4>
+      ${dyn.unhappy.length ? dyn.unhappy.map(p => `<p class="small"><b>${esc(p.name)}</b> expects ${STATUS_LABEL[statusOf(W, u, p)].toLowerCase()} and has been benched ${p.benchWeeks} weeks.</p>`).join('') : '<p class="dim small">No benched regulars are asking for time yet.</p>'}
+    </div>`)}
     </div>
     ${playerPanel(W, p, u)}</div>`;
   on(el, '[data-sel]', 'click', r => { selPlayer = r.dataset.sel; rr(); });
@@ -116,6 +126,13 @@ function peopleLine(W, p, u) {
   return `<h4 class="caps mt">People</h4><p>Personality <b>${known ? p.persona.map(k => PERSONAS[k].split(':')[0]).join(', ') : 'unknown'}</b>${known ? '' : ' <span class="dim small">(scout them, or 60 days at the club)</span>'}${mine ? ` · expects <b>${STATUS_LABEL[statusOf(W, u, p)]}</b> · morale <b>${Math.round(p.morale)}</b>` : ''}${p.wantsOut ? ' · <b class="bad">wants to leave</b>' : ''}</p>
     ${(p.promises ?? []).length ? `<p class="small">Promises: ${p.promises.map(x => `${PROMISES[x.kind]}${x.broken ? ' <b class="bad">(broken)</b>' : ''}`).join(' · ')}</p>` : ''}
     ${mates.length ? `<p class="small">Chemistry ${mates.map(id => { const c = pairChem(u, p.id, id); return `${esc(W.players[id].name)} <b class="${c >= 60 ? 'good' : c < 40 ? 'bad' : ''}">${Math.round(c)}</b>`; }).join(' · ')} <span class="dim">(team ${Math.round(teamChem(u))})</span></p>` : ''}`;
+}
+function agentLine(W, p, { mediate = false } = {}) {
+  const u = userTeam(W), a = agentOf(W, p), rel = agentRel(W, u, p.agentId);
+  if (!a || !p.agentId) return '';
+  const closed = agentClosed(W, rel), bonus = pct(agentLikelihoodBonus(W, p, u)), discount = Math.round((1 - agentFeeFactor(W, p, u)) * 100);
+  const button = mediate && !closed && canAgentMediate(W, u, p) ? ' <button class="btn btn-secondary btn-xs" id="mediate-agent">Agent mediate</button>' : '';
+  return `<p class="small"><span class="caps">Agent</span> <b>${esc(a.name)}</b> <span class="dim small">rep ${a.reputation}</span> · Trust <b>${rel.trust}/100</b> <span class="${closed ? 'bad' : rel.trust >= 50 ? 'good' : 'dim'}">${agentLabel(rel)}</span> · Deals ${rel.dealings} · Terms ${closed ? 'locked' : `+${bonus}`} · Ask ${closed ? 'no help' : `-${discount}%`}${closed ? ` until ${rel.closedUntil}` : ''}${p.wantsOut ? ' · <b class="bad">unhappy client</b>' : ''}${button}</p>`;
 }
 function playerPanel(W, p, u) {
   const top = CHAMP_IDS.slice().sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 5);
@@ -398,7 +415,8 @@ export function negotiate(el, [pid]) {
     <section class="card"><div class="pp-head">${sprite(p.id, seller?.color ?? '#556', 72)}<div><span class="caps">${p.role} · age ${p.age} · ${esc(p.region)}</span><h2 class="disp xl">${esc(p.name)}</h2>${tLink(seller)}</div></div>
       <div class="pad-s"><div class="kv"><span>Ability</span><b>${k.exact ? k.ability[0] : `${k.ability[0]}–${k.ability[1]}`}</b></div><div class="kv"><span>Potential</span><b>${k.exact ? k.potential[0] : `${k.potential[0]}–${k.potential[1]}`}</b></div>
       <div class="kv"><span>Value</span><b>${money(valueOf(p))}</b></div>${seller ? `<div class="kv"><span>Asking price</span><b>${money(askingPrice(W, p))}</b></div>` : ''}<div class="kv"><span>Current wage</span><b>${money(p.wage)}</b></div><div class="kv"><span>Contract to</span><b>${p.contractEnd}</b></div>
-      <div class="kv"><span>Traits</span><b>${p.traits.map(esc).join(', ') || '—'}</b></div>${k.exact ? '' : `<p class="dim small">Estimates narrow as your scouts watch the player. ${W.scouting[pid] ? 'Scouting in progress.' : `<button class="btn btn-ghost" id="sc">Scout (${money(SCOUT_COST)})</button>`}</p>`}</div></section>
+      <div class="kv"><span>Traits</span><b>${p.traits.map(esc).join(', ') || '—'}</b></div>
+      ${agentLine(W, p)}${k.exact ? '' : `<p class="dim small">Estimates narrow as your scouts watch the player. ${W.scouting[pid] ? 'Scouting in progress.' : `<button class="btn btn-ghost" id="sc">Scout (${money(SCOUT_COST)})</button>`}</p>`}</div></section>
     <section class="card"><div class="ch"><h3>${stage === 'fee' ? 'Step 1 · Fee' : 'Step 2 · Player terms'}</h3><span class="meta">${seller ? `Attempts left ${neg?.attempts ?? 3}` : 'Free agent: no fee'}</span></div>
       <div class="pad-s form">${stage === 'fee' ? `
         <label>Fee <b class="num">${money(st.fee)}</b><input type="range" id="fee" min="0" max="${Math.max(askingPrice(W, p) * 2, 10000)}" step="1000" value="${st.fee}"></label>
@@ -637,13 +655,15 @@ export function player(el, [pid]) {
       <section class="card"><div class="pp-head">${sprite(p.id, t?.color ?? '#556', 88)}<div><span class="caps">${p.role} (also ${p.role2}) · age ${p.age} · ${esc(p.region)}</span><h1 class="disp xxl">${esc(p.name)}</h1>${tLink(t)} ${p.retired ? '<span class="pill">Retired</span>' : ''}</div><span class="sp"></span>${!W.classic && !p.retired ? `<div class="tc-minis" aria-label="Tactic Cards">${playerCards(p).map(cardMini).join('')}</div>` : ''}
         ${!own && !p.retired ? `<a class="btn btn-primary" href="#/negotiate/${p.id}">${t ? 'Make a bid' : 'Offer contract'}</a>` : ''}</div>
         <div class="pad-s row wrap"><span class="kvc"><span class="caps">Overall</span><b>${k.exact ? overall(p) : `${k.ability[0]}–${k.ability[1]}`}</b></span><span class="kvc"><span class="caps">Potential</span><b>${k.exact ? p.potential : `${k.potential[0]}–${k.potential[1]}`}</b></span>
-        <span class="kvc"><span class="caps">Value</span><b>${money(valueOf(p))}</b></span><span class="kvc"><span class="caps">Wage</span><b>${money(p.wage)}</b></span><span class="kvc"><span class="caps">Contract</span><b>${p.contractEnd}</b></span><span class="kvc"><span class="caps">Form</span>${spark(p.form, 60, 18)}</span></div></section>
+        <span class="kvc"><span class="caps">Value</span><b>${money(valueOf(p))}</b></span><span class="kvc"><span class="caps">Wage</span><b>${money(p.wage)}</b></span><span class="kvc"><span class="caps">Contract</span><b>${p.contractEnd}</b></span><span class="kvc"><span class="caps">Form</span>${spark(p.form, 60, 18)}</span></div>
+      ${agentLine(W, p, { mediate: own })}</section>
       ${card('Stats by competition', '', comps.length ? `<div class="scroll"><table><thead><tr><th>Competition</th><th class="n">GP</th><th class="n">W</th><th class="n">KDA</th><th class="n">DMG/m</th><th class="n" title="Seconds on capture points a minute">Pts s/m</th><th class="n">Rating</th><th class="n">MVP</th></tr></thead><tbody>${comps.map(c => `<tr><td>${esc(c.name)}</td><td class="n">${c.gp}</td><td class="n">${c.w}</td><td class="n">${num((c.k + c.a) / Math.max(1, c.d), 2)}</td><td class="n">${Math.round(c.dmg / c.mins)}</td><td class="n">${num(c.obj / c.mins)}</td><td class="n">${num(c.rating / c.gp, 2)}</td><td class="n">${c.mvp}</td></tr>`).join('')}</tbody></table></div>` : `<div class="pad-s">${empty('No games yet')}</div>`)}
       ${card('Recent games', '', p.history.length ? `<table><tbody>${p.history.map(h => `<tr><td class="dim">${fmtDate(h.year, h.day)}</td><td>vs ${esc(team(W, h.opp)?.name ?? '?')}</td><td><span class="tm">${champSprite(h.champ, 20)} ${CHAMPS[h.champ]?.name}</span></td><td class="n">${h.k}/${h.d}/${h.a}</td><td class="n">${h.rating}</td><td><span class="f ${h.win ? 'w' : 'l'}">${h.win ? 'W' : 'L'}</span></td><td>${W.reports[h.g] ? `<a href="#/report/${h.g}">Report</a>` : ''}</td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No games yet')}</div>`)}
     </div>
     <div class="stack">${k.exact || own ? playerPanel(W, p, t) : card('Attributes', 'Unknown', `<div class="pad-s">${empty('Scout to reveal attributes', `Ranges narrow over ${scoutDays(userTeam(W))} days of scouting.`, W.scouting[pid] ? '<span class="dim">Scouting in progress</span>' : `<button class="btn btn-secondary" id="sc">Scout (${money(SCOUT_COST)})</button>`)}</div>`)}
       ${card('Awards and honours', '', `<div class="pad-s">${p.awards.map(a => `<div class="award">🏆 ${esc(a)}</div>`).join('') || '<span class="dim">None yet</span>'}</div>`)}</div></div>`;
   $('#sc', el)?.addEventListener('click', () => { const e = scout(W, pid); toast(e ?? 'Scouting started.', !!e); rr(); });
+  $('#mediate-agent', el)?.addEventListener('click', () => { const err = agentMediate(W, userTeam(W), p.id); toast(err ?? `${p.name}'s agent has spoken with them.`, !!err); rr(); });
 }
 export function teamView(el, [tid]) {
   const W = state.W, t = team(W, tid);

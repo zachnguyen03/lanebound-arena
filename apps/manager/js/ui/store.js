@@ -2,6 +2,7 @@
 import { SAVE_VERSION } from '../career.js';
 import { migrateV7 } from '../coach.js';
 import { migrateV8 } from '../finance.js';
+import { migrateV10 } from '../agents.js';
 import { renameCardIds } from '../cards.js';
 
 export const SLOTS = ['slot1', 'slot2', 'slot3', 'auto'];
@@ -76,7 +77,7 @@ export async function deleteSave(slot) {
 // v6 -> v7: eight card ids were replaced by gamble cards.
 // v7 -> v8: head coach styles; AI plans follow them.
 // v8 -> v9: finance overhaul (budgets, fanbase, loans, crisis; existing cash preserved).
-const MIGRATIONS = { 6: W => ({ ...renameCardIds(W), v: 7 }), 7: migrateV7, 8: migrateV8 };
+const MIGRATIONS = { 6: W => ({ ...renameCardIds(W), v: 7 }), 7: migrateV7, 8: migrateV8, 9: migrateV10 };
 // Import a downloaded .json save; returns { W } or { error }.
 export function importSave(text) {
   try { const W = migrate(JSON.parse(text)); return W ? { W } : { error: 'That save is too old to load.' }; } catch { return { error: 'Not a Lanebreak save file.' }; }

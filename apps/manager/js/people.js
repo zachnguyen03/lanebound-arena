@@ -2,6 +2,7 @@
 // rivalries, and player conversations in the inbox (messages with choices).
 import { userTeam, mail, clamp, overall, teamPlayers, pick, rand } from './world.js';
 import { newsBrokenPromise } from './news.js';
+import { agentBurn } from './agents.js';
 import { moraleRules } from './coach.js';
 
 // ---------- Personalities (hidden until scouted or after 60 days at the club) ----------
@@ -82,7 +83,7 @@ export function peopleWeekly(W) {
       // Broken "you will start" promise after 4 weeks on the bench.
       const pr = (p.promises ?? []).find(x => x.kind === 'start' && !x.broken);
       if (pr && p.benchWeeks >= 4 + mr.grace) {
-        pr.broken = true; newsBrokenPromise(W, p, t); p.morale = clamp(p.morale - 15, 20, 100); p.wantsOut = true;
+        pr.broken = true; newsBrokenPromise(W, p, t); agentBurn(W, t, p.agentId); p.morale = clamp(p.morale - 15, 20, 100); p.wantsOut = true;
         for (const o of t.starters) if (t.chem) t.chem[key(p.id, o)] = clamp((t.chem[key(p.id, o)] ?? 50) - 8, 0, 100);
         mail(W, `${p.name} feels betrayed`, `You promised ${p.name} a starting spot. After ${4 + mr.grace} weeks on the bench, they want to leave.`, 'squad', { choices: [{ label: 'Put them back in the lineup', act: 'start', pid: p.id }, { label: 'Transfer-list them', act: 'list', pid: p.id }] });
       } else if (!pr && !starter && (st === 'star' || st === 'starter') && p.benchWeeks === 3) {

@@ -14,6 +14,7 @@ import {
 } from './transfers.js';
 import { patchWeekly } from './meta.js';
 import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from './people.js';
+import { agentLikelihoodBonus, agentFeeFactor, recordAgentDeal, agentHeadsUpWeekly, removeAgentClient } from './agents.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
   allPlayers, autoStarters, mail, payroll, wageCap, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, FACILITIES, STAFF_ROLES, sponsorName, sponsorBase, TRAITS, fmtDate,
@@ -192,6 +193,7 @@ export function termsLikelihood(W, p, t, { wage, years, bonus = 0, promises }) {
   if (has(p, 'ambitious')) l -= t.rep < 55 ? 0.1 : 0.03;
   if (p.wantsOut && p.teamId === t.id) l -= 0.3;
   l += (promises ?? []).length * (has(p, 'ambitious') ? 0.1 : 0.06); // promises sweeten a deal, and must be kept
+  l += agentLikelihoodBonus(W, p, t);
   return clamp(l, 0, 1);
 }
 export const playerAsk = (p, t) => Math.round(wageFor(p) * (1 + Math.max(0, (60 - t.rep) / 200)) / 500) * 500;
@@ -201,8 +203,9 @@ export function renew(W, pid, terms) {
   const l = termsLikelihood(W, p, u, terms);
   if (payroll(W, u) - p.wage + terms.wage > wageCap(u)) return { ok: false, likelihood: l, msg: 'That wage would break the wage cap.' };
   if (terms.bonus > u.cash) return { ok: false, likelihood: l, msg: 'Not enough cash for the signing bonus.' };
-  if (l < 0.5) { p.morale = clamp(p.morale - 3, 20, 100); return { ok: false, likelihood: l, msg: `${p.name} turns the offer down.` }; }
+  if (l < 0.5) { recordAgentDeal(W, u, p.agentId, false); p.morale = clamp(p.morale - 3, 20, 100); return { ok: false, likelihood: l, msg: `${p.name} turns the offer down.` }; }
   p.wage = terms.wage; p.contractEnd = W.year + terms.years; money(W, u, -terms.bonus, 'bonuses'); addPromises(W, p, terms.promises);
+  recordAgentDeal(W, u, p.agentId, true, terms.bonus / Math.max(1, terms.wage));
   mail(W, `${p.name} renews`, `New deal: ${fmtMoney(terms.wage)} a year until the end of ${p.contractEnd}.`, 'news');
   return { ok: true, likelihood: l, msg: `${p.name} signs a new contract.` };
 }
@@ -243,7 +246,7 @@ export function scoutingTick(W) {
 export function askingPrice(W, p) {
   const base = smartAskingPrice(W, p, userTeam(W));
   if (!base) return 0;
-  return Math.max(5000, Math.round(base * (1 + clamp(metaFit(W, p), -0.1, 0.25)) / 1000) * 1000);
+  return Math.max(5000, Math.round(base * agentFeeFactor(W, p, userTeam(W)) * (1 + clamp(metaFit(W, p), -0.1, 0.25)) / 1000) * 1000);
 }
 export function offerPreContract(W, pid, terms) {
   return signPreContract(W, pid, terms, termsLikelihood);
@@ -286,7 +289,7 @@ export function offerTerms(W, pid, terms) {
   if (fee + (terms.bonus ?? 0) > u.cash) return { ok: false, msg: 'Not enough cash for the fee and bonus.' };
   if (fee > transferRoom(u)) return { ok: false, msg: `Exceeds transfer budget (${fmtMoney(transferRoom(u))} available).` };
   const l = termsLikelihood(W, p, u, terms);
-  if (l < 0.5) return { ok: false, likelihood: l, msg: `${p.name} wants a better offer.` };
+  if (l < 0.5) { recordAgentDeal(W, u, p.agentId, false); return { ok: false, likelihood: l, msg: `${p.name} wants a better offer.` }; }
   const seller = team(W, p.teamId);
   if (!free) {
     money(W, u, -fee, 'transfers'); money(W, seller, fee, 'transfers');
@@ -296,6 +299,7 @@ export function offerTerms(W, pid, terms) {
   }
   money(W, u, -(terms.bonus ?? 0), 'bonuses');
   join(W, u, p, { wage: terms.wage, years: terms.years }); addPromises(W, p, terms.promises);
+  recordAgentDeal(W, u, p.agentId, true, (terms.bonus ?? 0) / Math.max(1, terms.wage));
   delete W.negotiations[pid];
   W.shortlist = W.shortlist.filter(id => id !== pid);
   newsTransfer(W, p, seller, u, fee);
@@ -400,6 +404,7 @@ export function weekly(W) {
     initFinance(W, u);
     if (u.cash < 0 && u.crisis.redWeeks === 1) mail(W, 'Finances in the red', `Cash is ${fmtMoney(u.cash)}. Transfers are embargoed until finances recover.`, 'board');
     aiBids(W);
+    agentHeadsUpWeekly(W);
     if (Math.random() < 0.14) sponsorOffer(W);
   }
   if (Math.random() < 0.3) aiMarket(W, false);
@@ -489,6 +494,7 @@ export function offseasonPlayers(W) {
 }
 export function retirePlayer(W, p) {
   removeFromClub(W, p);
+  removeAgentClient(W, p);
   W.freeAgents = W.freeAgents.filter(id => id !== p.id);
   p.retired = true;
   // Keep retired players only while someone may look them up (history); drop heavy fields.

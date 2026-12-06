@@ -8,6 +8,8 @@ export * from './card-stats.js';
 export * from './meta.js';
 export * from './board.js';
 export * from './people.js';
+export * from './agents.js';
+export * from './dynamics.js';
 export * from './scrims.js';
 export * from './highlights.js';
 export * from './finance.js';

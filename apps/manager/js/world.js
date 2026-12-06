@@ -1,10 +1,11 @@
 // World state: generation, clubs, players and shared helpers. Pure data logic (no DOM).
 import { ROLES, CHAMP_IDS, CHAMPS, REGIONS, REGION_INFO, TIERS, TIER_SIZE, CLUB_PARTS, TEAM_COLORS, REAL_TEAM_COLORS, NAME_A, NAME_B, ATTRS, ROLE_WEIGHTS, overall, clamp, PLAN_PRESETS, clonePlan, regionOfNationality } from './data.js';
 import { coachStyle } from './coach.js';
+import { assignAgents } from './agents.js';
 import TEAMS_DATA from '../data/lol-2026/teams.json';
 import PLAYERS_DATA from '../data/lol-2026/players.json';
 
-export const SAVE_VERSION = 9; // v9: finance overhaul (budgets, fanbase, revenue/operating streams, loans, cash crisis; v8 saves migrate preserving cash); v8: head coaches have a style and AI plans follow it (v7 saves migrate); v7: gamble cards replace 8 card ids (v6 saves migrate); v6: real LoL 2026 clubs and players (older saves can't be converted)
+export const SAVE_VERSION = 10; // v10: agent relationships (P9); v9: finance overhaul (budgets, fanbase, revenue/operating streams, loans, cash crisis); v8: head coaches have a style and AI plans follow it; v7: gamble cards replace 8 card ids; v6: real LoL 2026 clubs and players
 export const START_YEAR = 2027;
 export const FIRST_TEAM_MAX = 10, ACADEMY_MAX = 10, ROSTER_MIN = 5;
 // Per-tier wage caps sized for real 2026 payrolls: max club in tier + ~15% headroom, rounded clean.
@@ -189,7 +190,7 @@ function emptyClub(W, { id, name, tag, region, tier, color, rep }) {
     players: [], academy: [], starters: [], plan: null,
     facilities: { training: 1 + Math.floor(rep / 30), analytics: 1 + Math.floor(rep / 35), academy: 1 + Math.floor(rep / 35), media: 1 + Math.floor(rep / 30) },
     build: null, sponsors: [], staff: {}, fin: {}, trophies: [], history: [], season: {}, target: '', targetPlace: 6,
-    training: { plan: null }, focusPoints: 15, scrims: [],
+    training: { plan: null }, focusPoints: 15, scrims: [], agentRels: {},
   };
   for (const k of Object.keys(STAFF_ROLES)) t.staff[k] = tier === 0 || k === 'head' ? makeStaff(W, rep) : null;
   t.plan = clonePlan(PLAN_PRESETS[t.staff.head.style.plan]);
@@ -280,7 +281,7 @@ export const sponsorBase = t => Math.round(t.rep * 185 * REGION_INFO[t.region].s
 export function createWorld() {
   const W = {
     v: SAVE_VERSION, year: START_YEAR, day: 0, userTeamId: null, players: {}, teams: [], freeAgents: [], names: {},
-    nextPid: 1, comps: {}, series: {}, fixtures: {}, brackets: [], inbox: [], offers: [], scouting: {}, shortlist: [], negotiations: {},
+    nextPid: 1, comps: {}, series: {}, fixtures: {}, brackets: [], inbox: [], offers: [], scouting: {}, shortlist: [], negotiations: {}, agents: {},
     champions: [], games: [], reports: {}, nextGame: 1, nextMsg: 1, pendingUserSeries: null, rollover: null, news: [],
   };
   for (const row of PLAYERS_DATA) W.names[row.ign] = 1;
@@ -304,6 +305,7 @@ export function createWorld() {
     }
   }
   for (let i = 0; i < 60; i++) { const p = makePlayer(W, rand(28, 55), pick(ROLES)); W.freeAgents.push(p.id); }
+  assignAgents(W);
   return W;
 }
 
