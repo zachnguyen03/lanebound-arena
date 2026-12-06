@@ -9,6 +9,7 @@ import { newsTransfer, newsWeekly } from './news.js';
 import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale, initFinance } from './finance.js';
 import { moraleWeekly } from './morale.js';
 import { pressWeekly } from './press.js';
+import { patchWeekly } from './meta.js';
 import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from './people.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
@@ -392,6 +393,7 @@ export function weekly(W) {
   peopleWeekly(W);
   moraleWeekly(W);
   pressWeekly(W);
+  patchWeekly(W);
   scrimWeekly(W);
   weeklyDigest(W);
   newsWeekly(W);

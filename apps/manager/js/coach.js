@@ -42,6 +42,8 @@ export function draftWeights(t) {
   const k = styleScale(head?.rating ?? 6);
   for (const [key, v] of Object.entries(DRAFT_DELTAS[head?.style?.draft] ?? {})) w[key] += v * k;
   w.noise *= strategyNoise(t.staff?.strategy?.rating ?? head?.rating ?? 6);
+  // P12: right after a patch, sharp staff cut through the meta noise faster (patchFocus weeks).
+  if ((t.patchFocus ?? 0) > 0) w.noise *= 1 - 0.2 * k;
   return w;
 }
 
