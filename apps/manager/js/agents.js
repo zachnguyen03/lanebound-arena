@@ -149,7 +149,7 @@ export function agentHeadsUpWeekly(W) {
 /** v9 -> v10: add agents and per-club relationships without touching existing state. */
 export function migrateV10(W) {
   W.agents ??= {};
-  for (const t of W.teams) t.agentRels ??= {};
+  for (const t of W.teams) { t.agentRels ??= {}; t.recruitment ??= { briefs: [], autoScout: false }; }
   for (const a of Object.values(W.agents)) a.clients = (a.clients ?? []).filter(id => W.players[id] && !W.players[id].retired);
   for (const p of Object.values(W.players)) if (p.retired) removeAgentClient(W, p);
   assignAgents(W);

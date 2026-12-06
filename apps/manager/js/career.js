@@ -10,6 +10,8 @@ export * from './board.js';
 export * from './people.js';
 export * from './agents.js';
 export * from './dynamics.js';
+export * from './recruitment.js';
+export * from './datahub.js';
 export * from './scrims.js';
 export * from './highlights.js';
 export * from './finance.js';

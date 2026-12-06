@@ -11,6 +11,7 @@ import {
   moraleFormNudge, moraleLabel, moraleColor, moraleRules,
   transferWindow, marketValue, counterIncomingOffer, loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, canPreContract, offerPreContract, isRivalry, dynamicsData,
   agentOf, agentRel, agentLabel, agentClosed, agentLikelihoodBonus, agentFeeFactor, canAgentMediate, agentMediate,
+  recruitmentRecommendations, recruitmentOf, saveBrief, deleteBrief, setAutoScout, MAX_BRIEFS, MAX_AUTO_SCOUTS,
 } from '../career.js';
 import { state, go } from './state.js';
 import { playerCards } from '../cards.js';
@@ -287,6 +288,48 @@ export function tactics(el) {
 // ================= Transfers (10, 10b) — Executive Transfer Dashboard =================
 const mf = { role: '', region: '', maxAge: 40, free: false, listed: false, bosman: false, q: '' };
 
+function recruitRow(W, x, kind) {
+  const k = knowledge(W, x.p), seller = team(W, x.p.teamId);
+  const dims = { role: 'role', age: 'age', potential: 'potential', budget: 'budget', region: 'league' };
+  return `<tr><td><span class="tm">${sprite(x.p.id, seller?.color ?? '#556', 22)} ${pLink(x.p)}</span></td><td class="dim small">${esc(x.p.role)} · age ${x.p.age}</td>
+    <td class="n">${k.exact ? k.ability[0] : `${k.ability[0]}–${k.ability[1]}`}</td><td class="n">${k.exact ? x.p.potential : `${k.potential[0]}–${k.potential[1]}`}</td>
+    <td class="n">${x.p.teamId ? money(askingPrice(W, x.p)) : '<span class="good">Free</span>'}</td><td class="n">${money(x.p.wage)}</td>
+    <td class="dim small">${kind === 'near' ? `near: ${esc(x.dims.map(d => dims[d] ?? d).join(', '))}` : esc(x.p.region)}</td></tr>`;
+}
+function recruitmentPanel(W, u) {
+  const rec = recruitmentOf(W, u), groups = recruitmentRecommendations(W, u);
+  return `<section class="card mt"><div class="ch"><h3>Recruitment Focus</h3><span class="meta">${rec.briefs.length}/${MAX_BRIEFS} briefs · auto ${rec.autoScout ? `on (${MAX_AUTO_SCOUTS}/wk)` : 'off'}</span></div>
+    <div class="pad-s"><div class="row wrap"><button class="btn btn-secondary btn-xs" id="add-brief" ${rec.briefs.length >= MAX_BRIEFS ? 'disabled' : ''}>Add brief</button>
+      <button class="chip ${rec.autoScout ? 'on' : ''}" id="autoscout">Auto-scout</button><span class="dim small">Starts at most ${MAX_AUTO_SCOUTS} recommendations a week, only with cash.</span></div>
+      ${rec.briefs.length ? groups.map(g => `<div class="mt"><div class="row between"><b>${esc(g.brief.name)}</b><span class="dim small">${g.brief.roles.map(r => ROLE_SHORT[r]).join(' · ')} · age ${g.brief.age[0]}–${g.brief.age[1]} · potential ${g.brief.potential[0]}+ · ${g.brief.budget ? money(g.brief.budget) : 'no fee cap'}</span></div>
+        <h4 class="caps">Recommendations</h4>${g.recommendations.length ? `<table><tbody>${g.recommendations.map(x => recruitRow(W, x, 'rec')).join('')}</tbody></table>` : '<p class="dim small">No exact matches yet.</p>'}
+        <h4 class="caps">Near matches</h4>${g.nearMatches.length ? `<table><tbody>${g.nearMatches.map(x => recruitRow(W, x, 'near')).join('')}</tbody></table>` : '<p class="dim small">No near matches.</p>'}
+        <button class="btn btn-ghost btn-xs" data-del-brief="${g.brief.id}">Delete brief</button></div>`).join('') : '<p class="dim small">No saved briefs. Add role, age, potential and budget filters to get ranked market candidates.</p>'}</div></section>`;
+}
+function wireRecruitment(el, W, u) {
+  $('#add-brief', el)?.addEventListener('click', () => {
+    modal(`<div class="ch"><h3>New Recruitment Focus</h3></div><div class="mbody form">
+      <label>Name <input id="bname" value="New brief"></label>
+      <label>Roles <span class="chips">${ROLES.map(r => `<button type="button" class="chip on" data-brole="${r}">${r}</button>`).join('')}</span></label>
+      <label>Leagues <span class="chips">${REGIONS.map(r => `<button type="button" class="chip" data-bregion="${r}">${REGION_INFO[r].tag}</button>`).join('')}</span></label>
+      <label>Age <input id="bagemin" type="number" min="15" max="35" value="17">–<input id="bagemax" type="number" min="15" max="35" value="23"></label>
+      <label>Minimum potential <input id="bpot" type="number" min="40" max="99" value="65"></label>
+      <label>Fee cap <input id="bbudget" type="number" min="0" step="1000" value="0"></label>
+      <label>Priority ${select('bpriority', [['balanced', 'Balanced'], ['ready-now', 'Ready now'], ['upside', 'Upside']], 'balanced')}</label></div>
+      <div class="mfoot"><button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="bsave">Save brief</button></div>`, (m, close) => {
+      const state = { roles: [...ROLES], regions: [] };
+      on(m, '[data-brole]', 'click', b => { const r = b.dataset.brole, on = state.roles.includes(r); state.roles = on ? state.roles.filter(x => x !== r) : [...state.roles, r]; b.classList.toggle('on', !on); });
+      on(m, '[data-bregion]', 'click', b => { const r = b.dataset.bregion, on = state.regions.includes(r); state.regions = on ? state.regions.filter(x => x !== r) : [...state.regions, r]; b.classList.toggle('on', !on); });
+      m.querySelector('#bsave').onclick = () => {
+        const r = saveBrief(W, u, { name: m.querySelector('#bname').value, roles: state.roles, regions: state.regions, age: [+m.querySelector('#bagemin').value, +m.querySelector('#bagemax').value], potential: [+m.querySelector('#bpot').value, 99], budget: +m.querySelector('#bbudget').value, priority: m.querySelector('select[data-bpriority]').value });
+        close(); if (typeof r === 'string') toast(r, true); rr();
+      };
+    });
+  });
+  $('#autoscout', el)?.addEventListener('click', () => { setAutoScout(W, u, !recruitmentOf(W, u).autoScout); rr(); });
+  on(el, '[data-del-brief]', 'click', b => { deleteBrief(W, u, b.dataset.delBrief); rr(); });
+}
+
 function transferHeader(W, u) {
   const win = transferWindow(W);
   const tBud = transferRoom(u), wBud = effectiveWageBudget(u), pay = payroll(W, u), wRoom = Math.max(0, wBud - pay);
@@ -347,6 +390,7 @@ export function transfers(el, args, sub) {
   });
   el.innerHTML = `<div class="pad">
     ${transferHeader(W, u)}
+    ${sub === 'market' ? recruitmentPanel(W, u) : ''}
     ${sub === 'market' ? `<div class="filters mt"><input type="search" id="q" placeholder="Search players" value="${esc(mf.q)}" aria-label="Search players">${select('frole', [['', 'All roles'], ...ROLES.map(r => [r, r])], mf.role)}${select('fregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], mf.region)}${select('fage', [[40, 'Any age'], [19, 'Age ≤ 19'], [22, 'Age ≤ 22'], [25, 'Age ≤ 25']], mf.maxAge)}
       <button class="chip ${mf.free ? 'on' : ''}" id="ffree">Free agents</button>
       <button class="chip ${mf.listed ? 'on' : ''}" id="flisted">Listed</button>
@@ -363,6 +407,7 @@ export function transfers(el, args, sub) {
       { key: 'act', label: '', fmt: r => `<button class="btn btn-ghost btn-xs" data-star="${r.id}" aria-label="Shortlist">${W.shortlist.includes(r.id) ? '★' : '☆'}</button>${r.k.exact || r.k.scouting ? '' : `<button class="btn btn-ghost btn-xs" data-scout="${r.id}">Scout</button>`}<a class="btn btn-secondary btn-xs" href="#/negotiate/${r.id}">${r.p.teamId ? (canPreContract(W, r.p, u) ? 'Approach' : 'Bid') : 'Sign'}</a>` },
     ], rows, { defaultSort: { key: 'ab', dir: -1 }, limit: 250 })}</div>` : `<div class="pad-s">${empty(sub === 'shortlist' ? 'Your shortlist is empty' : 'No players match these filters', sub === 'shortlist' ? 'Star players on the market to track them here.' : 'Loosen the filters to see more players.')}</div>`)}</div>`;
   wireTables(el, rr);
+  if (sub === 'market') wireRecruitment(el, W, u);
   if (sub === 'market') {
     $('#q', el).onchange = e => { mf.q = e.target.value; rr(); };
     $('select[data-frole]', el).onchange = e => { mf.role = e.target.value; rr(); };

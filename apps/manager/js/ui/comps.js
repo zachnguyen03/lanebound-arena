@@ -3,6 +3,7 @@ import { ROLES, CHAMPS, REGIONS, REGION_INFO, TIERS, EVENTS } from '../data.js';
 import {
   userTeam, team, sortedTable, currentSplit, fmtDate, dayOfDate, weekday, involvesUser, tierName, QUOTA,
   compKeys, archiveYears, playerRows, teamRows, champRows, cardRows, gameRows, ledger, toCSV, tierList,
+  datahub,
 } from '../career.js';
 import { state } from './state.js';
 import { esc, $, on, money, num, crest, sprite, empty, card, table, wireTables, download, select, seg } from './dom.js';
@@ -244,8 +245,33 @@ const GAME_COLS = [
   { key: 'score', label: 'Score' }, { key: 'len', label: 'Length', n: 1, fmt: r => num(r.len) }, { key: 'sd', label: 'Score diff', n: 1 }, { key: 'report', label: '', fmt: r => (r.report ? `<a href="#/report/${r.id}">Report</a>` : '') },
 ];
 
+const dhui = { opponent: '', split: null };
+function datahubView(el, W, u) {
+  dhui.split ??= currentSplit(W);
+  const data = datahub(W, { year: W.year, split: dhui.split, teamId: u.id, opponentId: dhui.opponent || null });
+  const s = data.summary, base = data.baseline;
+  const label = data.team ? `${data.team.name} · ${dhui.opponent ? `vs ${team(W, dhui.opponent).name}` : 'all opponents'}` : 'Data Hub';
+  const metric = (title, value, samples, baseline) => `<div class="card fin-kpi"><span class="caps dim">${title}</span><b class="disp xl">${samples >= 3 ? value : '–'}</b><span class="small dim">${samples} games${baseline != null ? ` · baseline ${baseline}` : ''}</span></div>`;
+  const draftTable = (rows, title) => card(title, rows.length ? `${rows.reduce((n, r) => n + r.picks + r.bans, 0)} draft appearances` : '', rows.length ? `<table><thead><tr><th>Champion</th><th class="n">Pick</th><th class="n">Ban</th><th class="n">Win</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(CHAMPS[r.id]?.name ?? r.id)}</b></td><td class="n">${num(r.pickPct, 0)}%</td><td class="n">${num(r.banPct, 0)}%</td><td class="n">${r.winPct == null ? '–' : `${num(r.winPct, 0)}%`}</td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No draft data', 'Play or save more games in this scope.')}</div>`);
+  el.innerHTML = `<div class="pad">
+    <div class="filters">${select('dhopp', [['', 'All opponents'], ...W.teams.filter(t => t.id !== u.id).sort((a, b) => a.name.localeCompare(b.name)).map(t => [t.id, `${REGION_INFO[t.region].tag} · ${t.name}`])], dhui.opponent)}${seg('dhsplit', [['spring', 'Spring'], ['summer', 'Summer']], dhui.split)}<span class="dim small">${label}</span></div>
+    <section class="fin-kpis">
+      ${metric('First objective', s.firstObjectiveRate == null ? '–' : `${s.firstObjectiveRate}%`, s.firstObjectiveSamples, base.firstObjectiveRate == null ? '–' : `${base.firstObjectiveRate}%`)}
+      ${metric('First blood', s.firstBloodRate == null ? '–' : `${s.firstBloodRate}%`, s.firstBloodSamples, base.firstBloodRate == null ? '–' : `${base.firstBloodRate}%`)}
+      ${metric('Early fights / game', s.earlyFightsPerGame == null ? '–' : num(s.earlyFightsPerGame, 2), s.games, base.earlyFightsPerGame == null ? '–' : num(base.earlyFightsPerGame, 2))}
+      ${metric('Blue-side win', s.side.blueWinPct == null ? '–' : `${s.side.blueWinPct}%`, s.side.blue.games, base.side.blueWinPct == null ? '–' : `${base.side.blueWinPct}%`)}
+      ${metric('Red-side win', s.side.redWinPct == null ? '–' : `${s.side.redWinPct}%`, s.side.red.games, base.side.redWinPct == null ? '–' : `${base.side.redWinPct}%`)}
+    </section>
+    <div class="g2 mt">${draftTable(s.draft, 'Draft clusters')}${card('Card style', s.cards.style.length ? `${s.cards.style.reduce((n, r) => n + r.uses, 0)} loadouts` : '', s.cards.style.length ? `<table><thead><tr><th>Style</th><th class="n">Uses/game</th><th class="n">Fire rate</th></tr></thead><tbody>${s.cards.style.map(r => `<tr><td><b>${esc(r.tag)}</b></td><td class="n">${num(r.perGame, 2)}</td><td class="n">${num(r.rate, 1)}%</td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No card data', 'Card records appear from new games.')}</div>`)}</div>
+    <div class="g2 mt">${draftTable(base.draft, 'League baseline')}</div>
+    <p class="dim small">The Data Hub is read-only. Percentages stay hidden until there are at least three sample games.</p></div>`;
+  $('select[data-dhopp]', el).onchange = e => { dhui.opponent = e.target.value; rr(); };
+  on(el, '[data-dhsplit]', 'click', b => { dhui.split = b.dataset.dhsplit; rr(); });
+}
+
 export function stats(el, args, sub) {
   const W = state.W, u = userTeam(W);
+  if (sub === 'datahub') return datahubView(el, W, u);
   ui.year ??= archiveYears(W)[0] ?? W.year;
   const lastSeries = Object.values(W.series).filter(s => involvesUser(W, s) && s.games.length).at(-1);
   const scope = ui.scope;
