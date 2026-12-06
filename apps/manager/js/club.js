@@ -8,6 +8,10 @@ import { weeklyDigest } from './highlights.js';
 import { newsTransfer, newsWeekly } from './news.js';
 import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale, initFinance } from './finance.js';
 import { moraleWeekly } from './morale.js';
+import {
+  transferWindow, smartAskingPrice, sellerAcceptRatio, checkBiddingWar,
+  aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts,
+} from './transfers.js';
 import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from './people.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
@@ -99,6 +103,7 @@ export function develop(W, p) {
     if (p.traits.includes('Professional')) rate *= 1.15;
     if (has(p, 'lazy')) rate *= 0.85;
     if (academy && teamPlayers(W, t).some(x => has(x, 'mentor'))) rate *= 1.15;
+    if (p.loan) rate *= 1.25; // loan stage time boosts prospect development
   }
   const plan = t ? trainingPlan(t, W) : [];
   const drillCount = {};
@@ -235,28 +240,37 @@ export function scoutingTick(W) {
 
 // ---------------- Transfers ----------------
 export function askingPrice(W, p) {
-  const t = team(W, p.teamId);
-  if (!t) return 0;
-  let m = 1.1;
-  if (t.starters.includes(p.id)) m = 1.3;
-  if (p.listed) m = 0.85;
-  if (p.contractEnd <= W.year) m *= 0.6;
-  m *= 1 + clamp(metaFit(W, p), -0.1, 0.25); // players good on this patch's buffed champions cost more
-  return Math.round(valueOf(p) * m / 1000) * 1000;
+  const base = smartAskingPrice(W, p, userTeam(W));
+  if (!base) return 0;
+  return Math.max(5000, Math.round(base * (1 + clamp(metaFit(W, p), -0.1, 0.25)) / 1000) * 1000);
+}
+export function offerPreContract(W, pid, terms) {
+  return signPreContract(W, pid, terms, termsLikelihood);
 }
 // Step 1: the selling club's answer to a fee (optionally with one of your players as part-exchange).
 export function clubResponse(W, pid, { fee, swapPid = null }) {
   const p = W.players[pid], seller = team(W, p.teamId), u = userTeam(W);
+  const win = transferWindow(W);
+  if (!win.open) return { result: 'reject', msg: `Transfer window is closed (${win.name}). Opens in ${win.nextIn} days.`, attemptsLeft: 0 };
   const neg = (W.negotiations[pid] ??= { attempts: 3, stage: 'fee' });
   if (neg.attempts <= 0) return { result: 'reject', msg: `${seller.name} have ended talks.`, attemptsLeft: 0 };
   if (seller.players.length + seller.academy.length <= ROSTER_MIN + (swapPid ? -1 : 0) && p.squad === 'first') return { result: 'reject', msg: `${seller.name} won't sell below ${ROSTER_MIN} players.`, attemptsLeft: neg.attempts };
   const swapVal = swapPid ? valueOf(W.players[swapPid]) * 0.8 : 0;
   if (u.cash < 0) return { result: 'reject', msg: 'Transfer embargo: club finances are in the red.', attemptsLeft: neg.attempts };
   if (fee > transferRoom(u)) return { result: 'reject', msg: `Exceeds transfer budget (${fmtMoney(transferRoom(u))} available).`, attemptsLeft: neg.attempts };
-  const ask = askingPrice(W, p), floor = Math.round(ask * 0.92 / 1000) * 1000, total = fee + swapVal;
+  const ask = askingPrice(W, p), ratio = sellerAcceptRatio(W, seller, u, p);
+  let floor = Math.round(ask * ratio / 1000) * 1000;
+  const total = fee + swapVal;
   neg.attempts--;
+  // Rival AI bidding war on high-profile targets
+  const war = total >= floor && !neg.war ? checkBiddingWar(W, p, fee, u) : null;
+  if (war) {
+    neg.war = war.bid;
+    return { result: 'counter', counter: Math.max(0, war.bid - swapVal), msg: `Bidding war! ${war.team.name} bid ${fmtMoney(war.bid)} for ${p.name}. Match or beat it to win talks.`, attemptsLeft: neg.attempts };
+  }
+  if (neg.war) floor = Math.max(floor, neg.war);
   if (total >= floor) { neg.stage = 'terms'; neg.fee = fee; neg.swapPid = swapPid; return { result: 'accept', msg: `${seller.name} accept. Now agree terms with ${p.name}.`, attemptsLeft: neg.attempts }; }
-  if (total >= ask * 0.7) return { result: 'counter', counter: Math.max(0, floor - swapVal), msg: `${seller.name} want at least ${fmtMoney((floor - swapVal))}${swapPid ? ' plus the player' : ''}.`, attemptsLeft: neg.attempts };
+  if (total >= ask * 0.68) return { result: 'counter', counter: Math.max(0, floor - swapVal), msg: `${seller.name} want at least ${fmtMoney((floor - swapVal))}${swapPid ? ' plus the player' : ''}.`, attemptsLeft: neg.attempts };
   return { result: 'reject', msg: `${seller.name} reject the offer outright.`, attemptsLeft: neg.attempts };
 }
 // Step 2: player terms; completes the transfer when accepted.
@@ -388,6 +402,7 @@ export function weekly(W) {
     if (Math.random() < 0.14) sponsorOffer(W);
   }
   if (Math.random() < 0.3) aiMarket(W, false);
+  aiTransfers(W, money, join, removeFromClub);
   peopleWeekly(W);
   moraleWeekly(W);
   scrimWeekly(W);
@@ -437,6 +452,8 @@ export function aiMarket(W, offseason) {
 
 // ---------------- Off-season: aging, retirement, contracts, newgens ----------------
 export function offseasonPlayers(W) {
+  returnExpiredLoans(W);
+  resolvePreContracts(W, join, removeFromClub, money);
   const u = userTeam(W);
   const retired = [], left = [];
   for (const p of Object.values(W.players)) {

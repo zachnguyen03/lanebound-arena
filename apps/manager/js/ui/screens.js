@@ -9,6 +9,7 @@ import {
   conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, weeksTo, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
   financeSummary, shiftBudget, transferRoom, effectiveWageBudget, takeLoan, repayLoan, maxLoanAmount, executeForcedSale, LOAN_APR, LOAN_WEEKS,
   moraleFormNudge, moraleLabel, moraleColor, moraleRules,
+  transferWindow, marketValue, counterIncomingOffer, loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, canPreContract, offerPreContract, isRivalry,
 } from '../career.js';
 import { state, go } from './state.js';
 import { playerCards } from '../cards.js';
@@ -143,10 +144,17 @@ function contracts(el, args) {
   el.innerHTML = `<div class="pad">${card('Contracts', `Payroll ${money(payroll(W, u))} · cap ${money(wageCap(u))} · room <b class="${capRoom(W, u) < 0 ? 'bad' : ''}">${money(capRoom(W, u))}</b>`, `<div class="scroll">${table('contracts', [
     { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, u.color, 24)} ${pLink(r.p)}</span>` }, { key: 'squad', label: 'Squad' }, { key: 'role', label: 'Role' }, { key: 'age', label: 'Age', n: 1 }, { key: 'ovr', label: 'OVR', n: 1 },
     { key: 'wage', label: 'Wage / yr', n: 1, fmt: r => money(r.wage) }, { key: 'end', label: 'Ends', n: 1, fmt: r => `<span class="${r.end <= W.year ? 'warn' : ''}">${r.end}</span>` }, { key: 'ask', label: 'Asks', n: 1, fmt: r => money(r.ask) },
-    { key: 'value', label: 'Value', n: 1, fmt: r => money(r.value) }, { key: 'act', label: '', fmt: r => `<button class="btn btn-secondary" data-renew="${r.id}">Renew</button> <button class="btn btn-ghost" data-list="${r.id}">${r.p.listed ? 'Unlist' : 'List'}</button> <button class="btn btn-ghost" data-release="${r.id}">Release</button>` },
+    { key: 'value', label: 'Value', n: 1, fmt: r => money(r.value) }, { key: 'act', label: '', fmt: r => `<button class="btn btn-secondary" data-renew="${r.id}">Renew</button> <button class="btn btn-ghost" data-list="${r.id}">${r.p.listed ? 'Unlist' : 'List'}</button>${!u.starters.includes(r.id) ? ` <button class="btn btn-ghost" data-loan="${r.id}">Loan</button>` : ''} <button class="btn btn-ghost" data-release="${r.id}">Release</button>` },
   ], rows, { defaultSort: { key: 'end', dir: 1 } })}</div>`)}</div>`;
   wireTables(el, rr);
   on(el, '[data-renew]', 'click', b => renewDrawer(W, W.players[b.dataset.renew]));
+  on(el, '[data-loan]', 'click', b => {
+    const p = W.players[b.dataset.loan], dests = loanTargets(W, p);
+    modal(`<div class="ch"><h3>Loan out ${esc(p.name)}</h3><span class="meta">Borrower pays 70% wage · +25% dev speed</span></div>
+      ${dests.length ? `<table><tbody>${dests.map(t => `<tr><td>${crest(t, 20)} <b>${esc(t.name)}</b> <span class="dim small">${esc(tierName(t.region, t.tier))} · rep ${t.rep}</span></td><td><button class="btn btn-secondary btn-xs" data-pickloan="${t.id}">Loan until end of ${W.year}</button></td></tr>`).join('')}</tbody></table>` : '<div class="mbody dim">No eligible clubs available right now.</div>'}
+      <div class="mfoot"><button class="btn btn-ghost" data-close>Cancel</button></div>`,
+      (m, close) => on(m, '[data-pickloan]', 'click', x => { const r = loanOutPlayer(W, p.id, x.dataset.pickloan); toast(r.msg, !r.ok); close(); rr(); }));
+  });
   on(el, '[data-list]', 'click', b => { const p = W.players[b.dataset.list]; transferList(W, p.id, !p.listed); toast(p.listed ? `${p.name} is transfer-listed. Expect more bids.` : `${p.name} is off the list.`); rr(); });
   on(el, '[data-release]', 'click', b => { const p = W.players[b.dataset.release]; modal(`<div class="ch"><h3>Release ${esc(p.name)}?</h3></div><div class="mbody">Compensation owed: <b>${money(releaseCompensation(W, p))}</b> (half the remaining wages). The player becomes a free agent.</div><div class="mfoot"><button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-secondary" id="yes">Release</button></div>`, (m, close) => { m.querySelector('#yes').onclick = () => { const err = releasePlayer(W, p.id); close(); toast(err ?? `${p.name} released.`, !!err); rr(); }; }); });
   if (args[0] && W.players[args[0]]) renewDrawer(W, W.players[args[0]]);
@@ -259,21 +267,83 @@ export function tactics(el) {
   on(el, 'select[data-lane]', 'change', s => { const from = +s.dataset.lane, to = +s.value; [u.starters[from], u.starters[to]] = [u.starters[to], u.starters[from]]; rr(); });
 }
 
-// ================= Transfers (10, 10b) =================
-const mf = { role: '', region: '', maxAge: 40, free: false, listed: false, q: '' };
+// ================= Transfers (10, 10b) — Executive Transfer Dashboard =================
+const mf = { role: '', region: '', maxAge: 40, free: false, listed: false, bosman: false, q: '' };
+
+function transferHeader(W, u) {
+  const win = transferWindow(W);
+  const tBud = transferRoom(u), wBud = effectiveWageBudget(u), pay = payroll(W, u), wRoom = Math.max(0, wBud - pay);
+  const wagePct = Math.round((pay / Math.max(1, wBud)) * 100);
+  const weakest = u.starters
+    .map((id, i) => ({ role: ROLES[i], ov: overall(W.players[id], ROLES[i]), name: W.players[id]?.name ?? '' }))
+    .sort((a, b) => a.ov - b.ov)[0];
+  const openOffers = W.offers.filter(o => o.status === 'open' && !o.kind).length;
+  const activeScouts = Object.values(W.scouting ?? {}).filter(s => !s.done).length;
+  const loaned = loanedOutPlayers(W, u).length;
+
+  return `<section class="fin-kpis tx-kpis">
+    <div class="card fin-kpi">
+      <span class="caps dim">Transfer window</span>
+      <div class="tx-win"><span class="tx-dot ${win.open ? 'open' : 'closed'}"></span><b class="disp xl ${win.open ? 'good' : 'warn'}">${win.open ? 'OPEN' : 'CLOSED'}</b></div>
+      <span class="small dim">${win.open ? `${esc(win.name)} · ${win.daysLeft}d left` : `Opens in ${win.nextIn} days`}</span>
+    </div>
+    <div class="card fin-kpi">
+      <span class="caps dim">Transfer budget</span>
+      <b class="disp xl num ${u.cash < 0 ? 'bad' : 'good'}">${money(tBud)}</b>
+      <span class="small dim">${u.cash < 0 ? 'Embargoed (cash < $0)' : `Cash ${money(u.cash)}`}</span>
+    </div>
+    <div class="card fin-kpi">
+      <span class="caps dim">Wage room</span>
+      <b class="disp xl num ${wRoom < 20000 ? 'warn' : ''}">${money(wRoom)}<span class="small dim">/yr</span></b>
+      ${bar(wagePct, wagePct > 95 ? 'var(--c-bad)' : wagePct > 85 ? 'var(--c-warn)' : 'var(--c-blue)')}
+      <span class="small dim">${wagePct}% of ${money(wBud)} budget</span>
+    </div>
+    <div class="card fin-kpi">
+      <span class="caps dim">Priority need</span>
+      <b class="disp xl">${weakest ? `${ROLE_SHORT[weakest.role]} <span class="warn num">${weakest.ov}</span>` : '—'}</b>
+      <span class="small dim">Squad ${u.players.length}/${FIRST_TEAM_MAX} first · ${loaned} loaned</span>
+    </div>
+    <div class="card fin-kpi">
+      <span class="caps dim">Market activity</span>
+      <b class="disp xl num">${openOffers} <span class="small dim">offer${openOffers === 1 ? '' : 's'}</span></b>
+      <span class="small dim">${activeScouts} scouting · ${W.shortlist.length} shortlisted</span>
+    </div>
+  </section>`;
+}
+
 export function transfers(el, args, sub) {
   const W = state.W, u = userTeam(W);
   if (sub === 'offers') return offersView(el, W, u);
+  const weakest = u.starters
+    .map((id, i) => ({ role: ROLES[i], ov: overall(W.players[id], ROLES[i]) }))
+    .sort((a, b) => a.ov - b.ov)[0];
   const pool = sub === 'shortlist' ? W.shortlist.map(id => W.players[id]).filter(Boolean)
-    : Object.values(W.players).filter(p => !p.retired && p.teamId !== u.id && (!mf.role || p.role === mf.role) && (!mf.region || p.region === mf.region) && p.age <= mf.maxAge && (!mf.free || !p.teamId) && (!mf.listed || p.listed) && (!mf.q || p.name.toLowerCase().includes(mf.q.toLowerCase())));
-  const rows = pool.map(p => { const k = knowledge(W, p); return { p, id: p.id, name: p.name, team: team(W, p.teamId)?.tag ?? 'FA', role: p.role, age: p.age, ab: (k.ability[0] + k.ability[1]) / 2, abTxt: k.exact ? `${k.ability[0]}` : `${k.ability[0]}–${k.ability[1]}`, pot: (k.potential[0] + k.potential[1]) / 2, potTxt: k.exact ? `${k.potential[0]}` : `${k.potential[0]}–${k.potential[1]}`, price: p.teamId ? askingPrice(W, p) : 0, wage: p.wage, k }; });
+    : Object.values(W.players).filter(p => !p.retired && p.teamId !== u.id && (!mf.role || p.role === mf.role) && (!mf.region || p.region === mf.region) && p.age <= mf.maxAge && (!mf.free || !p.teamId) && (!mf.listed || p.listed) && (!mf.bosman || canPreContract(W, p, u)) && (!mf.q || p.name.toLowerCase().includes(mf.q.toLowerCase())));
+  const rows = pool.map(p => {
+    const k = knowledge(W, p), seller = team(W, p.teamId);
+    return {
+      p, id: p.id, name: p.name, team: seller?.tag ?? 'FA', seller, role: p.role, age: p.age,
+      ab: (k.ability[0] + k.ability[1]) / 2, abTxt: k.exact ? `${k.ability[0]}` : `${k.ability[0]}–${k.ability[1]}`,
+      pot: (k.potential[0] + k.potential[1]) / 2, potTxt: k.exact ? `${k.potential[0]}` : `${k.potential[0]}–${k.potential[1]}`,
+      end: p.teamId ? p.contractEnd : 0, price: p.teamId ? askingPrice(W, p) : 0, wage: p.wage, k,
+    };
+  });
   el.innerHTML = `<div class="pad">
-    ${sub === 'market' ? `<div class="filters"><input type="search" id="q" placeholder="Search players" value="${esc(mf.q)}" aria-label="Search players">${select('frole', [['', 'All roles'], ...ROLES.map(r => [r, r])], mf.role)}${select('fregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], mf.region)}${select('fage', [[40, 'Any age'], [19, 'Age ≤ 19'], [22, 'Age ≤ 22'], [25, 'Age ≤ 25']], mf.maxAge)}
-      <button class="chip ${mf.free ? 'on' : ''}" id="ffree">Free agents</button><button class="chip ${mf.listed ? 'on' : ''}" id="flisted">Transfer-listed</button><span class="sp"></span><span class="dim">Cash ${money(u.cash)} · cap room ${money(capRoom(W, u))}</span></div>` : ''}
-    ${card(sub === 'shortlist' ? 'Shortlist' : 'Market', `${rows.length} players · scouting costs ${money(SCOUT_COST)} and takes ${scoutDays(u)} days`, rows.length ? `<div class="scroll">${table(`mkt-${sub}`, [
-      { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, team(W, r.p.teamId)?.color ?? '#556', 24)} ${pLink(r.p)} ${r.p.listed ? '<span class="pill">Listed</span>' : ''}</span>` }, { key: 'team', label: 'Club' }, { key: 'role', label: 'Role' }, { key: 'age', label: 'Age', n: 1 },
-      { key: 'ab', label: 'Ability', n: 1, fmt: r => `${r.abTxt}${r.k.scouting ? ' <span class="dim small">scouting</span>' : ''}` }, { key: 'pot', label: 'Potential', n: 1, fmt: r => r.potTxt }, { key: 'price', label: 'Asking', n: 1, fmt: r => (r.p.teamId ? money(r.price) : '<span class="good">Free</span>') }, { key: 'wage', label: 'Wage', n: 1, fmt: r => money(r.wage) },
-      { key: 'act', label: '', fmt: r => `<button class="btn btn-ghost" data-star="${r.id}" aria-label="Shortlist">${W.shortlist.includes(r.id) ? '★' : '☆'}</button>${r.k.exact || r.k.scouting ? '' : `<button class="btn btn-ghost" data-scout="${r.id}">Scout</button>`}<a class="btn btn-secondary" href="#/negotiate/${r.id}">${r.p.teamId ? 'Bid' : 'Sign'}</a>` },
+    ${transferHeader(W, u)}
+    ${sub === 'market' ? `<div class="filters mt"><input type="search" id="q" placeholder="Search players" value="${esc(mf.q)}" aria-label="Search players">${select('frole', [['', 'All roles'], ...ROLES.map(r => [r, r])], mf.role)}${select('fregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], mf.region)}${select('fage', [[40, 'Any age'], [19, 'Age ≤ 19'], [22, 'Age ≤ 22'], [25, 'Age ≤ 25']], mf.maxAge)}
+      <button class="chip ${mf.free ? 'on' : ''}" id="ffree">Free agents</button>
+      <button class="chip ${mf.listed ? 'on' : ''}" id="flisted">Listed</button>
+      <button class="chip ${mf.bosman ? 'on' : ''}" id="fbosman">Bosman ($0)</button>
+      ${weakest ? `<button class="chip ${mf.role === weakest.role ? 'on' : ''}" id="fneed">Need: ${ROLE_SHORT[weakest.role]}</button>` : ''}</div>` : '<div class="mt"></div>'}
+    ${card(sub === 'shortlist' ? 'Shortlist' : 'Transfer market', `${rows.length} players · scouting ${money(SCOUT_COST)} (${scoutDays(u)}d)`, rows.length ? `<div class="scroll">${table(`mkt-${sub}`, [
+      { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, r.seller?.color ?? '#556', 24)} ${pLink(r.p)} ${r.p.listed ? '<span class="pill">Listed</span>' : ''}${r.p.sig ? '<span class="pill hi">Sig</span>' : ''}${canPreContract(W, r.p, u) ? '<span class="pill">Bosman</span>' : ''}${r.seller && r.seller.cash < 0 ? '<span class="tag good">Sale</span>' : ''}${r.seller && isRivalry(W, u.id, r.seller.id) ? '<span class="tag bad">Rival</span>' : ''}</span>` },
+      { key: 'team', label: 'Club' }, { key: 'role', label: 'Role' }, { key: 'age', label: 'Age', n: 1 },
+      { key: 'ab', label: 'Ability', n: 1, fmt: r => `${r.abTxt}${r.k.scouting ? ' <span class="dim small">scouting</span>' : ''}` },
+      { key: 'pot', label: 'Potential', n: 1, fmt: r => r.potTxt },
+      { key: 'end', label: 'Ends', n: 1, fmt: r => (r.end ? `<span class="${r.end <= W.year ? 'warn' : 'dim'}">${r.end}</span>` : '<span class="good">FA</span>') },
+      { key: 'price', label: 'Asking', n: 1, fmt: r => (r.p.teamId ? money(r.price) : '<span class="good">Free</span>') },
+      { key: 'wage', label: 'Wage', n: 1, fmt: r => money(r.wage) },
+      { key: 'act', label: '', fmt: r => `<button class="btn btn-ghost btn-xs" data-star="${r.id}" aria-label="Shortlist">${W.shortlist.includes(r.id) ? '★' : '☆'}</button>${r.k.exact || r.k.scouting ? '' : `<button class="btn btn-ghost btn-xs" data-scout="${r.id}">Scout</button>`}<a class="btn btn-secondary btn-xs" href="#/negotiate/${r.id}">${r.p.teamId ? (canPreContract(W, r.p, u) ? 'Approach' : 'Bid') : 'Sign'}</a>` },
     ], rows, { defaultSort: { key: 'ab', dir: -1 }, limit: 250 })}</div>` : `<div class="pad-s">${empty(sub === 'shortlist' ? 'Your shortlist is empty' : 'No players match these filters', sub === 'shortlist' ? 'Star players on the market to track them here.' : 'Loosen the filters to see more players.')}</div>`)}</div>`;
   wireTables(el, rr);
   if (sub === 'market') {
@@ -283,20 +353,37 @@ export function transfers(el, args, sub) {
     $('select[data-fage]', el).onchange = e => { mf.maxAge = +e.target.value; rr(); };
     $('#ffree', el).onclick = () => { mf.free = !mf.free; rr(); };
     $('#flisted', el).onclick = () => { mf.listed = !mf.listed; rr(); };
+    $('#fbosman', el).onclick = () => { mf.bosman = !mf.bosman; rr(); };
+    $('#fneed', el)?.addEventListener('click', () => { mf.role = mf.role === weakest.role ? '' : weakest.role; rr(); });
   }
   on(el, '[data-star]', 'click', b => { toggleShortlist(W, b.dataset.star); rr(); });
   on(el, '[data-scout]', 'click', b => { const e = scout(W, b.dataset.scout); toast(e ?? `Scouting started. Report in ${scoutDays(u)} days.`, !!e); rr(); });
 }
 function offersView(el, W, u) {
   const open = W.offers.filter(o => o.status === 'open' && !o.kind), recentClosed = W.offers.filter(o => o.status !== 'open' && !o.kind).slice(-8).reverse();
-  const listed = allPlayers(W, u).filter(p => p.listed);
-  el.innerHTML = `<div class="pad split-wide">
-    ${card('Offers for your players', `${open.length} open · offers expire after 14 days`, open.length ? `<table><thead><tr><th>Player</th><th>From</th><th class="n">Fee</th><th class="n">Their wage</th><th>Expires</th><th></th></tr></thead><tbody>${open.map(o => { const p = W.players[o.pid]; return `<tr><td>${pLink(p)} <span class="dim">${p.role} · ${overall(p)}</span></td><td>${tLink(team(W, o.from))}</td><td class="n">${money(o.fee)}</td><td class="n">${money(o.wage)}</td><td class="warn">${o.expires - W.day} days</td><td><button class="btn btn-ghost" data-rej="${o.id}">Reject</button><button class="btn btn-primary" data-acc="${o.id}">Accept</button></td></tr>`; }).join('')}</tbody></table>` : `<div class="pad-s">${empty('No open offers', 'Transfer-list a player on the Contracts screen to draw bids.')}</div>`)
-    + (recentClosed.length ? card('Recent', '', `<table><tbody>${recentClosed.map(o => `<tr><td>${esc(W.players[o.pid]?.name)}</td><td>${esc(team(W, o.from)?.name)}</td><td class="n">${money(o.fee)}</td><td class="${o.status === 'accepted' ? 'good' : 'dim'}">${o.status}</td></tr>`).join('')}</tbody></table>`) : '')}
-    ${card('Transfer list', `${listed.length} listed`, listed.length ? `<table><tbody>${listed.map(p => `<tr><td>${pLink(p)}</td><td class="n">${money(valueOf(p))}</td><td><button class="btn btn-ghost" data-unlist="${p.id}">Unlist</button></td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('Nobody listed', 'Listed players draw more and cheaper bids.')}</div>`)}</div>`;
+  const listed = allPlayers(W, u).filter(p => p.listed), loaned = loanedOutPlayers(W, u);
+  el.innerHTML = `<div class="pad">
+    ${transferHeader(W, u)}
+    <div class="split-wide mt">
+    <div class="stack">
+    ${card('Offers for your players', `${open.length} open · counter-offer to push fees higher`, open.length ? `<table><thead><tr><th>Player</th><th>From</th><th class="n">Fee</th><th class="n">Their wage</th><th>Expires</th><th></th></tr></thead><tbody>${open.map(o => { const p = W.players[o.pid]; return `<tr><td>${pLink(p)} <span class="dim">${p.role} · ${overall(p)}</span></td><td>${tLink(team(W, o.from))}</td><td class="n">${money(o.fee)}</td><td class="n">${money(o.wage)}</td><td class="warn">${o.expires - W.day}d</td><td class="row"><button class="btn btn-ghost btn-xs" data-rej="${o.id}">Reject</button><button class="btn btn-secondary btn-xs" data-cnt="${o.id}" data-mult="1.15" ${o.countered ? 'disabled' : ''}>+15%</button><button class="btn btn-secondary btn-xs" data-cnt="${o.id}" data-mult="1.30" ${o.countered ? 'disabled' : ''}>+30%</button><button class="btn btn-primary btn-xs" data-acc="${o.id}">Accept</button></td></tr>`; }).join('')}</tbody></table>` : `<div class="pad-s">${empty('No open offers', 'Transfer-list a player on the Contracts screen to draw bids.')}</div>`)}
+    ${recentClosed.length ? card('Recent', '', `<table><tbody>${recentClosed.map(o => `<tr><td>${esc(W.players[o.pid]?.name)}</td><td>${esc(team(W, o.from)?.name)}</td><td class="n">${money(o.fee)}</td><td class="${o.status === 'accepted' ? 'good' : 'dim'}">${o.status}</td></tr>`).join('')}</tbody></table>`) : ''}
+    </div>
+    <div class="stack">
+    ${card('Transfer list', `${listed.length} listed`, listed.length ? `<table><tbody>${listed.map(p => `<tr><td>${pLink(p)}</td><td class="n">${money(marketValue(W, p))}</td><td><button class="btn btn-ghost btn-xs" data-unlist="${p.id}">Unlist</button></td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('Nobody listed', 'Listed players draw more and cheaper bids.')}</div>`)}
+    ${card('Loaned out', `${loaned.length} active · 70% wages covered · +25% dev`, loaned.length ? `<table><tbody>${loaned.map(p => `<tr><td>${pLink(p)} <span class="dim">${p.role}</span></td><td>${tLink(team(W, p.teamId))}</td><td class="dim small">to ${p.loan.untilYear}</td><td><button class="btn btn-ghost btn-xs" data-recall="${p.id}">Recall</button></td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No players out on loan', 'Loan non-starters from Squad › Contracts for stage time and wage relief.')}</div>`)}
+    </div></div></div>`;
   on(el, '[data-acc]', 'click', b => { const e = acceptOffer(W, b.dataset.acc); toast(e ?? 'Transfer completed.', !!e); rr(); });
   on(el, '[data-rej]', 'click', b => { rejectOffer(W, b.dataset.rej); rr(); });
+  on(el, '[data-cnt]', 'click', b => {
+    const o = W.offers.find(x => x.id === b.dataset.cnt);
+    if (!o) return;
+    const r = counterIncomingOffer(W, o.id, Math.round(o.fee * +b.dataset.mult));
+    toast(r.msg, !r.ok);
+    rr();
+  });
   on(el, '[data-unlist]', 'click', b => { transferList(W, b.dataset.unlist, false); rr(); });
+  on(el, '[data-recall]', 'click', b => { const r = recallLoan(W, b.dataset.recall); toast(r.msg, !r.ok); rr(); });
 }
 
 // Negotiation: fee with the club (counter-offers, 3 attempts, optional part-exchange), then the player's terms.
@@ -316,7 +403,7 @@ export function negotiate(el, [pid]) {
       <div class="pad-s form">${stage === 'fee' ? `
         <label>Fee <b class="num">${money(st.fee)}</b><input type="range" id="fee" min="0" max="${Math.max(askingPrice(W, p) * 2, 10000)}" step="1000" value="${st.fee}"></label>
         <label>Part-exchange (trade) ${select('swap', [['', 'None'], ...teamPlayers(W, u).filter(q => !u.starters.includes(q.id)).map(q => [q.id, `${q.name} · ${q.role} · ${money(valueOf(q))}`])], st.swap)}</label>
-        <div class="row"><button class="btn btn-primary" id="bid">Submit bid</button><span class="dim">Cash ${money(u.cash)}</span></div>`
+        <div class="row wrap"><button class="btn btn-primary" id="bid">Submit bid</button>${canPreContract(W, p, u) ? '<button class="btn btn-secondary" id="bosman">Pre-contract ($0 · joins next year)</button>' : ''}<span class="dim small">Budget ${money(transferRoom(u))}${seller && isRivalry(W, u.id, seller.id) ? ' · <b class="bad">Rival (+25%)</b>' : ''}${seller && seller.cash < 0 ? ' · <b class="good">Cash-strapped seller</b>' : ''}</span></div>`
         : `<label>Length ${seg('years', [[1, '1 year'], [2, '2 years'], [3, '3 years']], st.years)}</label>
         <label>Wage per year <b class="num">${money(st.wage)}</b><input type="range" id="wage" min="5000" max="${playerAsk(p, u) * 2}" step="500" value="${st.wage}"></label>
         <label>Signing bonus <b class="num">${money(st.bonus)}</b><input type="range" id="bonus" min="0" max="${Math.max(0, Math.min(u.cash, playerAsk(p, u) * 2))}" step="1000" value="${st.bonus}"></label>
@@ -333,6 +420,11 @@ export function negotiate(el, [pid]) {
     st.msg = r.msg; st.bad = r.result !== 'accept';
     if (r.result === 'counter') st.fee = r.counter;
     rr();
+  });
+  $('#bosman', el)?.addEventListener('click', () => {
+    const r = offerPreContract(W, pid, { wage: st.wage, years: st.years, bonus: st.bonus, promises: st.promises });
+    if (r.ok) { delete negState[pid]; toast(r.msg); go(`#/player/${pid}`); return; }
+    st.msg = r.msg; st.bad = true; rr();
   });
   on(el, '[data-years]', 'click', b => { st.years = +b.dataset.years; rr(); });
   on(el, '[data-promise]', 'click', b => { const k = b.dataset.promise; st.promises = st.promises.includes(k) ? st.promises.filter(x => x !== k) : [...st.promises, k]; rr(); });

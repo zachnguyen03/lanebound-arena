@@ -1,0 +1,279 @@
+// Transfer Market Overhaul: transfer windows, dynamic valuation (cards/form/rivalry/desperation),
+// counter-offers on incoming AI bids, living AI-to-AI transfers + bidding wars, player loans, and Bosman pre-contracts.
+import { ROLES, clamp, overall } from './data.js';
+import {
+  team, userTeam, teamPlayers, allPlayers, mail, payroll, wageCap, valueOf, wageFor,
+  autoStarters, FIRST_TEAM_MAX, ROSTER_MIN, rand, randInt, pick,
+} from './world.js';
+import { isRivalry } from './people.js';
+import { newsTransfer } from './news.js';
+import { transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale } from './finance.js';
+
+const fmtMoney = n => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}k`);
+
+// ---------------- 1. Transfer Windows ----------------
+// Off-season: days 315..365 and 0..25 (mid-Nov through late Jan)
+// Mid-season: days 145..195 (late May through mid July)
+export function transferWindow(W) {
+  const d = W.day ?? 0;
+  if (d >= 315) return { open: true, name: 'Off-season', daysLeft: 365 - d + 25, nextIn: 0 };
+  if (d <= 25) return { open: true, name: 'Off-season', daysLeft: 25 - d, nextIn: 0 };
+  if (d >= 145 && d <= 195) return { open: true, name: 'Mid-season', daysLeft: 195 - d, nextIn: 0 };
+  const nextIn = d < 145 ? 145 - d : 315 - d;
+  return { open: false, name: d < 145 ? 'Closed (Spring)' : 'Closed (Summer)', daysLeft: 0, nextIn };
+}
+
+// ---------------- 2. Dynamic Valuation & Club Posture ----------------
+/** Market value accounting for Signature/awards, recent form, and base OVR/age/potential. */
+export function marketValue(W, p) {
+  let v = valueOf(p);
+  if (p.sig) v *= 1.25;
+  const awardBonus = Math.min(0.3, (p.awards?.length ?? 0) * 0.08);
+  v *= 1 + awardBonus;
+  if (p.form?.length >= 3) {
+    const avg = p.form.reduce((a, b) => a + b, 0) / p.form.length;
+    v *= 1 + clamp((avg - 6.0) * 0.08, -0.15, 0.18);
+  }
+  return Math.max(5000, Math.round(v / 1000) * 1000);
+}
+
+/** Dynamic asking price factoring seller posture: starter, listed, expiring, cash crisis, rivalry tax, franchise star. */
+export function smartAskingPrice(W, p, buyer = userTeam(W)) {
+  const seller = team(W, p.teamId);
+  if (!seller) return 0;
+  let m = 1.1;
+  if (seller.starters.includes(p.id)) m = 1.3;
+  if (p.listed) m = 0.82;
+  if (p.contractEnd <= W.year) m *= 0.6;
+  if (p.wantsOut) m *= 0.82;
+  // Cash-strapped seller discounts to raise liquidity
+  if (seller.cash < 0) m *= seller.crisis?.redWeeks >= 4 ? 0.72 : 0.85;
+  // Rivalry tax
+  if (buyer && isRivalry(W, buyer.id, seller.id)) m *= 1.25;
+  // Franchise star resistance
+  const topOvr = Math.max(0, ...seller.starters.map(id => overall(W.players[id] ?? p)));
+  if (seller.starters.includes(p.id) && overall(p) >= topOvr && seller.rep >= 65 && !p.listed) m *= 1.15;
+  return Math.max(5000, Math.round((marketValue(W, p) * m) / 1000) * 1000);
+}
+
+/** Seller's acceptance floor ratio (no longer a fixed 0.92). */
+export function sellerAcceptRatio(W, seller, buyer, p) {
+  let r = 0.93;
+  if (p.listed || p.wantsOut) r -= 0.06;
+  if (seller.cash < 0) r -= 0.07;
+  if (buyer && isRivalry(W, buyer.id, seller.id)) r += 0.08;
+  return clamp(r, 0.82, 1.05);
+}
+
+/** Check if a rival AI club jumps into a bidding war on a sought-after target (OVR >= 68). */
+export function checkBiddingWar(W, p, userFee, buyer) {
+  if (!buyer || overall(p) < 68 || !p.teamId) return null;
+  const rival = W.teams.find(
+    t => t.id !== buyer.id && t.id !== p.teamId && t.tier <= buyer.tier &&
+      t.cash > userFee * 1.15 && transferRoom(t) >= userFee * 1.08 &&
+      t.players.length < FIRST_TEAM_MAX && Math.random() < 0.18,
+  );
+  if (!rival) return null;
+  const rivalBid = Math.round((userFee * rand(1.06, 1.14)) / 1000) * 1000;
+  return { team: rival, bid: rivalBid };
+}
+
+// ---------------- 3. Counter-Offers on Incoming AI Bids ----------------
+/** Counter an open incoming AI offer for one of your players. */
+export function counterIncomingOffer(W, oid, wantFee) {
+  const o = W.offers.find(x => x.id === oid && x.status === 'open' && !oKind(x));
+  if (!o) return { ok: false, msg: 'This offer is no longer open.' };
+  const p = W.players[o.pid], buyer = team(W, o.from);
+  if (!p || !buyer) return { ok: false, msg: 'Invalid offer.' };
+  const ask = Math.round(wantFee / 1000) * 1000;
+  if (ask <= o.fee) return { ok: false, msg: 'Counter-offer must be higher than the current bid.' };
+  const maxWilling = Math.min(buyer.cash, Math.round(marketValue(W, p) * (p.listed ? 1.18 : 1.38) / 1000) * 1000);
+  if (ask <= maxWilling) {
+    o.fee = ask;
+    o.countered = true;
+    return { ok: true, result: 'accept', msg: `${buyer.name} agree to ${fmtMoney(ask)}! Click Accept to complete the sale.` };
+  }
+  if (ask <= maxWilling * 1.15 && !o.countered) {
+    const mid = Math.round(((o.fee + maxWilling) / 2) / 1000) * 1000;
+    o.fee = Math.max(o.fee + 1000, mid);
+    o.countered = true;
+    return { ok: true, result: 'counter', msg: `${buyer.name} counter with a final offer of ${fmtMoney(o.fee)}.` };
+  }
+  o.status = 'rejected';
+  return { ok: false, result: 'walk', msg: `${buyer.name} walked away — ${fmtMoney(ask)} was above their valuation.` };
+}
+const oKind = o => o.kind;
+
+// ---------------- 4. Living AI-to-AI Transfer Market ----------------
+/** Weekly AI-to-AI transfer activity during open windows (buys listed players & lower-tier breakouts). */
+export function aiTransfers(W, moneyFn, joinFn, removeFn) {
+  const win = transferWindow(W);
+  if (!win.open) return 0;
+  let completed = 0;
+  // Pick up to 6 active AI buyers per week
+  const buyers = W.teams
+    .filter(t => t.id !== W.userTeamId && t.cash > 120000 && t.players.length < FIRST_TEAM_MAX)
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 6);
+
+  for (const buyer of buyers) {
+    const weakest = buyer.starters
+      .map((pid, i) => ({ i, ov: overall(W.players[pid], ROLES[i]) }))
+      .sort((a, b) => a.ov - b.ov)[0];
+    if (!weakest) continue;
+    const role = ROLES[weakest.i];
+    const room = Math.max(0, effectiveWageBudget(buyer) - payroll(W, buyer));
+    const bud = transferRoom(buyer);
+    if (bud < 40000 || room < 15000) continue;
+
+    // Look for listed players, cash-strapped sellers, or lower-tier stars better than our weakest starter
+    const cands = Object.values(W.players).filter(p => {
+      if (p.retired || !p.teamId || p.teamId === buyer.id || p.teamId === W.userTeamId || p.loan) return false;
+      if (p.role !== role && p.role2 !== role) return false;
+      if (overall(p, role) < weakest.ov + 3) return false;
+      const seller = team(W, p.teamId);
+      if (!seller || seller.players.length <= ROSTER_MIN) return false;
+      const willing = p.listed || p.wantsOut || seller.cash < 0 || seller.tier > buyer.tier;
+      return willing;
+    });
+    if (!cands.length) continue;
+
+    cands.sort((a, b) => overall(b, role) - overall(a, role));
+    const target = cands[0];
+    const seller = team(W, target.teamId);
+    const fee = smartAskingPrice(W, target, buyer);
+    const newWage = Math.round(wageFor(target) * rand(1.05, 1.2) / 500) * 500;
+    if (fee > bud || fee > buyer.cash * 0.7 || newWage > room) continue;
+
+    moneyFn(W, buyer, -fee, 'transfers');
+    moneyFn(W, seller, fee, 'transfers');
+    recordTransferSpend(buyer, fee);
+    recordTransferSale(seller, fee);
+    removeFn(W, target);
+    joinFn(W, buyer, target, { wage: newWage, years: randInt(2, 3), squad: 'first' });
+    autoStarters(W, buyer);
+    autoStarters(W, seller);
+    newsTransfer(W, target, seller, buyer, fee);
+    completed++;
+  }
+  return completed;
+}
+
+// ---------------- 5. Player Loans (Academy / Prospects) ----------------
+/** Eligible lower-tier or weaker AI clubs that can take a player on loan. */
+export function loanTargets(W, p) {
+  const u = userTeam(W);
+  if (!u || !p) return [];
+  return W.teams
+    .filter(t => t.id !== u.id && (t.tier > u.tier || t.rep < u.rep - 8) && t.players.length < FIRST_TEAM_MAX && t.cash >= 0)
+    .sort((a, b) => b.rep - a.rep)
+    .slice(0, 8);
+}
+
+/** Loan a non-starter/prospect out to `targetTeamId` for the rest of the season (borrower pays 70% wage). */
+export function loanOutPlayer(W, pid, targetTeamId) {
+  const u = userTeam(W), p = W.players[pid], dest = team(W, targetTeamId);
+  if (!u || !p || p.teamId !== u.id) return { ok: false, msg: 'Player is not at your club.' };
+  if (p.loan) return { ok: false, msg: 'Player is already on loan.' };
+  if (u.starters.includes(p.id)) return { ok: false, msg: 'Remove the player from your starting five before loaning them out.' };
+  if (p.squad === 'first' && u.players.length <= ROSTER_MIN) return { ok: false, msg: `Keep at least ${ROSTER_MIN} first-team players.` };
+  if (!dest || dest.id === u.id) return { ok: false, msg: 'Choose a valid destination club.' };
+  if (dest.players.length >= FIRST_TEAM_MAX) return { ok: false, msg: `${dest.name}'s squad is full.` };
+
+  const origSquad = p.squad;
+  u.players = u.players.filter(id => id !== p.id);
+  u.academy = u.academy.filter(id => id !== p.id);
+  p.teamId = dest.id;
+  p.squad = 'first';
+  dest.players.push(p.id);
+  p.loan = { from: u.id, origSquad, untilYear: W.year, wageShare: 0.7 };
+  autoStarters(W, dest);
+  mail(W, `Loan agreed: ${p.name} → ${dest.name}`, `${p.name} joins ${dest.name} on loan until the end of ${W.year}. They will cover 70% of wages while ${p.name} gets stage time.`, 'squad');
+  return { ok: true, msg: `${p.name} loaned to ${dest.name}.` };
+}
+
+/** Recall a loaned-out player back to your club. */
+export function recallLoan(W, pid) {
+  const u = userTeam(W), p = W.players[pid];
+  if (!u || !p || !p.loan || p.loan.from !== u.id) return { ok: false, msg: 'Player is not out on loan from your club.' };
+  const dest = team(W, p.teamId);
+  if (dest) {
+    dest.players = dest.players.filter(id => id !== p.id);
+    dest.starters = dest.starters.filter(id => id !== p.id);
+    autoStarters(W, dest);
+  }
+  const origSquad = p.loan.origSquad ?? 'academy';
+  delete p.loan;
+  p.teamId = u.id;
+  p.squad = origSquad === 'first' && u.players.length < FIRST_TEAM_MAX ? 'first' : 'academy';
+  (p.squad === 'first' ? u.players : u.academy).push(p.id);
+  return { ok: true, msg: `${p.name} recalled from loan.` };
+}
+
+/** Return all expired loans at season end. */
+export function returnExpiredLoans(W) {
+  let n = 0;
+  for (const p of Object.values(W.players)) {
+    if (!p.loan || p.loan.untilYear > W.year) continue;
+    const home = team(W, p.loan.from), dest = team(W, p.teamId);
+    if (dest) {
+      dest.players = dest.players.filter(id => id !== p.id);
+      dest.starters = dest.starters.filter(id => id !== p.id);
+    }
+    const origSquad = p.loan.origSquad ?? 'academy';
+    delete p.loan;
+    if (home && !p.retired) {
+      p.teamId = home.id;
+      p.squad = origSquad === 'first' && home.players.length < FIRST_TEAM_MAX ? 'first' : 'academy';
+      (p.squad === 'first' ? home.players : home.academy).push(p.id);
+      if (home.id === W.userTeamId) {
+        mail(W, `Loan ended: ${p.name} returns`, `${p.name} has returned from loan to ${home.name}.`, 'squad');
+      }
+      n++;
+    }
+  }
+  return n;
+}
+
+/** List players currently loaned out from team `t`. */
+export const loanedOutPlayers = (W, t) => Object.values(W.players).filter(p => !p.retired && p.loan?.from === t.id);
+
+// ---------------- 6. Bosman Pre-Contracts ----------------
+/** Whether a player can be approached on a $0 pre-contract (final year, second half of season). */
+export function canPreContract(W, p, u = userTeam(W)) {
+  if (!u || !p || p.retired || !p.teamId || p.teamId === u.id || p.preContract) return false;
+  return p.contractEnd <= W.year && (W.day ?? 0) >= 180;
+}
+
+/** Sign a player on a $0 pre-contract to join on Jan 1 next season. */
+export function signPreContract(W, pid, terms, likelihoodFn) {
+  const u = userTeam(W), p = W.players[pid];
+  if (!canPreContract(W, p, u)) return { ok: false, msg: 'Player is not eligible for a pre-contract (needs expiring deal after mid-season).' };
+  const l = likelihoodFn(W, p, u, terms);
+  if (l < 0.5) return { ok: false, likelihood: l, msg: `${p.name} turns down the pre-contract offer.` };
+  p.preContract = { to: u.id, wage: terms.wage, years: terms.years, bonus: terms.bonus ?? 0, promises: terms.promises ?? [], year: W.year + 1 };
+  mail(W, `Pre-contract agreed: ${p.name}`, `${p.name} will join ${u.name} on a free transfer at the start of ${W.year + 1} (${fmtMoney(terms.wage)}/yr).`, 'news');
+  return { ok: true, likelihood: l, msg: `Pre-contract agreed! ${p.name} joins in ${W.year + 1}.` };
+}
+
+/** Complete all agreed pre-contracts at season rollover. */
+export function resolvePreContracts(W, joinFn, removeFn, moneyFn) {
+  let n = 0;
+  for (const p of Object.values(W.players)) {
+    if (!p.preContract || p.retired) continue;
+    const pc = p.preContract;
+    delete p.preContract;
+    const dest = team(W, pc.to);
+    if (!dest) continue;
+    const prev = team(W, p.teamId);
+    if (prev) removeFn(W, p);
+    if (pc.bonus > 0) moneyFn(W, dest, -pc.bonus, 'bonuses');
+    joinFn(W, dest, p, { wage: pc.wage, years: pc.years, squad: 'first' });
+    newsTransfer(W, p, prev, dest, 0);
+    if (dest.id === W.userTeamId) {
+      mail(W, `Pre-contract arrival: ${p.name}`, `${p.name} has officially joined ${dest.name} on a free transfer.`, 'news');
+    }
+    n++;
+  }
+  return n;
+}

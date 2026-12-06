@@ -272,4 +272,8 @@ a.bx-wrap:hover .bx{border-color:var(--c-text)}
 .fin-chart-box{padding:10px 12px;background:var(--c-panel-2);border:1px solid var(--c-line)}
 .fin-svg{display:block;margin-top:6px}
 .fin-treasury{gap:18px;align-items:start}
+.tx-win{display:flex;align-items:center;gap:8px}
+.tx-dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex-shrink:0}
+.tx-dot.open{background:var(--c-good);box-shadow:0 0 8px rgba(61,220,151,.65)}
+.tx-dot.closed{background:var(--c-warn);box-shadow:0 0 6px rgba(255,181,71,.45)}
 @media (max-width:1100px){.fin-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}

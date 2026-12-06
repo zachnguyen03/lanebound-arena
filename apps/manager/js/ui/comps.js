@@ -228,7 +228,6 @@ const CHAMP_COLS = [
 ];
 const CARD_COLS = [
   { key: 'name', label: 'Card', fmt: r => `<b>${esc(r.name)}</b>` },
-  { key: 'holderText', label: 'Holders', fmt: r => r.holders.length ? r.holders.map(h => `<a href="#/player/${h.id}">${esc(h.name)}</a>`).join(', ') : '–' },
   { key: 'loads', label: 'Loads', n: 1 }, { key: 'fires', label: 'Fires', n: 1 }, { key: 'expired', label: 'Expired', n: 1 },
   { key: 'fireRate', label: 'Fire rate', n: 1, fmt: r => r.fireRate == null ? '–' : `${num(r.fireRate, 1)}%` },
   { key: 'firedWinPct', label: 'Fired W%', n: 1, title: 'Win rate of loadouts that fired', fmt: r => r.firedWinPct == null ? '–' : `${num(r.firedWinPct, 1)}%` },
