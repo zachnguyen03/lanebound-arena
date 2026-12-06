@@ -1,0 +1,423 @@
+// Finance Overhaul v1: fanbase, revenue streams, operating costs, season budgets (with transfer/wage shifting),
+// monthly P&L board reactions, staged cash crisis (embargo -> late wages -> forced sale), loans, AI parity, and v8->v9 migration.
+import { REGION_INFO, clamp, overall } from './data.js';
+import {
+  userTeam, teamPlayers, allPlayers, mail, payroll, wageCap, sponsorBase,
+  ROSTER_MIN, ECONOMY_SCALE, valueOf, randInt,
+} from './world.js';
+import { boardDelta } from './board.js';
+
+const fmtMoney = n => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}k`);
+const monthKey = W => `${W.year}-${String(Math.min(12, Math.floor((W.day ?? 0) / 30) + 1)).padStart(2, '0')}`;
+function removeFromClub(W, p) {
+  const t = W.teams.find(x => x.id === p.teamId);
+  if (t) {
+    t.players = t.players.filter(id => id !== p.id);
+    t.academy = t.academy.filter(id => id !== p.id);
+    t.starters = t.starters.filter(id => id !== p.id);
+  }
+  p.teamId = null;
+  p.squad = null;
+}
+
+export const LOAN_APR = 0.10;
+export const LOAN_WEEKS = 52;
+export const LOAN_MAX_ACTIVE = 2;
+export const CRISIS_LATE_WEEKS = 2;
+export const CRISIS_SALE_WEEKS = 8;
+export const FORCED_SALE_DAYS = 14;
+
+/** Initial fanbase from club reputation, tier and region market. */
+export function initialFans(t) {
+  const tierMult = [1, 0.28, 0.08][t.tier] ?? 0.1;
+  const regMult = REGION_INFO[t.region]?.sponsor ?? 1;
+  return Math.max(500, Math.round(t.rep * t.rep * 14 * tierMult * regMult));
+}
+
+/** Ensure every finance v1 field exists on a club (idempotent; preserves existing t.cash). */
+export function initFinance(W, t) {
+  if (typeof t.fans !== 'number') t.fans = initialFans(t);
+  t.loans ??= [];
+  t.crisis ??= { redWeeks: 0, forcedSale: null };
+  if (!t.budgets) t.budgets = computeSeasonBudgets(W, t);
+  return t;
+}
+
+/** Weekly revenue breakdown for a club (no free sponsor baseline). */
+export function weeklyRevenues(t) {
+  const tierMult = [1, 0.30, 0.08][t.tier] ?? 0.08;
+  const regMult = REGION_INFO[t.region]?.sponsor ?? 1;
+  const mediaLvl = t.facilities?.media ?? 1;
+  const fans = t.fans ?? initialFans(t);
+
+  const sponsors = Math.round((t.sponsors ?? []).reduce((n, s) => n + s.weekly, 0));
+  // Merchandise: ~$0.38/fan/yr scaled by media studio (+12% per level)
+  const merch = Math.round((fans * 0.38 * (1 + 0.12 * (mediaLvl - 1)) * ECONOMY_SCALE) / 52);
+  // Streaming & viewership: fanbase + tier + regional market
+  const streaming = Math.round((fans * 0.24 * regMult * (1 + 0.08 * (mediaLvl - 1)) * ECONOMY_SCALE) / 52);
+  // League broadcast share: fixed by tier & region
+  const leagueShare = Math.round(13500 * tierMult * regMult * ECONOMY_SCALE);
+
+  return { sponsors, merch, streaming, leagueShare, total: sponsors + merch + streaming + leagueShare };
+}
+
+/** Weekly operating overhead (gaming house, travel, facility upkeep). */
+export function weeklyOperating(t) {
+  const tierBase = [11500, 3200, 900][t.tier] ?? 900;
+  const facSum = Object.values(t.facilities ?? {}).reduce((n, v) => n + (v ?? 1), 0); // 4..20
+  const upkeep = Math.max(0, facSum - 4) * [1800, 500, 150][t.tier];
+  return Math.round((tierBase + upkeep) * ECONOMY_SCALE);
+}
+
+/** Weekly loan payments across active loans. */
+export function weeklyLoanCost(t) {
+  return (t.loans ?? []).reduce((n, l) => n + (l.weeksLeft > 0 ? l.weekly : 0), 0);
+}
+
+/** Weekly expenses breakdown for a club. */
+export function weeklyExpenses(W, t) {
+  const wages = Math.round(payroll(W, t) / 52);
+  const staff = Math.round(Object.values(t.staff ?? {}).reduce((n, c) => n + (c?.wage ?? 0), 0) / 52);
+  const operating = weeklyOperating(t);
+  const loans = weeklyLoanCost(t);
+  return { wages, staff, operating, loans, total: wages + staff + operating + loans };
+}
+
+/** Projected season budgets set by the board from revenue & cash reserves. */
+export function computeSeasonBudgets(W, t) {
+  const rev = weeklyRevenues(t).total * 52;
+  const exp = weeklyExpenses(W, t);
+  const cap = wageCap(t);
+  const curPay = payroll(W, t);
+  // Wage budget sits between current payroll and league cap, scaled by projected revenue.
+  const wage = Math.round(clamp(Math.max(curPay * 1.05, Math.min(cap, rev * 0.56)), curPay, cap) / 1000) * 1000;
+  // Transfer budget: slice of positive cash + projected surplus, 0 when in the red.
+  const cashAvail = Math.max(0, t.cash);
+  const transfer = Math.round(Math.max(0, cashAvail * 0.35 + Math.max(0, rev - exp.total * 52) * 0.4) / 1000) * 1000;
+  // Board annual P&L target: break-even for mid-table, small profit for top clubs.
+  const targetNet = Math.round((rev * (t.tier === 0 ? 0.02 : 0)) / 1000) * 1000;
+  return { transfer, wage, targetNet, spentTransfers: 0 };
+}
+
+/** Reset season budgets for all clubs at the start of a new year. */
+export function resetSeasonBudgets(W) {
+  for (const t of W.teams) {
+    initFinance(W, t);
+    t.budgets = computeSeasonBudgets(W, t);
+  }
+}
+
+/** Effective remaining transfer budget (capped by cash). */
+export function transferRoom(t) {
+  const b = t.budgets?.transfer ?? Math.max(0, t.cash);
+  return Math.max(0, Math.min(t.cash, b));
+}
+
+/** Effective wage budget (bounded by league wageCap). */
+export function effectiveWageBudget(t) {
+  const cap = wageCap(t);
+  return Math.min(cap, t.budgets?.wage ?? cap);
+}
+
+/** Shift funds between transfer budget and annual wage budget (deltaTransfer > 0 moves wage -> transfer). */
+export function shiftBudget(W, deltaTransfer) {
+  const u = userTeam(W);
+  if (!u) return { ok: false, msg: 'No club.' };
+  initFinance(W, u);
+  const step = Math.round(deltaTransfer / 1000) * 1000;
+  if (!step) return { ok: false, msg: 'No change.' };
+  const cap = wageCap(u), curPay = payroll(W, u);
+  const nextTransfer = u.budgets.transfer + step;
+  const nextWage = u.budgets.wage - step;
+  if (nextTransfer < 0) return { ok: false, msg: 'Transfer budget cannot go below $0.' };
+  if (nextWage < curPay) return { ok: false, msg: `Wage budget cannot drop below current payroll (${fmtMoney(curPay)}).` };
+  if (nextWage > cap) return { ok: false, msg: `Wage budget cannot exceed league cap (${fmtMoney(cap)}).` };
+  u.budgets.transfer = nextTransfer;
+  u.budgets.wage = nextWage;
+  return { ok: true, msg: `Budgets updated: Transfer ${fmtMoney(nextTransfer)} · Wage ${fmtMoney(nextWage)}.` };
+}
+
+/** Spend from transfer budget when signing/buying a player. */
+export function recordTransferSpend(t, amount) {
+  if (!t?.budgets || amount <= 0) return;
+  t.budgets.transfer = Math.max(0, t.budgets.transfer - amount);
+  t.budgets.spentTransfers = (t.budgets.spentTransfers ?? 0) + amount;
+}
+
+/** Add transfer sale proceeds (70% flows back into transfer budget). */
+export function recordTransferSale(t, amount) {
+  if (!t?.budgets || amount <= 0) return;
+  t.budgets.transfer += Math.round(amount * 0.7);
+}
+
+/** Request a bank loan (needs board confidence >= 35, max 2 active loans, up to 40% annual rev). */
+export function takeLoan(W, amount) {
+  const u = userTeam(W);
+  if (!u) return { ok: false, msg: 'No club.' };
+  initFinance(W, u);
+  const active = u.loans.filter(l => l.weeksLeft > 0);
+  if (active.length >= LOAN_MAX_ACTIVE) return { ok: false, msg: `At most ${LOAN_MAX_ACTIVE} active loans allowed.` };
+  if (W.board && W.board.conf < 35) return { ok: false, msg: `Board refuses loan: confidence is ${Math.round(W.board.conf)} (needs 35).` };
+  const maxLoan = maxLoanAmount(u);
+  const principal = Math.round(clamp(amount, 50000, maxLoan) / 10000) * 10000;
+  if (principal <= 0) return { ok: false, msg: 'Loan amount too small.' };
+  const totalRepay = Math.round(principal * (1 + LOAN_APR));
+  const weekly = Math.ceil(totalRepay / LOAN_WEEKS);
+  const loan = {
+    id: `ln_${W.year}_${W.day}_${u.loans.length + 1}`,
+    principal,
+    remaining: totalRepay,
+    weekly,
+    weeksLeft: LOAN_WEEKS,
+    takenYear: W.year,
+    takenDay: W.day,
+  };
+  u.loans.push(loan);
+  u.cash += principal;
+  const mk = monthKey(W);
+  const m = (u.fin[mk] ??= {});
+  m.loans = (m.loans ?? 0) + principal;
+  if (u.cash >= 0) clearCrisis(u);
+  boardDelta(W, -3, `Approved ${fmtMoney(principal)} club loan`);
+  mail(W, `Loan approved: ${fmtMoney(principal)}`, `The board approved a ${fmtMoney(principal)} loan (${Math.round(LOAN_APR * 100)}% interest). Weekly repayment: ${fmtMoney(weekly)} for ${LOAN_WEEKS} weeks.`, 'board');
+  return { ok: true, msg: `Loan of ${fmtMoney(principal)} deposited.` };
+}
+
+/** Early-repay an active loan from cash. */
+export function repayLoan(W, loanId) {
+  const u = userTeam(W);
+  if (!u) return { ok: false, msg: 'No club.' };
+  initFinance(W, u);
+  const loan = u.loans.find(l => l.id === loanId && l.weeksLeft > 0);
+  if (!loan) return { ok: false, msg: 'Loan not found.' };
+  if (u.cash < loan.remaining) return { ok: false, msg: `Need ${fmtMoney(loan.remaining)} cash to pay off this loan.` };
+  u.cash -= loan.remaining;
+  const mk = monthKey(W);
+  const m = (u.fin[mk] ??= {});
+  m.loans = (m.loans ?? 0) - loan.remaining;
+  loan.remaining = 0;
+  loan.weeksLeft = 0;
+  u.loans = u.loans.filter(l => l.weeksLeft > 0);
+  boardDelta(W, 2, 'Paid off club loan early');
+  return { ok: true, msg: 'Loan paid off in full.' };
+}
+
+export function maxLoanAmount(t) {
+  const annualRev = Math.max(200000, weeklyRevenues(t).total * 52);
+  return Math.round((annualRev * 0.4) / 10000) * 10000;
+}
+
+function clearCrisis(t) {
+  if (!t.crisis) return;
+  t.crisis.redWeeks = 0;
+  t.crisis.forcedSale = null;
+}
+
+/** Pick up to 3 sellable players for a forced-sale shortlist (never drops below ROSTER_MIN). */
+function forcedSaleCandidates(W, t) {
+  const ps = allPlayers(W, t).filter(p => !p.retired);
+  if (ps.length <= ROSTER_MIN) return [];
+  // Prefer high-wage / high-value first-team players so a sale actually fixes cash.
+  return ps
+    .filter(p => p.squad === 'first' ? t.players.length > ROSTER_MIN : true)
+    .sort((a, b) => (b.wage + valueOf(b) * 0.4) - (a.wage + valueOf(a) * 0.4))
+    .slice(0, 3)
+    .map(p => p.id);
+}
+
+/** Execute a forced sale of player `pid` at 80% market value. */
+export function executeForcedSale(W, t, pid) {
+  const p = W.players[pid];
+  if (!p || p.teamId !== t.id) return { ok: false, msg: 'Player is no longer at the club.' };
+  if (p.squad === 'first' && t.players.length <= ROSTER_MIN) return { ok: false, msg: 'Cannot drop below minimum roster size.' };
+  const fee = Math.max(10000, Math.round((valueOf(p) * 0.8) / 1000) * 1000);
+  // Pick an affluent AI club in the same or higher tier as buyer, else release to free agency with league buyout.
+  const buyer = W.teams
+    .filter(x => x.id !== t.id && x.id !== W.userTeamId && x.cash >= fee && x.players.length < 10 && x.tier <= t.tier)
+    .sort((a, b) => b.cash - a.cash)[0];
+  removeFromClub(W, p);
+  t.cash += fee;
+  const mk = monthKey(W);
+  const m = (t.fin[mk] ??= {});
+  m.transfers = (m.transfers ?? 0) + fee;
+  if (buyer) {
+    buyer.cash -= fee;
+    const bm = (buyer.fin[mk] ??= {});
+    bm.transfers = (bm.transfers ?? 0) - fee;
+    p.teamId = buyer.id;
+    p.squad = 'first';
+    p.listed = false;
+    buyer.players.push(p.id);
+  } else {
+    p.listed = false;
+    W.freeAgents.push(p.id);
+  }
+  if (t.crisis) {
+    t.crisis.forcedSale = null;
+    if (t.cash >= 0) t.crisis.redWeeks = 0;
+    else t.crisis.redWeeks = Math.max(0, t.crisis.redWeeks - 4);
+  }
+  if (t.id === W.userTeamId) {
+    mail(W, `Forced sale: ${p.name} sold for ${fmtMoney(fee)}`, `${p.name} was sold ${buyer ? `to ${buyer.name}` : 'into the market'} for ${fmtMoney(fee)} to ease the club's cash crisis.`, 'board');
+  }
+  return { ok: true, msg: `${p.name} sold for ${fmtMoney(fee)}.`, fee };
+}
+
+/** Update fanbase weekly from recent streak, media studio, and tier. */
+function tickFans(t) {
+  const streak = t.streak ?? 0;
+  const mediaLvl = t.facilities?.media ?? 1;
+  const deltaPct = clamp(streak * 0.004 + (mediaLvl - 1) * 0.0015, -0.025, 0.03);
+  t.fans = Math.max(500, Math.round((t.fans ?? initialFans(t)) * (1 + deltaPct)));
+}
+
+/** Weekly finance tick for every club (replaces old club.js sponsor/wage block). */
+export function weeklyFinance(W, moneyFn) {
+  for (const t of W.teams) {
+    initFinance(W, t);
+    tickFans(t);
+
+    // Revenue streams (no free sponsor baseline!)
+    const rev = weeklyRevenues(t);
+    if (rev.sponsors) moneyFn(W, t, rev.sponsors, 'sponsors');
+    if (rev.merch) moneyFn(W, t, rev.merch, 'merch');
+    if (rev.streaming) moneyFn(W, t, rev.streaming, 'streaming');
+    if (rev.leagueShare) moneyFn(W, t, rev.leagueShare, 'league_share');
+
+    // Expenses
+    const exp = weeklyExpenses(W, t);
+    moneyFn(W, t, -exp.wages, 'wages');
+    if (exp.staff) moneyFn(W, t, -exp.staff, 'staff');
+    if (exp.operating) moneyFn(W, t, -exp.operating, 'operating');
+
+    // Loan repayments
+    for (const loan of t.loans) {
+      if (loan.weeksLeft <= 0) continue;
+      const pay = Math.min(loan.weekly, loan.remaining);
+      moneyFn(W, t, -pay, 'loans');
+      loan.remaining -= pay;
+      loan.weeksLeft -= 1;
+    }
+    t.loans = t.loans.filter(l => l.weeksLeft > 0 && l.remaining > 0);
+
+    // Staged cash crisis
+    if (t.cash < 0) {
+      t.crisis.redWeeks = (t.crisis.redWeeks ?? 0) + 1;
+
+      // Stage 2: late wages -> morale drops & stars ask to leave
+      if (t.crisis.redWeeks >= CRISIS_LATE_WEEKS) {
+        const ps = teamPlayers(W, t);
+        for (const p of ps) p.morale = clamp((p.morale ?? 60) - 4, 5, 100);
+        if (t.crisis.redWeeks === CRISIS_LATE_WEEKS && t.id === W.userTeamId) {
+          mail(W, 'Wages paid late — squad unrest', `Cash is ${fmtMoney(t.cash)} (${t.crisis.redWeeks} weeks in the red). Player morale is falling and stars may demand to leave.`, 'board');
+        }
+        // Star unrest: list top player if prolonged
+        if (t.crisis.redWeeks >= 4) {
+          const star = ps.filter(p => overall(p) >= 72 && !p.listed).sort((a, b) => overall(b) - overall(a))[0];
+          if (star) {
+            star.listed = true;
+            if (t.id === W.userTeamId) {
+              mail(W, `${star.name} demands a transfer`, `After weeks of late wages, ${star.name} has asked to be transfer-listed.`, 'squad');
+            }
+          }
+        }
+      }
+
+      // Stage 3: 8 weeks in the red -> forced sale
+      if (t.crisis.redWeeks >= CRISIS_SALE_WEEKS) {
+        if (t.id === W.userTeamId) {
+          const fs = t.crisis.forcedSale;
+          const nowKey = W.year * 400 + W.day;
+          if (!fs) {
+            const cands = forcedSaleCandidates(W, t);
+            if (cands.length) {
+              t.crisis.forcedSale = {
+                candidates: cands,
+                deadlineKey: nowKey + FORCED_SALE_DAYS,
+                deadlineYear: W.year,
+                deadlineDay: W.day + FORCED_SALE_DAYS,
+              };
+              const names = cands.map(id => W.players[id]?.name).filter(Boolean).join(', ');
+              mail(W, 'Board orders a forced player sale', `The club has been in the red for ${t.crisis.redWeeks} weeks. Sell one of [${names}] within ${FORCED_SALE_DAYS} days on the Club screen, or the board will sell automatically.`, 'board');
+            }
+          } else if (nowKey >= fs.deadlineKey) {
+            const pick = fs.candidates.find(id => W.players[id]?.teamId === t.id);
+            if (pick) executeForcedSale(W, t, pick);
+            else t.crisis.forcedSale = null;
+          }
+        } else {
+          // AI club forced sale (preserves ROSTER_MIN floor)
+          const cands = forcedSaleCandidates(W, t);
+          if (cands.length) executeForcedSale(W, t, cands[0]);
+        }
+      }
+    } else {
+      clearCrisis(t);
+    }
+
+    // AI sponsor renewal when sponsors expire so AI clubs stay competitive without free money
+    if (t.id !== W.userTeamId && t.sponsors.length < 2 && Math.random() < 0.18) {
+      t.sponsors.push({
+        name: `Partner ${randInt(10, 99)}`,
+        weekly: Math.round((sponsorBase(t) * (0.28 + Math.random() * 0.2)) / 100) * 100,
+        until: W.year + 1,
+        bonus: 0,
+      });
+    }
+  }
+
+  // Monthly P&L check & board reaction
+  const curMonth = monthKey(W);
+  if (W.lastFinanceMonth && W.lastFinanceMonth !== curMonth) {
+    monthlyPnlCheck(W, W.lastFinanceMonth);
+  }
+  W.lastFinanceMonth = curMonth;
+}
+
+/** Monthly P&L evaluation: board confidence reacts to monthly profit/loss vs target. */
+export function monthlyPnlCheck(W, closedMonth) {
+  const u = userTeam(W);
+  if (!u) return;
+  initFinance(W, u);
+  const row = u.fin[closedMonth];
+  if (!row) return;
+  const rev = Object.values(row).filter(v => v > 0).reduce((a, b) => a + b, 0);
+  const exp = Object.values(row).filter(v => v < 0).reduce((a, b) => a + b, 0);
+  const net = rev + exp;
+  const monthlyTarget = (u.budgets?.targetNet ?? 0) / 12;
+  const gap = net - monthlyTarget;
+  const scale = Math.max(50000, weeklyRevenues(u).total * 4);
+  if (gap < -scale * 0.25) {
+    const pen = clamp(Math.round((gap / scale) * 4), -5, -1);
+    boardDelta(W, pen, `Monthly loss (${closedMonth}: ${fmtMoney(net)})`);
+  } else if (gap > scale * 0.15 && u.cash > 0) {
+    boardDelta(W, 1, `Monthly profit (${closedMonth}: ${fmtMoney(net)})`);
+  }
+  mail(
+    W,
+    `Monthly P&L (${closedMonth}): ${net >= 0 ? '+' : ''}${fmtMoney(net)}`,
+    `Revenue ${fmtMoney(rev)} · Expenses ${fmtMoney(Math.abs(exp))} · Net ${fmtMoney(net)}. Current cash: ${fmtMoney(u.cash)}.`,
+    'board',
+  );
+}
+
+/** Full P&L summary & 52-week cash forecast for the UI. */
+export function financeSummary(W, t) {
+  initFinance(W, t);
+  const rev = weeklyRevenues(t);
+  const exp = weeklyExpenses(W, t);
+  const weeklyNet = rev.total - exp.total;
+  const annualNet = weeklyNet * 52;
+  const forecastCash = t.cash + annualNet;
+  const runwayWeeks = weeklyNet < 0 ? Math.max(0, Math.floor(Math.max(0, t.cash) / Math.abs(weeklyNet))) : null;
+  const stage = t.cash >= 0 ? 0 : t.crisis.redWeeks >= CRISIS_SALE_WEEKS ? 3 : t.crisis.redWeeks >= CRISIS_LATE_WEEKS ? 2 : 1;
+  return { rev, exp, weeklyNet, annualNet, forecastCash, runwayWeeks, stage, redWeeks: t.crisis.redWeeks, forcedSale: t.crisis.forcedSale };
+}
+
+/** Save migration v8 -> v9: initialize finance v1 fields while preserving existing club cash. */
+export function migrateV8(W) {
+  for (const t of W.teams ?? []) initFinance(W, t);
+  W.lastFinanceMonth ??= monthKey(W);
+  W.v = 9;
+  return W;
+}

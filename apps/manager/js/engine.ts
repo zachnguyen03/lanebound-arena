@@ -19,8 +19,8 @@ const FORM_ATTRS = new Set(["aim", "reflexes", "execution", "teamwork"]); // the
 const POSTURE: Record<string, number> = { aggressive: 1, balanced: 0, defensive: -1 };
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
-/** Career player as calendar.enginePlayer builds it: 1-99 attributes, prof = effective mastery (~0.6-1.2). */
-export interface EnginePlayer { id: string; name: string; champ: string; prof: number; [attr: string]: number | string }
+/** Career player as calendar.enginePlayer builds it: 1-99 attributes, prof = effective mastery (~0.6-1.2), optional morale (0-100). */
+export interface EnginePlayer { id: string; name: string; champ: string; prof: number; morale?: number; [attr: string]: number | string | undefined }
 export interface Plan {
   name?: string;
   preset?: Tactics["preset"];
@@ -48,9 +48,11 @@ export function rngFrom(seed: number): () => number { // mulberry32
   };
 }
 
-/** Today's form: Resilience narrows the roll, Clutch adds a bonus scaled by the stakes (0-1). */
-export const formRoll = (p: EnginePlayer, rng: () => number, stakes = 0) =>
-  (1 + (rng() * 2 - 1) * (0.13 - Number(p.resilience) * 0.0008)) * (1 + ((Number(p.clutch) - 50) / 400) * stakes);
+/** Today's form: Resilience narrows the roll, Clutch adds a bonus scaled by stakes (0-1), and morale (0-100, neutral 60) nudges formRoll by at most ±1.2% (<= 1 win-prob point). */
+export const formRoll = (p: EnginePlayer, rng: () => number, stakes = 0) => {
+  const mNudge = clamp(((typeof p.morale === "number" ? p.morale : 60) - 60) / 40, -1, 1) * 0.012;
+  return (1 + (rng() * 2 - 1) * (0.13 - Number(p.resilience) * 0.0008)) * (1 + ((Number(p.clutch) - 50) / 400) * stakes + mNudge);
+};
 
 /** Career scale -> sim scale: a 60-rated career player is the sim's even 70. Coach adds Decision. */
 export function simPlayer(p: EnginePlayer, form: number, coach = 10): PlayerConfig {

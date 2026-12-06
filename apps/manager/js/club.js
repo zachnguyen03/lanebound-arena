@@ -6,6 +6,8 @@ import { metaFit } from './meta.js';
 import { scrimWeekly } from './scrims.js';
 import { weeklyDigest } from './highlights.js';
 import { newsTransfer, newsWeekly } from './news.js';
+import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale, initFinance } from './finance.js';
+import { moraleWeekly } from './morale.js';
 import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from './people.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
@@ -249,7 +251,8 @@ export function clubResponse(W, pid, { fee, swapPid = null }) {
   if (neg.attempts <= 0) return { result: 'reject', msg: `${seller.name} have ended talks.`, attemptsLeft: 0 };
   if (seller.players.length + seller.academy.length <= ROSTER_MIN + (swapPid ? -1 : 0) && p.squad === 'first') return { result: 'reject', msg: `${seller.name} won't sell below ${ROSTER_MIN} players.`, attemptsLeft: neg.attempts };
   const swapVal = swapPid ? valueOf(W.players[swapPid]) * 0.8 : 0;
-  if (fee > u.cash) return { result: 'reject', msg: 'You cannot afford that fee.', attemptsLeft: neg.attempts };
+  if (u.cash < 0) return { result: 'reject', msg: 'Transfer embargo: club finances are in the red.', attemptsLeft: neg.attempts };
+  if (fee > transferRoom(u)) return { result: 'reject', msg: `Exceeds transfer budget (${fmtMoney(transferRoom(u))} available).`, attemptsLeft: neg.attempts };
   const ask = askingPrice(W, p), floor = Math.round(ask * 0.92 / 1000) * 1000, total = fee + swapVal;
   neg.attempts--;
   if (total >= floor) { neg.stage = 'terms'; neg.fee = fee; neg.swapPid = swapPid; return { result: 'accept', msg: `${seller.name} accept. Now agree terms with ${p.name}.`, attemptsLeft: neg.attempts }; }
@@ -262,14 +265,17 @@ export function offerTerms(W, pid, terms) {
   if (!free && neg?.stage !== 'terms') return { ok: false, msg: 'Agree a fee with the club first.' };
   if (u.players.length + u.academy.length >= FIRST_TEAM_MAX + ACADEMY_MAX) return { ok: false, msg: 'Your squad is full (20).' };
   const out = !free && neg.swapPid ? W.players[neg.swapPid].wage : 0;
-  if (payroll(W, u) - out + terms.wage > wageCap(u)) return { ok: false, msg: `That wage breaks the wage cap (${fmtMoney(capRoom(W, u))} room).` };
+  const wBud = effectiveWageBudget(u);
+  if (payroll(W, u) - out + terms.wage > wBud) return { ok: false, msg: `That wage breaks the wage budget (${fmtMoney(Math.max(0, wBud - payroll(W, u)))} room).` };
   const fee = free ? 0 : neg.fee;
   if (fee + (terms.bonus ?? 0) > u.cash) return { ok: false, msg: 'Not enough cash for the fee and bonus.' };
+  if (fee > transferRoom(u)) return { ok: false, msg: `Exceeds transfer budget (${fmtMoney(transferRoom(u))} available).` };
   const l = termsLikelihood(W, p, u, terms);
   if (l < 0.5) return { ok: false, likelihood: l, msg: `${p.name} wants a better offer.` };
   const seller = team(W, p.teamId);
   if (!free) {
     money(W, u, -fee, 'transfers'); money(W, seller, fee, 'transfers');
+    recordTransferSpend(u, fee); recordTransferSale(seller, fee);
     if (neg.swapPid) { const sw = W.players[neg.swapPid]; removeFromClub(W, sw); join(W, seller, sw, { wage: sw.wage, years: Math.max(1, sw.contractEnd - W.year + 1) }); autoStarters(W, seller); }
     removeFromClub(W, p);
   }
@@ -305,6 +311,7 @@ export function acceptOffer(W, oid) {
   if (o.status !== 'open') return 'This offer is no longer open.';
   if (p.squad === 'first' && u.players.length <= ROSTER_MIN) return `You need at least ${ROSTER_MIN} first-team players.`;
   money(W, u, o.fee, 'transfers'); money(W, buyer, -o.fee, 'transfers');
+  recordTransferSale(u, o.fee); recordTransferSpend(buyer, o.fee);
   removeFromClub(W, p); join(W, buyer, p, { wage: o.wage, years: o.contractEnd - W.year + 1 }); autoStarters(W, buyer);
   newsTransfer(W, p, u, buyer, o.fee);
   o.status = 'accepted';
@@ -369,24 +376,20 @@ export function acceptSponsor(W, oid) {
 
 // ---------------- Weekly / daily ticks ----------------
 export function weekly(W) {
-  for (const t of W.teams) {
-    const sponsor = t.sponsors.reduce((n, s) => n + s.weekly, 0) || sponsorBase(t) * 0.6;
-    money(W, t, sponsor, 'sponsors');
-    money(W, t, -Math.round(payroll(W, t) / 52), 'wages');
-    const staffWages = Object.values(t.staff).reduce((n, c) => n + (c?.wage ?? 0), 0);
-    money(W, t, -Math.round(staffWages / 52), 'staff');
-    buildTick(W, t);
-  }
+  weeklyFinance(W, money);
+  for (const t of W.teams) buildTick(W, t);
   for (const p of Object.values(W.players)) if (!p.retired && p.teamId) develop(W, p);
   for (const t of W.teams) if (t.id !== W.userTeamId) autoStarters(W, t);
   const u = userTeam(W);
   if (u) {
-    if (u.cash < 0) mail(W, 'Finances in the red', `Cash is ${fmtMoney(u.cash)}. Transfers are blocked until it recovers.`, 'board');
+    initFinance(W, u);
+    if (u.cash < 0 && u.crisis.redWeeks === 1) mail(W, 'Finances in the red', `Cash is ${fmtMoney(u.cash)}. Transfers are embargoed until finances recover.`, 'board');
     aiBids(W);
-    if (Math.random() < 0.12) sponsorOffer(W);
+    if (Math.random() < 0.14) sponsorOffer(W);
   }
   if (Math.random() < 0.3) aiMarket(W, false);
   peopleWeekly(W);
+  moraleWeekly(W);
   scrimWeekly(W);
   weeklyDigest(W);
   newsWeekly(W);

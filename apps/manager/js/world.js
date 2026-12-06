@@ -4,7 +4,7 @@ import { coachStyle } from './coach.js';
 import TEAMS_DATA from '../data/lol-2026/teams.json';
 import PLAYERS_DATA from '../data/lol-2026/players.json';
 
-export const SAVE_VERSION = 8; // v8: head coaches have a style and AI plans follow it (v7 saves migrate); v7: gamble cards replace 8 card ids (v6 saves migrate); v6: real LoL 2026 clubs and players (older saves can't be converted)
+export const SAVE_VERSION = 9; // v9: finance overhaul (budgets, fanbase, revenue/operating streams, loans, cash crisis; v8 saves migrate preserving cash); v8: head coaches have a style and AI plans follow it (v7 saves migrate); v7: gamble cards replace 8 card ids (v6 saves migrate); v6: real LoL 2026 clubs and players (older saves can't be converted)
 export const START_YEAR = 2027;
 export const FIRST_TEAM_MAX = 10, ACADEMY_MAX = 10, ROSTER_MIN = 5;
 // Per-tier wage caps sized for real 2026 payrolls: max club in tier + ~15% headroom, rounded clean.
@@ -274,7 +274,7 @@ export function assignStarters(W, t) {
 const SPONSOR_A = ['Lumacore', 'Brightway', 'Kestrel', 'Northlight', 'Velo', 'Quanta', 'Halcyon', 'Ridgeline', 'Ostra', 'Pinecrest', 'Sola', 'Arcwell'];
 const SPONSOR_B = ['Energy', 'Telecom', 'Snacks', 'Hardware', 'Bank', 'Apparel', 'Mobility', 'Cloud', 'Drinks', 'Peripherals'];
 export const sponsorName = () => `${pick(SPONSOR_A)} ${pick(SPONSOR_B)}`;
-export const sponsorBase = t => Math.round(t.rep * 300 * REGION_INFO[t.region].sponsor * [1, 0.35, 0.12][t.tier] * (1 + 0.06 * ((t.facilities?.media ?? 1) - 1)) * ECONOMY_SCALE / 100) * 100;
+export const sponsorBase = t => Math.round(t.rep * 185 * REGION_INFO[t.region].sponsor * [1, 0.35, 0.12][t.tier] * (1 + 0.06 * ((t.facilities?.media ?? 1) - 1)) * ECONOMY_SCALE / 100) * 100;
 
 // ---------------- World ----------------
 export function createWorld() {

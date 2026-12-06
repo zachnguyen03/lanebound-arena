@@ -13,6 +13,8 @@ import { newsSeries, newsChampion, newsIntlStart, newsAward } from './news.js';
 import { chemBonus, chemAfterGame, has, isRivalry, addRivalry, coolRivalries, pruneChem } from './people.js';
 import { initManager, boardSeries, boardSplit, boardWeekly, boardReview, setGoals } from './board.js';
 import { dailyCondition, matchFatigue, weekly, scoutingTick, expireOffers, money, offseasonPlayers, aiMarket, fillAndStart, boardTarget } from './club.js';
+import { resetSeasonBudgets } from './finance.js';
+import { moraleAfterGame } from './morale.js';
 
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
@@ -230,11 +232,12 @@ function applyPromotion(W) {
 // ---------------- Games ----------------
 export const nextGameSides = s => (s.games.length % 2 === 0 ? [s.a, s.b] : [s.b, s.a]);
 export const starterPlayers = (W, t) => t.starters.map(id => W.players[id]);
-// Traits, morale, condition and playing out of position scale a player's attributes for the engine.
+// Traits, condition and playing out of position scale a player's attributes for the engine;
+// morale is passed through to engine.ts formRoll (capped around ±1 win-prob point, no death spirals).
 export function enginePlayer(p, slot, champ, t) {
   const pos = p.role === ROLES[slot] ? 1 : p.role2 === ROLES[slot] ? 0.95 : 0.88;
-  const m = (0.94 + p.morale * 0.0012) * (0.9 + (p.condition ?? 100) * 0.001) * pos;
-  const out = { id: p.id, name: p.name, champ, prof: effProf(p, slot, champ) };
+  const m = (0.9 + (p.condition ?? 100) * 0.001) * pos;
+  const out = { id: p.id, name: p.name, champ, prof: effProf(p, slot, champ), morale: p.morale ?? 60 };
   const chem = t ? chemBonus(t) : {};
   for (const k of ATTRS) {
     const v = p[k] + p.traits.reduce((n, tr) => n + (TRAITS[tr]?.[k] ?? 0), 0) + (chem[k] ?? 0);
@@ -321,6 +324,7 @@ export function recordGame(W, s, sum, blue, red, draft) {
     p.prof[pl.champ] = Math.min(1.2, +((p.prof[pl.champ] ?? 0.7) + 0.004).toFixed(3));
   }
   matchFatigue(W, sum.players.map(p => p.pid));
+  moraleAfterGame(W, sum, blue, red);
   for (const side of [0, 1]) chemAfterGame(W, team(W, side === 0 ? blue : red), sum.players.filter(p => p.side === side).map(p => p.pid), (side === 0 ? blue : red) === winner);
   [blue, red].forEach((tid, side) => {
     const ts = team(W, tid).season[s.comp] ??= emptyTeam();
@@ -538,6 +542,7 @@ function rollover(W) {
   for (const t of W.teams) pruneChem(t);
   const moves = applyPromotion(W);
   const people = offseasonPlayers(W);
+  resetSeasonBudgets(W);
   aiMarket(W, true);
   for (const t of W.teams) fillAndStart(W, t);
   for (const t of W.teams) if (t.id !== W.userTeamId) t.history.push({ year: W.year, tier: t.tier });

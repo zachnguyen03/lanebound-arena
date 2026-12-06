@@ -9,3 +9,5 @@ export * from './board.js';
 export * from './people.js';
 export * from './scrims.js';
 export * from './highlights.js';
+export * from './finance.js';
+export * from './morale.js';

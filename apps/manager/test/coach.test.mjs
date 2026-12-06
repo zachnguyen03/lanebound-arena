@@ -35,7 +35,7 @@ const userPlan = structuredClone(userTeam(W).plan);
 for (const t of W.teams) { delete t.staff.head.style; if (t.id !== W.userTeamId) t.plan = { ...PLAN_PRESETS.standard, preset: 'hunt', posture: 'aggressive' }; }
 W.v = 7;
 const M = migrate(W);
-assert.equal(M.v, 8);
+assert.ok(M.v >= 8);
 for (const t of M.teams) assert.deepEqual(t.staff.head.style, coachStyle(t.staff.head.id));
 assert.ok(M.teams.filter(t => t.id !== M.userTeamId).every(t => planKeyOf(t.plan) === t.staff.head.style.plan));
 assert.deepEqual(userTeam(M).plan, userPlan);
