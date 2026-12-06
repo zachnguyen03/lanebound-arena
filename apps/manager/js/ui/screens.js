@@ -38,15 +38,15 @@ export function home(el) {
   let hero;
   if (s) {
     const blue = (s.games.length % 2 === 0 ? s.a : s.b) === u.id, wc = winChance(W, u, opp), au = seasonAgg(W, u), ao = seasonAgg(W, opp);
-    hero = `<section class="hero"><div class="hero-side">${crest(u, 72)}<div><h2 class="disp xl">${esc(u.name)}</h2><div>${wl(recent(W, u.id))}</div></div></div>
+    hero = `<div class="home-hero-wrap"><section class="hero"><div class="hero-side">${crest(u, 54)}<div><h2 class="disp xxl">${esc(u.name)}</h2><div>${wl(recent(W, u.id))}</div></div></div>
       <div class="hero-mid"><span class="caps">${fmtDate(W.year, s.day, { weekday: 'long', day: 'numeric', month: 'short' })} · Best of ${s.bestOf} · ${blue ? 'Blue' : 'Red'} side</span><div class="disp vs">VS</div>
         <div class="wc"><i class="bl" style="flex:${wc}"></i><i class="rd" style="flex:${1 - wc}"></i></div><div class="row between small"><span><b>${pct(wc)}</b> win chance</span><b>${pct(1 - wc)}</b></div>
         <span class="dim small">${esc(W.comps[s.comp].name)} · ${esc(s.label)}</span></div>
-      <div class="hero-side right"><div><h2 class="disp xl">${esc(opp.name)}</h2><div>${wl(recent(W, opp.id))}</div></div>${crest(opp, 72)}</div></section>
+      <div class="hero-side right"><div><h2 class="disp xxl">${esc(opp.name)}</h2><div>${wl(recent(W, opp.id))}</div></div>${crest(opp, 54)}</div></section>
       <div class="hero-stats">${compare('Score diff per game', au.gp ? (au.score - au.sa) / au.gp : 0, ao.gp ? (ao.score - ao.sa) / ao.gp : 0, v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}`)}
         ${compare('First blood rate', au.gp ? au.fb / au.gp : 0, ao.gp ? ao.fb / ao.gp : 0, v => pct(v))}
-        ${compare('Avg. game length', au.gp ? au.mins / au.gp : 0, ao.gp ? ao.mins / ao.gp : 0, v => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')}`)}</div>`;
-  } else hero = `<section class="hero empty-hero">${empty('No fixture scheduled', 'Your next match appears here once the schedule reaches it. Use Continue to move through the off-season.')}</section>`;
+        ${compare('Avg. game length', au.gp ? au.mins / au.gp : 0, ao.gp ? ao.mins / ao.gp : 0, v => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')}`)}</div></div>`;
+  } else hero = `<div class="home-hero-wrap"><section class="hero empty-hero">${empty('No fixture scheduled', 'Your next match appears here once the schedule reaches it. Use Continue to move through the off-season.')}</section></div>`;
 
   // Needs your call
   const calls = [];
@@ -73,12 +73,12 @@ export function home(el) {
   }).join('');
 
   const lg = userLeague(W), rows = lg ? sortedTable(lg.table) : [];
-  el.innerHTML = `<div class="pad home">${hero}
+  el.innerHTML = `<div class="home-dash">${hero}
     <div class="g3 home-cards">
-      <section class="card"><div class="ch"><h3>Needs your call</h3><span class="meta">${calls.length} open</span></div><div class="calls">${callsHtml}</div>
-        <div class="ch mt-auto"><h3>This week</h3><span class="meta">Rest days restore condition</span></div><div class="week">${week}</div></section>
-      ${card('Squad readiness', s ? `${fmtDate(W.year, s.day, { weekday: 'short' })} lineup` : 'Starting five', `<table><thead><tr><th>Role</th><th>Player</th><th>Condition</th><th>Form</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id]; return `<tr><td class="dim">${ROLE_SHORT[ROLES[i]]}</td><td><span class="tm">${sprite(p.id, u.color, 32)} ${pLink(p)}</span></td><td><span class="tm">${bar(p.condition, condColor(p.condition), '80px')} <span class="num">${Math.round(p.condition)}</span></span></td><td><span class="tm">${spark(p.form)} <span class="num">${p.form.length ? p.form.at(-1).toFixed(1) : ''}</span></span></td></tr>`; }).join('')}</tbody></table>`)}
-      ${card(esc(lg?.name ?? 'League'), u.tier === 0 ? 'Top 6 to playoffs' : 'Top 2 promotion places', rows.length ? `<table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Diff</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.id === u.id ? 'me' : ''} ${u.tier === 0 && i === 5 ? 'cut' : ''}"><td>${i + 1}</td><td>${tLink(team(W, r.id))}</td><td class="n">${r.w}-${r.l}</td><td class="n">${r.k - r.d >= 0 ? '+' : ''}${r.k - r.d}</td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No table yet')}</div>`)}
+      <section class="card home-card"><div class="ch"><h3>Needs your call</h3><span class="meta">${calls.length} open</span></div><div class="calls home-scroll">${callsHtml}</div>
+        <div class="ch mt-auto"><h3>This week</h3><span class="meta">Rest restores condition</span></div><div class="week">${week}</div></section>
+      <section class="card home-card"><div class="ch"><h3>Squad readiness</h3><span class="meta">${s ? `${fmtDate(W.year, s.day, { weekday: 'short' })} lineup` : 'Starting five'}</span></div><div class="home-scroll"><table class="home-tbl"><thead><tr><th>Role</th><th>Player</th><th>Condition</th><th>Form</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id]; return `<tr><td class="dim">${ROLE_SHORT[ROLES[i]]}</td><td><span class="tm">${sprite(p.id, u.color, 26)} ${pLink(p)}</span></td><td><span class="tm">${bar(p.condition, condColor(p.condition), '70px')} <span class="num">${Math.round(p.condition)}</span></span></td><td><span class="tm">${spark(p.form)} <span class="num">${p.form.length ? p.form.at(-1).toFixed(1) : ''}</span></span></td></tr>`; }).join('')}</tbody></table></div></section>
+      <section class="card home-card"><div class="ch"><h3>${esc(lg?.name ?? 'League')}</h3><span class="meta">${u.tier === 0 ? 'Top 6 to playoffs' : 'Top 2 promotion'}</span></div><div class="home-scroll">${rows.length ? `<table class="home-tbl home-tbl-tight"><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Diff</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.id === u.id ? 'me' : ''} ${u.tier === 0 && i === 5 ? 'cut' : ''}"><td>${i + 1}</td><td>${tLink(team(W, r.id))}</td><td class="n">${r.w}-${r.l}</td><td class="n">${r.k - r.d >= 0 ? '+' : ''}${r.k - r.d}</td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No table yet')}</div>`}</div></section>
     </div>${newsFeed(W, u)}</div>`;
   on(el, '[data-nscope]', 'click', b => { homeNewsScope = b.dataset.nscope; rr(); });
   on(el, '[data-nopen]', 'click', (b, e) => { if (e.target.closest('a')) return; openHomeStory(W, u, +b.dataset.nopen); });
@@ -96,19 +96,19 @@ function newsFeed(W, u) {
   const scopePills = [['all', 'All'], ['club', 'My Club'], ['league', 'My League']]
     .map(([k, l]) => `<button class="chip ${homeNewsScope === k ? 'on' : ''}" data-nscope="${k}">${l}</button>`).join('');
   if (!filtered.length) {
-    return `<section class="card hd-card mt"><div class="ch"><h3>Headlines</h3><div class="row"><div class="hd-scopes">${scopePills}</div><a class="btn btn-ghost btn-xs" href="#/inbox">Inbox ▸</a></div></div><div class="pad-s">${empty('No stories here yet', homeNewsScope === 'all' ? 'Stories from around the leagues appear here each week.' : 'Switch to All to see stories from around the world.')}</div></section>`;
+    return `<section class="card hd-card"><div class="ch"><h3>Headlines</h3><div class="row"><div class="hd-scopes">${scopePills}</div><a class="btn btn-ghost btn-xs" href="#/inbox">Inbox ▸</a></div></div><div class="pad-s">${empty('No stories here yet', homeNewsScope === 'all' ? 'Stories from around the leagues appear here each week.' : 'Switch to All to see stories from around the world.')}</div></section>`;
   }
   const lead = filtered[0];
-  const wire = filtered.slice(1, 7);
+  const wire = filtered.slice(1, 6);
   const lm = newsMeta(lead.type, lead.tone);
   const leadMine = u && (lead.clubs ?? []).includes(u.id);
   const leadClubs = (lead.clubs ?? []).map(id => team(W, id)).filter(Boolean);
   const leadPlayer = (lead.players ?? []).map(id => W.players[id]).find(Boolean);
   const leadVisual = leadPlayer
-    ? sprite(leadPlayer.id, team(W, leadPlayer.teamId)?.color ?? '#556', 48)
-    : leadClubs.length ? `<div class="hd-crests">${leadClubs.slice(0, 2).map(t => crest(t, 36)).join('')}</div>` : '';
+    ? sprite(leadPlayer.id, team(W, leadPlayer.teamId)?.color ?? '#556', 44)
+    : leadClubs.length ? `<div class="hd-crests">${leadClubs.slice(0, 2).map(t => crest(t, 32)).join('')}</div>` : '';
   const excerpt = (lead.body ?? '').split('\n').filter(Boolean).slice(0, 2).join(' ');
-  return `<section class="card hd-card mt">
+  return `<section class="card hd-card">
     <div class="ch"><h3>Headlines</h3><div class="row"><div class="hd-scopes">${scopePills}</div><a class="btn btn-ghost btn-xs" href="#/inbox">Inbox ▸</a></div></div>
     <div class="hd-grid">
       <article class="hd-lead ${leadMine ? 'mine' : ''}" data-nopen="${lead.id}">
