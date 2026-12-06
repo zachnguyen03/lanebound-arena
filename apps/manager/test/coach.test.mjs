@@ -49,7 +49,7 @@ const squad = prof => Array.from({ length: 5 }, (_, i) => ({ name: `P${i}`, prof
 const [C, A] = inSlot(0), [T, MC] = inSlot(1);
 // pick state: slot 0 loves C; meta favours A
 const mine = squad({ 0: { [C]: 1 } }), theirs = squad({ 1: { [T]: 1 } });
-const pickState = () => { const d = newDraft(); applyDraft(d, CHAMP_IDS.find(i => ![C, A, T, MC].includes(i)), 0); applyDraft(d, CHAMP_IDS.find(i => ![C, A, T, MC].includes(i) && !d.bans.flat().includes(i)), 0); return d; };
+const pickState = () => { const d = newDraft(); for (let n = 0; n < 6; n++) applyDraft(d, CHAMP_IDS.find(i => ![C, A, T, MC].includes(i) && !d.bans.flat().includes(i)), 0); return d; };
 const pick = (w, meta = { [A]: 0.5 }) => aiChoice(pickState(), 0, mine, theirs, () => 0, w ? { meta, w } : { meta }).id;
 assert.equal(pick(null), pick(NEUTRAL));
 assert.equal(pick(NEUTRAL), A);
@@ -61,12 +61,26 @@ assert.equal(ban({ ...NEUTRAL, counter: 1 }), T);
 assert.equal(ban({ ...NEUTRAL, meta: 2.5 }), MC);
 // noise spreads first picks
 const flat = squad({ 0: { [C]: 0.8 } });
-const firsts = w => new Set(Array.from({ length: 50 }, (_, i) => aiChoice({ ...newDraft(), i: 2 }, 0, flat, theirs, seeded(i + 1), { w }).id)).size;
+const firsts = w => new Set(Array.from({ length: 50 }, (_, i) => aiChoice({ ...newDraft(), i: 6 }, 0, flat, theirs, seeded(i + 1), { w }).id)).size;
 assert.ok(firsts({ ...NEUTRAL, noise: 4 }) >= 3, 'wildcard noise');
+// good AI coaches ban based on opponent form + champion results, not just raw proficiency
+const [H0] = inSlot(2), [H1] = inSlot(3);
+const formOpp = Array.from({ length: 5 }, (_, i) => ({
+  name: `O${i}`,
+  prof: i === 2 ? { [H0]: 1.05 } : i === 3 ? { [H1]: 1.0 } : {},
+  form: i === 2 ? [4.8, 5.0, 4.9] : i === 3 ? [8.1, 8.4, 7.9] : [6.0],
+  champStats: i === 3 ? { [H1]: { gp: 5, w: 5 } } : {},
+}));
+const weakCoachBan = aiChoice(newDraft(), 0, mine, formOpp, () => 0.5, { w: { ...NEUTRAL, form: 0 } });
+const eliteCoachBan = aiChoice(newDraft(), 0, mine, formOpp, () => 0.5, { w: { ...NEUTRAL, form: 1 } });
+assert.equal(weakCoachBan.id, H0, 'weak coach bans purely by raw proficiency');
+assert.equal(eliteCoachBan.id, H1, 'good coach target-bans hot-form opponent champion');
+assert.match(eliteCoachBan.why, /hot form/);
 assert.ok(firsts(NEUTRAL) <= 2, 'neutral noise');
 // draftWeights: styles, rating scaling, missing staff
 const club = (style, rating, strat) => ({ staff: { head: { rating, style: { draft: style } }, strategy: strat ? { rating: strat } : null } });
-assert.deepEqual(draftWeights(club('comfort', 20, 20)), { comfort: 2.5, meta: 1.5, counter: 0, noise: 0.5 });
+assert.deepEqual(draftWeights(club('comfort', 20, 20)), { comfort: 2.5, meta: 1.5, counter: 0, noise: 0.5, form: 1 });
+assert.ok(draftWeights(club('comfort', 4, 4)).form < draftWeights(club('comfort', 18, 18)).form);
 assert.equal(draftWeights(club('meta', 20, 20)).meta, 3.5);
 assert.equal(draftWeights(club('counter', 20, 20)).counter, 1);
 assert.equal(draftWeights(club('wildcard', 20, 20)).noise, 5 * 0.5);
@@ -132,7 +146,7 @@ const UT = userTeam(W), OT = W.teams.find(t => t.id !== UT.id);
 UT.staff.analyst = { ...(UT.staff.analyst ?? {}), rating: 8 };
 let rep = scoutReport(W, OT);
 assert.equal(rep.coach.style.draft, OT.staff.head.style.draft); assert.equal(rep.coach.name, OT.staff.head.name);
-assert.equal(rep.bans.length, 2); assert.notEqual(rep.bans[0], rep.bans[1]); rep.bans.forEach(b => assert.ok(CHAMPS[b]));
+assert.equal(rep.bans.length, 3); assert.equal(new Set(rep.bans).size, 3); rep.bans.forEach(b => assert.ok(CHAMPS[b]));
 assert.deepEqual(rep.bans, scoutReport(W, OT).bans);
 assert.equal(rep.tags, undefined);
 UT.staff.analyst.rating = 12; rep = scoutReport(W, OT);

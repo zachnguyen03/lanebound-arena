@@ -15,14 +15,16 @@ const player = (name, v, rng) => ({ id: name, name, ...Object.fromEntries(ATTRS.
 const roster = (tag, v, rng) => ROLES.map(r => player(tag + r, v, rng));
 const team = (name, players, picks) => ({ name, coach: 10, plan: {}, lineup: players.map((p, i) => ({ ...p, champ: picks[i], prof: p.prof[picks[i]] })) });
 
-// Draft: 12 steps, 2 unique bans, 10 unique picks filling every role slot.
+// Draft: 16 steps, 6 unique bans (3 each), 10 unique picks filling every role slot.
 const rng = rngFrom(7);
 const A = roster('A', 60, rng), B = roster('B', 60, rng);
 const d = autoDraft(A, B, rng);
 assert.equal(d.i, DRAFT_ORDER.length);
+assert.equal(d.bans[0].length, 3);
+assert.equal(d.bans[1].length, 3);
 const all = [...d.bans.flat(), ...d.picks.flat()];
-assert.equal(all.length, 12);
-assert.equal(new Set(all).size, 12);
+assert.equal(all.length, DRAFT_ORDER.length);
+assert.equal(new Set(all).size, DRAFT_ORDER.length);
 assert.ok(d.picks.flat().every(Boolean));
 
 // Determinism, replay from the stored config, bookkeeping.

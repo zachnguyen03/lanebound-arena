@@ -1,8 +1,8 @@
-// 12-step draft for the 14-champion pool: one ban each, then picks B R R B B R R B B R. Side 0 = Blue (first pick).
+// 16-step draft: three bans each (B R B R B R), then picks B R R B B R R B B R. Side 0 = Blue (first pick).
 import { CHAMPS, CHAMP_IDS, ROLES } from './data.js';
 
 export const DRAFT_ORDER = [
-  [0, 'ban'], [1, 'ban'],
+  [0, 'ban'], [1, 'ban'], [0, 'ban'], [1, 'ban'], [0, 'ban'], [1, 'ban'],
   [0, 'pick'], [1, 'pick'], [1, 'pick'], [0, 'pick'], [0, 'pick'], [1, 'pick'], [1, 'pick'], [0, 'pick'], [0, 'pick'], [1, 'pick'],
 ];
 export const OFF_ROLE = 0.85;
@@ -27,18 +27,35 @@ export function applyDraft(d, id, slot) {
   d.i++;
 }
 
+// Opponent form & recent champion performance threat (used more strongly by good coaches).
+export function formThreat(player, id) {
+  let f = 0;
+  if (player?.form?.length) {
+    const avg = player.form.reduce((a, b) => a + b, 0) / player.form.length;
+    f += Math.max(-0.18, Math.min(0.28, (avg - 6.0) * 0.14));
+  }
+  const cs = player?.champStats?.[id];
+  if (cs && cs.gp >= 2) {
+    const wr = cs.w / cs.gp;
+    f += Math.max(-0.1, Math.min(0.18, (wr - 0.5) * 0.36));
+  }
+  return f;
+}
+
 // mine / theirs = 5 players each, in ROLES order. prefs = { meta: { id: strength delta } }.
-// Bans take the opponent's best comfort pick for an open role; picks take the best mastery for an open slot plus the meta.
+// Bans take the opponent's best comfort pick (plus recent opponent form when the coach is good); picks take mastery + meta.
 // Returns { id, slot, sc, why } — why is the analyst's reason.
 export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
   const free = CHAMP_IDS.filter(id => !isTaken(d, id)), meta = prefs.meta ?? {};
-  const { comfort, meta: mw, counter, noise } = prefs.w ?? { comfort: 1, meta: 1, counter: 0, noise: 1 };
+  const { comfort, meta: mw, counter, noise, form = 0 } = prefs.w ?? { comfort: 1, meta: 1, counter: 0, noise: 1, form: 0 };
   if (turn(d)[1] === 'ban') {
     const open = d.picks[1 - side].map((v, i) => (v ? -1 : i)).filter(i => i >= 0);
-    const threat = id => Math.max(...open.map(i => effProf(theirs[i], i, id))) * (1 + 0.5 * counter) + (meta[id] ?? 0) * 0.5 * mw + rng() * 0.04 * noise;
+    const slotThreat = (i, id) => effProf(theirs[i], i, id) * (1 + 0.5 * counter) + form * formThreat(theirs[i], id);
+    const threat = id => Math.max(...open.map(i => slotThreat(i, id))) + (meta[id] ?? 0) * 0.5 * mw + rng() * 0.04 * noise;
     const id = free.reduce((a, b) => (threat(b) > threat(a) ? b : a));
-    const who = open.reduce((a, i) => (effProf(theirs[i], i, id) > effProf(theirs[a], a, id) ? i : a), open[0] ?? 0);
-    return { id, why: `Ban ${CHAMPS[id].name}: comfort pick for ${theirs[who]?.name ?? 'them'}${meta[id] > 0.02 ? ', strong this patch' : ''}.` };
+    const who = open.reduce((a, i) => (slotThreat(i, id) > slotThreat(a, id) ? i : a), open[0] ?? 0);
+    const hot = form >= 0.6 && formThreat(theirs[who], id) >= 0.08;
+    return { id, why: `Ban ${CHAMPS[id].name}: comfort pick for ${theirs[who]?.name ?? 'them'}${hot ? ', hot form' : ''}${meta[id] > 0.02 ? ', strong this patch' : ''}.` };
   }
   let best = null;
   const opp = d.picks[1 - side].map((v, i) => (v ? -1 : i)).filter(i => i >= 0);

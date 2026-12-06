@@ -34,9 +34,9 @@ export function scoutReport(W, t) {
   for (const g of games) for (const c of g.picks[g.blue === t.id ? 0 : 1]) counts[c] = (counts[c] ?? 0) + 1;
   const series = Object.values(W.series).filter(s => s.winner && (s.a === t.id || s.b === t.id)).slice(-5);
   const head = t.staff?.head, mine = t.starters.map(id => W.players[id]), us = userTeam(W);
-  // Their first two bans against our starters: ban scoring from their side, steady rng, first one marked banned.
+  // Their first three bans against our starters: ban scoring from their side, steady rng, each marked banned.
   const bans = [], d = newDraft();
-  if (us) for (let k = 0; k < 2; k++) { const c = aiChoice(d, 0, mine, us.starters.map(id => W.players[id]), () => 0.5, draftPrefs(W, t)); bans.push(c.id); d.bans[0].push(c.id); }
+  if (us) for (let k = 0; k < 3; k++) { const c = aiChoice(d, 0, mine, us.starters.map(id => W.players[id]), () => 0.5, draftPrefs(W, t)); bans.push(c.id); d.bans[0].push(c.id); }
   return {
     coach: head ? { name: head.name, style: head.style } : null, bans,
     ...((us?.staff.analyst?.rating ?? 0) >= 12 && head ? { tags: head.style.cards.tags } : {}),

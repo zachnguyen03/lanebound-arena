@@ -18,7 +18,7 @@ import {
 } from '../career.js';
 import { state, go } from './state.js';
 import { playerCards, cardView } from '../cards.js';
-import { cardMini } from './cards.js';
+import { cardMini, cardHTML } from './cards.js';
 import { esc, $, on, money, pct, num, crest, sprite, bar, condColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT, newsMeta, fmtNewsBody } from './dom.js';
 
 const rr = () => state.rerender();
@@ -952,13 +952,9 @@ export function player(el, [pid]) {
     </div>`;
   }).join('')}</div>`);
 
+  const rawCards = !W.classic && !p.retired ? playerCards(p) : [];
   const cardsCard = !W.classic && !p.retired
-    ? card('Tactic Cards', `${heldCards.length} held`, `<div class="pp-pad stack" style="gap:6px">${heldCards.map(v => `<div class="pp-card-row">
-        <div class="row between small"><span><b>${esc(v.name)}</b> <span class="pill ${v.rarity === 'signature' || v.rarity === 'epic' ? 'hi' : ''}">${v.R.label}</span></span><span class="caps dim">${v.cost}F</span></div>
-        <div class="pp-ctext dim"><b>When:</b> ${esc(v.when.replace(/\[\[|\]\]/g, ''))}</div>
-        <div class="pp-ctext"><b>Then:</b> ${esc(v.then.replace(/\[\[|\]\]/g, ''))}</div>
-        ${v.fail ? `<div class="pp-ctext bad">${esc(v.fail.replace(/\[\[|\]\]/g, ''))}</div>` : ''}
-      </div>`).join('') || '<span class="dim small">No cards.</span>'}</div>`)
+    ? `<section class="card pp-cards-card"><div class="ch"><h3>Tactic Cards</h3><span class="meta">${rawCards.length} held · hover for rules</span></div><div class="pp-cards-row">${rawCards.map(c => `<span class="tc-pop pp-tc">${cardHTML(c, 'hand')}<span class="tc-tip pp-tc-tip">${cardHTML(c, 'full', { inert: true })}</span></span>`).join('') || '<span class="dim small">No cards.</span>'}</div></section>`
     : '';
 
   const dynamicsCard = card('Dynamics & career', own ? `Morale ${m} (${moraleLabel(m)})` : `Prof ${p.professionalism}/20`, `<div class="pp-pad small pp-kv">

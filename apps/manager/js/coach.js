@@ -36,12 +36,16 @@ export const headOf = t => t.staff?.head ?? null;
 const DRAFT_DELTAS = { comfort: { comfort: 1.5, meta: 0.5 }, meta: { meta: 2.5 }, counter: { counter: 1 }, wildcard: { noise: 4 } };
 /** Draft-noise multiplier a strategy coach of this rating applies. */
 export const strategyNoise = r => 1.5 - styleScale(r);
-/** A club's AI draft weights: the head coach's draft style scaled by rating; sharper staff drafts with less noise. */
+/** A club's AI draft weights: the head coach's draft style scaled by rating; sharper staff drafts with less noise and stronger opponent-form reads. */
 export function draftWeights(t) {
-  const head = headOf(t), w = { comfort: 1, meta: 1, counter: 0, noise: 1 };
+  const head = headOf(t), strat = t.staff?.strategy;
+  const bestCoach = Math.max(head?.rating ?? 6, strat?.rating ?? 0);
+  // Weak coaches barely scout opponent form; good/elite coaches heavily weight hot-form target bans.
+  const form = Math.max(0, (styleScale(bestCoach) - 0.35) / 0.65);
+  const w = { comfort: 1, meta: 1, counter: 0, noise: 1, form };
   const k = styleScale(head?.rating ?? 6);
   for (const [key, v] of Object.entries(DRAFT_DELTAS[head?.style?.draft] ?? {})) w[key] += v * k;
-  w.noise *= strategyNoise(t.staff?.strategy?.rating ?? head?.rating ?? 6);
+  w.noise *= strategyNoise(strat?.rating ?? head?.rating ?? 6);
   // P12: right after a patch, sharp staff cut through the meta noise faster (patchFocus weeks).
   if ((t.patchFocus ?? 0) > 0) w.noise *= 1 - 0.2 * k;
   return w;

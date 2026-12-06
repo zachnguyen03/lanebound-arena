@@ -296,6 +296,10 @@ a.bx-wrap:hover .bx{border-color:var(--c-text)}
 .pp-champ{display:flex;gap:10px;align-items:center;padding:8px 10px;background:var(--c-panel-2);border:1px solid var(--c-line)}
 .pp-champ-info{flex:1;min-width:0}
 .pp-card-row{padding:8px 10px;background:var(--c-panel-2);border:1px solid var(--c-line);display:flex;flex-direction:column;gap:3px}
+.pp-cards-card{overflow:visible}
+.pp-cards-row{flex:1;min-height:0;padding:10px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;overflow:visible}
+.pp-tc .tc-hand{width:116px;height:162px}
+.pp-tc-tip{top:auto;bottom:calc(100% + 8px);right:auto;left:50%;transform:translateX(-50%)}
 .pp-ctext{font-size:12px;line-height:1.35}
 .pp-kv .kv{padding:5px 0}
 .pp-scroll{flex:1;min-height:0;overflow:auto}
