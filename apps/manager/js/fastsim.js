@@ -100,9 +100,15 @@ export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
   const caps = [0, 0];
   for (let i = 0, n = Math.max(1, Math.round(CAPS_PER_MIN * mins * (1 + gauss() * 0.2))); i < n; i++) { const side = rng() < CAP_WIN_SHARE ? winner : loser; caps[side]++; events.push({ t: at(), type: 'capture', side, point: ['north', 'centre', 'south'][Math.floor(rng() * 3)] }); }
   // Cards that "fired": sampled with their fire rate; timed triggers at their time, the rest anywhere in the game.
-  teams.forEach((t, side) => { for (const c of t.cards ?? []) if (rng() < cardGain(c, t, teams[1 - side]).p) {
-    const tt = c.trigger.t ?? (c.trigger.on === 'enemy_class' ? 0 : 10 + rng() * (duration - 20));
-    if (tt < duration) events.push({ t: Math.round(tt * 10) / 10, type: 'card', side, id: c.id, pid: c.pid });
+  // A statistical load that did not fire is explicitly logged as expired so card fire/expire rates cover every loadout.
+  teams.forEach((t, side) => { for (const c of t.cards ?? []) {
+    const fired = rng() < cardGain(c, t, teams[1 - side]).p;
+    if (c.passive) continue;
+    if (fired) {
+      const tt = c.trigger.t ?? (c.trigger.on === 'enemy_class' ? 0 : 10 + rng() * (duration - 20));
+      if (tt < duration) events.push({ t: Math.round(tt * 10) / 10, type: 'card', side, id: c.id, pid: c.pid });
+      else events.push({ t: duration, type: 'card_fail', side, id: c.id, pid: c.pid });
+    } else events.push({ t: duration, type: 'card_fail', side, id: c.id, pid: c.pid });
   } });
   events.sort((a, b) => a.t - b.t);
 

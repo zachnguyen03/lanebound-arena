@@ -360,7 +360,11 @@ export function summarizeSim(r: ReturnType<typeof simulate>, teamA: EngineTeam, 
         const side = sideOf(e.team);
         const oi = idx(e.owner);
         if (oi >= 0) {
-          events.push({ t, type: "card", side, id: e.card_id, pid: players[oi]!.pid, ...(e.score ? { score: e.score } : {}) });
+          events.push({
+            t, type: "card", side, id: e.card_id, pid: players[oi]!.pid,
+            ...(e.score ? { score: e.score } : {}),
+            ...(e.enemy_score ? { enemy_score: e.enemy_score } : {}),
+          });
         }
         for (let i = 0; i < Number(e.score ?? 0); i++) point(side, "obj", t);
         for (let i = 0; i < Number(e.enemy_score ?? 0); i++) point(1 - side, "obj", t);
@@ -368,7 +372,10 @@ export function summarizeSim(r: ReturnType<typeof simulate>, teamA: EngineTeam, 
       }
       case "card_fail": {
         const oi = idx(e.owner);
-        if (oi >= 0) events.push({ t, type: "card_fail", side: sideOf(e.team), id: e.card_id, pid: players[oi]!.pid });
+        if (oi >= 0) events.push({
+          t, type: "card_fail", side: sideOf(e.team), id: e.card_id, pid: players[oi]!.pid,
+          ...(e.enemy_score ? { enemy_score: e.enemy_score } : {}),
+        });
         for (let i = 0; i < Number(e.enemy_score ?? 0); i++) point(1 - sideOf(e.team), "obj", t);
         break;
       }

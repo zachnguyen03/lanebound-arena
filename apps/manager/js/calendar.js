@@ -9,6 +9,7 @@ import {
 } from './world.js';
 import { newPatch } from './meta.js';
 import { poolOf, bestLoadout, cardSpec, grantSignature, CARDS, RARITY } from './cards.js';
+import { cardGameRecord } from './card-stats.js';
 import { newsSeries, newsChampion, newsIntlStart, newsAward } from './news.js';
 import { chemBonus, chemAfterGame, has, isRivalry, addRivalry, coolRivalries, pruneChem } from './people.js';
 import { initManager, boardSeries, boardSplit, boardWeekly, boardReview, setGoals } from './board.js';
@@ -279,7 +280,8 @@ export function gameJob(W, s) {
   const d = autoDraft(starterPlayers(W, blue), starterPlayers(W, red), Math.random, { prefs: [draftPrefs(W, blue), draftPrefs(W, red)] });
   const full = involvesUser(W, s) || CFG.simDetail === 'all' || (CFG.simDetail === 'top' && (c.tier === 0 || c.kind === 'intl'));
   const [cb, cr] = [blue, red].map(t => loadCards(s, t, aiLoadout(W, s, t)));
-  return { s, blue: blue.id, red: red.id, draft: { picks: d.picks, bans: d.bans }, payload: { teamA: engineTeam(W, blue, d.picks[0], blue.plan, cb), teamB: engineTeam(W, red, d.picks[1], red.plan, cr), seed: Math.floor(Math.random() * 2 ** 31), fast: !full, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods } } };
+  const cards = [cb, cr].flatMap((loadout, side) => loadout.map(c => ({ side, id: c.id, pid: c.pid, rarity: c.rarity })));
+  return { s, blue: blue.id, red: red.id, draft: { picks: d.picks, bans: d.bans }, cards, payload: { teamA: engineTeam(W, blue, d.picks[0], blue.plan, cb), teamB: engineTeam(W, red, d.picks[1], red.plan, cr), seed: Math.floor(Math.random() * 2 ** 31), fast: !full, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods } } };
 }
 
 // obj = seconds on capture points.
@@ -288,7 +290,7 @@ export const emptyTeam = () => ({ gp: 0, w: 0, kills: 0, deaths: 0, score: 0, sc
 export { emptyAgg };
 const REPORT_KEEP = 40;
 
-export function recordGame(W, s, sum, blue, red, draft) {
+export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
   const winner = sum.winner === 0 ? blue : red, c = W.comps[s.comp];
   const g = {
     id: W.nextGame++, comp: s.comp, sid: s.id, year: W.year, day: W.day, n: s.games.length + 1, blue, red, winner, dur: Math.round(sum.duration),
@@ -296,6 +298,8 @@ export function recordGame(W, s, sum, blue, red, draft) {
     pl: c.tier === 0 || c.kind === 'intl' || involvesUser(W, s) ? sum.players.map(p => [p.pid, p.champ, p.k, p.d, p.a, p.obj, p.dmg, p.rating]) : null, // lower tiers: result only (save size)
     fast: !!sum.fast, pt: W.patch?.id,
   };
+  const cards = cardGameRecord(W, sum, cardLoadouts);
+  if (cards) g.cards = cards;
   W.games.push(g);
   s.games.push(g.id); s.wins[winner]++;
   if (involvesUser(W, s) || s.match === 'GF' || s.match === 'F') {
@@ -470,7 +474,7 @@ export async function playDay(W, run, { includeUser = false } = {}) {
   while (pending.length) {
     const jobs = pending.map(s => gameJob(W, s));
     const sums = await run(jobs.map(j => j.payload));
-    sums.forEach((sum, i) => recordGame(W, jobs[i].s, sum, jobs[i].blue, jobs[i].red, jobs[i].draft));
+    sums.forEach((sum, i) => recordGame(W, jobs[i].s, sum, jobs[i].blue, jobs[i].red, jobs[i].draft, jobs[i].cards));
     pending = pending.filter(s => !s.winner);
   }
 }

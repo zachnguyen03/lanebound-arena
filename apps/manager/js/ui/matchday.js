@@ -334,7 +334,8 @@ function renderLive(app) {
 function finishGame(app) {
   if (!md || md.phase !== 'live') return;
   const W = state.W, s = W.series[md.sid];
-  md.gid = recordGame(W, s, md.sum, md.blue, md.red, { picks: md.draft.picks, bans: md.draft.bans }).id;
+  const cards = md.load.flatMap((loadout, side) => loadout.map(c => ({ side, id: c.id, pid: c.pid, rarity: c.rarity })));
+  md.gid = recordGame(W, s, md.sum, md.blue, md.red, { picks: md.draft.picks, bans: md.draft.bans }, cards).id;
   md.phase = 'post';
   save();
   if (location.hash.startsWith('#/match')) renderPost(app);

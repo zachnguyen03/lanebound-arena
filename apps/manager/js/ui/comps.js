@@ -2,7 +2,7 @@
 import { ROLES, CHAMPS, REGIONS, REGION_INFO, TIERS, EVENTS } from '../data.js';
 import {
   userTeam, team, sortedTable, currentSplit, fmtDate, dayOfDate, weekday, involvesUser, tierName, QUOTA,
-  compKeys, archiveYears, playerRows, teamRows, champRows, gameRows, ledger, toCSV, tierList,
+  compKeys, archiveYears, playerRows, teamRows, champRows, cardRows, gameRows, ledger, toCSV, tierList,
 } from '../career.js';
 import { state } from './state.js';
 import { esc, $, on, money, num, crest, sprite, empty, card, table, wireTables, download, select, seg } from './dom.js';
@@ -226,6 +226,15 @@ const CHAMP_COLS = [
   { key: 'picks', label: 'Picks', n: 1 }, { key: 'bans', label: 'Bans', n: 1 }, { key: 'presence', label: 'Presence', n: 1, fmt: r => `${num(r.presence, 0)}%` },
   { key: 'pickPct', label: 'Pick%', n: 1, fmt: r => num(r.pickPct, 0) }, { key: 'banPct', label: 'Ban%', n: 1, fmt: r => num(r.banPct, 0) }, { key: 'winPct', label: 'Win%', n: 1, fmt: r => (r.picks ? num(r.winPct, 1) : '–') }, { key: 'kda', label: 'KDA', n: 1, title: 'From games with player lines: top leagues, internationals and your games', fmt: r => (r.kda == null ? '–' : num(r.kda, 2)) },
 ];
+const CARD_COLS = [
+  { key: 'name', label: 'Card', fmt: r => `<b>${esc(r.name)}</b>` },
+  { key: 'holderText', label: 'Holders', fmt: r => r.holders.length ? r.holders.map(h => `<a href="#/player/${h.id}">${esc(h.name)}</a>`).join(', ') : '–' },
+  { key: 'loads', label: 'Loads', n: 1 }, { key: 'fires', label: 'Fires', n: 1 }, { key: 'expired', label: 'Expired', n: 1 },
+  { key: 'fireRate', label: 'Fire rate', n: 1, fmt: r => r.fireRate == null ? '–' : `${num(r.fireRate, 1)}%` },
+  { key: 'firedWinPct', label: 'Fired W%', n: 1, title: 'Win rate of loadouts that fired', fmt: r => r.firedWinPct == null ? '–' : `${num(r.firedWinPct, 1)}%` },
+  { key: 'expiredWinPct', label: 'Expired W%', n: 1, title: 'Win rate of loadouts that expired without firing', fmt: r => r.expiredWinPct == null ? '–' : `${num(r.expiredWinPct, 1)}%` },
+  { key: 'avgSwing', label: 'Avg swing', n: 1, title: 'Average score swing per loadout from card_fire and card_fail events', fmt: r => r.avgSwing == null ? '–' : `${r.avgSwing > 0 ? '+' : ''}${num(r.avgSwing, 2)}` },
+];
 const TEAM_COLS = [
   { key: 'name', label: 'Team', fmt: r => `<a href="#/team/${r.id}">${esc(r.name)}</a>` }, { key: 'region', label: 'Region' }, { key: 'gp', label: 'GP', n: 1 }, { key: 'winPct', label: 'Win%', n: 1, fmt: r => num(r.winPct, 0) },
   { key: 'kpg', label: 'Kills/g', n: 1, fmt: r => num(r.kpg) }, { key: 'dpg', label: 'Deaths/g', n: 1, fmt: r => num(r.dpg) }, { key: 'cpg', label: 'Caps/g', n: 1, fmt: r => num(r.cpg) },
@@ -247,7 +256,7 @@ export function stats(el, args, sub) {
     ${scope !== 'series' ? `${select('sregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], ui.sregion)}${select('tier', [['', 'All tiers'], ['0', 'Top leagues'], ['1', TIERS[1]], ['2', TIERS[2]]], ui.tier)}` : `<span class="dim">${lastSeries ? `${esc(W.comps[lastSeries.comp].name)} · ${esc(lastSeries.label)}` : 'No series played yet'}</span>`}
     ${sub === 'champions' && scope !== 'series' ? select('pt', [['', 'All patches'], ...(W.patches ?? []).map(x => [x.id, `Patch ${x.id}`]).reverse()], ui.pt ?? '') : ''}
     ${sub === 'players' || sub === 'overview' ? `${select('role', [['', 'All roles'], ...ROLES.map(r => [r, r])], ui.role)}${select('mingp', [[1, 'Min 1 game'], [3, 'Min 3'], [10, 'Min 10'], [20, 'Min 20']], ui.minGp)}` : ''}
-    <span class="sp"></span>${['players', 'champions', 'teams', 'games', 'economy'].includes(sub) ? '<button class="btn btn-secondary" id="csv">Export CSV</button>' : ''}</div>`;
+    <span class="sp"></span>${['players', 'champions', 'cards', 'teams', 'games', 'economy'].includes(sub) ? '<button class="btn btn-secondary" id="csv">Export CSV</button>' : ''}</div>`;
   let body = '', csv = null;
   const nothing = scope === 'exhibitions' ? empty('No exhibition games', 'Exhibitions and scrims are not recorded yet.') : empty('No games in this scope', 'Play some games or widen the filters.');
   if (sub === 'overview') {
@@ -265,6 +274,12 @@ export function stats(el, args, sub) {
     const ch = champRows(W, keys, { pt: ui.pt || undefined });
     csv = () => toCSV(ch, CHAMP_COLS);
     body = ch[0]?.games ? card('Champions', `${ch[0].games} games · presence = picked or banned`, `<div class="scroll">${table('st-champs', CHAMP_COLS, ch, { defaultSort: { key: 'presence', dir: -1 } })}</div>`) : (scope === 'career' ? empty('Champion data covers the current season', 'Per-game draft data is pruned at each season review.') : nothing);
+  } else if (sub === 'cards') {
+    const cr = cardRows(W, keys);
+    csv = () => toCSV(cr, CARD_COLS);
+    const loads = cr.reduce((n, r) => n + r.loads, 0);
+    body = cr.length ? card('Cards', `${loads} loadouts · fired vs expired`, `<div class="scroll">${table('st-cards', CARD_COLS, cr, { defaultSort: { key: 'loads', dir: -1 } })}</div>`) :
+      empty('No card data in this scope', 'Card stats are recorded from new matches. Older saves remain valid but do not contain historical card loadouts.');
   } else if (sub === 'teams') {
     const tr = teamRows(W, keys);
     csv = () => toCSV(tr, TEAM_COLS);
