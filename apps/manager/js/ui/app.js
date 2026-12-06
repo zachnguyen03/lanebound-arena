@@ -7,7 +7,7 @@ import {
 } from '../career.js';
 import { state, go, run, save, autosave, applySettings } from './state.js';
 import { listSaves, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
-import { esc, $, on, money, crest, modal, toast, empty, card, seg, select, download } from './dom.js';
+import { esc, $, on, money, crest, sprite, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody } from './dom.js';
 import * as S from './screens.js';
 import * as C from './comps.js';
 import * as M from './matchday.js';
@@ -235,28 +235,179 @@ function settings(el) {
 }
 
 // ---------- Inbox (17) ----------
-let inboxCat = 'all', inboxSel = null, showArchived = false;
+let inboxCat = 'all', inboxSel = null, showArchived = false, inboxActionOnly = false, inboxQuery = '';
+let inboxKeyHandler = null;
+const CAT_CLS = { offer: 'gold', scouting: 'blue', news: 'dim', squad: 'good', highlights: 'gold', board: 'warn' };
+
+function msgNeedsAction(W, m) {
+  if (!m || m.archived) return false;
+  if (m.data?.offer) {
+    const o = W.offers.find(x => x.id === m.data.offer);
+    if (o && o.status === 'open') return true;
+  }
+  if (m.data?.choices?.length && m.data.chosen == null) return true;
+  return false;
+}
+function msgStoryInfo(W, m) {
+  if (m?.cat !== 'news') return null;
+  const linked = m.data?.news ? (W.news ?? []).find(x => x.id === m.data.news) : null;
+  const type = m.data?.type ?? linked?.type ?? 'news';
+  const tone = m.data?.tone ?? linked?.tone ?? 0;
+  return { type, tone, meta: newsMeta(type, tone) };
+}
 function inbox(el) {
-  const W = state.W;
+  const W = state.W, u = userTeam(W);
+  if (state.inboxTarget != null) {
+    inboxCat = 'all'; showArchived = false; inboxActionOnly = false; inboxQuery = '';
+    inboxSel = state.inboxTarget;
+    state.inboxTarget = null;
+  }
   const cats = [['all', 'All'], ['offer', 'Offers'], ['scouting', 'Scouting'], ['news', 'News'], ['squad', 'Squad'], ['highlights', 'Highlights'], ['board', 'Board']];
-  const list = W.inbox.filter(m => (inboxCat === 'all' || m.cat === inboxCat) && !!m.archived === showArchived);
-  const m = W.inbox.find(x => x.id === inboxSel) ?? list[0];
-  if (m && !m.read) { m.read = true; }
+  const q = inboxQuery.trim().toLowerCase();
+  const list = W.inbox.filter(m => {
+    if (!!m.archived !== showArchived) return false;
+    if (inboxCat !== 'all' && m.cat !== inboxCat) return false;
+    if (inboxActionOnly && !msgNeedsAction(W, m)) return false;
+    if (q && !`${m.title} ${m.body}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const m = list.find(x => x.id === inboxSel) ?? list[0] ?? null;
+  if (m) { inboxSel = m.id; if (!m.read) m.read = true; }
   const offer = m?.data?.offer && W.offers.find(o => o.id === m.data.offer);
-  el.innerHTML = `<div class="inbox">
-    <section class="card"><div class="ch"><h3>Inbox</h3><span class="meta">${unread(W)} unread</span></div>
-      <div class="chips">${cats.map(([k, l]) => `<button class="chip ${inboxCat === k ? 'on' : ''}" data-cat="${k}">${l} <span class="dim">${W.inbox.filter(x => (k === 'all' || x.cat === k) && !x.read && !x.archived).length || ''}</span></button>`).join('')}<button class="chip ${showArchived ? 'on' : ''}" id="arch">Archive</button></div>
-      <div class="list">${list.length ? list.map(x => `<button class="msg ${x === m ? 'on' : ''} ${x.read ? '' : 'unread'}" data-msg="${x.id}"><span class="pill">${x.cat}</span><b>${esc(x.title)}</b><span class="dim small">${fmtDate(x.year, x.day)}</span></button>`).join('') : empty(showArchived ? 'No archived messages' : 'Inbox zero', showArchived ? 'Archived messages show up here.' : 'Offers, scouting reports and news land here as the season moves.')}</div></section>
-    <section class="card reader">${m ? `<div class="ch"><h3>${esc(m.title)}</h3><span class="meta">${fmtDate(m.year, m.day)} ${m.year}</span></div>
-      <div class="pad-s">${m.data?.plays ? topFive(m.data.plays) : `<p>${esc(m.body)}</p>`}${offerBox(W, offer)}${m.data?.pid ? `<p><a class="btn btn-secondary" href="#/player/${m.data.pid}">View player</a></p>` : ''}${m.data?.series ? seriesRecap(W, m.data.series) : ''}${m.data?.news ? `<div class="row wrap">${m.data.clubs.map(id => S.tLink(team(W, id))).join('')}${m.data.players.map(id => W.players[id] ? S.pLink(W.players[id]) : '').join('')}</div>` : ''}${m.data?.choices ? `<div class="row wrap">${m.data.choices.map((c, i) => `<button class="btn ${m.data.chosen === i ? 'btn-primary' : 'btn-secondary'}" data-choice="${i}" ${m.data.chosen != null ? 'disabled' : ''}>${esc(c.label)}</button>`).join('')}</div>` : ''}</div>
-      <div class="mfoot"><button class="btn btn-ghost" id="toggleArch">${m.archived ? 'Unarchive' : 'Archive'}</button></div>` : '<div class="pad">' + empty('Nothing selected') + '</div>'}</section></div>`;
-  on(el, '[data-cat]', 'click', b => { inboxCat = b.dataset.cat; inboxSel = null; route(); });
+  const actionCount = W.inbox.filter(x => msgNeedsAction(W, x)).length;
+  const nextUnread = W.inbox.find(x => !x.archived && !x.read && x.id !== m?.id);
+  const storyInfo = msgStoryInfo(W, m);
+  const isNews = m?.cat === 'news';
+  const clubs = (m?.data?.clubs ?? []).map(id => team(W, id)).filter(Boolean);
+  const players = (m?.data?.players ?? []).map(id => W.players[id]).filter(Boolean);
+  const mineNews = isNews && u && (m?.data?.clubs ?? []).includes(u.id);
+  const mAction = msgNeedsAction(W, m);
+
+  const rowHtml = x => {
+    const si = msgStoryInfo(W, x);
+    const act = msgNeedsAction(W, x);
+    const badgeLabel = si ? si.meta.label : x.cat.toUpperCase();
+    const badgeCls = si ? si.meta.cls : (CAT_CLS[x.cat] ?? 'dim');
+    const preview = String(x.body ?? '').replace(/\s+/g, ' ').trim();
+    return `<button class="inb-row ${x === m ? 'on' : ''} ${x.read ? '' : 'unread'}" data-msg="${x.id}">
+      <div class="inb-row-top">
+        <span class="inb-dot ${x.read ? 'off' : ''}"></span>
+        <span class="hd-kicker ${badgeCls}">${badgeLabel}</span>
+        ${act ? '<span class="inb-act-tag">ACTION</span>' : ''}
+        <span class="dim small inb-date">${fmtDate(x.year, x.day, { day: 'numeric', month: 'short' })}</span>
+      </div>
+      <div class="inb-row-title">${esc(x.title)}</div>
+      ${preview ? `<div class="inb-row-snip dim small">${esc(preview)}</div>` : ''}
+    </button>`;
+  };
+
+  const readerHtml = !m
+    ? `<div class="pad">${empty(showArchived ? 'No archived messages' : 'Nothing selected', 'Pick a message on the left to read it.')}</div>`
+    : `<div class="ch inb-rhead">
+        <div class="row wrap">
+          <span class="hd-kicker ${storyInfo ? storyInfo.meta.cls : (CAT_CLS[m.cat] ?? 'dim')}">${storyInfo ? storyInfo.meta.label : m.cat.toUpperCase()}</span>
+          ${mineNews ? '<span class="hd-you">YOUR CLUB</span>' : ''}
+          ${mineNews && storyInfo?.tone > 0 ? '<span class="inb-tone good">Positive press</span>' : ''}
+          ${mineNews && storyInfo?.tone < 0 ? '<span class="inb-tone bad">Media pressure</span>' : ''}
+          ${mAction ? '<span class="inb-act-tag">ACTION NEEDED</span>' : ''}
+        </div>
+        <span class="meta">${fmtDate(m.year, m.day)} ${m.year}</span>
+      </div>
+      <div class="inb-rbody">
+        <div class="inb-mast">
+          <div class="inb-mast-copy">
+            <h2 class="disp xl">${esc(m.title)}</h2>
+          </div>
+          ${isNews && (clubs.length || players.length) ? `<div class="inb-mast-vis">
+            ${players.slice(0, 1).map(p => sprite(p.id, team(W, p.teamId)?.color ?? '#556', 44)).join('')}
+            ${clubs.slice(0, 2).map(t => crest(t, 34)).join('')}
+          </div>` : ''}
+        </div>
+        <div class="inb-body">${m.data?.plays ? topFive(m.data.plays) : fmtNewsBody(m.body)}</div>
+        ${offerBox(W, offer)}
+        ${m.data?.pid ? `<p><a class="btn btn-secondary" href="#/player/${m.data.pid}">View player ▸</a></p>` : ''}
+        ${m.data?.series ? seriesRecap(W, m.data.series) : ''}
+        ${(clubs.length || players.length) ? `<div class="inb-entities">
+          ${clubs.map(t => `<a class="inb-ent" href="#/team/${t.id}">${crest(t, 24)}<div><b>${esc(t.name)}</b><span class="dim small">${esc(tierName(t.region, t.tier))}</span></div></a>`).join('')}
+          ${players.map(p => `<a class="inb-ent" href="#/player/${p.id}">${sprite(p.id, team(W, p.teamId)?.color ?? '#556', 24)}<div><b>${esc(p.name)}</b><span class="dim small">${p.role} · OVR ${overall(p)}</span></div></a>`).join('')}
+        </div>` : ''}
+        ${m.data?.choices ? `<div class="row wrap inb-choices">${m.data.choices.map((c, i) => `<button class="btn ${m.data.chosen === i ? 'btn-primary' : 'btn-secondary'}" data-choice="${i}" ${m.data.chosen != null ? 'disabled' : ''}>${esc(c.label)}</button>`).join('')}</div>` : ''}
+      </div>
+      <div class="mfoot inb-rfoot">
+        <span class="dim small inb-keys">↑/↓ navigate · E archive · U next unread</span>
+        <span class="sp"></span>
+        ${isNews && storyInfo?.meta?.href && storyInfo.meta.href !== '#/inbox' ? `<a class="btn btn-secondary" href="${storyInfo.meta.href}">${storyInfo.meta.cta} ▸</a>` : ''}
+        <button class="btn btn-ghost" id="toggleArch">${m.archived ? 'Unarchive' : 'Archive'}</button>
+        ${nextUnread ? '<button class="btn btn-primary" id="nextUnread">Next unread ▸</button>' : ''}
+      </div>`;
+
+  el.innerHTML = `<div class="inbox inb-dash">
+    <section class="card inb-list-card">
+      <div class="ch">
+        <div class="row"><h3>Inbox</h3><span class="meta">${unread(W)} unread</span></div>
+        <div class="row inb-tools">
+          <button class="btn btn-ghost btn-xs" id="markRead" title="Mark all visible messages as read">Mark read</button>
+          <button class="btn btn-ghost btn-xs" id="archRead" title="Archive read messages without open actions">Archive read</button>
+        </div>
+      </div>
+      <div class="inb-filters">
+        <div class="inb-search-row">
+          <input type="search" id="inbSearch" placeholder="Search inbox…" value="${esc(inboxQuery)}">
+          <button class="chip ${inboxActionOnly ? 'on' : ''}" id="actOnly">Action ${actionCount ? `<span class="inb-cnt">${actionCount}</span>` : ''}</button>
+        </div>
+        <div class="chips inb-cats">${cats.map(([k, l]) => `<button class="chip ${inboxCat === k && !showArchived ? 'on' : ''}" data-cat="${k}">${l} <span class="dim">${W.inbox.filter(x => (k === 'all' || x.cat === k) && !x.read && !x.archived).length || ''}</span></button>`).join('')}<button class="chip ${showArchived ? 'on' : ''}" id="arch">Archive</button></div>
+      </div>
+      <div class="list inb-list">${list.length ? list.map(rowHtml).join('') : empty(showArchived ? 'No archived messages' : inboxActionOnly ? 'No actions needed' : 'Inbox zero', showArchived ? 'Archived messages show up here.' : inboxActionOnly ? 'All offers and decisions are handled.' : 'Offers, scouting reports and news land here as the season moves.')}</div>
+    </section>
+    <section class="card reader inb-reader">${readerHtml}</section>
+  </div>`;
+
+  on(el, '[data-cat]', 'click', b => { inboxCat = b.dataset.cat; showArchived = false; inboxSel = null; route(); });
   on(el, '[data-msg]', 'click', b => { inboxSel = +b.dataset.msg; route(); });
   $('#arch', el).onclick = () => { showArchived = !showArchived; inboxSel = null; route(); };
-  $('#toggleArch', el)?.addEventListener('click', () => { m.archived = !m.archived; inboxSel = null; route(); });
-  on(el, '[data-accept]', 'click', b => { const err = offer.kind === 'sponsor' ? acceptSponsor(W, offer.id) : acceptOffer(W, offer.id); toast(err ?? 'Offer accepted.', !!err); route(); });
+  $('#actOnly', el).onclick = () => { inboxActionOnly = !inboxActionOnly; showArchived = false; inboxSel = null; route(); };
+  $('#markRead', el).onclick = () => {
+    let n = 0;
+    for (const x of list) if (!x.read) { x.read = true; n++; }
+    if (n) toast(`Marked ${n} message${n === 1 ? '' : 's'} as read.`);
+    route();
+  };
+  $('#archRead', el).onclick = () => {
+    let n = 0;
+    for (const x of list) if (x.read && !x.archived && !msgNeedsAction(W, x)) { x.archived = true; n++; }
+    if (n) toast(`Archived ${n} read message${n === 1 ? '' : 's'}.`);
+    inboxSel = null; route();
+  };
+  const searchEl = $('#inbSearch', el);
+  searchEl.oninput = e => { inboxQuery = e.target.value; inboxSel = null; route(); const s = $('#inbSearch', el); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } };
+  $('#toggleArch', el)?.addEventListener('click', () => {
+    const idx = list.indexOf(m);
+    m.archived = !m.archived;
+    inboxSel = list[idx + 1]?.id ?? list[idx - 1]?.id ?? null;
+    route();
+  });
+  $('#nextUnread', el)?.addEventListener('click', () => {
+    if (!nextUnread) return;
+    inboxCat = 'all'; showArchived = false; inboxActionOnly = false; inboxQuery = '';
+    inboxSel = nextUnread.id;
+    route();
+  });
+  on(el, '[data-accept]', 'click', () => { const err = offer.kind === 'sponsor' ? acceptSponsor(W, offer.id) : acceptOffer(W, offer.id); toast(err ?? 'Offer accepted.', !!err); route(); });
   on(el, '[data-choice]', 'click', b => { const r = applyChoice(W, m, +b.dataset.choice); if (r) toast(r); route(); });
   on(el, '[data-reject]', 'click', () => { rejectOffer(W, offer.id); toast('Offer rejected.'); route(); });
+
+  if (inboxKeyHandler) document.removeEventListener('keydown', inboxKeyHandler);
+  inboxKeyHandler = e => {
+    if (!location.hash.startsWith('#/inbox')) { document.removeEventListener('keydown', inboxKeyHandler); inboxKeyHandler = null; return; }
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (!list.length) return;
+    const idx = list.findIndex(x => x.id === inboxSel);
+    if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); inboxSel = list[Math.min(list.length - 1, idx + 1)].id; route(); }
+    else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); inboxSel = list[Math.max(0, idx - 1)].id; route(); }
+    else if (e.key === 'e' && m) { e.preventDefault(); m.archived = !m.archived; inboxSel = list[idx + 1]?.id ?? list[idx - 1]?.id ?? null; route(); }
+    else if (e.key === 'u' && nextUnread) { e.preventDefault(); inboxCat = 'all'; showArchived = false; inboxActionOnly = false; inboxQuery = ''; inboxSel = nextUnread.id; route(); }
+  };
+  document.addEventListener('keydown', inboxKeyHandler);
 }
 function offerBox(W, o) {
   if (!o) return '';

@@ -19,7 +19,7 @@ import {
 import { state, go } from './state.js';
 import { playerCards, cardView } from '../cards.js';
 import { cardMini } from './cards.js';
-import { esc, $, on, money, pct, num, crest, sprite, bar, condColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT } from './dom.js';
+import { esc, $, on, money, pct, num, crest, sprite, bar, condColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT, newsMeta, fmtNewsBody } from './dom.js';
 
 const rr = () => state.rerender();
 // Champion portrait: the Watch app's painted 64 px art (apps/watch/public).
@@ -79,12 +79,95 @@ export function home(el) {
         <div class="ch mt-auto"><h3>This week</h3><span class="meta">Rest days restore condition</span></div><div class="week">${week}</div></section>
       ${card('Squad readiness', s ? `${fmtDate(W.year, s.day, { weekday: 'short' })} lineup` : 'Starting five', `<table><thead><tr><th>Role</th><th>Player</th><th>Condition</th><th>Form</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id]; return `<tr><td class="dim">${ROLE_SHORT[ROLES[i]]}</td><td><span class="tm">${sprite(p.id, u.color, 32)} ${pLink(p)}</span></td><td><span class="tm">${bar(p.condition, condColor(p.condition), '80px')} <span class="num">${Math.round(p.condition)}</span></span></td><td><span class="tm">${spark(p.form)} <span class="num">${p.form.length ? p.form.at(-1).toFixed(1) : ''}</span></span></td></tr>`; }).join('')}</tbody></table>`)}
       ${card(esc(lg?.name ?? 'League'), u.tier === 0 ? 'Top 6 to playoffs' : 'Top 2 promotion places', rows.length ? `<table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Diff</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.id === u.id ? 'me' : ''} ${u.tier === 0 && i === 5 ? 'cut' : ''}"><td>${i + 1}</td><td>${tLink(team(W, r.id))}</td><td class="n">${r.w}-${r.l}</td><td class="n">${r.k - r.d >= 0 ? '+' : ''}${r.k - r.d}</td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No table yet')}</div>`)}
-    </div>${newsFeed(W)}</div>`;
+    </div>${newsFeed(W, u)}</div>`;
+  on(el, '[data-nscope]', 'click', b => { homeNewsScope = b.dataset.nscope; rr(); });
+  on(el, '[data-nopen]', 'click', (b, e) => { if (e.target.closest('a')) return; openHomeStory(W, u, +b.dataset.nopen); });
 }
 
-function newsFeed(W) {
-  const list = (W.news ?? []).slice(0, 20);
-  return card('News', 'Around the world', list.length ? `<div class="news-feed">${list.map(n => `<article class="news-item"><span class="dim small">${fmtDate(n.year, n.day, { day: 'numeric', month: 'short' })}</span><div><b>${esc(n.headline)}</b><p class="dim small">${esc(n.body.split('\n')[0])}</p><div class="row wrap small">${n.clubs.map(id => tLink(team(W, id))).join('')}</div></div></article>`).join('')}</div>` : `<div class="pad-s">${empty('No news yet', 'Stories from around the leagues appear here each week.')}</div>`);
+let homeNewsScope = 'all';
+function newsFeed(W, u) {
+  const all = W.news ?? [];
+  const leagueIds = new Set(u ? W.teams.filter(t => t.region === u.region && t.tier === u.tier).map(t => t.id) : []);
+  const filtered = homeNewsScope === 'club'
+    ? all.filter(n => u && (n.clubs ?? []).includes(u.id))
+    : homeNewsScope === 'league'
+      ? all.filter(n => (n.clubs ?? []).some(id => leagueIds.has(id)) || n.type === 'patch' || n.type === 'intl')
+      : all;
+  const scopePills = [['all', 'All'], ['club', 'My Club'], ['league', 'My League']]
+    .map(([k, l]) => `<button class="chip ${homeNewsScope === k ? 'on' : ''}" data-nscope="${k}">${l}</button>`).join('');
+  if (!filtered.length) {
+    return `<section class="card hd-card mt"><div class="ch"><h3>Headlines</h3><div class="row"><div class="hd-scopes">${scopePills}</div><a class="btn btn-ghost btn-xs" href="#/inbox">Inbox ▸</a></div></div><div class="pad-s">${empty('No stories here yet', homeNewsScope === 'all' ? 'Stories from around the leagues appear here each week.' : 'Switch to All to see stories from around the world.')}</div></section>`;
+  }
+  const lead = filtered[0];
+  const wire = filtered.slice(1, 7);
+  const lm = newsMeta(lead.type, lead.tone);
+  const leadMine = u && (lead.clubs ?? []).includes(u.id);
+  const leadClubs = (lead.clubs ?? []).map(id => team(W, id)).filter(Boolean);
+  const leadPlayer = (lead.players ?? []).map(id => W.players[id]).find(Boolean);
+  const leadVisual = leadPlayer
+    ? sprite(leadPlayer.id, team(W, leadPlayer.teamId)?.color ?? '#556', 48)
+    : leadClubs.length ? `<div class="hd-crests">${leadClubs.slice(0, 2).map(t => crest(t, 36)).join('')}</div>` : '';
+  const excerpt = (lead.body ?? '').split('\n').filter(Boolean).slice(0, 2).join(' ');
+  return `<section class="card hd-card mt">
+    <div class="ch"><h3>Headlines</h3><div class="row"><div class="hd-scopes">${scopePills}</div><a class="btn btn-ghost btn-xs" href="#/inbox">Inbox ▸</a></div></div>
+    <div class="hd-grid">
+      <article class="hd-lead ${leadMine ? 'mine' : ''}" data-nopen="${lead.id}">
+        <div class="row between">
+          <div class="row"><span class="hd-kicker ${lm.cls}">${lm.label}</span>${leadMine ? '<span class="hd-you">YOUR CLUB</span>' : ''}</div>
+          <span class="dim small">${fmtDate(lead.year, lead.day, { day: 'numeric', month: 'short' })}</span>
+        </div>
+        <div class="hd-lead-main">
+          ${leadVisual}
+          <div class="hd-lead-copy">
+            <h4 class="disp lg">${esc(lead.headline)}</h4>
+            <p class="dim small hd-excerpt">${esc(excerpt)}</p>
+          </div>
+        </div>
+        <div class="row between hd-lead-foot">
+          <div class="row wrap small">${leadClubs.map(t => tLink(t)).join('')}${leadPlayer ? pLink(leadPlayer) : ''}</div>
+          <span class="small hd-cta">Read story ▸</span>
+        </div>
+      </article>
+      <div class="hd-wire">
+        ${wire.length ? wire.map(n => {
+          const nm = newsMeta(n.type, n.tone), mine = u && (n.clubs ?? []).includes(u.id);
+          return `<button type="button" class="hd-row ${mine ? 'mine' : ''}" data-nopen="${n.id}">
+            <span class="hd-kicker ${nm.cls}">${nm.label}</span>
+            <span class="hd-row-title">${esc(n.headline)}</span>
+            ${mine ? '<span class="hd-dot" title="Your club"></span>' : ''}
+            <span class="dim small hd-row-date">${fmtDate(n.year, n.day, { day: 'numeric', month: 'short' })}</span>
+          </button>`;
+        }).join('') : `<div class="pad-s dim small">More headlines will appear as the week progresses.</div>`}
+      </div>
+    </div>
+  </section>`;
+}
+
+function openHomeStory(W, u, newsId) {
+  const n = (W.news ?? []).find(x => x.id === newsId);
+  if (!n) return;
+  const msg = (W.inbox ?? []).find(m => m.data?.news === newsId && !m.archived);
+  if (msg) { state.inboxTarget = msg.id; go('#/inbox'); return; }
+  const nm = newsMeta(n.type, n.tone);
+  const clubs = (n.clubs ?? []).map(id => team(W, id)).filter(Boolean);
+  const players = (n.players ?? []).map(id => W.players[id]).filter(Boolean);
+  const mine = u && (n.clubs ?? []).includes(u.id);
+  modal(`<div class="ch">
+      <div class="row"><span class="hd-kicker ${nm.cls}">${nm.label}</span>${mine ? '<span class="hd-you">YOUR CLUB</span>' : ''}</div>
+      <span class="meta">${fmtDate(n.year, n.day)} ${n.year}</span>
+    </div>
+    <div class="mbody inb-article">
+      <h2 class="disp xl">${esc(n.headline)}</h2>
+      <div class="inb-body">${fmtNewsBody(n.body)}</div>
+      ${(clubs.length || players.length) ? `<div class="inb-entities">
+        ${clubs.map(t => `<a class="inb-ent" href="#/team/${t.id}" data-close>${crest(t, 24)}<div><b>${esc(t.name)}</b><span class="dim small">${esc(tierName(t.region, t.tier))}</span></div></a>`).join('')}
+        ${players.map(p => `<a class="inb-ent" href="#/player/${p.id}" data-close>${sprite(p.id, team(W, p.teamId)?.color ?? '#556', 24)}<div><b>${esc(p.name)}</b><span class="dim small">${p.role} · OVR ${overall(p)}</span></div></a>`).join('')}
+      </div>` : ''}
+    </div>
+    <div class="mfoot">
+      ${nm.href && nm.href !== '#/inbox' ? `<a class="btn btn-secondary" href="${nm.href}" data-close>${nm.cta} ▸</a>` : ''}
+      <button class="btn btn-primary" data-close>Close</button>
+    </div>`, null, { wide: false });
 }
 
 // ================= Squad (02, 18, 18b) =================

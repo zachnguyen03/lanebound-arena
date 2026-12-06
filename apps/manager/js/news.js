@@ -138,7 +138,7 @@ export function newsWeekly(W) {
   q.forEach((s, i) => {
     const n = { id: (W.newsId = (W.newsId ?? 0) + 1), year: W.year, day: W.day, ...s };
     W.news.unshift(n);
-    if (i < INBOX_PER_WEEK) mail(W, s.headline, s.body, 'news', { news: n.id, clubs: s.clubs, players: s.players });
+    if (i < INBOX_PER_WEEK) mail(W, s.headline, s.body, 'news', { news: n.id, type: s.type, tone: s.tone, imp: s.imp, clubs: s.clubs, players: s.players });
   });
   // Media pressure: bad press about your club costs a little board confidence.
   const bad = q.filter(s => u && s.tone < 0 && s.clubs[0] === u.id).length;

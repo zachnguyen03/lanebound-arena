@@ -105,3 +105,39 @@ export function download(name, text, type = 'text/csv') {
   a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+// ---------- News & Inbox editorial helpers ----------
+export const NEWS_META = {
+  title: { label: 'CHAMPION', cls: 'gold', href: '#/competitions/bracket', cta: 'Competitions' },
+  intl: { label: 'INTL', cls: 'gold', href: '#/competitions/international', cta: 'International' },
+  patch: { label: 'PATCH', cls: 'blue', href: '#/competitions/meta', cta: 'Meta & Patch' },
+  transfer: { label: 'TRANSFER', cls: 'good', href: '#/transfers/market', cta: 'Transfer Market' },
+  result: { label: 'UPSET', cls: 'blue', href: '#/competitions/league', cta: 'Standings' },
+  streak: { label: 'STREAK', cls: 'blue', href: '#/competitions/league', cta: 'Standings' },
+  award: { label: 'AWARD', cls: 'gold', href: '#/competitions/awards', cta: 'Awards' },
+  milestone: { label: 'MILESTONE', cls: 'gold', href: '#/stats/overview', cta: 'Stats' },
+  race: { label: 'TITLE RACE', cls: 'warn', href: '#/competitions/league', cta: 'Standings' },
+  coach: { label: 'COACHING', cls: 'warn', href: '#/competitions/league', cta: 'Standings' },
+  club: { label: 'CLUB', cls: 'bad', href: '#/club', cta: 'Club' },
+  news: { label: 'NEWS', cls: 'dim', href: '#/inbox', cta: 'Inbox' },
+};
+export function newsMeta(type, tone = 0) {
+  const m = NEWS_META[type] ?? NEWS_META.news;
+  const cls = type === 'streak' || type === 'club' || type === 'coach'
+    ? (tone > 0 ? 'good' : tone < 0 ? 'bad' : m.cls)
+    : m.cls;
+  return { ...m, cls };
+}
+export function fmtNewsBody(body) {
+  if (!body) return '';
+  return String(body).trim().split(/\n\n+/).map(block => {
+    const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
+    const bullets = lines.filter(l => l.startsWith('•') || l.startsWith('- '));
+    if (bullets.length && bullets.length >= lines.length - 1) {
+      const lead = !lines[0].startsWith('•') && !lines[0].startsWith('- ') ? `<p class="inb-lead">${esc(lines[0])}</p>` : '';
+      return `${lead}<ul class="inb-ul">${bullets.map(l => `<li>${esc(l.replace(/^[•-]\s*/, ''))}</li>`).join('')}</ul>`;
+    }
+    const isReaction = lines[0]?.startsWith('Squad reaction:');
+    return `<p class="${isReaction ? 'inb-callout' : 'inb-p'}">${lines.map(esc).join('<br>')}</p>`;
+  }).join('');
+}
