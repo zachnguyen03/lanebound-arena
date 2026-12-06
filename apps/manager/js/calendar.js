@@ -14,6 +14,7 @@ import { newsSeries, newsChampion, newsIntlStart, newsAward } from './news.js';
 import { chemBonus, chemAfterGame, has, isRivalry, addRivalry, coolRivalries, pruneChem } from './people.js';
 import { initManager, boardSeries, boardSplit, boardWeekly, boardReview, setGoals } from './board.js';
 import { dailyCondition, matchFatigue, weekly, scoutingTick, expireOffers, money, offseasonPlayers, aiMarket, fillAndStart, boardTarget } from './club.js';
+import { recruitmentFocusTick } from './recruitment.js';
 import { resetSeasonBudgets } from './finance.js';
 import { moraleAfterGame } from './morale.js';
 import { fansAfterGame } from './fans.js';
@@ -489,6 +490,7 @@ export function endDay(W) {
   W.day++;
   if (W.day >= daysInYear(W.year)) { W.year++; W.day = 0; newSeason(W); }
   if (weekday(W.year, W.day) === 1) { weekly(W); boardWeekly(W); }
+  recruitmentFocusTick(W);
   for (const e of W.events.filter(x => x.day === W.day)) runEvent(W, e);
 }
 function runEvent(W, e) {
