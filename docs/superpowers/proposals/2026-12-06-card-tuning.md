@@ -83,8 +83,8 @@ cards with `apps/manager/test/card-fit.mjs` and update the measured rows.
 | Late Bloom | Our team has fewer total levels at **2:15**. | Team gains **+45 XP per ally**, takes **16% less damage** and has **10% faster zone ticks** for **60 s**. |
 | Clean Sheet | Holder has not died by **2:15**. | Holder gets **+50% damage**, **+25% crit chance** for **60 s**, plus a **12% max-HP shield**. |
 | Pit Sitter | Holder has lived in our owned zone for **60 s total**. | Holder takes **30% less damage** for **60 s**; team gets **+45% capture speed** for **60 s** and can capture through contest for **30 s**. |
-| Bell Lap | Score is within **1 point at 3:30**. | Team gets **+16% damage** and **+12% move speed** for **45 s**; the next claim window scores **+1 extra point**. |
-| First In | Holder is credited on our **first 4 takedowns by 2:30**. | Holder gets **+40% damage**, **+20% cooldown recovery** and **+12% move speed** for **60 s**. |
+| Bell Lap | Score is within **1 point at 2:30**. | Team gets **+16% damage** and **+12% move speed** for **45 s**; the next claim window scores **+1 extra point**. |
+| First In | Holder is credited on our **first 3 takedowns by 3:00**. | Holder gets **+40% damage**, **+20% cooldown recovery** and **+12% move speed** for **60 s**. |
 | Blow for Blow | A drawn teamfight happens **by 3:00**. | Team gets **+14% damage** and **35% shorter CC** for **60 s**, plus a **12% max-HP shield**. |
 | Shell Cracker | Our first teamfight after **1:15** starts against **3+ enemy Tanks**. | Team deals **+40% damage to Tanks** and has **+20% cooldown recovery** for **75 s**; team takes **18% less damage from enemies 5+ tiles away** for **60 s**. |
 | Under the Arc | Our first teamfight starts after **1:15**. | Team takes **22% less damage from enemies 7+ tiles away** and has **40% shorter CC** for **60 s**, plus **+10% move speed**. |

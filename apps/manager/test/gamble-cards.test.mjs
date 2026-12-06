@@ -23,7 +23,7 @@ for (const id of GAMBLE) assert.ok(named.includes(id), `${id} is owned by nobody
 // no rarity scaling
 const epic = cardSpec({ id: 'glass-cannon', rarity: 'epic', slot: 2, pid: 'x' }), common = cardSpec({ id: 'glass-cannon', rarity: 'common', slot: 2, pid: 'x' });
 assert.deepEqual(epic.effects, common.effects);
-assert.deepEqual(epic.upfront, [{ stat: 'max_hp', v: -0.3, target: 'owner' }]);
+assert.deepEqual(epic.upfront, [{ stat: 'max_hp', v: -0.4, target: 'owner' }]);
 assert.equal(cardSpec({ id: 'duelists-wager', rarity: 'rare', slot: 2, pid: 'x' }).fail.on, 'duel_lost');
 assert.equal(cardSpec({ id: 'clean-sheet', rarity: 'common', slot: 2, pid: 'x' }).fail, undefined);
 assert.equal(costOf({ id: 'glass-cannon', rarity: 'epic' }), 3);
@@ -36,10 +36,10 @@ for (const id of GAMBLE) for (const rarity of ['common', 'rare', 'epic']) {
   if (CARDS[id].fail || CARDS[id].upfront) assert.ok(v.fail, `${id} has no fail line`);
 }
 assert.equal(cardView({ id: 'island-lord', rarity: 'common' }).fail, '');
-assert.equal(cardView({ id: 'lone-wolf', rarity: 'common' }).when, 'Holder reaches 1 kill before 0:20');
-assert.equal(cardView({ id: 'lone-wolf', rarity: 'common' }).then, 'Holder +100% attack speed for the game');
-assert.equal(cardView({ id: 'kingslayer', rarity: 'common' }).then, 'Holder +60% attack speed for the game; enemy Carry −30% attack speed for the game');
-assert.equal(cardView({ id: 'glass-cannon', rarity: 'epic' }).fail, 'Risk: holder −30% max HP for the game, met or not');
+assert.equal(cardView({ id: 'lone-wolf', rarity: 'common' }).when, 'Holder scores a [[solo kill]] before 0:35');
+assert.equal(cardView({ id: 'lone-wolf', rarity: 'common' }).then, 'Holder +180% attack speed, +35% cooldown recovery, +25% move speed for the game');
+assert.equal(cardView({ id: 'kingslayer', rarity: 'common' }).then, 'Holder +150% attack speed, +25% damage for the game; enemy Carry −55% attack speed for the game');
+assert.equal(cardView({ id: 'glass-cannon', rarity: 'epic' }).fail, 'Risk: holder −40% max HP for the game, met or not');
 
 // a removed or unknown id (old saved replay, v6 config.cards) does not throw: cardView is null, cardHTML is empty
 for (const id of [...REMOVED, 'no-such-card']) { assert.equal(cardView({ id, rarity: 'common' }), null, id); assert.equal(cardHTML({ id, rarity: 'common' }), '', id); }
@@ -73,11 +73,11 @@ assert.ok(bountyFails > 0, 'no Bounty fail in 30 games');
 }
 
 // v6 save migrates
-const t = { id: 't1', rest: { 'p1:hypercarry': 2, 'p1:gone': 1 } };
+const t = { id: 't1', players: [], academy: [], rest: { 'p1:hypercarry': 2, 'p1:gone': 1 } };
 const v6 = { v: 6, teams: [t], series: { s1: { cards: { [t.id]: ['p1:stubborn', 'p2:long-game'] } } } };
 const w = migrate(v6);
 assert.equal(w.v, SAVE_VERSION);
-assert.equal(SAVE_VERSION, 8);
+assert.equal(SAVE_VERSION, 9);
 assert.deepEqual(w.teams[0].rest, { 'p1:kingslayer': 2 });
 assert.deepEqual(w.series.s1.cards.t1, ['p1:untouchable', 'p2:duelists-wager']);
 assert.equal(migrate({ v: 5 }), null);

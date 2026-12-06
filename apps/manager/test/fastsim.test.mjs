@@ -18,7 +18,9 @@ for (const gap of [0, 16]) {
   assert.ok(Math.abs(pf - pq) < 0.2, `fast engine off by more than 20 points at gap ${gap}`);
 }
 const [a, b] = game(8, 1), s = fastMatch(a, b, 5), f = runFull(a, b, 5);
-assert.deepEqual(Object.keys(s).filter(k => k !== 'fast').sort(), Object.keys(f).sort(), 'same summary shape');
+// The fast summary drops the full engine's live-strategy block; compare the shared shape.
+const shape = k => k !== 'fast' && k !== 'strategy';
+assert.deepEqual(Object.keys(s).filter(shape).sort(), Object.keys(f).filter(shape).sort(), 'same summary shape');
 assert.deepEqual(Object.keys(s.players[0]).sort(), Object.keys(f.players[0]).sort());
 assert.equal(s.players.filter(p => p.side === 0).reduce((n, p) => n + p.k, 0), s.kills[0]);
 assert.ok(s.players.every(p => p.rating >= 1 && p.rating <= 10));

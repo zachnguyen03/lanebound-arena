@@ -1,4 +1,4 @@
-// Wave-2 Manager catalog: 18 cards (No Vacancy + Second Act excluded). Common = v1.1.
+// Wave-2 Manager catalog: 18 cards (No Vacancy + Second Act excluded). Common = tuned 2026-12-06.
 import assert from 'node:assert/strict';
 import { CARDS, RARITY, CARD_STATS, cardView, costOf, cardSpec, playerCards, poolOf, loadoutError, cardRoleLocks, triggerStatus, winGain } from '../js/cards.js';
 import { createWorld, newSeason } from '../js/career.js';
@@ -13,24 +13,24 @@ const WAVE2_MANAGER = [
 const MANAGER_EXCLUDED = ['second-act', 'no-vacancy'];
 
 const COMMON_V = {
-  'cold-water': [{ stat: 'dmg', v: -0.08 }],
-  'dig-in': [{ stat: 'taken', v: -0.07 }],
-  'late-bloom': [{ stat: 'xp', v: 30 }, { stat: 'taken', v: -0.09 }],
-  'clean-sheet': [{ stat: 'dmg', v: 0.3 }],
-  'pit-sitter': [{ stat: 'taken', v: -0.18 }],
-  'bell-lap': [{ stat: 'dmg', v: 0.05 }],
-  'first-in': [{ stat: 'dmg', v: 0.2 }],
-  'blow-for-blow': [{ stat: 'dmg', v: 0.06 }],
-  'shell-cracker': [{ stat: 'dmg', v: 0.2 }],
-  'under-the-arc': [{ stat: 'taken_range', v: -0.12 }],
-  'flip-the-pit': [{ stat: 'cap', v: 1.0 }, { stat: 'dmg', v: 0.07 }],
-  'old-grudge': [{ stat: 'mark', v: 0.4 }, { stat: 'dmg', v: 0.15 }],
-  'bodyguards-oath': [{ stat: 'taken_slot', v: -0.4 }, { stat: 'taken', v: -0.06 }],
-  'not-a-scratch': [{ stat: 'dmg', v: 0.15 }],
-  tempo: [{ stat: 'dmg', v: 0.09 }, { stat: 'ms', v: 0.07 }],
-  'mixed-company': [{ stat: 'dmg', v: 0.1 }, { stat: 'taken', v: -0.08 }],
-  'backs-to-the-wall': [{ stat: 'respawn_add', v: 4 }, { stat: 'taken', v: -0.2 }],
-  'highest-rung': [{ stat: 'dmg', v: 0.4 }, { stat: 'dmg', v: 0.06 }],
+  'cold-water': [{ stat: 'dmg', v: -0.2 }, { stat: 'respawn', v: 0.3 }],
+  'dig-in': [{ stat: 'taken', v: -0.16 }, { stat: 'cap', v: 0.35 }, { stat: 'shield', v: 0.12 }],
+  'late-bloom': [{ stat: 'xp', v: 45 }, { stat: 'taken', v: -0.16 }, { stat: 'tick_rate', v: -0.1 }],
+  'clean-sheet': [{ stat: 'dmg', v: 0.5 }, { stat: 'crit', v: 0.25 }, { stat: 'shield', v: 0.12 }],
+  'pit-sitter': [{ stat: 'taken', v: -0.3 }, { stat: 'cap', v: 0.45 }],
+  'bell-lap': [{ stat: 'dmg', v: 0.16 }, { stat: 'ms', v: 0.12 }, { stat: 'next_score', v: 1 }],
+  'first-in': [{ stat: 'dmg', v: 0.4 }, { stat: 'cd', v: 0.2 }, { stat: 'ms', v: 0.12 }],
+  'blow-for-blow': [{ stat: 'dmg', v: 0.14 }, { stat: 'tenacity', v: 0.35 }, { stat: 'shield', v: 0.12 }],
+  'shell-cracker': [{ stat: 'vs_class', v: 0.4 }, { stat: 'cd', v: 0.2 }, { stat: 'taken_range', v: -0.18 }],
+  'under-the-arc': [{ stat: 'taken_range', v: -0.22 }, { stat: 'tenacity', v: 0.4 }, { stat: 'ms', v: 0.1 }],
+  'flip-the-pit': [{ stat: 'cap', v: 1.2 }, { stat: 'dmg', v: 0.12 }],
+  'old-grudge': [{ stat: 'mark', v: 0.75 }, { stat: 'dmg', v: 0.25 }, { stat: 'cd', v: 0.2 }],
+  'bodyguards-oath': [{ stat: 'taken_slot', v: -0.55 }, { stat: 'tenacity', v: 0.4 }, { stat: 'shield', v: 0.15 }],
+  'not-a-scratch': [{ stat: 'dmg', v: 0.25 }, { stat: 'taken', v: -0.14 }, { stat: 'score', v: 1 }],
+  tempo: [{ stat: 'dmg', v: 0.16 }, { stat: 'ms', v: 0.14 }, { stat: 'xp', v: 25 }],
+  'mixed-company': [{ stat: 'dmg', v: 0.18 }, { stat: 'taken', v: -0.18 }, { stat: 'xp', v: 20 }],
+  'backs-to-the-wall': [{ stat: 'respawn_add', v: 5 }, { stat: 'taken', v: -0.3 }, { stat: 'cap', v: 0.4 }],
+  'highest-rung': [{ stat: 'dmg', v: 0.55 }, { stat: 'crit', v: 0.25 }, { stat: 'xp', v: 35 }],
 };
 
 for (const id of MANAGER_EXCLUDED) {
@@ -48,7 +48,7 @@ for (const id of WAVE2_MANAGER) {
     const view = cardView({ id, rarity });
     const mult = RARITY[rarity].mult;
     for (const e of view.effects) {
-      if (e.v == null || e.stat === 'score') continue;
+      if (e.v == null || e.stat === 'score' || e.stat === 'next_score') continue;
       const base = CARDS[id].effects.find(x => x.stat === e.stat && x.target === e.target && (x.slot ?? null) === (e.slot ?? null));
       if (base?.v == null) continue;
       assert.equal(e.v, +(base.v * mult).toFixed(3), `${id} ${rarity} ${e.stat}`);

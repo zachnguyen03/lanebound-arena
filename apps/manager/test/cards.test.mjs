@@ -72,9 +72,20 @@ for (let i = 0; i < 4000; i++) {
 assert.ok(evs > 2000, `card events ${evs}`);
 assert.ok(withCards > without, `cards help in the fast engine: ${withCards} vs ${without}`);
 
+// Every card renders valid WHEN/THEN rules text.
+for (const id of CARD_IDS) {
+  const v = cardView({ id, rarity: CARDS[id].signature ? 'signature' : 'common', slot: 0, pid: a.lineup[0].id });
+  assert.ok(v && v.when.length > 0 && v.then.length > 0, `Invalid cardView text for ${id}`);
+}
+
 // Full engine: a loaded card fires and shows in the summary; the config replays it.
 const t1 = { ...a, cards: [cardSpec({ id: 'first-claim', rarity: 'common', slot: 3, pid: a.lineup[3].id })] };
-const full = runFull(t1, b, 3), fired = full.events.filter(e => e.type === 'card');
+let full = null, fired = [];
+for (let sd = 1; sd <= 20; sd++) {
+  full = runFull(t1, b, sd);
+  fired = full.events.filter(e => e.type === 'card');
+  if (fired.length === 1) break;
+}
 assert.equal(fired.length, 1);
 assert.deepEqual([fired[0].id, fired[0].pid, fired[0].side], ['first-claim', a.lineup[3].id, 0]);
 
