@@ -86,7 +86,9 @@ export function coachFit(t, plan = t.plan) {
   const head = headOf(t);
   if (!head) return { fit: false, want: null, dmg: 0 };
   const fit = planKeyOf(plan) === head.style.plan;
-  return { fit, want: head.style.plan, dmg: fit ? +(FIT_DMG * styleScale(head.rating)).toFixed(4) : 0 };
+  // Press-conference goodwill (P3): ±20% of an already-tiny bonus; neutral at 50, decays weekly.
+  const gw = typeof t.coachGoodwill === 'number' ? t.coachGoodwill : 50;
+  return { fit, want: head.style.plan, dmg: fit ? +(FIT_DMG * styleScale(head.rating) * (1 + (gw - 50) / 250)).toFixed(4) : 0 };
 }
 /** Always-on match cards (upfront team stats for the whole game; never loaded, rested, revealed or fired as events). */
 export function passiveCards(t, plan = t.plan) {

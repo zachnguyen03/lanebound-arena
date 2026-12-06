@@ -16,6 +16,7 @@ import { initManager, boardSeries, boardSplit, boardWeekly, boardReview, setGoal
 import { dailyCondition, matchFatigue, weekly, scoutingTick, expireOffers, money, offseasonPlayers, aiMarket, fillAndStart, boardTarget } from './club.js';
 import { resetSeasonBudgets } from './finance.js';
 import { moraleAfterGame } from './morale.js';
+import { pressAfterSeries } from './press.js';
 
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
@@ -367,6 +368,7 @@ export function seriesDone(W, s, winner) {
     const won = winner === W.userTeamId, opp = team(W, won ? loser : winner);
     mail(W, `${won ? 'Win' : 'Loss'} vs ${opp.name} (${s.wins[W.userTeamId]}-${s.wins[opp.id]})`, `${c.name}, ${s.label}. ${won ? 'Morale is up.' : 'The squad needs a response.'}`, 'news', { series: s.id });
     boardSeries(W, s, won, c);
+    pressAfterSeries(W, s, winner);
   }
   // Stage transitions.
   if (c.kind === 'league') {

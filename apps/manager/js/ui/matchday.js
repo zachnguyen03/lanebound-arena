@@ -8,6 +8,7 @@ import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, 
 import { CARDS, LOADOUT, bestLoadout, loadoutError, costOf, cardView, triggerStatus } from '../cards.js';
 import { DOCTRINES, DOCTRINE_IDS, SHOUTS, SHOUT_IDS, SHOUT_COOLDOWN_S, SHOUT_MAX_USES, compFit, counterState, doctrineOfPlan } from '../strategy.js';
 import { cardHTML } from './cards.js';
+import { PRESS_OPTIONS, answerPress } from '../press.js';
 import { state, go, save } from './state.js';
 import { esc, $, on, crest, kfmt, empty, toast, card, ROLE_SHORT } from './dom.js';
 import { champSprite } from './screens.js';
@@ -367,6 +368,11 @@ function renderPost(app) {
   const W = state.W, s = W.series[md.sid], sum = md.sum, teams = [team(W, md.blue), team(W, md.red)];
   const win = teams[sum.winner], mvp = sum.players.find(p => p.pid === sum.mvp);
   const done = !!s.winner;
+  const press = done && W.press?.pending?.sid === s.id ? W.press.pending : null, pressResult = md.pressResult;
+  const pressPanel = press || pressResult ? `<section class="card mt"><div class="ch"><h3>Press conference</h3><span class="meta">one question per series</span></div><div class="pad-s">
+    ${pressResult ? `<p class="small"><b>${esc(PRESS_OPTIONS[pressResult.key].label)}</b> ${PRESS_OPTIONS[pressResult.key].lines(press?.won ?? false).map(l => esc(l)).join(' ')}</p><div class="small">${pressResult.lines.map(l => `<span class="pill hi">${esc(l)}</span>`).join('')}</div>`
+      : `<p class="small"><b>Reporter:</b> ${esc(PRESS_OPTIONS[press.q].question)}</p><div class="row wrap">${press.order.map(k => `<button class="btn btn-ghost" data-press="${k}">${esc(PRESS_OPTIONS[k].label)}</button>`).join('')}</div>`}
+  </div></section>` : '';
   app.innerHTML = `<div class="post pad">
     <header class="post-head"><span class="caps">${seriesHeader(W, s).replace(/Game \d+/, `Game ${s.games.length}`)}</span><h1 class="disp xxl">${esc(win.name)} win ${sum.score[sum.winner]}–${sum.score[1 - sum.winner]}</h1><span class="dim">${fmt(sum.duration)} · ${howEnded(sum)} · series ${s.wins[md.blue]} – ${s.wins[md.red]}</span></header>
     <div class="g3 post-top">
@@ -377,9 +383,11 @@ function renderPost(app) {
     ${postStrategy(sum, teams)}
     ${md.load[0].length + md.load[1].length ? `<div class="post-cards small">${[md.userSide, 1 - md.userSide].map(side => { const fired = sum.events.filter(e => e.type === 'card' && e.side === side); const shown = side === md.userSide ? md.load[side] : md.load[side].filter(c => fired.some(e => e.id === c.id && e.pid === c.pid)); return `<span class="caps ${side ? 'red' : 'blue'}">${side === md.userSide ? 'Your cards' : 'Revealed'}</span>${shown.map(c => { const f = fired.find(e => e.id === c.id && e.pid === c.pid); return `<span class="pill ${f ? 'hi' : ''}">${esc(cardView(c).name)} · ${f ? `fired ${fmt(f.t)}` : sum.events.some(e => e.type === 'card_fail' && e.side === side && e.id === c.id && e.pid === c.pid) ? 'failed' : 'not fired'}</span>`; }).join('') || '<span class="dim">none</span>'}`; }).join('')}</div>` : ''}
     <div class="g2 mt">${[0, 1].map(side => `<section class="card"><div class="ch"><h3 class="${side ? 'red' : 'blue'}">${esc(teams[side].name)}</h3><span class="meta">${sum.score[side]} points · ${sum.kills[side]} kills · ${sum.caps[side]} captures${milestoneText(sum, side)}</span></div><div class="scroll">${statTable(sum, side)}</div></section>`).join('')}</div>
+    ${pressPanel}
     <div class="post-foot"><a class="btn btn-secondary" href="#/report/${md.gid}">Match report</a>${done ? `<b>${esc(team(W, s.winner).name)} take the series ${s.wins[s.winner]}–${s.wins[s.winner === s.a ? s.b : s.a]}.</b><button class="btn btn-primary btn-lg" id="done">Finish ▸</button>` : '<button class="btn btn-primary btn-lg" id="next">Next game ▸</button>'}</div></div>`;
   $('#done', app)?.addEventListener('click', () => { md = null; go('#/home'); });
   $('#next', app)?.addEventListener('click', () => { newGame(W, s); (md.phase === 'cards' ? renderCards : renderDraft)(app); });
+  on(app, '[data-press]', 'click', el => { md.pressResult = answerPress(W, el.dataset.press); renderPost(app); });
 }
 
 // ================= Match report (15) =================

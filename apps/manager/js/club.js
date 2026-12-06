@@ -8,6 +8,7 @@ import { weeklyDigest } from './highlights.js';
 import { newsTransfer, newsWeekly } from './news.js';
 import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale, initFinance } from './finance.js';
 import { moraleWeekly } from './morale.js';
+import { pressWeekly } from './press.js';
 import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from './people.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
@@ -390,6 +391,7 @@ export function weekly(W) {
   if (Math.random() < 0.3) aiMarket(W, false);
   peopleWeekly(W);
   moraleWeekly(W);
+  pressWeekly(W);
   scrimWeekly(W);
   weeklyDigest(W);
   newsWeekly(W);
