@@ -113,7 +113,8 @@ initFinance(W, u);
 {
   const fakeV8 = { v: 8, year: 2027, day: 10, teams: [{ id: 't1', name: 'Test', region: 'Eastern Crown', tier: 0, rep: 60, cash: 1234567, sponsors: [], facilities: { media: 2 }, staff: {}, players: [], academy: [], fin: {} }], players: {} };
   const migrated = migrateV8(fakeV8);
-  assert.equal(migrated.v, SAVE_VERSION);
+  assert.equal(migrated.v, 9);
+  assert.ok(SAVE_VERSION >= 9);
   assert.equal(migrated.teams[0].cash, 1234567, 'v8->v9 migration must preserve existing club cash');
   assert.ok(migrated.teams[0].fans > 0 && migrated.teams[0].budgets && migrated.teams[0].crisis);
   console.log('✓ v8 -> v9 migration passed');
