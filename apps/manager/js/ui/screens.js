@@ -99,28 +99,52 @@ function squadPlayers(el) {
   const mr = moraleRules(u), head = headOf(u);
   const avgMorale = Math.round(starters.reduce((n, q) => n + (q.morale ?? 60), 0) / Math.max(1, starters.length));
   const dyn = dynamicsData(W, u);
-  const row = (q, role) => `<tr class="link ${q === p ? 'me' : ''}" data-sel="${q.id}"><td class="dim">${role}</td><td><span class="tm">${sprite(q.id, u.color, 28)} <b>${esc(q.name)}</b></span></td><td class="n">${q.age}</td><td class="n">${overall(q)}</td><td><span class="tm">${bar(q.condition, condColor(q.condition), '80px')} <span class="num">${Math.round(q.condition)}</span></span></td><td><span class="tm">${spark(q.form)}</span></td><td class="${q.contractEnd <= W.year ? 'warn' : ''}">${q.contractEnd}</td><td class="n">${money(q.wage)}</td></tr>`;
+  const pay = payroll(W, u), cap = wageCap(u), capPct = Math.min(100, Math.round((pay / Math.max(1, cap)) * 100));
+  const expiring = first.filter(q => q.contractEnd <= W.year).length;
+  const row = (q, role) => `<tr class="link ${q === p ? 'me' : ''}" data-sel="${q.id}"><td class="dim">${role}</td><td><span class="tm">${sprite(q.id, u.color, 24)} <b>${esc(q.name)}</b></span></td><td class="n">${q.age}</td><td class="n"><b>${overall(q)}</b></td><td><span class="tm">${bar(q.condition, condColor(q.condition), '68px')} <span class="num">${Math.round(q.condition)}</span></span></td><td><span class="tm">${spark(q.form)}</span></td><td class="${q.contractEnd <= W.year ? 'warn' : ''}">${q.contractEnd}</td><td class="n">${money(q.wage)}</td></tr>`;
   const mRow = (q, role) => {
     const m = Math.round(q.morale ?? 60), d = q.moraleDelta ?? 0, fn = moraleFormNudge(m) * 100;
     const dCls = d > 0 ? 'good' : d < 0 ? 'bad' : 'dim';
-    return `<tr class="link ${q === p ? 'me' : ''}" data-sel="${q.id}"><td class="dim">${role}</td><td><b>${esc(q.name)}</b></td><td><span class="tm">${bar(m, moraleColor(m), '72px')} <b class="num">${m}</b> <span class="dim small">${moraleLabel(m)}</span></span></td><td class="n num ${dCls}">${d > 0 ? '+' : ''}${d.toFixed(1)}</td><td class="n num dim">${fn >= 0 ? '+' : ''}${fn.toFixed(1)}%</td><td class="dim small">${esc(q.moraleWhy ?? 'Steady')}</td></tr>`;
+    const why = q.moraleWhy ?? 'Steady';
+    return `<tr class="link ${q === p ? 'me' : ''}" data-sel="${q.id}"><td class="dim">${role}</td><td><b>${esc(q.name)}</b></td><td><span class="tm">${bar(m, moraleColor(m), '54px')} <b class="num">${m}</b> <span class="dim small">${moraleLabel(m)}</span></span></td><td class="n num ${dCls}">${d > 0 ? '+' : ''}${d.toFixed(1)}</td><td class="n num dim">${fn >= 0 ? '+' : ''}${fn.toFixed(1)}%</td><td class="dim small sq-why" title="${esc(why)}">${esc(why)}</td></tr>`;
   };
-  el.innerHTML = `<div class="pad split-wide">
-    <div class="stack">
-    ${card('Roster', `Payroll ${money(payroll(W, u))} of ${money(wageCap(u))} cap · ${first.length}/${FIRST_TEAM_MAX}`, `<div class="scroll"><table><thead><tr><th>Role</th><th>Player</th><th class="n">Age</th><th class="n">OVR</th><th>Condition</th><th>Form</th><th>Contract to</th><th class="n">Wage / yr</th></tr></thead>
-      <tbody><tr class="group"><td colspan="8">Starting five</td></tr>${starters.map((q, i) => row(q, ROLES[i])).join('')}<tr class="group"><td colspan="8">Substitutes</td></tr>${subs.map(q => row(q, q.role)).join('') || '<tr><td colspan="8" class="dim">No substitutes. Sign players or promote from the academy.</td></tr>'}</tbody></table></div>`)}
-    ${card('Squad morale', `Starter avg <b>${avgMorale}</b> · bounds ${mr.lo}–${mr.hi}${head?.style?.mental ? ` · coach ${head.style.mental}` : ''}`, `<div class="scroll"><table><thead><tr><th>Role</th><th>Player</th><th>Morale</th><th class="n">Last wk</th><th class="n" title="Bounded form-roll modifier">Form</th><th>Drivers</th></tr></thead>
-      <tbody>${starters.map((q, i) => mRow(q, ROLE_SHORT[ROLES[i]])).join('')}${subs.map(q => mRow(q, 'SUB')).join('')}</tbody></table></div>`)}
-    ${card('Squad dynamics', `Average relationship <b class="${dyn.avg >= 60 ? 'good' : dyn.avg < 40 ? 'bad' : ''}">${dyn.avg}</b>`, `<div class="scroll">
-      <div class="kv small"><span>Squad leader</span><b>${dyn.leader ? `${sprite(dyn.leader.id, u.color, 20)} ${esc(dyn.leader.name)}` : 'None'}</b></div>
-      <div class="kv small"><span>Groups</span><b>${dyn.cliques.length ? dyn.cliques.map(c => `${esc(c.region)} (${c.names.length})`).join(', ') : 'No shared-region group'}</b></div>
-      <h4 class="caps mt">Top tensions</h4>
-      ${dyn.tensions.length ? `<table><thead><tr><th>Pair</th><th class="n">Chem</th></tr></thead><tbody>${dyn.tensions.map(x => `<tr><td>${pLink(x.a)} &amp; ${pLink(x.b)}${x.rivalry ? ' <span class="tag bad">rivals</span>' : ''}</td><td class="n bad">${x.chem}</td></tr>`).join('')}</tbody></table>` : '<p class="dim small">No meaningful friction right now.</p>'}
-      <h4 class="caps mt">Needs a talk</h4>
-      ${dyn.unhappy.length ? dyn.unhappy.map(p => `<p class="small"><b>${esc(p.name)}</b> expects ${STATUS_LABEL[statusOf(W, u, p)].toLowerCase()} and has been benched ${p.benchWeeks} weeks.</p>`).join('') : '<p class="dim small">No benched regulars are asking for time yet.</p>'}
-    </div>`)}
+  el.innerHTML = `<div class="sq-dash">
+    <div class="sq-kpis">
+      <div class="card sq-kpi"><span class="caps">Roster &amp; cap</span><div class="row between"><b class="num lg">${first.length}/${FIRST_TEAM_MAX}</b><span class="num small ${pay > cap ? 'bad' : 'dim'}">${money(pay)} / ${money(cap)}</span></div>${bar(capPct, pay > cap ? 'var(--c-bad)' : capPct > 85 ? 'var(--c-warn)' : 'var(--c-blue)', '100%')}</div>
+      <div class="card sq-kpi"><span class="caps">Starter morale</span><div class="row between"><b class="num lg" style="color:${moraleColor(avgMorale)}">${avgMorale}</b><span class="small dim">${moraleLabel(avgMorale)} · ${mr.lo}–${mr.hi}</span></div><span class="small dim">${head?.style?.mental ? `Coach: ${head.style.mental}` : 'Standard mental bounds'}</span></div>
+      <div class="card sq-kpi"><span class="caps">Squad dynamics</span><div class="row between"><b class="num lg ${dyn.avg >= 60 ? 'good' : dyn.avg < 40 ? 'bad' : ''}">${dyn.avg}</b><span class="small dim">avg chem</span></div><span class="small dim">${dyn.leader ? `Leader: <b>${esc(dyn.leader.name)}</b>` : 'No squad leader'}</span></div>
+      <div class="card sq-kpi"><span class="caps">Groups &amp; friction</span><div class="row between"><b class="num lg">${dyn.cliques.length}</b><span class="small ${dyn.tensions.length ? 'warn' : 'dim'}">${dyn.tensions.length} tension${dyn.tensions.length === 1 ? '' : 's'}</span></div><span class="small dim sq-trunc">${dyn.cliques.length ? dyn.cliques.map(c => `${esc(c.region)} (${c.names.length})`).join(', ') : 'No shared-region group'}</span></div>
+      <div class="card sq-kpi"><span class="caps">Attention · Patch ${esc(W.patch?.id ?? '')}</span><div class="row between"><b class="num lg ${dyn.unhappy.length || expiring ? 'warn' : 'good'}">${dyn.unhappy.length + expiring}</b><span class="small dim">alerts</span></div><span class="small dim">${expiring} expiring · ${dyn.unhappy.length} need talk</span></div>
     </div>
-    ${playerPanel(W, p, u)}</div>`;
+    <div class="sq-grid">
+      <div class="sq-left">
+        <section class="card sq-roster">
+          <div class="ch"><h3>Roster</h3><span class="meta">Payroll ${money(pay)} of ${money(cap)} cap · ${first.length}/${FIRST_TEAM_MAX}</span></div>
+          <div class="sq-scroll"><table class="sq-tbl"><thead><tr><th>Role</th><th>Player</th><th class="n">Age</th><th class="n">OVR</th><th>Condition</th><th>Form</th><th>Contract</th><th class="n">Wage / yr</th></tr></thead>
+            <tbody><tr class="group"><td colspan="8">Starting five</td></tr>${starters.map((q, i) => row(q, ROLE_SHORT[ROLES[i]])).join('')}<tr class="group"><td colspan="8">Substitutes</td></tr>${subs.map(q => row(q, ROLE_SHORT[q.role] ?? q.role)).join('') || '<tr><td colspan="8" class="dim">No substitutes. Sign players or promote from the academy.</td></tr>'}</tbody></table></div>
+        </section>
+        <div class="sq-bottom">
+          <section class="card sq-morale">
+            <div class="ch"><h3>Squad morale</h3><span class="meta">Starter avg <b>${avgMorale}</b> · bounds ${mr.lo}–${mr.hi}${head?.style?.mental ? ` · ${head.style.mental}` : ''}</span></div>
+            <div class="sq-scroll"><table class="sq-tbl"><thead><tr><th>Role</th><th>Player</th><th>Morale</th><th class="n">Wk</th><th class="n" title="Bounded form-roll modifier">Form</th><th>Drivers</th></tr></thead>
+              <tbody>${starters.map((q, i) => mRow(q, ROLE_SHORT[ROLES[i]])).join('')}${subs.map(q => mRow(q, 'SUB')).join('')}</tbody></table></div>
+          </section>
+          <section class="card sq-dynamics">
+            <div class="ch"><h3>Squad dynamics</h3><span class="meta">Avg chem <b class="${dyn.avg >= 60 ? 'good' : dyn.avg < 40 ? 'bad' : ''}">${dyn.avg}</b></span></div>
+            <div class="sq-pad sq-scroll">
+              <div class="kv small"><span>Squad leader</span><b>${dyn.leader ? `${sprite(dyn.leader.id, u.color, 18)} ${esc(dyn.leader.name)}` : 'None'}</b></div>
+              <div class="kv small"><span>Groups</span><b>${dyn.cliques.length ? dyn.cliques.map(c => `${esc(c.region)} (${c.names.length})`).join(', ') : 'No shared-region group'}</b></div>
+              <h4 class="caps sq-h">Top tensions</h4>
+              ${dyn.tensions.length ? `<table class="sq-tbl sq-mini"><thead><tr><th>Pair</th><th class="n">Chem</th></tr></thead><tbody>${dyn.tensions.map(x => `<tr><td>${pLink(x.a)} &amp; ${pLink(x.b)}${x.rivalry ? ' <span class="tag bad">rivals</span>' : ''}</td><td class="n bad">${x.chem}</td></tr>`).join('')}</tbody></table>` : '<p class="dim small sq-p">No meaningful friction right now.</p>'}
+              <h4 class="caps sq-h">Needs a talk</h4>
+              ${dyn.unhappy.length ? dyn.unhappy.map(q => `<p class="small sq-p"><b>${esc(q.name)}</b> expects ${STATUS_LABEL[statusOf(W, u, q)].toLowerCase()} (benched ${q.benchWeeks} wk).</p>`).join('') : '<p class="dim small sq-p">No benched regulars are asking for time yet.</p>'}
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="sq-right">${playerPanel(W, p, u)}</div>
+    </div>
+  </div>`;
   on(el, '[data-sel]', 'click', r => { selPlayer = r.dataset.sel; rr(); });
 }
 function peopleLine(W, p, u) {
@@ -140,13 +164,42 @@ function agentLine(W, p, { mediate = false } = {}) {
 }
 function playerPanel(W, p, u) {
   const top = CHAMP_IDS.slice().sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 5);
-  return `<section class="card"><div class="pp-head">${sprite(p.id, u?.color ?? '#556', 72)}<div><span class="caps">${p.role} · ${u?.starters.includes(p.id) ? 'Starter' : p.squad === 'academy' ? 'Academy' : 'Substitute'}</span><h2 class="disp xl">${esc(p.name)}</h2><a class="small" href="#/player/${p.id}">Full profile ▸</a></div></div>
-    <div class="attrs">${ATTRS.map(k => `<div class="attr"><div class="row between"><span>${ATTR_LABEL[k]}</span><b class="num">${Math.round(p[k])}</b></div>${bar(p[k], p[k] >= 75 ? 'var(--c-good)' : p[k] < 45 ? 'var(--c-warn)' : 'var(--c-text)')}</div>`).join('')}</div>
-    <div class="pad-s"><h4 class="caps">Traits</h4><div class="chips">${p.traits.map(t => `<span class="chip">${esc(t)}</span>`).join('') || '<span class="dim">None</span>'}</div>
-    <h4 class="caps mt">Champion pool · mastery</h4><div class="pool">${top.map(id => `<div>${champSprite(id, 44)}<span class="small">${CHAMPS[id].name}</span><b class="${MASTERY(p.prof[id]) === 'S' ? 'gold' : ''}">${MASTERY(p.prof[id])}</b></div>`).join('')}</div>
-    <h4 class="caps mt">Development</h4><p>Overall <b>${overall(p)}</b> · potential <b>${p.potential}</b> · focus <b>${p.focus ? (ATTR_LABEL[p.focus] ?? CHAMPS[p.focus]?.name) : 'none'}</b> · professionalism ${p.professionalism}/20</p>
-    ${p.growth?.length ? `<p>Last ${p.growth.length} weeks ${p.growth.map(g => `<b class="${g.delta > 0 ? 'good' : g.delta < 0 ? 'bad' : 'dim'}">${g.delta > 0 ? '+' : ''}${g.delta}</b>${g.dev ? `<span class="dim small"> (${g.dev} dev)</span>` : ''}`).join(' · ')}</p>` : ''}
-    <p>Comfort pool <b>${comfortPool(p).length}</b> champions at A or S${comfortPool(p).length ? ` <span class="dim small">(${comfortPool(p).map(id => CHAMPS[id].name).join(', ')})</span>` : ''} · meta fit <b class="${metaFit(W, p) > 0.05 ? 'good' : metaFit(W, p) < -0.05 ? 'bad' : ''}">${metaFit(W, p) > 0.05 ? 'strong' : metaFit(W, p) < -0.05 ? 'weak' : 'neutral'}</b> on patch ${esc(W.patch?.id ?? '')}</p>${peopleLine(W, p, u)}</div></section>`;
+  const comfort = comfortPool(p), mf = metaFit(W, p);
+  ensurePeople(W, p);
+  const mine = u && p.teamId === u.id, known = personaKnown(W, p);
+  const mates = mine ? u.starters.filter(id => id !== p.id && W.players[id]) : [];
+  return `<section class="card sq-pp">
+    <div class="sq-pp-head">
+      ${sprite(p.id, u?.color ?? '#556', 54)}
+      <div class="sq-pp-id">
+        <span class="caps">${p.role} · ${u?.starters.includes(p.id) ? 'Starter' : p.squad === 'academy' ? 'Academy' : 'Substitute'}</span>
+        <h2 class="disp xl">${esc(p.name)}</h2>
+      </div>
+      <div class="sq-pp-ovr">
+        <span class="caps">OVR / POT</span>
+        <b class="num lg">${overall(p)} <span class="dim small">/ ${p.potential}</span></b>
+        <a class="small" href="#/player/${p.id}">Full profile ▸</a>
+      </div>
+    </div>
+    <div class="sq-pp-body">
+      <div class="sq-attrs">${ATTRS.map(k => `<div class="sq-attr"><div class="row between"><span class="small">${ATTR_LABEL[k]}</span><b class="num small">${Math.round(p[k])}</b></div>${bar(p[k], p[k] >= 75 ? 'var(--c-good)' : p[k] < 45 ? 'var(--c-warn)' : 'var(--c-text)')}</div>`).join('')}</div>
+      <div class="sq-sec">
+        <div class="row between"><h4 class="caps">Champion pool</h4><span class="dim small">${comfort.length} A/S · meta <b class="${mf > 0.05 ? 'good' : mf < -0.05 ? 'bad' : ''}">${mf > 0.05 ? 'strong' : mf < -0.05 ? 'weak' : 'neutral'}</b></span></div>
+        <div class="sq-pool">${top.map(id => `<div class="sq-champ">${champSprite(id, 34)}<span class="small">${CHAMPS[id].name}</span><b class="${MASTERY(p.prof[id]) === 'S' ? 'gold' : ''}">${MASTERY(p.prof[id])}</b></div>`).join('')}</div>
+      </div>
+      <div class="sq-sec">
+        <div class="row between"><h4 class="caps">Traits &amp; development</h4><span class="dim small">Focus: <b>${p.focus ? (ATTR_LABEL[p.focus] ?? CHAMPS[p.focus]?.name) : 'none'}</b> · Prof ${p.professionalism}/20</span></div>
+        <div class="chips sq-chips">${p.traits.map(t => `<span class="chip pp-chip">${esc(t)}</span>`).join('') || '<span class="dim small">No traits</span>'}</div>
+        ${p.growth?.length ? `<p class="small sq-p">Recent growth: ${p.growth.map(g => `<b class="${g.delta > 0 ? 'good' : g.delta < 0 ? 'bad' : 'dim'}">${g.delta > 0 ? '+' : ''}${g.delta}</b>${g.dev ? `<span class="dim"> (${g.dev})</span>` : ''}`).join(' · ')}</p>` : ''}
+      </div>
+      <div class="sq-sec">
+        <div class="row between"><h4 class="caps">People &amp; chemistry</h4><span class="dim small">Team chem <b>${mine ? Math.round(teamChem(u)) : '—'}</b></span></div>
+        <p class="small sq-p">Personality <b>${known ? p.persona.map(k => PERSONAS[k].split(':')[0]).join(', ') : 'unknown'}</b>${known ? '' : ' <span class="dim">(scout or 60d)</span>'}${mine ? ` · expects <b>${STATUS_LABEL[statusOf(W, u, p)]}</b> · morale <b>${Math.round(p.morale)}</b>` : ''}${p.wantsOut ? ' · <b class="bad">wants out</b>' : ''}</p>
+        ${(p.promises ?? []).length ? `<p class="small sq-p">Promises: ${p.promises.map(x => `${PROMISES[x.kind]}${x.broken ? ' <b class="bad">(broken)</b>' : ''}`).join(' · ')}</p>` : ''}
+        ${mates.length ? `<div class="sq-mates">${mates.map(id => { const c = pairChem(u, p.id, id); return `<span class="sq-mate">${esc(W.players[id].name)} <b class="${c >= 60 ? 'good' : c < 40 ? 'bad' : ''}">${Math.round(c)}</b></span>`; }).join('')}</div>` : ''}
+      </div>
+    </div>
+  </section>`;
 }
 
 function lineup(el) {
