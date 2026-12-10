@@ -49,7 +49,7 @@ function normaliseBrief(b) {
   return {
     id: b.id, name: b.name?.trim() || 'Untitled brief',
     roles: roles.length ? roles : [...ROLES], regions: b.regions ?? [],
-    age: [Math.max(15, +b.age?.[0] ?? 15), Math.min(35, +b.age?.[1] ?? 25)],
+    age: [Math.max(14, +b.age?.[0] ?? 14), Math.min(35, +b.age?.[1] ?? 25)],
     potential: [Math.max(40, +b.potential?.[0] ?? 50), Math.min(99, +b.potential?.[1] ?? 99)],
     budget: Math.max(0, Math.round(+b.budget ?? 0)),
     traits: b.traits ?? [], priority: PRIORITIES[b.priority] ? b.priority : 'balanced',

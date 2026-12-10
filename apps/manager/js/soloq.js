@@ -12,7 +12,7 @@ export const SOLOQ_POLICIES = {
   grind:    { id: 'grind',    label: 'Grind',    desc: '+2 SoloQ games/day for faster mastery & LP climb (−2 condition/day).', gameMult: 1.0, extraGames: 2, extraCond: -2 },
 };
 
-const AMATEURS_PER_REGION = 30;
+const AMATEURS_PER_REGION = 45;
 const MATCH_RING_LIMIT = 40;
 const CHAMPS_BY_ROLE = Object.fromEntries(
   ROLES.map(r => [r, CHAMP_IDS.filter(id => CHAMPS[id].roles.includes(r))])
@@ -51,24 +51,45 @@ function makeEntry(p, lp) {
   };
 }
 
-function makeAmateur(W, region, role, age = randInt(15, 20), rng = Math.random) {
+function makeAmateur(W, region, role, age = null, rng = Math.random) {
   const talent = REGION_INFO[region]?.talent ?? 1.0;
+  // Heavily weighted toward 14-17yo uncontracted teens (75% aged 14-17, 25% aged 18-19).
+  const a = age ?? (rng() < 0.75 ? 14 + Math.floor(rng() * 4) : 18 + Math.floor(rng() * 2));
   const u = rng();
-  let level, potLo, potHi;
-  if (u < 0.12) {
-    // Rare wonderkid (85-95 potential)
-    level = rand(48, 60) * talent;
-    potLo = 85; potHi = 95;
-  } else if (u < 0.42) {
+  let level, potLo, potHi, isMechProdigy = false;
+  if (u < 0.09) {
+    // Minority (~9%): mechanical SoloQ prodigy — cracked hands + 1-2 S-tier pocket picks, raw pro macro.
+    level = rand(50, 62) * talent;
+    potLo = 86; potHi = 96;
+    isMechProdigy = true;
+  } else if (u < 0.38) {
     // Solid prospect
     level = rand(40, 54) * talent;
     potLo = 72; potHi = 84;
   } else {
     // Regional ladder grinder
-    level = rand(32, 48) * talent;
-    potLo = 55; potHi = 72;
+    level = rand(30, 47) * talent;
+    potLo = 54; potHi = 72;
   }
-  const p = makePlayer(W, clamp(level, 26, 70), role, age, region);
+  const p = makePlayer(W, clamp(level, 26, 70), role, a, region);
+  if (isMechProdigy) {
+    const mechBoost = 76 + rng() * 14 * Math.min(1.1, talent);
+    p.aim = Math.round(clamp(mechBoost + (rng() - 0.5) * 6, 74, 94));
+    p.reflexes = Math.round(clamp(mechBoost + (rng() - 0.5) * 6, 74, 94));
+    p.execution = Math.round(clamp(mechBoost + (rng() - 0.5) * 6, 74, 94));
+    // Raw macro / pro stage readiness
+    p.decision = Math.round(clamp(44 + rng() * 18, 40, 64));
+    p.teamwork = Math.round(clamp(44 + rng() * 16, 40, 62));
+    p.positioning = Math.round(clamp(48 + rng() * 18, 44, 68));
+    p.resilience = Math.round(clamp(44 + rng() * 18, 40, 64));
+    // 1-2 S-tier SoloQ pocket champions
+    const pool = CHAMPS_BY_ROLE[role] ?? CHAMP_IDS;
+    const nPockets = rng() < 0.5 ? 2 : 1;
+    for (let i = 0; i < nPockets && i < pool.length; i++) {
+      const c = pool[Math.floor(rng() * pool.length)];
+      p.prof[c] = +(1.08 + rng() * 0.1).toFixed(3);
+    }
+  }
   const ov = overall(p);
   p.potential = Math.round(clamp(potLo + rng() * (potHi - potLo), Math.min(96, ov + 4), 96));
   p.amateur = true;
@@ -132,7 +153,7 @@ export function ensureSoloQ(W) {
         for (const role of ROLES) {
           if (roleCounts[role] < minC) { minC = roleCounts[role]; bestRole = role; }
         }
-        const p = makeAmateur(W, r, bestRole, randInt(15, 20));
+        const p = makeAmateur(W, r, bestRole, null);
         roleCounts[bestRole]++;
         sq.amateurs.push(p.id);
         sq.ladders[r][p.id] = makeEntry(p, initialLpFor(p));
@@ -269,7 +290,8 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
 
     let games = 0;
     if (isPro) {
-      games = isPlayingToday ? (rng() < 0.5 ? 1 : 0) : (3 + (rng() < 0.5 ? 1 : 0));
+      // Pros: varied 0-4 games on rest days, 0-1 on match days.
+      games = isPlayingToday ? (rng() < 0.45 ? 1 : 0) : Math.floor(rng() * 5);
       if (p.teamId === W.userTeamId) {
         if (policy.id === 'light') {
           games = Math.floor(games * policy.gameMult);
@@ -279,9 +301,10 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
         }
       }
     } else if (isYouthOrAmateur) {
-      games = 6 + (rng() < 0.5 ? 1 : 0);
+      // Amateurs, academy & young grinders: varied 0-7 games on rest days (0-2 on match days).
+      games = isPlayingToday ? Math.floor(rng() * 3) : Math.floor(rng() * 8);
     } else {
-      games = isPlayingToday ? (rng() < 0.5 ? 1 : 0) : (3 + (rng() < 0.5 ? 1 : 0));
+      games = isPlayingToday ? (rng() < 0.45 ? 1 : 0) : Math.floor(rng() * 5);
     }
 
     if (games <= 0) continue;
@@ -606,7 +629,7 @@ export function offseasonSoloQ(W, rng = Math.random) {
       for (const role of ROLES) {
         if (roleCounts[role] < minC) { minC = roleCounts[role]; bestRole = role; }
       }
-      const p = makeAmateur(W, r, bestRole, randInt(15, 17), rng);
+      const p = makeAmateur(W, r, bestRole, 14 + Math.floor(rng() * 3), rng);
       roleCounts[bestRole]++;
       sq.amateurs.push(p.id);
       sq.ladders[r][p.id] = makeEntry(p, initialLpFor(p, rng));

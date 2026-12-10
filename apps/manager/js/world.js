@@ -305,6 +305,7 @@ export function createWorld() {
     }
   }
   for (let i = 0; i < 60; i++) { const p = makePlayer(W, rand(28, 55), pick(ROLES)); W.freeAgents.push(p.id); }
+  for (let i = 0; i < 30; i++) { const p = makePlayer(W, rand(26, 52), pick(ROLES), randInt(14, 17)); W.freeAgents.push(p.id); }
   assignAgents(W);
   return W;
 }

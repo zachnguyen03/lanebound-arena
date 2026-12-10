@@ -22,14 +22,17 @@ const ANC_PM = { Top: 0.30, Jungle: 0.04, Mid: 0.04, Carry: 0.03, Support: 0.75 
 /** Net balance-patch buff of a lineup's champions (sum of hp + atk - cd fractions). */
 export const patchValue = (lineup, patch) => lineup.reduce((n, p) => { const m = patch?.[p.champ]; return n + (m ? (m.hp ?? 0) + (m.atk ?? 0) - (m.cd ?? 0) : 0); }, 0);
 
+const SOLOQ_ATTR_MULT = { aim: 1.4, reflexes: 1.35, execution: 1.4, positioning: 1.0, decision: 0.7, teamwork: 0.65 };
+
 // Role-weighted sim power for one simulated player (sp from simPlayer).
-function playerPower(sp, role, champ) {
+function playerPower(sp, role, champ, soloq = false) {
   const w = ROLE_WEIGHTS[role];
-  const m = clamp((sp.mastery[champ] - 50) * 0.15, -8, 8);
+  const m = clamp((sp.mastery[champ] - 50) * (soloq ? 0.22 : 0.15), soloq ? -11 : -8, soloq ? 11 : 8);
   let sum = 0, tot = 0;
   for (const k of SIM_ATTRS) {
-    sum += w[k] * (sp.attrs[k] + (k === 'aim' || k === 'execution' ? m : 0));
-    tot += w[k];
+    const wk = w[k] * (soloq ? (SOLOQ_ATTR_MULT[k] ?? 1) : 1);
+    sum += wk * (sp.attrs[k] + (k === 'aim' || k === 'execution' ? m : 0));
+    tot += wk;
   }
   return sum / tot;
 }
@@ -150,7 +153,7 @@ export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
       const sp = simPlayer(p, f, coach);
       forms[side].push(f);
       sps[side].push(sp);
-      powers[side].push(playerPower(sp, ROLES[i], p.champ));
+      powers[side].push(playerPower(sp, ROLES[i], p.champ, soloq));
     }
   }
 
