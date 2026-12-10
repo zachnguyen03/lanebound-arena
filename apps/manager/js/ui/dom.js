@@ -1,5 +1,6 @@
-// Small DOM helpers shared by every screen: escaping, formatting, crests, pixel sprites, tables, modals, toasts.
+// Small DOM helpers shared by every screen: escaping, formatting, crests, portraits, tables, modals, toasts.
 import { ROLES } from '../data.js';
+import { crestMarkup, avatarURL, avatarMarkup } from './art.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 export const $ = (sel, el = document) => el.querySelector(sel);
@@ -12,38 +13,12 @@ export const kfmt = v => `${(v / 1000).toFixed(1)}k`;
 export const ROLE_SHORT = { Top: 'TOP', Jungle: 'JGL', Mid: 'MID', Carry: 'ADC', Support: 'SUP' };
 export { ROLES };
 
-// ---------- Crest: shield in the club colour with its tag ----------
-export function crest(t, size = 24) {
-  if (!t) return `<span class="crest" style="width:${size}px;height:${size}px;display:inline-block"></span>`;
-  const fs = size >= 40 ? 13 : size >= 28 ? 9 : 6;
-  return `<svg class="crest" width="${size}" height="${size * 1.1}" viewBox="0 0 40 44" aria-hidden="true"><path d="M20 1 38 7v15c0 11-8 18-18 21C10 40 2 33 2 22V7Z" fill="${t.color}"/><path d="M20 1 38 7v15c0 11-8 18-18 21Z" fill="#000" opacity=".18"/>${size >= 20 ? `<text x="20" y="27" text-anchor="middle" font-family="Saira Semi Condensed,sans-serif" font-weight="800" font-size="${fs * 40 / size * (size >= 40 ? 1 : 1.4)}" fill="#fff">${esc(t.tag)}</text>` : ''}</svg>`;
-}
+// ---------- Crest: procedural esports shield & emblem ----------
+export const crest = (t, size = 24) => crestMarkup(t, size);
 
-// ---------- Pixel portrait sprites (generated, cached) ----------
-const SKIN = ['#f1c9a5', '#e0ac7e', '#c68a5a', '#8d5a3b', '#5f3b26', '#f7dcc4'];
-const HAIR = ['#1b1b1f', '#4a2e1b', '#8a5a2b', '#d8b45a', '#c0c4cc', '#7b2f2f', '#2f4f7b', '#e7e7ea'];
-const spriteCache = new Map();
-const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
-export function spriteURL(id, color = '#4DA3FF') {
-  const key = `${id}|${color}`;
-  if (spriteCache.has(key)) return spriteCache.get(key);
-  const c = document.createElement('canvas'); c.width = 12; c.height = 12;
-  const g = c.getContext('2d'), h = hash(id);
-  const skin = SKIN[h % SKIN.length], hair = HAIR[(h >>> 3) % HAIR.length], style = (h >>> 6) % 4;
-  const px = (x, y, w, hh, col) => { g.fillStyle = col; g.fillRect(x, y, w, hh); };
-  px(2, 9, 8, 3, color); px(5, 9, 2, 3, '#ffffff33');                    // shoulders + collar
-  px(3, 3, 6, 6, skin); px(5, 8, 2, 1, skin);                           // head + neck
-  px(4, 5, 1, 1, '#111'); px(7, 5, 1, 1, '#111'); px(5, 7, 2, 1, '#00000055'); // eyes, mouth
-  if (style === 0) px(3, 2, 6, 2, hair);
-  else if (style === 1) { px(2, 2, 8, 2, hair); px(2, 4, 1, 3, hair); px(9, 4, 1, 3, hair); }
-  else if (style === 2) { px(3, 1, 6, 2, hair); px(3, 3, 1, 1, hair); }
-  else { px(2, 2, 8, 1, color); px(3, 1, 6, 1, color); px(3, 3, 6, 1, hair); }  // cap
-  if ((h >>> 9) % 5 === 0) px(3, 5, 6, 1, '#22283a');                   // visor / glasses
-  const url = c.toDataURL();
-  spriteCache.set(key, url);
-  return url;
-}
-export const sprite = (id, color, size = 40) => `<span class="sprite" style="width:${size}px;height:${size}px"><img class="px" src="${spriteURL(id, color)}" alt=""></span>`;
+// ---------- Illustrated esports player portraits (cached SVG) ----------
+export const spriteURL = (id, color = '#4DA3FF') => avatarURL(id, color);
+export const sprite = (id, color, size = 40) => avatarMarkup(id, color, size);
 
 // ---------- Solo Queue rank emblems (Option A: Heraldic Crest) ----------
 export function rankCrest(tier, size = 20) {
