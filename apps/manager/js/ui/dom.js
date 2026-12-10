@@ -45,6 +45,43 @@ export function spriteURL(id, color = '#4DA3FF') {
 }
 export const sprite = (id, color, size = 40) => `<span class="sprite" style="width:${size}px;height:${size}px"><img class="px" src="${spriteURL(id, color)}" alt=""></span>`;
 
+// ---------- Solo Queue rank emblems (Option A: Heraldic Crest) ----------
+export function rankCrest(tier, size = 20) {
+  let body = '';
+  switch (tier) {
+    case 'Challenger':
+      body = `<path d="M8 22L18 16L22 26L14 34L8 22Z" fill="#d99a26" stroke="#fde68a" stroke-width="1.5"/>
+        <path d="M56 22L46 16L42 26L50 34L56 22Z" fill="#d99a26" stroke="#fde68a" stroke-width="1.5"/>
+        <path d="M12 34L20 30L24 44L14 42L12 34Z" fill="#9a6b16"/>
+        <path d="M52 34L44 30L40 44L50 42L52 34Z" fill="#9a6b16"/>
+        <path d="M32 7L46 17L43 44L32 57L21 44L18 17L32 7Z" fill="#1c2436" stroke="#f5b942" stroke-width="2.5"/>
+        <path d="M22 14L27 20L32 10L37 20L42 14L40 23H24L22 14Z" fill="#fde68a"/>
+        <polygon points="32,25 40,35 32,48 24,35" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+        <polygon points="32,25 36,35 32,48 28,35" fill="#7dd3fc" opacity=".6"/>`;
+      break;
+    case 'Grandmaster':
+      body = `<path d="M9 18L20 22L22 36L11 32L9 18Z" fill="#991b1b" stroke="#ff5c6c" stroke-width="1.5"/>
+        <path d="M55 18L44 22L42 36L53 32L55 18Z" fill="#991b1b" stroke="#ff5c6c" stroke-width="1.5"/>
+        <path d="M32 9L46 18L43 44L32 56L21 44L18 18L32 9Z" fill="#1d1822" stroke="#ff5c6c" stroke-width="2.5"/>
+        <path d="M22 16L32 23L42 16L39 27H25L22 16Z" fill="#ef4444"/>
+        <polygon points="32,27 39,36 32,47 25,36" fill="#ff5c6c" stroke="#fecdd3" stroke-width="1.5"/>`;
+      break;
+    case 'Master':
+      body = `<path d="M11 23L20 20L22 34L13 33L11 23Z" fill="#6b21a8" stroke="#c084fc" stroke-width="1.5"/>
+        <path d="M53 23L44 20L42 34L51 33L53 23Z" fill="#6b21a8" stroke="#c084fc" stroke-width="1.5"/>
+        <path d="M32 10L45 19L42 44L32 55L22 44L19 19L32 10Z" fill="#1a172b" stroke="#c084fc" stroke-width="2.5"/>
+        <polygon points="32,21 40,33 32,46 24,33" fill="#a855f7" stroke="#f3e8ff" stroke-width="1.5"/>
+        <circle cx="32" cy="33" r="3.5" fill="#f3e8ff"/>`;
+      break;
+    default:
+      body = `<path d="M32 10L46 20L43 44L32 55L21 44L18 20L32 10Z" fill="#121e2e" stroke="#5bc0f8" stroke-width="2.5"/>
+        <polygon points="32,18 42,32 32,47 22,32" fill="#0284c7" stroke="#bae6fd" stroke-width="1.5"/>
+        <polygon points="32,18 37,32 32,47 27,32" fill="#7dd3fc" opacity=".65"/>`;
+      break;
+  }
+  return `<svg class="rank-crest" width="${size}" height="${size}" viewBox="0 0 64 64" fill="none" aria-hidden="true">${body}</svg>`;
+}
+
 // ---------- Small visual parts ----------
 export const bar = (v, color = 'var(--c-good)', w = '100%') => `<span class="bar" style="max-width:${w}"><i style="width:${Math.max(0, Math.min(100, v))}%;background:${color}"></i></span>`;
 export const condColor = c => (c >= 75 ? 'var(--c-good)' : c >= 55 ? 'var(--c-warn)' : 'var(--c-bad)');

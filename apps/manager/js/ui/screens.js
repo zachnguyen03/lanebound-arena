@@ -22,7 +22,7 @@ import {
 import { state, go } from './state.js';
 import { playerCards, cardView } from '../cards.js';
 import { cardMini, cardHTML } from './cards.js';
-import { esc, $, on, money, pct, num, crest, sprite, bar, condColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT, newsMeta, fmtNewsBody } from './dom.js';
+import { esc, $, on, money, pct, num, crest, sprite, rankCrest, bar, condColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT, newsMeta, fmtNewsBody } from './dom.js';
 
 const rr = () => state.rerender();
 // Champion portrait: the Watch app's painted 64 px art (apps/watch/public).
@@ -1035,7 +1035,7 @@ export function player(el, [pid]) {
       <div class="kv"><span>Status</span><b>${STATUS_LABEL[statusOf(W, u, p)]}</b></div>` : ''}
     <div class="kv"><span>Personality</span><b>${known ? p.persona.map(pk => PERSONAS[pk].split(':')[0]).join(', ') : 'Unknown'}</b></div>
     <div class="kv"><span>Focus / Prof</span><b>${p.focus ? (ATTR_LABEL[p.focus] ?? CHAMPS[p.focus]?.name) : 'None'} · ${p.professionalism}/20</b></div>
-    ${sqEntry ? `<div class="kv"><span>Solo Queue</span><b>${esc(SOLOQ_SERVERS[sqEntry.region] ?? REGION_INFO[sqEntry.region]?.tag ?? sqEntry.region)} <span class="${sqTierCls(sqEntry.tier)}">${esc(sqEntry.tier)}</span> #${sqEntry.rank} · <span class="num">${sqEntry.lp.toLocaleString()} LP</span>${sqEntry.gp ? ` · <span class="num">${sqEntry.w}-${sqEntry.l} (${Math.round(sqEntry.wr * 100)}%)</span>` : ''}</b></div>` : ''}
+    ${sqEntry ? `<div class="kv"><span>Solo Queue</span><b class="sqq-tier-wrap">${rankCrest(sqEntry.tier, 18)}<span>${esc(SOLOQ_SERVERS[sqEntry.region] ?? REGION_INFO[sqEntry.region]?.tag ?? sqEntry.region)} <span class="${sqTierCls(sqEntry.tier)}">${esc(sqEntry.tier)}</span> #${sqEntry.rank} · <span class="num">${sqEntry.lp.toLocaleString()} LP</span>${sqEntry.gp ? ` · <span class="num">${sqEntry.w}-${sqEntry.l} (${Math.round(sqEntry.wr * 100)}%)</span>` : ''}</span></b></div>` : ''}
     ${sqPockets.length ? `<div class="kv"><span>Pocket picks</span><b>${sqPockets.slice(0, 4).map(x => `${esc(CHAMPS[x.champ]?.name ?? x.champ)} <span class="good num">${Math.round(x.wr * 100)}%</span>`).join(' · ')}</b></div>` : ''}
     ${(p.promises ?? []).length ? `<div class="kv"><span>Promises</span><b>${p.promises.map(x => `${PROMISES[x.kind]}${x.broken ? ' <span class="bad">(broken)</span>' : ''}`).join(' · ')}</b></div>` : ''}
     ${mates.length ? `<div class="kv"><span>Chem (${Math.round(teamChem(u))})</span><span class="dim">${mates.map(id => { const c = Math.round(pairChem(u, p.id, id)); return `${esc(W.players[id].name)} <b class="${c >= 60 ? 'good' : c < 40 ? 'bad' : ''}">${c}</b>`; }).join(' · ')}</span></div>` : ''}
@@ -1234,7 +1234,7 @@ export function soloqScreen(el, args = []) {
       <td class="n num ${r.rank === 1 ? 'gold' : r.rank <= 3 ? 'good' : 'dim'}"><b>${r.rank}</b></td>
       <td><div class="tm">${sprite(p.id, t?.color ?? '#556', 22)} ${pLink(p)} ${t ? `<span class="tag">${esc(t.tag)}</span>` : isUnsignAm ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'}${r.prodigy ? ' <span class="tag sqq-prodigy">🔥 Prodigy</span>' : ''}</div></td>
       <td class="dim small">${ROLE_SHORT[r.role] ?? r.role}</td>
-      <td><span class="sqq-tier ${sqTierCls(r.tier)}">${esc(r.tier)}</span> <b class="num">${r.lp.toLocaleString()}</b> <span class="dim small">LP</span></td>
+      <td><span class="sqq-tier-wrap">${rankCrest(r.tier, 22)}<span class="sqq-tier ${sqTierCls(r.tier)}">${esc(r.tier)}</span> <b class="num">${r.lp.toLocaleString()}</b> <span class="dim small">LP</span></span></td>
       <td class="n num">${r.gp ? `${r.w}-${r.l} <span class="${wrCls}">(${wrPct}%)</span>` : '<span class="dim">0-0</span>'}</td>
       <td class="n num">${streakTxt}</td>
       <td>${champsHtml}</td>
