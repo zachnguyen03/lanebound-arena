@@ -3,11 +3,11 @@
 // on the lineups' effective sim strength, then the score, stat lines and events are drawn around means measured
 // on the full engine, with the career config (milestones on). Calibrate with `npm run manager:refit` (test/refit.mjs) and
 // paste the constants block it prints over the one below.
-import { ROLES, ROLE_WEIGHTS, CHAMPS } from './data.js';
+import { ROLES, ROLE_WEIGHTS, CHAMPS, clamp } from './data.js';
 import { CARD_STATS } from './cards.js';
 import { PASSIVE_STATS } from './coach.js';
 import { compFit, counterState, doctrineOfPlan } from './strategy.js';
-import { runFull, rngFrom, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM, classMeans } from './engine.ts';
+import { runFull, rngFrom, formRoll, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM, classMeans } from './engine.ts';
 
 const KPM = Object.values(RM).reduce((n, m) => n + m.k, 0); // team kills per minute
 // Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-12-03): logit p(blue wins) =
@@ -22,12 +22,23 @@ const ANC_PM = { Top: 0.30, Jungle: 0.04, Mid: 0.04, Carry: 0.03, Support: 0.75 
 /** Net balance-patch buff of a lineup's champions (sum of hp + atk - cd fractions). */
 export const patchValue = (lineup, patch) => lineup.reduce((n, p) => { const m = patch?.[p.champ]; return n + (m ? (m.hp ?? 0) + (m.atk ?? 0) - (m.cd ?? 0) : 0); }, 0);
 
+// Role-weighted sim power for one simulated player (sp from simPlayer).
+function playerPower(sp, role, champ) {
+  const w = ROLE_WEIGHTS[role];
+  const m = clamp((sp.mastery[champ] - 50) * 0.15, -8, 8);
+  let sum = 0, tot = 0;
+  for (const k of SIM_ATTRS) {
+    sum += w[k] * (sp.attrs[k] + (k === 'aim' || k === 'execution' ? m : 0));
+    tot += w[k];
+  }
+  return sum / tot;
+}
+
 // Effective sim strength of a lineup: role-weighted sim attributes (expected form, coach, mastery on Aim/Execution).
 export function strength(t, stakes = 0) {
   return t.lineup.reduce((n, p, i) => {
-    const w = ROLE_WEIGHTS[ROLES[i]], sp = simPlayer(p, 1 + ((p.clutch - 50) / 400) * stakes, t.coach), m = Math.max(-8, Math.min(8, (sp.mastery[p.champ] - 50) * 0.15));
-    const tot = SIM_ATTRS.reduce((s, k) => s + w[k], 0);
-    return n + SIM_ATTRS.reduce((s, k) => s + w[k] * (sp.attrs[k] + (k === 'aim' || k === 'execution' ? m : 0)), 0) / tot;
+    const sp = simPlayer(p, 1 + (((p.clutch ?? 50) - 50) / 400) * stakes, t.coach);
+    return n + playerPower(sp, ROLES[i], p.champ);
   }, 0) / t.lineup.length;
 }
 
@@ -52,12 +63,106 @@ function strategyEdge(mine, theirs) {
   return (4 * (counterDp + fitDp)) / FIT.k;
 }
 
+// Draft/comp structure score: frontline vs dive, enchanter peel + marksman scaling, balanced damage profile.
+function compStructureScore(mine, theirs) {
+  let tanks = 0, fighters = 0, assassins = 0, mages = 0, marksmen = 0, enchanters = 0;
+  for (const p of mine.lineup) {
+    const cls = CHAMPS[p.champ]?.cls;
+    if (cls === 'Tank') tanks++;
+    else if (cls === 'Fighter') fighters++;
+    else if (cls === 'Assassin') assassins++;
+    else if (cls === 'Mage') mages++;
+    else if (cls === 'Marksman') marksmen++;
+    else if (cls === 'Enchanter') enchanters++;
+  }
+  let enemyAssassins = 0;
+  for (const p of theirs.lineup) if (CHAMPS[p.champ]?.cls === 'Assassin') enemyAssassins++;
+
+  let dp = 0;
+  const frontline = tanks + fighters;
+  // Frontline stability & anti-dive protection
+  if (tanks >= 1 || frontline >= 2) dp += 0.012;
+  else if (frontline === 0) dp -= 0.015;
+  if (enemyAssassins >= 1) {
+    if (frontline >= 2 || tanks >= 1) dp += Math.min(0.024, (tanks * 0.014 + fighters * 0.008));
+    else if (frontline === 0) dp -= 0.022;
+  }
+  // Enchanter peel + Marksman scaling synergy
+  if (enchanters >= 1 && marksmen >= 1) {
+    dp += 0.014 + (enemyAssassins >= 1 ? 0.01 : 0);
+  }
+  // Balanced damage profile (both magic and physical threats)
+  const phys = marksmen + fighters + assassins;
+  if (mages >= 1 && phys >= 2) dp += 0.01;
+  else if (mages === 0 || phys === 0) dp -= 0.012;
+  return dp;
+}
+
+export function compEdge(teamA, teamB) {
+  const dp = compStructureScore(teamA, teamB) - compStructureScore(teamB, teamA);
+  return (4 * dp) / FIT.k;
+}
+
+// Communications & coordination score for one side (in strength points).
+function commsScore(team, sps, soloq) {
+  let tw = 0, dec = 0;
+  for (const sp of sps) { tw += sp.attrs.teamwork; dec += sp.attrs.decision; }
+  const n = sps.length || 1;
+  const coord = (tw + dec) / (2 * n);
+  // Coached pro teams extract more value from high teamwork+decision than uncoached SoloQ lobbies.
+  let edge = (coord - 70) * (soloq ? 0.03 : 0.05);
+
+  const c = team.comms;
+  if (c) {
+    if (c.duos) edge += Math.min(2, c.duos) * 1.2;
+    if (typeof c.sharedRegion === 'number') edge += (clamp(c.sharedRegion, 0, 1) - 0.5) * 1.4;
+    else if (c.sharedRegion) edge += 0.7;
+    if (c.leader) edge += 0.7;
+    if (typeof c.bonus === 'number') edge += c.bonus;
+  } else {
+    // Auto-detect Leader persona or shared region if present on lineup players.
+    if (team.lineup.some(p => Array.isArray(p.persona) && p.persona.includes('leader'))) edge += 0.6;
+    const regs = team.lineup.map(p => p.region).filter(Boolean);
+    if (regs.length === team.lineup.length && regs.length > 0) {
+      const counts = {};
+      for (const r of regs) counts[r] = (counts[r] ?? 0) + 1;
+      const top = Math.max(...Object.values(counts));
+      edge += (top / regs.length - 0.5) * 1.0;
+    }
+  }
+  return edge;
+}
+
 export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
   const rng = rngFrom(seed), gauss = () => (rng() + rng() + rng() - 1.5) * 1.41;
+  const soloq = !!opts.soloq;
+  const stakes = soloq ? 0 : (opts.stakes ?? 0);
   const teams = [teamA, teamB];
-  const d = strength(teamA, opts.stakes) - strength(teamB, opts.stakes) + cardEdge(teamA, teamB) - cardEdge(teamB, teamA)
-    + strategyEdge(teamA, teamB)
-    + (FIT.kp / FIT.k) * (patchValue(teamA.lineup, opts.patch) - patchValue(teamB.lineup, opts.patch));
+
+  // Per-player form roll & realized sim attributes.
+  const forms = [[], []], sps = [[], []], powers = [[], []];
+  for (let side = 0; side < 2; side++) {
+    const t = teams[side], coach = soloq ? 10 : (t.coach ?? 10);
+    for (let i = 0; i < t.lineup.length; i++) {
+      const p = t.lineup[i];
+      const fp = p.resilience != null && p.clutch != null ? p : { ...p, resilience: p.resilience ?? 50, clutch: p.clutch ?? 50 };
+      const f = formRoll(fp, rng, stakes);
+      const sp = simPlayer(p, f, coach);
+      forms[side].push(f);
+      sps[side].push(sp);
+      powers[side].push(playerPower(sp, ROLES[i], p.champ));
+    }
+  }
+
+  const strA = powers[0].reduce((a, b) => a + b, 0) / (powers[0].length || 1);
+  const strB = powers[1].reduce((a, b) => a + b, 0) / (powers[1].length || 1);
+  const cardsD = soloq ? 0 : (cardEdge(teamA, teamB) - cardEdge(teamB, teamA));
+  const stratD = strategyEdge(teamA, teamB) * (soloq ? 0.35 : 1);
+  const compD = compEdge(teamA, teamB);
+  const commsD = commsScore(teamA, sps[0], soloq) - commsScore(teamB, sps[1], soloq);
+  const patchD = (FIT.kp / FIT.k) * (patchValue(teamA.lineup, opts.patch) - patchValue(teamB.lineup, opts.patch));
+
+  const d = (strA - strB) + cardsD + stratD + compD + commsD + patchD;
   const winner = rng() < 1 / (1 + Math.exp(-(FIT.c + FIT.k * d))) ? 0 : 1, loser = 1 - winner;
   const clock = rng() < P_CLOCK, score = [];
   // ponytail: the clock game's winning margin is a guess (only the loser's 23.8 was measured).
@@ -66,9 +171,28 @@ export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
   const duration = clock ? CLOCK_S : Math.round(Math.max(60, Math.min(CLOCK_S - 1, (28 + score[loser]) / PTS_PER_S * (1 + gauss() * 0.12))) * 10) / 10, mins = duration / 60;
   const split = score.map((s, side) => { const k = Math.max(0, Math.min(s, Math.round(s * KILL_SHARE[side === winner ? 0 : 1] + gauss() * 2))); return { kills: k, obj: s - k }; });
 
-  const players = teams.flatMap((t, side) => t.lineup.map((p, i) => ({
-    pid: p.id, name: p.name, side, role: ROLES[i], champ: p.champ, level: 0, k: 0, d: 0, a: 0, obj: 0, dmg: 0, taken: 0, heal: 0, share: 0, rating: 0, sp: 0, sd: 0, anc: 0, _p: p,
-  })));
+  // Build per-player performance weights from attributes, mastery, daily form, and direct lane matchup.
+  const players = teams.flatMap((t, side) => t.lineup.map((p, i) => {
+    const sp = sps[side][i], f = forms[side][i];
+    const oppPow = powers[1 - side][i] ?? powers[side][i];
+    const laneEdge = clamp((powers[side][i] - oppPow) / 25, -0.5, 0.5);
+    const mastF = clamp(1 + ((sp.mastery[p.champ] ?? 50) - 50) * 0.0035, 0.85, 1.18);
+    const formF = clamp(f, 0.82, 1.20);
+    const carryF = clamp(1 + (sp.attrs.aim - 70) * 0.008 + (sp.attrs.execution - 70) * 0.007, 0.65, 1.45);
+    const macroF = clamp(1 + (sp.attrs.decision - 70) * 0.008 + (sp.attrs.teamwork - 70) * 0.006, 0.65, 1.40);
+    const assistF = clamp(1 + (sp.attrs.teamwork - 70) * 0.008 + (sp.attrs.decision - 70) * 0.005, 0.70, 1.35);
+    const surviveF = clamp(1.6 - sp.attrs.positioning / 100, 0.55, 1.45);
+    const soloPop = soloq ? clamp(1 + gauss() * 0.18, 0.70, 1.40) : 1;
+    const cm = classMeans(ROLES[i], p.champ);
+    const kW = Math.max(0.05, cm.k * carryF * mastF * formF * (1 + laneEdge * (soloq ? 0.60 : 0.45)) * soloPop);
+    const vW = Math.max(0.15, cm.d * surviveF * (1 - laneEdge * 0.35) * (2 - formF));
+    const aP = clamp((cm.a / (KPM - RM[ROLES[i]].k)) * assistF * (soloq ? 0.90 : 1.0), 0.05, 0.92);
+    return {
+      pid: p.id, name: p.name, side, role: ROLES[i], champ: p.champ, level: 0, k: 0, d: 0, a: 0, obj: 0, dmg: 0, taken: 0, heal: 0, share: 0, rating: 0, sp: 0, sd: 0, anc: 0,
+      _w: { kW, vW, aP, carryF, macroF, mastF, formF, laneEdge, soloPop, sp },
+    };
+  }));
+
   const pick = (list, w) => { const tot = list.reduce((n, x) => n + w(x), 0); let r = rng() * tot; for (const x of list) if ((r -= w(x)) <= 0) return x; return list.at(-1); };
   const at = () => Math.round((2 + rng() * (duration - 4)) * 10) / 10;
   // Score events at random times; the winner's last point ends the game (or lands on the clock).
@@ -77,6 +201,7 @@ export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
   pts.sort((a, b) => a.t - b.t);
   const last = pts.findLastIndex(x => x.side === winner); pts.push(...pts.splice(last, 1)); pts.at(-1).t = duration;
   // Milestones: a shutdown turns the side's next kill point into its bounty; some objective points are sweeps.
+  const sidePlayers = [players.filter(y => y.side === 0), players.filter(y => y.side === 1)];
   const events = [], timeline = [{ t: 0, s: [0, 0] }], s = [0, 0], streak = new Map(), owed = [0, 0], sweeps = [0, 0];
   for (const x of pts) {
     s[x.side]++; timeline.push({ t: x.t, s: [...s] });
@@ -86,9 +211,9 @@ export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
       events.push({ t: x.t, type: sw ? 'sweep' : 'majority', side: x.side }); continue;
     }
     if (owed[x.side]) { owed[x.side]--; continue; }
-    const mine = players.filter(y => y.side === x.side), theirs = players.filter(y => y.side !== x.side);
-    const k = pick(mine, y => classMeans(y.role, y.champ).k), v = pick(theirs, y => classMeans(y.role, y.champ).d * (1.6 - y._p.positioning / 100));
-    const as = mine.filter(y => y !== k && rng() < classMeans(y.role, y.champ).a / (KPM - RM[y.role].k));
+    const mine = sidePlayers[x.side], theirs = sidePlayers[1 - x.side];
+    const k = pick(mine, y => y._w.kW), v = pick(theirs, y => y._w.vW);
+    const as = mine.filter(y => y !== k && rng() < y._w.aP);
     k.k++; v.d++; for (const y of as) y.a++;
     const vs = streak.get(v.pid) ?? 0, ks = (streak.get(k.pid) ?? 0) + 1; streak.set(v.pid, 0); streak.set(k.pid, ks);
     if (ks === 3 || ks === 5) k.sp++;
@@ -99,32 +224,44 @@ export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
   // Point captures.
   const caps = [0, 0];
   for (let i = 0, n = Math.max(1, Math.round(CAPS_PER_MIN * mins * (1 + gauss() * 0.2))); i < n; i++) { const side = rng() < CAP_WIN_SHARE ? winner : loser; caps[side]++; events.push({ t: at(), type: 'capture', side, point: ['north', 'centre', 'south'][Math.floor(rng() * 3)] }); }
-  // Cards that "fired": sampled with their fire rate; timed triggers at their time, the rest anywhere in the game.
-  // A statistical load that did not fire is explicitly logged as expired so card fire/expire rates cover every loadout.
-  teams.forEach((t, side) => { for (const c of t.cards ?? []) {
-    const fired = rng() < cardGain(c, t, teams[1 - side]).p;
-    if (c.passive) continue;
-    if (fired) {
-      const tt = c.trigger.t ?? (c.trigger.on === 'enemy_class' ? 0 : 10 + rng() * (duration - 20));
-      if (tt < duration) events.push({ t: Math.round(tt * 10) / 10, type: 'card', side, id: c.id, pid: c.pid });
-      else events.push({ t: duration, type: 'card_fail', side, id: c.id, pid: c.pid });
-    } else events.push({ t: duration, type: 'card_fail', side, id: c.id, pid: c.pid });
-  } });
+  // Cards that "fired": skipped entirely in SoloQ mode.
+  if (!soloq) {
+    teams.forEach((t, side) => { for (const c of t.cards ?? []) {
+      const fired = rng() < cardGain(c, t, teams[1 - side]).p;
+      if (c.passive) continue;
+      if (fired) {
+        const tt = c.trigger.t ?? (c.trigger.on === 'enemy_class' ? 0 : 10 + rng() * (duration - 20));
+        if (tt < duration) events.push({ t: Math.round(tt * 10) / 10, type: 'card', side, id: c.id, pid: c.pid });
+        else events.push({ t: duration, type: 'card_fail', side, id: c.id, pid: c.pid });
+      } else events.push({ t: duration, type: 'card_fail', side, id: c.id, pid: c.pid });
+    } });
+  }
   events.sort((a, b) => a.t - b.t);
 
   for (const x of players) {
     const m = classMeans(x.role, x.champ), won = x.side === winner ? 1.08 : 0.94;
-    x.dmg = Math.round(Math.max(0, m.dmg * mins * won * (1 + gauss() * 0.2)));
-    x.taken = Math.round(Math.max(0, m.taken * mins * (1 + gauss() * 0.2)));
-    x.heal = Math.round(Math.max(0, m.heal * mins * (1 + gauss() * 0.2)));
-    x.obj = Math.round(Math.max(0, m.obj * mins * won * (1 + gauss() * 0.3)));
-    x.anc = Math.round(Math.max(0, m.anc * mins * won * (1 + gauss() * 0.3)));
-    delete x._p;
+    const { carryF, macroF, mastF, formF, laneEdge, soloPop, sp } = x._w;
+    x.dmg = Math.round(Math.max(0, m.dmg * mins * won * carryF * mastF * formF * (1 + laneEdge * 0.25) * soloPop * (1 + gauss() * 0.16)));
+    x.taken = Math.round(Math.max(0, m.taken * mins * (1 - (sp.attrs.positioning - 70) * 0.003) * (1 - laneEdge * 0.12) * (1 + gauss() * 0.18)));
+    x.heal = Math.round(Math.max(0, m.heal * mins * (1 + (sp.attrs.teamwork - 70) * 0.006 + (sp.attrs.execution - 70) * 0.004) * mastF * (1 + gauss() * 0.18)));
+    x.obj = Math.round(Math.max(0, m.obj * mins * won * macroF * (1 + laneEdge * 0.20) * (1 + gauss() * 0.25)));
+    x.anc = Math.round(Math.max(0, m.anc * mins * won * macroF * (1 + gauss() * 0.25)));
+    delete x._w;
   }
   const mvp = rate(players, winner, duration), at60 = timeline.filter(x => x.t <= 60).at(-1).s;
+  const dA = doctrineOfPlan(teamA.plan), dB = doctrineOfPlan(teamB.plan);
+  const strategy = {
+    start: [dA, dB],
+    end: [dA, dB],
+    compFit: [compFit(teamA.lineup.map(p => p.champ), dA), compFit(teamB.lineup.map(p => p.champ), dB)],
+    counterStart: counterState(dA, dB),
+    counterEnd: counterState(dA, dB),
+    shifts: 0,
+    shouts: 0,
+  };
   return {
     winner, duration, score, split, caps, kills, fbSide: events.find(e => e.type === 'kill')?.side ?? -1, endReason: clock ? 'clock' : 'score',
-    players, mvp, sd60: at60[0] - at60[1], timeline, events, config: null, fast: true, sweeps,
+    players, mvp, sd60: at60[0] - at60[1], timeline, events, config: null, fast: true, sweeps, strategy,
   };
 }
 

@@ -3,11 +3,12 @@
 import { ROLES, clamp, overall } from './data.js';
 import {
   team, userTeam, teamPlayers, allPlayers, mail, payroll, wageCap, valueOf, wageFor,
-  autoStarters, FIRST_TEAM_MAX, ROSTER_MIN, rand, randInt, pick,
+  autoStarters, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, rand, randInt, pick,
 } from './world.js';
 import { isRivalry } from './people.js';
 import { newsTransfer } from './news.js';
 import { transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale } from './finance.js';
+import { topChallengerAmateurs } from './soloq.js';
 
 const fmtMoney = n => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}k`);
 
@@ -156,6 +157,38 @@ export function aiTransfers(W, moneyFn, joinFn, removeFn) {
     newsTransfer(W, target, seller, buyer, fee);
     completed++;
   }
+
+  // Occasional AI club signings of top regional SoloQ Challenger/prodigy amateurs.
+  const amateurHunters = W.teams
+    .filter(t => t.id !== W.userTeamId && t.tier <= 1 && t.cash > 40000 && (t.academy.length < ACADEMY_MAX || t.players.length < FIRST_TEAM_MAX))
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 4);
+  let amateurSigned = 0;
+  for (const t of amateurHunters) {
+    if (amateurSigned >= 2 || Math.random() >= 0.22) continue;
+    const room = Math.max(0, effectiveWageBudget(t) - payroll(W, t));
+    if (room < 10000) continue;
+    const topAm = topChallengerAmateurs(W, t.region, 5);
+    const candRow = topAm.find(row => {
+      if (row.tier !== 'Challenger' && !row.prodigy) return false;
+      const p = W.players[row.pid];
+      return p && !p.retired && p.amateur && !p.teamId && wageFor(p) <= room;
+    });
+    if (!candRow) continue;
+    const p = W.players[candRow.pid];
+    const wage = wageFor(p);
+    const squad = t.academy.length < ACADEMY_MAX && p.age <= 20
+      ? 'academy'
+      : (t.players.length < FIRST_TEAM_MAX ? 'first' : 'academy');
+    p.amateur = false;
+    if (W.soloq?.amateurs) W.soloq.amateurs = W.soloq.amateurs.filter(id => id !== p.id);
+    joinFn(W, t, p, { wage, years: randInt(2, 3), squad });
+    autoStarters(W, t);
+    newsTransfer(W, p, null, t, 0);
+    amateurSigned++;
+    completed++;
+  }
+
   return completed;
 }
 

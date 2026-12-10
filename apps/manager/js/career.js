@@ -22,3 +22,4 @@ export * from './sponsors.js';
 export * from './fans.js';
 export * from './history.js';
 export * from './health.js';
+export * from './soloq.js';

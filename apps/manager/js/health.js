@@ -148,8 +148,11 @@ export function healthWeekly(W, rng = Math.random) {
       const morale = p.morale ?? 60;
       const profFactor = 1.15 - (p.professionalism ?? 10) / 40;
 
-      // 1. Wrist RSI (low condition + heavy mechanics drills)
-      const wristChance = cond < 62 ? (0.015 + Math.max(0, heavyDrills - 2) * 0.012 + (62 - cond) * 0.0012) * profFactor : 0.002 * profFactor;
+      // 1. Wrist RSI (low condition + heavy mechanics drills; SoloQ policy scales user club risk)
+      const soloqMult = isUser
+        ? (W.soloq?.policy === 'grind' ? 1.35 : W.soloq?.policy === 'light' ? 0.75 : 1)
+        : 1;
+      const wristChance = (cond < 62 ? (0.015 + Math.max(0, heavyDrills - 2) * 0.012 + (62 - cond) * 0.0012) * profFactor : 0.002 * profFactor) * soloqMult;
       if (rng() < wristChance) {
         const h = applyHealthStatus(W, p, 'wrist_strain');
         if (isUser) {

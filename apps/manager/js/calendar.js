@@ -20,6 +20,7 @@ import { moraleAfterGame } from './morale.js';
 import { fansAfterGame } from './fans.js';
 import { historyAfterGame, historyTrophy, hasRetiredJersey } from './history.js';
 import { healthDaily, healthAttrPenalty } from './health.js';
+import { soloqDaily, offseasonSoloQ } from './soloq.js';
 
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
@@ -491,6 +492,9 @@ export function endDay(W) {
   const dow = weekday(W.year, W.day);
   for (const t of W.teams) dailyCondition(W, t, dow);
   healthDaily(W);
+  const playingTodayTeamIds = new Set();
+  for (const s of todaySeries(W)) { playingTodayTeamIds.add(s.a); playingTodayTeamIds.add(s.b); }
+  soloqDaily(W, playingTodayTeamIds);
   scoutingTick(W); expireOffers(W);
   W.day++;
   if (W.day >= daysInYear(W.year)) { W.year++; W.day = 0; newSeason(W); }
@@ -555,6 +559,7 @@ function rollover(W) {
   for (const t of W.teams) pruneChem(t);
   const moves = applyPromotion(W);
   const people = offseasonPlayers(W);
+  offseasonSoloQ(W);
   resetSeasonBudgets(W);
   aiMarket(W, true);
   for (const t of W.teams) fillAndStart(W, t);

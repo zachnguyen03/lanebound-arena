@@ -1,0 +1,358 @@
+// Run: npx tsx apps/manager/test/soloq.test.mjs
+import assert from 'node:assert/strict';
+import { performance } from 'node:perf_hooks';
+import { REGIONS, REGION_INFO, ROLES } from '../js/data.js';
+import { createWorld, team, wageFor, ACADEMY_MAX } from '../js/world.js';
+import { applyHealthStatus, healthWeekly } from '../js/health.js';
+import { endDay, newSeason } from '../js/calendar.js';
+import { offerTerms } from '../js/club.js';
+import { scoutReport } from '../js/scrims.js';
+import { fastMatch } from '../js/fastsim.js';
+import { game } from './fit.mjs';
+import {
+  ensureSoloQ,
+  soloqDaily,
+  offseasonSoloQ,
+  soloqLeaderboard,
+  soloqPlayerEntry,
+  soloqRecentMatches,
+  pocketPicksOf,
+  setSoloqPolicy,
+  soloqTier,
+  SOLOQ_POLICIES,
+  topChallengerAmateurs,
+} from '../js/soloq.js';
+
+// 1. Upgraded fastsim tests
+{
+  // 1a. Higher-ability player gets higher kill share and damage than low-ability player.
+  const makeP = (id, champ, lvl, prof = 0.95) => ({
+    id, name: id, champ, prof, morale: 70,
+    aim: lvl, reflexes: lvl, execution: lvl, decision: lvl, positioning: lvl, teamwork: lvl,
+    aggression: 55, resilience: 60, clutch: 55,
+  });
+  // Put an 88-rated Mid on Team A alongside a 40-rated Carry, vs 60-rated opponents.
+  const teamA = {
+    name: 'A', coach: 10,
+    lineup: [
+      makeP('a0', 'rhedan', 60),
+      makeP('a1', 'corvan', 60),
+      makeP('a2', 'helvar', 88, 1.12),
+      makeP('a3', 'huntress', 40, 0.65),
+      makeP('a4', 'ysol', 60),
+    ],
+  };
+  const teamB = {
+    name: 'B', coach: 10,
+    lineup: [
+      makeP('b0', 'brannoch', 60),
+      makeP('b1', 'torun', 60),
+      makeP('b2', 'calder', 60),
+      makeP('b3', 'maelis', 60),
+      makeP('b4', 'wenna', 60),
+    ],
+  };
+  let starKills = 0, weakKills = 0, starDmg = 0, weakDmg = 0;
+  const N = 120;
+  for (let i = 1; i <= N; i++) {
+    const s = fastMatch(teamA, teamB, i, { soloq: true });
+    const star = s.players.find(p => p.pid === 'a2');
+    const weak = s.players.find(p => p.pid === 'a3');
+    starKills += star.k; weakKills += weak.k;
+    starDmg += star.dmg; weakDmg += weak.dmg;
+  }
+  assert.ok(starKills > weakKills * 1.4, `star player should get much higher kills (${starKills} vs ${weakKills})`);
+  assert.ok(starDmg > weakDmg * 1.25, `star player should deal much higher dmg (${starDmg} vs ${weakDmg})`);
+
+  // 1b. soloq mode strips Tactic Cards (no win-rate boost & no card events).
+  const strongCard = [
+    { id: 'passive:fit', owner: 'mid', trigger: { on: 'time', t: 1e9 }, effects: [], upfront: [{ stat: 'dmg', v: 0.08, target: 'team' }], passive: true },
+    { id: 'first-blood', owner: 'mid', rarity: 'epic', pid: 'a2', trigger: { on: 'time', t: 30 }, effects: [] },
+  ];
+  const [ga, gb] = game(0, 777);
+  const sumSoloq = fastMatch({ ...ga, cards: strongCard }, gb, 42, { soloq: true });
+  const sumPlain = fastMatch(ga, gb, 42, { soloq: true });
+  assert.equal(sumSoloq.winner, sumPlain.winner, 'soloq mode should produce identical outcome when only cards differ');
+  assert.equal(sumSoloq.events.filter(e => e.type === 'card' || e.type === 'card_fail').length, 0, 'soloq mode must emit no card events');
+
+  // 1c. Comms / duo queue edge raises win rate vs identical teams without comms.
+  let plainWins = 0, duoWins = 0;
+  for (let i = 1; i <= 400; i++) {
+    const [a, b] = game(0, 8000 + i);
+    if (fastMatch(a, b, i, { soloq: true }).winner === 0) plainWins++;
+    if (fastMatch(
+      { ...a, comms: { duos: 2, sharedRegion: 1, leader: true } },
+      { ...b, comms: { duos: 0, sharedRegion: 0.2, leader: false } },
+      i,
+      { soloq: true },
+    ).winner === 0) duoWins++;
+  }
+  assert.ok(duoWins > plainWins + 15, `comms/duo edge should clearly raise win rate (${duoWins} vs ${plainWins} / 400)`);
+
+  // 1d. Speed check: <0.2ms/match.
+  const t0 = performance.now();
+  for (let i = 1; i <= 500; i++) fastMatch(teamA, teamB, i, { soloq: true });
+  const msPerMatch = (performance.now() - t0) / 500;
+  console.log(`fastMatch speed: ${msPerMatch.toFixed(4)} ms/match`);
+  assert.ok(msPerMatch < 0.2, `fastMatch too slow: ${msPerMatch.toFixed(4)} ms/match`);
+}
+
+// 2. Tier helper checks
+{
+  assert.equal(soloqTier(999, 50), 'Diamond');
+  assert.equal(soloqTier(1000, 50), 'Master');
+  assert.equal(soloqTier(1399, 50), 'Master');
+  assert.equal(soloqTier(1400, 50), 'Grandmaster');
+  assert.equal(soloqTier(1799, 10), 'Grandmaster');
+  assert.equal(soloqTier(1850, 31), 'Grandmaster');
+  assert.equal(soloqTier(1850, 30), 'Challenger');
+  assert.equal(soloqTier(2000, 1), 'Challenger');
+}
+
+// 3. ensureSoloQ seeding & idempotence
+const W = createWorld();
+W.userTeamId = W.teams.find(t => t.region === 'Eastern Crown' && t.tier === 0).id;
+const sq = ensureSoloQ(W);
+
+for (const r of REGIONS) {
+  assert.ok(sq.ladders[r], `ladder exists for ${r}`);
+  assert.ok(Array.isArray(sq.matches[r]), `matches ring exists for ${r}`);
+  const regAmateurs = sq.amateurs.map(id => W.players[id]).filter(p => p.region === r);
+  assert.equal(regAmateurs.length, 30, `30 amateurs seeded in ${r} (got ${regAmateurs.length})`);
+  for (const p of regAmateurs) {
+    assert.equal(p.amateur, true);
+    assert.equal(p.teamId, null);
+    assert.ok(p.age >= 15 && p.age <= 20, `amateur age 15..20 (got ${p.age})`);
+    assert.ok(!W.freeAgents.includes(p.id), 'amateurs must NOT be in W.freeAgents');
+  }
+}
+const countBefore = sq.amateurs.length;
+ensureSoloQ(W);
+assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent');
+
+// 4. Health unavailability checks & daily volume + performance
+{
+  const uTeam = team(W, W.userTeamId);
+  const injuredPlayer = W.players[uTeam.starters[0]];
+  const visaPlayer = W.players[uTeam.starters[1]];
+  const healthyStarter = W.players[uTeam.starters[2]];
+
+  applyHealthStatus(W, injuredPlayer, 'wrist_strain', 10);
+  applyHealthStatus(W, visaPlayer, 'visa_delay', 10);
+
+  // Pick another Tier 0 team as playing today so its pros play 0-1 games.
+  const playingTeam = W.teams.find(t => t.region === 'Eastern Crown' && t.tier === 0 && t.id !== W.userTeamId);
+  const playingStarter = W.players[playingTeam.starters[0]];
+  const playingToday = new Set([playingTeam.id]);
+
+  // Snapshot prof before
+  const profBefore = { ...healthyStarter.prof };
+
+  const t0 = performance.now();
+  const res = soloqDaily(W, playingToday);
+  const elapsed = performance.now() - t0;
+  console.log(`soloqDaily: ${res.matchesPlayed} matches in ${elapsed.toFixed(1)} ms`);
+  assert.ok(elapsed < 500, `soloqDaily took ${elapsed.toFixed(1)}ms (>500ms budget)`);
+  assert.ok(res.matchesPlayed > 100, `expected >100 daily matches across 5 regions (got ${res.matchesPlayed})`);
+
+  // Injured player (wrist_strain) must NOT have played.
+  const injuredEntry = soloqPlayerEntry(W, injuredPlayer.id);
+  assert.equal(injuredEntry.gp, 0, 'wrist_strain player must skip SoloQ');
+
+  // Visa-delayed player CAN still grind SoloQ (3-4 games on rest day).
+  const visaEntry = soloqPlayerEntry(W, visaPlayer.id);
+  assert.ok(visaEntry.gp >= 2 && visaEntry.gp <= 4, `visa_delay player should still play SoloQ (got ${visaEntry.gp})`);
+
+  // Healthy rest-day pro plays ~3-4 games; match-day pro plays 0-1 game.
+  const restEntry = soloqPlayerEntry(W, healthyStarter.id);
+  const matchDayEntry = soloqPlayerEntry(W, playingStarter.id);
+  assert.ok(restEntry.gp >= 2 && restEntry.gp <= 4, `rest-day pro games (got ${restEntry.gp})`);
+  assert.ok(matchDayEntry.gp <= 1, `match-day pro games should be 0-1 (got ${matchDayEntry.gp})`);
+
+  // Amateurs average ~6-7 games/day.
+  const amateurGps = sq.amateurs.map(id => soloqPlayerEntry(W, id).gp);
+  const avgAmateurGp = amateurGps.reduce((a, b) => a + b, 0) / amateurGps.length;
+  console.log(`avg amateur games/day: ${avgAmateurGp.toFixed(2)}`);
+  assert.ok(avgAmateurGp >= 4.5 && avgAmateurGp <= 7.0, `amateurs should play ~6-7 games/day (avg ${avgAmateurGp.toFixed(2)})`);
+
+  // Champion mastery increased on played champs.
+  const profIncreased = Object.keys(healthyStarter.prof).some(c => healthyStarter.prof[c] > (profBefore[c] ?? 0));
+  assert.ok(profIncreased, 'SoloQ should increase champion mastery');
+
+  // Ring buffer capped at 40 per region.
+  for (const r of REGIONS) {
+    const rec = soloqRecentMatches(W, r, 100);
+    assert.ok(rec.length > 0 && rec.length <= 40, `ring buffer in ${r} should be 1..40 (got ${rec.length})`);
+    assert.equal(rec[0].players.length, 10, 'compact match summary has 10 players');
+  }
+
+  // Clear health statuses for subsequent policy tests.
+  delete injuredPlayer.health;
+  delete visaPlayer.health;
+}
+
+// 5. Policy checks: light vs grind
+{
+  const uTeam = team(W, W.userTeamId);
+  const starter = W.players[uTeam.starters[0]];
+  assert.ok(SOLOQ_POLICIES.light && SOLOQ_POLICIES.standard && SOLOQ_POLICIES.grind);
+
+  setSoloqPolicy(W, 'light');
+  assert.equal(W.soloq.policy, 'light');
+  const gpBeforeLight = soloqPlayerEntry(W, starter.id).gp;
+  soloqDaily(W, new Set());
+  const lightDelta = soloqPlayerEntry(W, starter.id).gp - gpBeforeLight;
+  assert.ok(lightDelta <= 2, `light policy should cap pro games to <=2 (got ${lightDelta})`);
+
+  setSoloqPolicy(W, 'grind');
+  assert.equal(W.soloq.policy, 'grind');
+  starter.condition = 90;
+  const gpBeforeGrind = soloqPlayerEntry(W, starter.id).gp;
+  soloqDaily(W, new Set());
+  const grindDelta = soloqPlayerEntry(W, starter.id).gp - gpBeforeGrind;
+  assert.ok(grindDelta >= 4 && grindDelta <= 6, `grind policy should give ~5-6 pro games (got ${grindDelta})`);
+  assert.equal(starter.condition, 88, 'grind policy should cost -2 condition/day');
+
+  setSoloqPolicy(W, 'standard');
+}
+
+// 6. pocketPicksOf, soloqLeaderboard, topChallengerAmateurs
+{
+  const uTeam = team(W, W.userTeamId);
+  const pid = uTeam.starters[0];
+  const entry = W.soloq.ladders[uTeam.region][pid];
+  entry.champStats = {
+    helvar: { gp: 10, w: 7 },  // 70% over 10 -> pocket pick
+    calder: { gp: 4, w: 4 },   // <5 games -> excluded
+    mirren: { gp: 8, w: 4 },   // 50% -> excluded
+    kerrig: { gp: 5, w: 3 },   // 60% over 5 -> pocket pick
+  };
+  const pockets = pocketPicksOf(W, pid);
+  assert.deepEqual(pockets.map(x => x.champ), ['helvar', 'kerrig'], 'pocketPicksOf returns >=5 gp & >=60% WR sorted');
+
+  const lb = soloqLeaderboard(W, 'Eastern Crown', { limit: 15 });
+  assert.equal(lb.length, 15);
+  assert.equal(lb[0].rank, 1);
+  assert.ok(lb[0].lp >= lb[1].lp);
+
+  const topAm = topChallengerAmateurs(W, 'Eastern Crown', 5);
+  assert.equal(topAm.length, 5);
+  assert.ok(topAm.every(a => a.amateur && !a.teamId));
+}
+
+// 7. offseasonSoloQ: Rank 1 award, soft LP reset, amateur cycling
+{
+  // Age 3 amateurs in Eastern Crown to 22 so they cycle out.
+  const ecAmateurs = W.soloq.amateurs.map(id => W.players[id]).filter(p => p.region === 'Eastern Crown');
+  const agedOut = ecAmateurs.slice(0, 3);
+  for (const p of agedOut) p.age = 22;
+
+  // Record pre-reset Rank 1 in Eastern Crown and a high-LP player.
+  const topBefore = soloqLeaderboard(W, 'Eastern Crown', { limit: 1 })[0];
+  const lpBefore = topBefore.lp;
+
+  const off = offseasonSoloQ(W);
+  assert.equal(off.awards.length, 5, 'Rank 1 award granted in all 5 regions');
+  const topPlayer = W.players[topBefore.pid];
+  const expectedTitle = `${REGION_INFO['Eastern Crown'].league} SoloQ Rank 1 ${W.year}`;
+  assert.ok(topPlayer.awards.includes(expectedTitle), `Rank 1 player should receive "${expectedTitle}"`);
+
+  // Soft LP reset toward 1200 & gp reset to 0.
+  const afterEntry = soloqPlayerEntry(W, topBefore.pid);
+  assert.equal(afterEntry.gp, 0, 'gp reset to 0 after offseason');
+  const expectedLp = Math.round(Math.max(400, Math.min(1600, 1200 + (lpBefore - 1200) * 0.5)));
+  assert.equal(afterEntry.lp, expectedLp, `LP soft-reset toward 1200 (${lpBefore} -> ${afterEntry.lp})`);
+
+  // Aged-out amateurs retired and replaced with 15-17yo prospects to maintain 30/region.
+  for (const p of agedOut) {
+    assert.equal(p.retired, true, '22yo unsigned amateur should be retired');
+    assert.ok(!W.soloq.amateurs.includes(p.id), 'retired amateur removed from W.soloq.amateurs');
+  }
+  assert.ok(off.newAmateurs.length >= 3, 'fresh prospects generated');
+  for (const id of off.newAmateurs) {
+    const np = W.players[id];
+    assert.ok(np.age >= 15 && np.age <= 17, `fresh prospect age 15..17 (got ${np.age})`);
+  }
+  const ecAfter = W.soloq.amateurs.map(id => W.players[id]).filter(p => p.region === 'Eastern Crown');
+  assert.equal(ecAfter.length, 30, 'Eastern Crown maintains 30 amateurs after offseason');
+}
+
+// 8. Integration checks: endDay, scoutReport pocketPicks, grind wrist RSI risk, amateur signing
+{
+  const W2 = createWorld();
+  const uTeam = W2.teams.find(t => t.region === 'Eastern Crown' && t.tier === 0);
+  W2.userTeamId = uTeam.id;
+  newSeason(W2);
+
+  // 8a. endDay(W2) advances SoloQ
+  ensureSoloQ(W2);
+  const starter0 = W2.players[uTeam.starters[0]];
+  const gpBefore = soloqPlayerEntry(W2, starter0.id).gp;
+  const matchesBefore = soloqRecentMatches(W2, uTeam.region, 40).length;
+  endDay(W2);
+  const gpAfter = soloqPlayerEntry(W2, starter0.id).gp;
+  const matchesAfter = soloqRecentMatches(W2, uTeam.region, 40).length;
+  assert.ok(matchesAfter > matchesBefore, `endDay should advance SoloQ matches (${matchesBefore} -> ${matchesAfter})`);
+  assert.ok(gpAfter > gpBefore, `endDay should advance starter SoloQ games (${gpBefore} -> ${gpAfter})`);
+
+  // 8b. scoutReport includes pocketPicks for opponent starters
+  const opp = W2.teams.find(t => t.region === 'Eastern Crown' && t.tier === 0 && t.id !== uTeam.id);
+  const oppMidId = opp.starters[2];
+  W2.soloq.ladders[opp.region][oppMidId].champStats = {
+    helvar: { gp: 8, w: 6 }, // 75% WR -> pocket pick
+    calder: { gp: 6, w: 2 }, // 33% WR -> excluded
+  };
+  const rep = scoutReport(W2, opp);
+  assert.ok(Array.isArray(rep.players[2].pocketPicks), 'scoutReport starter should have pocketPicks array');
+  assert.deepEqual(rep.players[2].pocketPicks.map(x => x.champ), ['helvar'], 'scoutReport should include opponent starter pocketPicks');
+
+  // 8c. policy === 'grind' increases wrist RSI risk vs standard/light
+  // Set starter0 to low condition and heavy drills so wristChance is clearly bounded.
+  uTeam.training.plan = ['mechanics', 'mechanics', 'mechanics', 'mechanics', 'vod', 'vod', 'vod', 'vod', 'rest', 'rest'];
+  for (const id of uTeam.players) {
+    const p = W2.players[id];
+    delete p.health;
+    p.condition = 55;
+    p.professionalism = 10;
+  }
+  // Base wristChance for cond=55, heavyDrills=4, prof=10:
+  // profFactor = 1.15 - 10/40 = 0.9
+  // base = (0.015 + 2*0.012 + 7*0.0012) * 0.9 = 0.0474 * 0.9 = 0.04266
+  // standard = 0.04266, grind = 0.057591, light = 0.031995
+  // Pick a deterministic rng returning 0.05: triggers under grind (0.05 < 0.0576), does NOT trigger under standard (0.05 >= 0.0427) or light (0.05 >= 0.032).
+  setSoloqPolicy(W2, 'standard');
+  healthWeekly(W2, () => 0.05);
+  assert.equal(uTeam.players.some(id => W2.players[id].health?.id === 'wrist_strain'), false, 'standard policy should not trigger wrist RSI at rng=0.05');
+
+  setSoloqPolicy(W2, 'light');
+  healthWeekly(W2, () => 0.035);
+  assert.equal(uTeam.players.some(id => W2.players[id].health?.id === 'wrist_strain'), false, 'light policy should lower wrist RSI risk below standard');
+
+  setSoloqPolicy(W2, 'grind');
+  healthWeekly(W2, () => 0.05);
+  assert.equal(uTeam.players.some(id => W2.players[id].health?.id === 'wrist_strain'), true, 'grind policy should raise wrist RSI risk (1.35x)');
+  for (const id of uTeam.players) delete W2.players[id].health;
+  setSoloqPolicy(W2, 'standard');
+
+  // 8d. Signing an amateur via offerTerms clears p.amateur, removes from W.soloq.amateurs, and places in academy if age <= 20
+  const amateurId = W2.soloq.amateurs.find(id => W2.players[id]?.age <= 20);
+  const am = W2.players[amateurId];
+  assert.ok(am && am.amateur && !am.teamId, 'selected unsigned amateur <= 20');
+  // Ensure user club has room and cash
+  uTeam.cash = Math.max(uTeam.cash, 500000);
+  if (uTeam.academy.length >= ACADEMY_MAX) {
+    const dropId = uTeam.academy.pop();
+    W2.players[dropId].teamId = null;
+    W2.players[dropId].squad = null;
+  }
+  const offerWage = Math.max(15000, Math.round(wageFor(am) * 1.4 / 500) * 500);
+  const signRes = offerTerms(W2, am.id, { wage: offerWage, years: 2, bonus: 0, promises: [] });
+  assert.equal(signRes.ok, true, `amateur signing should succeed (got: ${signRes.msg})`);
+  assert.equal(am.amateur, false, 'signed amateur should have p.amateur = false');
+  assert.equal(am.teamId, uTeam.id, 'signed amateur should belong to user team');
+  assert.equal(am.squad, 'academy', 'amateur aged <= 20 should be placed in academy when space exists');
+  assert.ok(uTeam.academy.includes(am.id), 'amateur id should be in uTeam.academy');
+  assert.ok(!W2.soloq.amateurs.includes(am.id), 'signed amateur should be removed from W.soloq.amateurs');
+}
+
+console.log('soloq.test.mjs ok');

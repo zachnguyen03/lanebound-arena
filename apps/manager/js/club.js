@@ -172,9 +172,14 @@ export function releasePlayer(W, pid) {
   return null;
 }
 function join(W, t, p, { wage = wageFor(p), years = 2, squad } = {}) {
+  const wasAmateur = !!p.amateur;
   W.freeAgents = W.freeAgents.filter(id => id !== p.id);
+  if (p.amateur) p.amateur = false;
+  if (W.soloq?.amateurs) W.soloq.amateurs = W.soloq.amateurs.filter(id => id !== p.id);
   p.teamId = t.id; p.wage = wage; p.contractEnd = W.year + years - 1; p.morale = 72; p.listed = false;
-  p.squad = squad ?? (t.players.length < FIRST_TEAM_MAX ? 'first' : 'academy');
+  p.squad = squad ?? (wasAmateur && p.age <= 20 && t.academy.length < ACADEMY_MAX
+    ? 'academy'
+    : (t.players.length < FIRST_TEAM_MAX ? 'first' : 'academy'));
   (p.squad === 'first' ? t.players : t.academy).push(p.id);
   ensurePeople(W, p); chemJoin(W, t, p);
 }
@@ -488,7 +493,7 @@ export function offseasonPlayers(W) {
     if (p.retired) continue;
     p.age++;
     const ov = overall(p);
-    const retire = p.age >= 36 || (p.age >= 30 && Math.random() < (p.age - 29) * 0.18) || (!p.teamId && p.age > 25 && ov < 38);
+    const retire = p.age >= 36 || (p.age >= 30 && Math.random() < (p.age - 29) * 0.18) || (!p.teamId && !p.amateur && p.age > 25 && ov < 38);
     if (retire) { if (p.teamId === u?.id) retired.push(p.name); retirePlayer(W, p); continue; }
     if (p.teamId && p.contractEnd < W.year + 1) {
       const t = team(W, p.teamId);

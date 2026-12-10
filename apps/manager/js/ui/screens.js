@@ -17,6 +17,7 @@ import {
   recruitmentRecommendations, recruitmentOf, saveBrief, deleteBrief, setAutoScout, MAX_BRIEFS, MAX_AUTO_SCOUTS,
   ensureClubHistory, clubLegends, clubRecords, retireJersey, LEGEND_MIN_GAMES,
   healthBadge, activeHealthIssues,
+  SOLOQ_POLICIES, ensureSoloQ, setSoloqPolicy, soloqLeaderboard, soloqPlayerEntry, soloqRecentMatches, pocketPicksOf,
 } from '../career.js';
 import { state, go } from './state.js';
 import { playerCards, cardView } from '../cards.js';
@@ -979,8 +980,12 @@ export function player(el, [pid]) {
 
   // Hero status pills
   const hb = healthBadge(p);
+  const sqEntry = !p.retired ? soloqPlayerEntry(W, p.id) : null;
+  const sqPockets = !p.retired ? pocketPicksOf(W, p.id) : [];
   const pills = [
     `<span class="pill">${roleTag}</span>`,
+    p.amateur && !t ? '<span class="pill hi">SoloQ Amateur</span>' : '',
+    sqEntry?.prodigy ? '<span class="tag sqq-prodigy">🔥 Prodigy</span>' : '',
     hb ? `<span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : '',
     p.listed ? '<span class="pill">Listed</span>' : '',
     p.sig ? '<span class="pill hi">Signature</span>' : '',
@@ -1030,6 +1035,8 @@ export function player(el, [pid]) {
       <div class="kv"><span>Status</span><b>${STATUS_LABEL[statusOf(W, u, p)]}</b></div>` : ''}
     <div class="kv"><span>Personality</span><b>${known ? p.persona.map(pk => PERSONAS[pk].split(':')[0]).join(', ') : 'Unknown'}</b></div>
     <div class="kv"><span>Focus / Prof</span><b>${p.focus ? (ATTR_LABEL[p.focus] ?? CHAMPS[p.focus]?.name) : 'None'} · ${p.professionalism}/20</b></div>
+    ${sqEntry ? `<div class="kv"><span>Solo Queue</span><b>${esc(SOLOQ_SERVERS[sqEntry.region] ?? REGION_INFO[sqEntry.region]?.tag ?? sqEntry.region)} <span class="${sqTierCls(sqEntry.tier)}">${esc(sqEntry.tier)}</span> #${sqEntry.rank} · <span class="num">${sqEntry.lp.toLocaleString()} LP</span>${sqEntry.gp ? ` · <span class="num">${sqEntry.w}-${sqEntry.l} (${Math.round(sqEntry.wr * 100)}%)</span>` : ''}</b></div>` : ''}
+    ${sqPockets.length ? `<div class="kv"><span>Pocket picks</span><b>${sqPockets.slice(0, 4).map(x => `${esc(CHAMPS[x.champ]?.name ?? x.champ)} <span class="good num">${Math.round(x.wr * 100)}%</span>`).join(' · ')}</b></div>` : ''}
     ${(p.promises ?? []).length ? `<div class="kv"><span>Promises</span><b>${p.promises.map(x => `${PROMISES[x.kind]}${x.broken ? ' <span class="bad">(broken)</span>' : ''}`).join(' · ')}</b></div>` : ''}
     ${mates.length ? `<div class="kv"><span>Chem (${Math.round(teamChem(u))})</span><span class="dim">${mates.map(id => { const c = Math.round(pairChem(u, p.id, id)); return `${esc(W.players[id].name)} <b class="${c >= 60 ? 'good' : c < 40 ? 'bad' : ''}">${c}</b>`; }).join(' · ')}</span></div>` : ''}
     ${ag ? `<div class="kv"><span>Agent</span><b>${esc(ag.name)} <span class="dim small">(${agentLabel(agRel)}${agentClosed(W, u, ag.id) ? ' · closed' : ''})</span></b></div>` : ''}
@@ -1132,4 +1139,239 @@ export function teamView(el, [tid]) {
       ${teamPlayers(W, t).filter(p => !t.starters.includes(p.id)).map(p => `<tr><td class="dim">Sub</td><td>${pLink(p)}</td><td class="n">${p.age}</td><td class="n">${knowledge(W, p).exact ? overall(p) : '?'}</td><td>${p.contractEnd}</td></tr>`).join('')}</tbody></table></section>
     ${clubHistoryCard(W, t, t.id === W.userTeamId)}</div>`;
   if (t.id === W.userTeamId) wireRetireJersey(el, W, t);
+}
+
+// ================= Solo Queue =================
+const SOLOQ_SERVERS = {
+  'Eastern Crown': 'KR',
+  'Jade Delta': 'CN',
+  'Westmark': 'EUW',
+  'Frontier': 'NA',
+  'Sunward': 'APAC',
+};
+const SOLOQ_ROLE_LABELS = [['', 'All'], ['Top', 'Top'], ['Jungle', 'Jng'], ['Mid', 'Mid'], ['Carry', 'ADC'], ['Support', 'Sup']];
+const sqTierCls = tier => (tier === 'Challenger' ? 'sqq-tier-chall' : tier === 'Grandmaster' ? 'sqq-tier-gm' : tier === 'Master' ? 'sqq-tier-master' : 'sqq-tier-dia');
+const fmtSqDur = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const sqState = { region: null, pool: 'all', role: '', q: '', selMatch: null };
+
+export function soloqScreen(el, args = []) {
+  const W = state.W, u = userTeam(W);
+  const sq = ensureSoloQ(W);
+  const argReg = args[0] ? decodeURIComponent(args[0]) : null;
+  if (argReg && REGIONS.includes(argReg)) sqState.region = argReg;
+  if (!sqState.region || !REGIONS.includes(sqState.region)) sqState.region = u?.region ?? REGIONS[0];
+  const region = sqState.region;
+  const server = SOLOQ_SERVERS[region] ?? REGION_INFO[region]?.tag ?? region;
+
+  const allRows = soloqLeaderboard(W, region);
+  const q = sqState.q.trim().toLowerCase();
+  const filtered = allRows.filter(r => {
+    if (sqState.pool === 'pros' && !r.teamId) return false;
+    if (sqState.pool === 'amateurs' && !(r.amateur && !r.teamId)) return false;
+    if (sqState.pool === 'squad' && r.teamId !== u?.id) return false;
+    if (sqState.pool === 'prodigies' && !r.prodigy) return false;
+    if (sqState.role && r.role !== sqState.role) return false;
+    if (q && !`${r.name} ${r.teamTag}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const challCount = allRows.filter(r => r.tier === 'Challenger').length;
+  const prodigyCount = allRows.filter(r => r.prodigy).length;
+  const matches = soloqRecentMatches(W, region, 25);
+  const selMatch = matches.find(m => m.id === sqState.selMatch) ?? matches[0] ?? null;
+  if (selMatch) sqState.selMatch = selMatch.id;
+
+  const pol = SOLOQ_POLICIES[sq.policy] ?? SOLOQ_POLICIES.standard;
+  const polTooltip = 'Light: halves pro SoloQ volume to protect condition & reduce wrist RSI risk. Standard: balanced daily routine. Grind: +2 games/day for faster champion mastery & LP climb (−2 condition/day & higher wrist RSI risk).';
+
+  const regionPills = REGIONS.map(r => {
+    const srv = SOLOQ_SERVERS[r] ?? REGION_INFO[r]?.tag ?? r;
+    const isBoot = sq.bootcampRegion === r;
+    return `<button class="chip ${r === region ? 'on' : ''}" data-sqreg="${esc(r)}">${esc(REGION_INFO[r].league)} · ${srv}${isBoot ? ' <span class="gold" title="Super Server bootcamp active">⚡</span>' : ''}</button>`;
+  }).join('');
+
+  const poolChips = [
+    ['all', 'All'],
+    ['pros', 'Pros'],
+    ['amateurs', 'Amateurs'],
+    ['squad', 'My Squad'],
+    ['prodigies', 'Prodigies'],
+  ].map(([k, l]) => `<button class="chip ${sqState.pool === k ? 'on' : ''}" data-sqpool="${k}">${l}</button>`).join('');
+
+  const roleChips = SOLOQ_ROLE_LABELS.map(([k, l]) => `<button class="chip ${sqState.role === k ? 'on' : ''}" data-sqrole="${k}">${l}</button>`).join('');
+
+  const lbRows = filtered.slice(0, 200).map(r => {
+    const p = W.players[r.pid];
+    if (!p) return '';
+    const t = r.teamId ? team(W, r.teamId) : null;
+    const isMine = r.teamId && r.teamId === u?.id;
+    const isUnsignAm = r.amateur && !r.teamId;
+    const k = knowledge(W, p);
+    const sc = W.scouting[p.id];
+    const starred = W.shortlist.includes(p.id);
+    const wrPct = r.gp ? Math.round(r.wr * 100) : 0;
+    const wrCls = !r.gp ? 'dim' : wrPct >= 58 ? 'good' : (wrPct <= 45 && r.gp >= 5 ? 'bad' : '');
+    const streakTxt = !r.streak ? '<span class="dim">—</span>'
+      : r.streak > 0 ? `<span class="${r.streak >= 3 ? 'good' : 'dim'}">${r.streak}W</span>`
+      : `<span class="${r.streak <= -3 ? 'bad' : 'dim'}">${Math.abs(r.streak)}L</span>`;
+    const champsHtml = r.topChamps.length
+      ? `<div class="sqq-champs">${r.topChamps.map(c => `<span title="${esc(`${CHAMPS[c.champ]?.name ?? c.champ}: ${c.w}W-${c.gp - c.w}L (${Math.round(c.wr * 100)}%)`)}">${champSprite(c.champ, 20)}</span>`).join('')}</div>`
+      : '<span class="dim small">—</span>';
+    let actHtml = '';
+    if (isMine) {
+      actHtml = '<span class="dim small">Squad</span>';
+    } else {
+      const scoutOrOffer = isUnsignAm
+        ? (k.exact
+          ? `<a class="btn btn-primary btn-xs" href="#/negotiate/${p.id}">Offer</a>`
+          : (sc && !sc.done
+            ? `<span class="dim small">${Math.round(k.progress * 100)}%</span>`
+            : `<button class="btn btn-secondary btn-xs" data-sqscout="${p.id}" title="Scout amateur (${money(SCOUT_COST)})">Scout</button>`))
+        : '';
+      actHtml = `<div class="row sqq-acts">${scoutOrOffer}<button class="btn btn-ghost btn-xs sqq-star ${starred ? 'gold' : ''}" data-sqstar="${p.id}" title="${starred ? 'Remove from shortlist' : 'Add to shortlist'}">${starred ? '★' : '☆'}</button></div>`;
+    }
+    return `<tr class="${isMine ? 'me' : ''}">
+      <td class="n num ${r.rank === 1 ? 'gold' : r.rank <= 3 ? 'good' : 'dim'}"><b>${r.rank}</b></td>
+      <td><div class="tm">${sprite(p.id, t?.color ?? '#556', 22)} ${pLink(p)} ${t ? `<span class="tag">${esc(t.tag)}</span>` : isUnsignAm ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'}${r.prodigy ? ' <span class="tag sqq-prodigy">🔥 Prodigy</span>' : ''}</div></td>
+      <td class="dim small">${ROLE_SHORT[r.role] ?? r.role}</td>
+      <td><span class="sqq-tier ${sqTierCls(r.tier)}">${esc(r.tier)}</span> <b class="num">${r.lp.toLocaleString()}</b> <span class="dim small">LP</span></td>
+      <td class="n num">${r.gp ? `${r.w}-${r.l} <span class="${wrCls}">(${wrPct}%)</span>` : '<span class="dim">0-0</span>'}</td>
+      <td class="n num">${streakTxt}</td>
+      <td>${champsHtml}</td>
+      <td class="n">${actHtml}</td>
+    </tr>`;
+  }).join('');
+
+  const matchListHtml = matches.map(m => {
+    const mvpP = W.players[m.mvp];
+    const mvpTuple = m.players.find(x => x[0] === m.mvp);
+    const hasMine = u && m.players.some(x => W.players[x[0]]?.teamId === u.id);
+    const winCls = m.winner === 0 ? 'blue' : 'red';
+    return `<button class="sqq-mrow ${selMatch?.id === m.id ? 'on' : ''} ${hasMine ? 'mine' : ''}" data-sqmatch="${m.id}">
+      <div class="row between">
+        <div class="row" style="gap:6px">
+          <b class="${winCls} small">${m.winner === 0 ? 'BLUE WIN' : 'RED WIN'}</b>
+          <span class="num small">${m.avgLp.toLocaleString()} LP</span>
+          <span class="dim small num">${fmtSqDur(m.dur)}</span>
+          ${hasMine ? '<span class="hd-you">YOUR PRO</span>' : ''}
+        </div>
+        <span class="dim small">${fmtDate(m.year, m.day, { day: 'numeric', month: 'short' })}</span>
+      </div>
+      <div class="row between small sqq-mfoot">
+        <span class="tm dim">${mvpTuple ? champSprite(mvpTuple[3], 18) : ''} MVP <b style="color:var(--c-text)">${esc(mvpP?.name ?? '?')}</b>${mvpTuple ? ` <span class="num">${mvpTuple[4]}/${mvpTuple[5]}/${mvpTuple[6]}</span>` : ''}</span>
+        <span class="dim">10 players ▸</span>
+      </div>
+    </button>`;
+  }).join('');
+
+  const renderSide = (m, side) => {
+    const won = m.winner === side;
+    const rows = m.players.filter(x => x[1] === side).map(([pid, , role, champ, k, d, a, rating, lpDelta]) => {
+      const p = W.players[pid];
+      const isMvp = pid === m.mvp;
+      const isMine = p?.teamId && p.teamId === u?.id;
+      const lpTxt = lpDelta >= 0 ? `+${lpDelta}` : `${lpDelta}`;
+      return `<tr class="${isMine ? 'me' : ''}">
+        <td class="dim small">${ROLE_SHORT[role] ?? role}</td>
+        <td>${p ? pLink(p) : esc(pid)}${isMvp ? ' <span class="gold" title="Match MVP">★</span>' : ''}</td>
+        <td><span class="tm">${champSprite(champ, 18)} <span class="small">${esc(CHAMPS[champ]?.name ?? champ)}</span></span></td>
+        <td class="n num small">${k}/${d}/${a}</td>
+        <td class="n num"><b>${num(rating, 1)}</b></td>
+        <td class="n num ${lpDelta >= 0 ? 'good' : 'bad'}">${lpTxt}</td>
+      </tr>`;
+    }).join('');
+    return `<tr class="group"><td colspan="6"><span class="${side === 0 ? 'blue' : 'red'}">${side === 0 ? 'Blue Side' : 'Red Side'}</span> · <b class="${won ? 'good' : 'bad'}">${won ? 'VICTORY' : 'DEFEAT'}</b></td></tr>${rows}`;
+  };
+
+  const scoreboardHtml = selMatch ? `
+    <div class="sqq-sb-head row between">
+      <div><b class="${selMatch.winner === 0 ? 'blue' : 'red'}">${selMatch.winner === 0 ? 'Blue' : 'Red'} Victory</b> · <span class="num small">${selMatch.avgLp.toLocaleString()} avg LP</span> · <span class="dim small num">${fmtSqDur(selMatch.dur)}</span></div>
+      <span class="dim small">${fmtDate(selMatch.year, selMatch.day, { day: 'numeric', month: 'short' })} ${selMatch.year}</span>
+    </div>
+    <div class="sqq-sb-scroll">
+      <table class="sqq-sb-tbl">
+        <thead><tr><th>Role</th><th>Player</th><th>Champion</th><th class="n">K/D/A</th><th class="n">Rtg</th><th class="n">LP</th></tr></thead>
+        <tbody>${renderSide(selMatch, 0)}${renderSide(selMatch, 1)}</tbody>
+      </table>
+    </div>` : '';
+
+  el.innerHTML = `<div class="sqq-dash">
+    <section class="card sqq-head">
+      <div class="sqq-top row between wrap">
+        <div class="row wrap" style="gap:6px">
+          <span class="caps dim">Server</span>
+          ${regionPills}
+          ${sq.bootcampRegion ? `<span class="pill hi" title="International bootcamp active — visiting pros are queuing on this server">⚡ Super Server · ${esc(REGION_INFO[sq.bootcampRegion]?.league ?? sq.bootcampRegion)}</span>` : ''}
+        </div>
+        <div class="row wrap sqq-pol" title="${esc(polTooltip)}">
+          <span class="caps dim">Squad SoloQ Policy</span>
+          ${seg('sqpol', Object.values(SOLOQ_POLICIES).map(x => [x.id, x.label]), sq.policy)}
+          <span class="dim small sqq-pol-meta">${esc(pol.desc)}</span>
+        </div>
+      </div>
+      <div class="sqq-filters row between wrap">
+        <div class="row wrap" style="gap:6px">
+          ${poolChips}
+          <span class="sqq-sep"></span>
+          ${roleChips}
+        </div>
+        <div class="row" style="gap:10px">
+          <input type="search" id="sqSearch" placeholder="Search player or club…" value="${esc(sqState.q)}" aria-label="Search Solo Queue ladder">
+          <span class="dim small num">${filtered.length} shown · ${challCount} Chall · ${prodigyCount} Prodigies</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="sqq-grid">
+      <section class="card sqq-pane">
+        <div class="ch">
+          <h3>${esc(REGION_INFO[region].league)} · ${server} Ladder</h3>
+          <span class="meta">${filtered.length > 200 ? `Top 200 of ${filtered.length}` : `${filtered.length} players`} · Ranked by LP</span>
+        </div>
+        <div class="sqq-scroll">
+          ${filtered.length ? `<table class="sqq-tbl">
+            <thead><tr><th class="n">#</th><th>Player</th><th>Role</th><th>Tier &amp; LP</th><th class="n">W-L (WR%)</th><th class="n">Streak</th><th>Top Champs</th><th class="n">Action</th></tr></thead>
+            <tbody>${lbRows}</tbody>
+          </table>` : `<div class="pad-s">${empty('No players match these filters', 'Try clearing your search or switching pool/role filters.')}</div>`}
+        </div>
+      </section>
+
+      <section class="card sqq-pane">
+        <div class="ch">
+          <h3>Recent Live Matches</h3>
+          <span class="meta">${matches.length} lobbies · ${server}</span>
+        </div>
+        ${matches.length ? `<div class="sqq-mwrap">
+          <div class="sqq-mlist">${matchListHtml}</div>
+          <div class="sqq-sb">${scoreboardHtml}</div>
+        </div>` : `<div class="pad-s">${empty('No Solo Queue matches yet', 'Advance a day to simulate regional Solo Queue lobbies.')}</div>`}
+      </section>
+    </div>
+  </div>`;
+
+  on(el, '[data-sqreg]', 'click', b => { sqState.region = b.dataset.sqreg; sqState.selMatch = null; rr(); });
+  on(el, '[data-sqpool]', 'click', b => { sqState.pool = b.dataset.sqpool; rr(); });
+  on(el, '[data-sqrole]', 'click', b => { sqState.role = b.dataset.sqrole; rr(); });
+  on(el, '[data-sqpol]', 'click', b => {
+    setSoloqPolicy(W, b.dataset.sqpol);
+    toast(`Squad SoloQ policy set to ${SOLOQ_POLICIES[b.dataset.sqpol].label}.`);
+    rr();
+  });
+  on(el, '[data-sqmatch]', 'click', b => { sqState.selMatch = +b.dataset.sqmatch; rr(); });
+  on(el, '[data-sqscout]', 'click', b => {
+    const err = scout(W, b.dataset.sqscout);
+    toast(err ?? `Scouting started (${scoutDays(u)}d).`, !!err);
+    rr();
+  });
+  on(el, '[data-sqstar]', 'click', b => { toggleShortlist(W, b.dataset.sqstar); rr(); });
+  const searchEl = $('#sqSearch', el);
+  if (searchEl) {
+    searchEl.oninput = e => {
+      sqState.q = e.target.value;
+      const pos = e.target.selectionStart;
+      rr();
+      const s = $('#sqSearch', el);
+      if (s) { s.focus(); s.setSelectionRange(pos, pos); }
+    };
+  }
 }

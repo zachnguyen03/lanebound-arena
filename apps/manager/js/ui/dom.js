@@ -119,6 +119,7 @@ export const NEWS_META = {
   race: { label: 'TITLE RACE', cls: 'warn', href: '#/competitions/league', cta: 'Standings' },
   coach: { label: 'COACHING', cls: 'warn', href: '#/competitions/league', cta: 'Standings' },
   club: { label: 'CLUB', cls: 'bad', href: '#/club', cta: 'Club' },
+  soloq: { label: 'SOLO QUEUE', cls: 'blue', href: '#/soloq', cta: 'Solo Queue' },
   news: { label: 'NEWS', cls: 'dim', href: '#/inbox', cta: 'Inbox' },
 };
 export function newsMeta(type, tone = 0) {

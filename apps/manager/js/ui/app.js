@@ -17,7 +17,7 @@ import { CHAMPS } from '../data.js';
 const app = document.getElementById('app');
 const TABS = [
   ['home', 'Home'], ['squad', 'Squad'], ['training', 'Training'], ['tactics', 'Tactics'], ['transfers', 'Transfers'],
-  ['competitions', 'Competitions'], ['stats', 'Stats'], ['club', 'Club'],
+  ['soloq', 'Solo Queue'], ['competitions', 'Competitions'], ['stats', 'Stats'], ['club', 'Club'],
 ];
 const SUBS = {
   squad: [['players', 'Players'], ['lineup', 'Lineup'], ['contracts', 'Contracts'], ['academy', 'Academy']],
@@ -26,7 +26,7 @@ const SUBS = {
   stats: [['overview', 'Overview'], ['datahub', 'Data Hub'], ['players', 'Players'], ['champions', 'Champions'], ['cards', 'Cards'], ['teams', 'Teams'], ['games', 'Games'], ['replays', 'Replays'], ['economy', 'Economy']],
 };
 const VIEWS = {
-  home: S.home, squad: S.squad, training: S.training, tactics: S.tactics, transfers: S.transfers, club: S.club, player: S.player, team: S.teamView, negotiate: S.negotiate,
+  home: S.home, squad: S.squad, training: S.training, tactics: S.tactics, transfers: S.transfers, soloq: S.soloqScreen, club: S.club, player: S.player, team: S.teamView, negotiate: S.negotiate,
   competitions: C.competitions, stats: C.stats, inbox, settings,
 };
 

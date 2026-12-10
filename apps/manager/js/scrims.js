@@ -5,6 +5,7 @@ import { comfortPool } from './meta.js';
 import { newDraft, aiChoice } from './draft.js';
 import { draftPrefs } from './coach.js';
 import { chemAfterGame, teamChem } from './people.js';
+import { pocketPicksOf } from './soloq.js';
 
 const today = W => W.year * 400 + W.day;
 // Partners: clubs within 15 reputation of yours (bigger clubs won't scrim a minnow).
@@ -44,6 +45,15 @@ export function scoutReport(W, t) {
     plan: t.plan?.name ?? 'Standard', chem: Math.round(teamChem(t)),
     recent: Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, n]) => ({ id, n })),
     known: known(W, t),
-    players: t.starters.map((id, i) => { const p = W.players[id]; return { name: p.name, role: ROLES[i], ovr: overall(p), comfort: known(W, t) ? comfortPool(p).filter(c => CHAMPS[c].roles.includes(ROLES[i])).sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 3) : null }; }),
+    players: t.starters.map((id, i) => {
+      const p = W.players[id];
+      return {
+        name: p.name,
+        role: ROLES[i],
+        ovr: overall(p),
+        comfort: known(W, t) ? comfortPool(p).filter(c => CHAMPS[c].roles.includes(ROLES[i])).sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 3) : null,
+        pocketPicks: pocketPicksOf(W, p.id),
+      };
+    }),
   };
 }
