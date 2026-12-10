@@ -10,7 +10,7 @@ import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, 
 import { moraleWeekly } from './morale.js';
 import {
   transferWindow, smartAskingPrice, sellerAcceptRatio, checkBiddingWar,
-  aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts,
+  aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts, interestedClubs,
 } from './transfers.js';
 import { patchWeekly } from './meta.js';
 import { devLabWeekly } from './devlab.js';
@@ -328,10 +328,21 @@ export function aiBids(W, chance = 0.25) {
   if (!u) return;
   for (const p of allPlayers(W, u)) {
     if (W.offers.some(o => o.pid === p.id && o.status === 'open')) continue;
-    const want = (p.listed ? 0.35 : 0.03) * chance * 4 * (overall(p) > 55 ? 1 : 0.4);
+    const interested = interestedClubs(W, p, 8).filter(x =>
+      x.level !== 'Bid' && x.team.id !== u.id && x.team.cash > valueOf(p) && capRoom(W, x.team) > p.wage && x.team.players.length < FIRST_TEAM_MAX
+    );
+    const hasMajor = interested.some(x => x.level === 'Major');
+    const want = (p.listed ? 0.35 : hasMajor ? 0.05 : 0.02) * chance * 4 * (overall(p) > 55 ? 1 : 0.4);
     if (Math.random() > want) continue;
-    const buyers = W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > valueOf(p) && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX);
-    const buyer = pick(buyers);
+    // Weight Major-interest clubs 3x over Minor-interest clubs so profile interest drives real bids.
+    const weighted = [];
+    for (const x of interested) {
+      const w = x.level === 'Major' ? 3 : 1;
+      for (let i = 0; i < w; i++) weighted.push(x.team);
+    }
+    const buyer = weighted.length
+      ? pick(weighted)
+      : (p.listed ? pick(W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > valueOf(p) && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX)) : null);
     if (!buyer) continue;
     const fee = Math.round(valueOf(p) * rand(p.listed ? 0.8 : 1, p.listed ? 1.1 : 1.35) / 1000) * 1000;
     const o = { id: `o${W.nextMsg}`, pid: p.id, from: buyer.id, fee, wage: Math.round(p.wage * rand(1.1, 1.5) / 500) * 500, contractEnd: W.year + randInt(1, 3), expires: W.day + 14, year: W.year, status: 'open' };
