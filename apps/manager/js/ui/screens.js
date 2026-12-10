@@ -15,6 +15,7 @@ import {
   SENTIMENT_NEUTRAL, sentimentLabel, sentimentColor, sentimentRevMult, fmtViewers,
   agentOf, agentRel, agentLabel, agentClosed, agentLikelihoodBonus, agentFeeFactor, canAgentMediate, agentMediate,
   recruitmentRecommendations, recruitmentOf, saveBrief, deleteBrief, setAutoScout, MAX_BRIEFS, MAX_AUTO_SCOUTS,
+  ensureClubHistory, clubLegends, clubRecords, retireJersey, LEGEND_MIN_GAMES,
 } from '../career.js';
 import { state, go } from './state.js';
 import { playerCards, cardView } from '../cards.js';
@@ -838,11 +839,14 @@ export function club(el) {
         ${card('Staff & commercial partners', `${u.sponsors.length}/3 sponsors`, `<table><tbody>${Object.entries(STAFF_ROLES).map(([k, label], i) => { const c = u.staff[k], sl = lines[i]; return `<tr><td>${label}</td>${c ? `<td><b>${esc(c.name)}</b></td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}</td><td><button class="btn btn-ghost btn-xs" data-fire="${k}">Release</button></td>` : `<td colspan="3" class="warn">Open role</td><td><button class="btn btn-secondary btn-xs" data-hire="${k}">Hire</button></td>`}</tr>${c ? `<tr><td colspan="5" class="dim small" style="white-space:normal;border-top:0;padding-top:0">${esc(sl.text)}</td></tr>` : ''}`; }).join('')}
           ${u.sponsors.map(s => `<tr><td>Sponsor</td><td><b>${esc(s.name)}</b></td><td class="n good">${money(s.weekly)}/wk</td><td class="n dim">to ${s.until}</td><td></td></tr>`).join('') || '<tr><td colspan="5" class="warn small">No active sponsors — watch your inbox for commercial deals.</td></tr>'}</tbody></table>`)}
 
+        ${clubHistoryCard(W, u, true)}
+
         ${card('Manager profile', `Reputation <b>${W.manager.rep}</b>`, `<div class="pad-s">${W.manager.offers.filter(o => o.kind === 'approach').map(o => { const t = team(W, o.teamId); return `<div class="kv small"><span class="tm">${crest(t, 20)} <b>${esc(t.name)}</b> want you (rep ${t.rep}, ${esc(tierName(t.region, t.tier))})</span><button class="btn btn-secondary btn-xs" data-job="${t.id}">Accept</button></div>`; }).join('')}
           <table><thead><tr><th>Club</th><th>Years</th><th class="n">W-L</th><th class="n">Trophies</th><th>Left</th></tr></thead><tbody>${[...W.manager.history, { club: u.name, from: W.manager.since, to: 'now', w: '', l: '', trophies: '', how: '' }].map(h => `<tr><td>${esc(h.club)}</td><td>${h.from}–${h.to}</td><td class="n">${h.w === '' ? '' : `${h.w}-${h.l}`}</td><td class="n">${h.trophies}</td><td class="${h.how === 'sacked' ? 'bad' : ''}">${h.how}</td></tr>`).join('')}</tbody></table></div>`)}
       </div>
     </div>
   </div>`;
+  wireRetireJersey(el, W, u);
   on(el, '[data-shift]', 'click', b => { const r = shiftBudget(W, +b.dataset.shift); toast(r.msg, !r.ok); rr(); });
   on(el, '[data-sev]', 'click', b => { const r = answerSponsorEvent(W, b.dataset.sev, b.dataset.schoice); toast(r.msg, !r.ok); rr(); });
   on(el, '[data-fsell]', 'click', b => { const r = executeForcedSale(W, u, b.dataset.fsell); toast(r.msg, !r.ok); rr(); });
@@ -855,8 +859,64 @@ export function club(el) {
   on(el, '[data-fire]', 'click', b => { fireStaff(W, b.dataset.fire); rr(); });
   on(el, '[data-hire]', 'click', b => {
     const role = b.dataset.hire;
-    modal(`<div class="ch"><h3>Hire ${STAFF_ROLES[role]}</h3><span class="meta">Candidates refresh weekly</span></div><table><tbody>${staffMarket(W).map(c => `<tr><td>${esc(c.name)}${role === 'head' && c.style ? ` <span class="dim small">${esc(styleLine(c.style))}</span>` : ''}</td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}/yr</td><td><button class="btn btn-secondary" data-pick="${c.id}">Hire</button></td></tr>`).join('')}</tbody></table><div class="mfoot"><button class="btn btn-ghost" data-close>Cancel</button></div>`,
+    modal(`<div class="ch"><h3>Hire ${STAFF_ROLES[role]}</h3><span class="meta">Candidates refresh weekly</span></div><table><tbody>${staffMarket(W).map(c => `<tr><td>${esc(c.name)}${c.formerPlayerId ? ` <span class="pill hi">${c.formerClubId === u.id ? 'Club alumni' : 'Former pro'}</span>` : ''}${role === 'head' && c.style ? ` <span class="dim small">${esc(styleLine(c.style))}</span>` : ''}</td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}/yr</td><td><button class="btn btn-secondary" data-pick="${c.id}">Hire</button></td></tr>`).join('')}</tbody></table><div class="mfoot"><button class="btn btn-ghost" data-close>Cancel</button></div>`,
       (m, close) => on(m, '[data-pick]', 'click', x => { const e = hireStaff(W, role, x.dataset.pick); toast(e ?? 'Hired.', !!e); close(); rr(); }));
+  });
+}
+
+function clubHistoryCard(W, t, canRetire = false) {
+  const h = ensureClubHistory(t);
+  const rec = clubRecords(W, t);
+  const legends = clubLegends(W, t, 6);
+  const trophies = h.trophies ?? [];
+  const jerseys = h.retiredJerseys ?? [];
+  return card('Club history & legends', `${trophies.length} trophies · ${rec.games} GP`, `<div class="pad-s stack ch-hist">
+    <div>
+      <h4 class="caps dim">Trophy cabinet</h4>
+      <div class="ch-trophies">${trophies.length ? trophies.map(tr => `<span class="ch-trophy">🏆 ${esc(tr.label ?? `${tr.comp} ${tr.year}`)}</span>`).join('') : '<span class="dim small">No trophies yet</span>'}</div>
+    </div>
+    ${jerseys.length ? `<div>
+      <h4 class="caps dim">Retired jerseys</h4>
+      <div class="ch-jerseys">${jerseys.map(j => `<div class="ch-jersey"><b class="disp">#${j.number}</b><span>${esc(j.name)}</span><span class="dim small">${esc(j.role)} · ${j.year}</span></div>`).join('')}</div>
+    </div>` : ''}
+    <div>
+      <h4 class="caps dim">All-time records</h4>
+      <div class="kv small"><span>All-time record</span><b class="num">${rec.wins}-${rec.games - rec.wins} (${rec.winPct}%) · best streak ${rec.bestStreak}W</b></div>
+      ${rec.biggestWin ? `<div class="kv small"><span>Biggest win</span><b>${esc(rec.biggestWin.score)} vs ${esc(rec.biggestWin.oppTag)} <span class="dim">(${rec.biggestWin.year})</span></b></div>` : ''}
+      ${rec.mostKillsGame ? `<div class="kv small"><span>Most kills (game)</span><b>${esc(rec.mostKillsGame.name)} (${rec.mostKillsGame.kda}) <span class="dim">${rec.mostKillsGame.year}</span></b></div>` : ''}
+      ${rec.bestRatingGame ? `<div class="kv small"><span>Best match rating</span><b>${esc(rec.bestRatingGame.name)} (${rec.bestRatingGame.rating}) <span class="dim">${rec.bestRatingGame.year}</span></b></div>` : ''}
+      ${rec.mostGames ? `<div class="kv small"><span>Most appearances</span><b>${esc(rec.mostGames.name)} <span class="dim">(${rec.mostGames.gp} GP)</span></b></div>` : ''}
+      ${rec.mostKills ? `<div class="kv small"><span>All-time kills</span><b>${esc(rec.mostKills.name)} <span class="dim">(${rec.mostKills.k})</span></b></div>` : ''}
+      ${rec.mostMvps ? `<div class="kv small"><span>All-time MVPs</span><b>${esc(rec.mostMvps.name)} <span class="dim">(${rec.mostMvps.mvp})</span></b></div>` : ''}
+    </div>
+    <div>
+      <h4 class="caps dim">Club legends</h4>
+      ${legends.length ? `<table><thead><tr><th>Player</th><th>Tier</th><th class="n">GP</th><th class="n">W%</th><th class="n">MVP</th>${canRetire ? '<th></th>' : ''}</tr></thead><tbody>${legends.map(l => {
+        const eligible = canRetire && !l.hasRetiredJersey && (l.gp >= LEGEND_MIN_GAMES || l.trophies >= 1);
+        const nameCell = W.players[l.pid] ? `<a href="#/player/${l.pid}">${esc(l.name)}</a>` : esc(l.name);
+        return `<tr><td>${nameCell}${l.jersey != null ? ` <span class="pill hi">#${l.jersey}</span>` : ''}</td><td><span class="${l.tier === 'Legend' ? 'gold' : l.tier === 'Icon' ? 'good' : 'dim'} small">${l.tier}</span></td><td class="n">${l.gp}</td><td class="n">${l.winPct}%</td><td class="n">${l.mvp}</td>${canRetire ? `<td>${eligible ? `<button class="btn btn-ghost btn-xs" data-retire-jersey="${l.pid}" data-rname="${esc(l.name)}">Retire #</button>` : ''}</td>` : ''}</tr>`;
+      }).join('')}</tbody></table>` : '<span class="dim small">Play matches to build club legends.</span>'}
+    </div>
+  </div>`);
+}
+
+function wireRetireJersey(el, W, u) {
+  on(el, '[data-retire-jersey]', 'click', b => {
+    const pid = b.dataset.retireJersey, nm = b.dataset.rname ?? 'Player';
+    const used = new Set((ensureClubHistory(u).retiredJerseys ?? []).map(r => r.number));
+    let defNum = 7;
+    while (used.has(defNum) && defNum < 99) defNum++;
+    modal(`<div class="ch"><h3>Retire jersey for ${esc(nm)}</h3></div>
+      <div class="mbody"><p class="dim small">Honour ${esc(nm)} permanently in ${esc(u.name)}'s rafters.</p>
+      <div class="row mt" style="gap:10px;align-items:center"><label class="small" for="rjNum">Jersey number (1–99)</label><input id="rjNum" type="number" min="1" max="99" value="${defNum}" style="width:84px"></div></div>
+      <div class="mfoot"><button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="rjOk">Retire jersey</button></div>`,
+      (mEl, close) => {
+        mEl.querySelector('#rjOk').onclick = () => {
+          const r = retireJersey(W, u.id, pid, mEl.querySelector('#rjNum').value);
+          toast(r.msg, !r.ok);
+          if (r.ok) { close(); rr(); }
+        };
+      });
   });
 }
 
@@ -922,17 +982,18 @@ export function player(el, [pid]) {
     p.wantsOut ? '<span class="tag bad">Wants out</span>' : '',
     p.loan ? `<span class="pill">On loan from ${esc(team(W, p.loan.from)?.tag ?? '?')}</span>` : '',
     p.preContract ? `<span class="pill hi">Pre-contract → ${esc(team(W, p.preContract.to)?.tag ?? '?')} (${p.preContract.year})</span>` : '',
+    ...(p.retiredJerseys ?? []).map(rj => `<span class="pill hi">#${rj.number} retired (${esc(rj.teamName)})</span>`),
     !own && canPreContract(W, p, u) ? '<span class="pill hi">Bosman eligible</span>' : '',
   ].filter(Boolean).join(' ');
 
+  const attrTier = v => (v >= 80 ? 'elite' : v >= 65 ? 'high' : v >= 50 ? 'mid' : v >= 35 ? 'low' : 'poor');
   const attrCard = k.exact || own
     ? card('Attributes', `Key ${p.role} stats`, `<div class="pp-pad g3 pp-attr-groups">${ATTR_GROUPS.map(([title, keys]) => `<div>
         <h4 class="caps dim">${title}</h4>
         ${keys.map(a => {
           const val = Math.round(p[a]);
           const isKey = keyAttrs.has(a);
-          const col = val >= 75 ? 'var(--c-good)' : val < 45 ? 'var(--c-warn)' : isKey ? 'var(--c-blue)' : 'var(--c-text)';
-          return `<div class="pp-attr"><div class="row between small"><span class="${isKey ? 'pp-key' : 'dim'}">${ATTR_SHORT[a]}</span><b class="num">${val}</b></div>${bar(val, col)}</div>`;
+          return `<div class="pp-attr ${isKey ? 'is-key' : ''}"><span class="${isKey ? 'pp-key' : 'dim'}">${ATTR_SHORT[a]}</span><b class="num pp-attr-val pp-val-${attrTier(val)}">${val}</b></div>`;
         }).join('')}
       </div>`).join('')}</div>
       <div class="pp-traits-bar"><span class="caps dim">Traits</span><div class="chips">${p.traits.map(tr => `<span class="chip pp-chip">${esc(tr)}</span>`).join('') || '<span class="dim small">None</span>'}</div></div>`)
@@ -1063,5 +1124,6 @@ export function teamView(el, [tid]) {
     <section class="card"><div class="pp-head">${crest(t, 72)}<div><span class="caps">${esc(tierName(t.region, t.tier))} · rep ${t.rep}</span><h1 class="disp xxl">${esc(t.name)}</h1><span class="dim">Strength ${strength(W, t)} · ${money(t.cash)} · coach ${coachRating(t)}/20</span>${headOf(t)?.style ? `<br><span class="dim small">${esc(headOf(t).name)} · ${esc(styleLine(headOf(t).style))}</span>` : ''}</div></div>
       <table><thead><tr><th>Role</th><th>Player</th><th class="n">Age</th><th class="n">OVR</th><th>Contract</th></tr></thead><tbody>${t.starters.map((id, i) => { const p = W.players[id]; return `<tr><td class="dim">${ROLES[i]}</td><td><span class="tm">${sprite(p.id, t.color, 24)} ${pLink(p)}</span></td><td class="n">${p.age}</td><td class="n">${t.id === W.userTeamId || knowledge(W, p).exact ? overall(p) : '?'}</td><td>${p.contractEnd}</td></tr>`; }).join('')}
       ${teamPlayers(W, t).filter(p => !t.starters.includes(p.id)).map(p => `<tr><td class="dim">Sub</td><td>${pLink(p)}</td><td class="n">${p.age}</td><td class="n">${knowledge(W, p).exact ? overall(p) : '?'}</td><td>${p.contractEnd}</td></tr>`).join('')}</tbody></table></section>
-    ${card('Honours', '', `<div class="pad-s">${t.trophies.map(x => `<div class="award">🏆 ${esc(x)}</div>`).join('') || '<span class="dim">No trophies yet</span>'}</div>`)}</div>`;
+    ${clubHistoryCard(W, t, t.id === W.userTeamId)}</div>`;
+  if (t.id === W.userTeamId) wireRetireJersey(el, W, t);
 }

@@ -18,6 +18,7 @@ import { recruitmentFocusTick } from './recruitment.js';
 import { resetSeasonBudgets } from './finance.js';
 import { moraleAfterGame } from './morale.js';
 import { fansAfterGame } from './fans.js';
+import { historyAfterGame, historyTrophy, hasRetiredJersey } from './history.js';
 
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
@@ -134,6 +135,7 @@ function finishCup(W, c, final) {
   c.placements.forEach((id, i) => { if (prizes[i]) money(W, team(W, id), prizes[i] * 1000, 'prizes'); });
   const champ = team(W, final.winner);
   champ.trophies.push(`${c.name} ${W.year}`);
+  historyTrophy(W, champ, c, [...champ.starters]);
   champ.rep = clamp(champ.rep + (c.kind === 'playoffs' ? 3 : c.kind === 'promo' ? 0 : c.event === 'convergence' ? 10 : 6), 1, 100);
   if (c.kind !== 'promo') W.champions.push({ year: W.year, comp: c.name, team: champ.name, teamId: champ.id });
   const loser = final.winner === final.a ? final.b : final.a;
@@ -331,6 +333,7 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
   }
   matchFatigue(W, sum.players.map(p => p.pid));
   moraleAfterGame(W, sum, blue, red);
+  historyAfterGame(W, sum, blue, red);
   g.viewers = fansAfterGame(W, sum, blue, red, stakesOf(W, s));
   for (const side of [0, 1]) chemAfterGame(W, team(W, side === 0 ? blue : red), sum.players.filter(p => p.side === side).map(p => p.pid), (side === 0 ? blue : red) === winner);
   [blue, red].forEach((tid, side) => {
@@ -557,7 +560,7 @@ function rollover(W) {
   // Prune for save size: games and series detail of earlier years (results stay on the comps), retired players without awards.
   W.games = W.games.filter(g => g.year >= W.year);
   for (const [id, s] of Object.entries(W.series)) if (+s.comp.slice(0, 4) < W.year) delete W.series[id];
-  for (const p of Object.values(W.players)) if (p.retired && !p.awards.length) delete W.players[p.id];
+  for (const p of Object.values(W.players)) if (p.retired && !p.awards.length && !hasRetiredJersey(W, p.id)) delete W.players[p.id];
   W.rollover = {
     year: W.year, seen: false, review, moves: moves.map(m => ({ ...m, name: team(W, m.id).name, region: team(W, m.id).region })), roy,
     champions: W.champions.filter(c => c.year === W.year), retired: people.retired, left: people.left, newgens: people.newgens.length,

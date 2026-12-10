@@ -18,6 +18,7 @@ import { buildSponsorPackage, sponsorEventsWeekly, resolveSponsorEvent } from '.
 import { fansWeekly } from './fans.js';
 import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from './people.js';
 import { agentLikelihoodBonus, agentFeeFactor, recordAgentDeal, agentHeadsUpWeekly, removeAgentClient } from './agents.js';
+import { maybeReturnAsCoach } from './history.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
   allPlayers, autoStarters, mail, payroll, wageCap, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, FACILITIES, STAFF_ROLES, sponsorName, sponsorBase, TRAITS, fmtDate,
@@ -353,13 +354,17 @@ export function expireOffers(W) {
 // ---------------- Staff, facilities, sponsors ----------------
 export function staffMarket(W) {
   if (!W.staffPool || W.staffPool.day !== Math.floor(W.day / 7)) W.staffPool = { day: Math.floor(W.day / 7), list: Array.from({ length: 6 }, () => makeStaff(W, randInt(25, 95))) };
-  return W.staffPool.list;
+  const former = (W.formerPlayerCoaches ?? []).filter(c => (W.year - (c.joinedYear ?? W.year)) <= 2);
+  const seen = new Set(W.staffPool.list.map(c => c.id));
+  return [...former.filter(c => !seen.has(c.id)), ...W.staffPool.list];
 }
 export function hireStaff(W, role, sid) {
   const u = userTeam(W), c = staffMarket(W).find(x => x.id === sid);
   if (!c) return 'Candidate not found.';
   if (u.cash < c.wage / 4) return 'Not enough cash.';
-  u.staff[role] = c; if (role === 'head') u.coachSince = W.year * 400 + W.day; W.staffPool.list = W.staffPool.list.filter(x => x.id !== sid);
+  u.staff[role] = c; if (role === 'head') u.coachSince = W.year * 400 + W.day;
+  if (W.staffPool?.list) W.staffPool.list = W.staffPool.list.filter(x => x.id !== sid);
+  if (W.formerPlayerCoaches) W.formerPlayerCoaches = W.formerPlayerCoaches.filter(x => x.id !== sid);
   mail(W, `${c.name} joins as ${STAFF_ROLES[role]}`, `Rating ${c.rating}/20, ${fmtMoney(c.wage)} a year.`, 'news');
   return null;
 }
@@ -503,10 +508,12 @@ export function offseasonPlayers(W) {
   return { retired, left, newgens };
 }
 export function retirePlayer(W, p) {
+  const formerTeamId = p.teamId;
   removeFromClub(W, p);
   removeAgentClient(W, p);
   W.freeAgents = W.freeAgents.filter(id => id !== p.id);
   p.retired = true;
+  maybeReturnAsCoach(W, p, formerTeamId);
   // Keep retired players only while someone may look them up (history); drop heavy fields.
   p.history = p.history.slice(0, 5); p.prof = {}; p.champStats = {};
 }

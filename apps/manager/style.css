@@ -288,8 +288,21 @@ a.bx-wrap:hover .bx{border-color:var(--c-text)}
 .pp-col{display:flex;flex-direction:column;gap:12px;min-height:0;height:100%}
 .pp-col>.card{flex:1;min-height:0;display:flex;flex-direction:column}
 .pp-attr-groups{gap:16px;align-items:start}
-.pp-attr{margin-top:8px} .pp-attr .bar{margin-top:4px;display:block}
+.pp-attr{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:6px 6px 5px;border-bottom:1px solid var(--c-line);font-size:13px}
+.pp-attr.is-key{background:rgba(255,255,255,.025);box-shadow:inset 2px 0 var(--c-blue)}
+.pp-attr-val{font-size:16px;font-weight:700;line-height:1.1;letter-spacing:-.01em}
+.pp-val-elite{color:var(--c-action)}
+.pp-val-high{color:var(--c-good)}
+.pp-val-mid{color:var(--c-text)}
+.pp-val-low{color:var(--c-warn)}
+.pp-val-poor{color:var(--c-bad)}
 .pp-key{color:var(--c-text);font-weight:600}
+.ch-hist h4{margin:0 0 6px}
+.ch-trophies{display:flex;flex-wrap:wrap;gap:6px}
+.ch-trophy{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;background:var(--c-panel-2);border:1px solid var(--c-line-2);font-size:12px;color:var(--c-action)}
+.ch-jerseys{display:flex;flex-wrap:wrap;gap:8px}
+.ch-jersey{display:flex;flex-direction:column;align-items:center;padding:6px 12px;background:var(--c-panel-2);border:1px solid var(--c-action);min-width:78px;text-align:center}
+.ch-jersey b{font-size:18px;color:var(--c-action);line-height:1.1}
 .pp-traits-bar{border-top:1px solid var(--c-line);display:flex;align-items:center;gap:10px;padding:8px 14px;flex-shrink:0}
 .pp-chip{padding:3px 9px;font-size:12px}
 .pp-champs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
