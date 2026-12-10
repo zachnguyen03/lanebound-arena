@@ -233,149 +233,146 @@ export function crestMarkup(t, size = 24) {
 }
 
 // ============================================================================
-// 2. STYLIZED ILLUSTRATED ESPORTS PLAYER PORTRAITS
+// 2. CEL-SHADED BROADCAST ESPORTS PLAYER PORTRAITS (Option A)
 // ============================================================================
 
+const INK = '#0e1118';
+
 const SKINS = [
-  { base: '#f7d7be', shade: '#deb08e', hi: '#fde9d9' },
-  { base: '#f0c7a4', shade: '#d49d74', hi: '#fae0c8' },
-  { base: '#e4b38b', shade: '#c2885c', hi: '#f2c9a6' },
-  { base: '#d1996e', shade: '#aa7046', hi: '#e3b28c' },
-  { base: '#b57b52', shade: '#8d5834', hi: '#ca936c' },
-  { base: '#8d593a', shade: '#683d24', hi: '#a46f4e' },
-  { base: '#653d28', shade: '#462717', hi: '#7b4f38' },
+  { base: '#f7d7be', shade: '#d9a480', hi: '#fde9d9' },
+  { base: '#f0c7a4', shade: '#cc9268', hi: '#fae0c8' },
+  { base: '#e4b38b', shade: '#b97e52', hi: '#f2c9a6' },
+  { base: '#d1996e', shade: '#a2683e', hi: '#e3b28c' },
+  { base: '#b57b52', shade: '#875330', hi: '#ca936c' },
+  { base: '#8d593a', shade: '#633921', hi: '#a46f4e' },
+  { base: '#653d28', shade: '#432415', hi: '#7b4f38' },
 ];
 
 // Weighted toward realistic esports pro hair colors, with occasional stylish dye.
 const HAIRS = [
-  { base: '#181920', shade: '#0d0e13', hi: '#343846' },
-  { base: '#1c1d24', shade: '#0f1016', hi: '#383c4c' },
-  { base: '#2b2019', shade: '#18110c', hi: '#4c392d' },
-  { base: '#3d2a1d', shade: '#24170f', hi: '#644632' },
-  { base: '#573b26', shade: '#362315', hi: '#7e593d' },
-  { base: '#785334', shade: '#51361f', hi: '#9e734e' },
-  { base: '#b58e52', shade: '#876532', hi: '#d9b87a' },
-  { base: '#8b3a2b', shade: '#5e2318', hi: '#b55644' },
-  { base: '#c4cad6', shade: '#8e96a8', hi: '#e6ebf5' }, // platinum/silver pro dye
-  { base: '#2c3d63', shade: '#19243d', hi: '#4d6aa8' }, // muted navy dye
+  { base: '#161820', shade: '#0a0b10', hi: '#3c4358' },
+  { base: '#1b1d26', shade: '#0d0e14', hi: '#424962' },
+  { base: '#2b1f18', shade: '#160f0b', hi: '#543c2e' },
+  { base: '#3d2a1d', shade: '#22160e', hi: '#694933' },
+  { base: '#573b26', shade: '#332013', hi: '#855e40' },
+  { base: '#785334', shade: '#4d331d', hi: '#a87b54' },
+  { base: '#b89254', shade: '#84632f', hi: '#e0c082' },
+  { base: '#8c3a2b', shade: '#592016', hi: '#bc5a48' },
+  { base: '#c4cbd6', shade: '#8892a6', hi: '#eef3fa' }, // platinum/silver pro dye
+  { base: '#2b3e66', shade: '#17233d', hi: '#5273b8' }, // muted navy dye
 ];
 
-const EYE_COLORS = ['#1c1917', '#29201b', '#3f2c1f', '#3d5a80', '#2f6f5e', '#7c5329'];
+const EYE_COLORS = ['#171b26', '#261d18', '#3d2a1d', '#335882', '#2b6b5a', '#7c5329'];
 
+// 4 sharp cel-shaded jaw silhouettes
 const JAW_SHAPES = [
-  'M30 43 C30 28 36 22 48 22 C60 22 66 28 66 43 C66 56 59 64 48 66 C37 64 30 56 30 43 Z', // balanced athletic
-  'M31 42 C31 28 37 22 48 22 C59 22 65 28 65 42 C64 55 56 64 48 67 C40 64 32 55 31 42 Z', // sharp V-jaw
-  'M29 43 C29 28 36 22 48 22 C60 22 67 28 67 43 L65 56 C61 63 55 66 48 66 C41 66 35 63 31 56 Z', // strong square
-  'M30 44 C30 29 37 23 48 23 C59 23 66 29 66 44 C66 56 58 65 48 65 C38 65 30 56 30 44 Z', // youthful oval
+  'M30 42 C30 27 36 20 48 20 C60 20 66 27 66 42 L64 54 L48 66 L32 54 Z', // sharp broadcast V-jaw
+  'M30 43 C30 27 36 20 48 20 C60 20 66 27 66 43 L63 55 L48 67 L33 55 Z', // slender angular
+  'M29 42 C29 27 36 20 48 20 C60 20 67 27 67 42 L65 55 L56 64 L48 66 L40 64 L31 55 Z', // strong square jaw
+  'M30 43 C30 28 37 21 48 21 C59 21 66 28 66 43 C65 55 58 64 48 66 C38 64 31 55 30 43 Z', // balanced oval
 ];
 
 function hairBack(style, h) {
   if (style === 5 || style === 9) {
-    return `<path d="M26 37 C24 51 27 62 32 65 H64 C69 62 72 51 70 37 C68 20 59 14 48 14 C37 14 28 20 26 37 Z" fill="${h.shade}"/>`;
+    return `<path d="M25 37 C23 51 27 63 32 66 H64 C69 63 73 51 71 37 C69 19 60 12 48 12 C36 12 27 19 25 37 Z" fill="${h.shade}" stroke="${INK}" stroke-width="2"/>`;
   }
   if (style === 12) {
-    return `<circle cx="48" cy="12" r="8" fill="${h.shade}"/><circle cx="46" cy="10" r="3" fill="${h.hi}" opacity=".45"/>`;
+    return `<circle cx="48" cy="11" r="8" fill="${h.shade}" stroke="${INK}" stroke-width="2"/><circle cx="46" cy="9" r="3" fill="${h.hi}" opacity=".55"/>`;
   }
   return '';
 }
 
 function hairFront(style, h, jerseyColor) {
+  const s = `fill="${h.base}" stroke="${INK}" stroke-width="2" stroke-linejoin="round"`;
   switch (style) {
     case 0: // Two-block Korean curtain bangs
-      return `<path d="M27 40 C26 22 35 14 48 14 C61 14 70 22 69 40 C66 31 62 27 57 26 C55 31 51 34 48 34 C45 34 41 31 39 26 C34 27 30 31 27 40 Z" fill="${h.base}"/>
-        <path d="M35 20 C41 17 55 17 61 20 C56 23 40 23 35 20 Z" fill="${h.hi}" opacity=".42"/>`;
+      return `<path d="M26 42 C24 20 34 11 48 11 C62 11 72 20 70 42 C66 32 61 27 56 25 C54 31 51 35 48 35 C45 35 42 31 40 25 C35 27 30 32 26 42 Z" ${s}/>
+        <path d="M35 18 C42 15 54 15 61 18 C55 21 41 21 35 18 Z" fill="${h.hi}" opacity=".55"/>`;
     case 1: // Side-parted comma bangs (classic pro look)
-      return `<path d="M28 41 C26 22 35 13 49 13 C62 13 70 22 68 41 C65 31 60 27 54 27 C50 32 45 35 38 35 C42 30 44 27 43 24 C36 26 31 31 28 41 Z" fill="${h.base}"/>
-        <path d="M44 17 C53 16 61 20 64 27 C57 22 50 20 44 17 Z" fill="${h.hi}" opacity=".45"/>`;
+      return `<path d="M27 44 C24 21 35 10 50 10 C64 10 72 21 69 44 L64 31 C58 26 52 34 41 36 C45 30 46 25 43 23 C36 25 31 32 27 44 Z" ${s}/>
+        <path d="M44 15 C54 14 62 18 65 26 C57 20 50 18 44 15 Z" fill="${h.hi}" opacity=".55"/>`;
     case 2: // Textured messy fringe
-      return `<path d="M27 39 C26 21 35 13 48 13 C61 13 70 21 69 39 L64 31 L60 35 L55 29 L49 35 L43 29 L37 35 L33 30 Z" fill="${h.base}"/>
-        <path d="M36 18 L47 22 L58 18 L50 15 Z" fill="${h.hi}" opacity=".4"/>`;
+      return `<path d="M26 42 C24 20 34 11 48 11 C62 11 72 20 70 42 L65 30 L60 36 L54 26 L48 35 L42 26 L36 36 L31 30 Z" ${s}/>
+        <path d="M36 17 L48 21 L60 17 L50 14 Z" fill="${h.hi}" opacity=".52"/>`;
     case 3: // Swept-back undercut
-      return `<path d="M29 37 C28 22 35 12 49 12 C62 12 68 21 67 37 L64 28 C58 22 39 22 32 28 Z" fill="${h.base}"/>
-        <path d="M34 20 C42 15 55 15 62 20 C54 19 42 19 34 20 Z" fill="${h.hi}" opacity=".5"/>`;
+      return `<path d="M28 38 C26 19 35 10 49 10 C63 10 70 19 68 38 L63 26 C55 21 41 21 33 26 Z" ${s}/>
+        <path d="M35 18 C43 13 56 13 63 18 C54 18 42 18 35 18 Z" fill="${h.hi}" opacity=".58"/>`;
     case 4: // High-fade spiky crop
-      return `<path d="M29 36 L29 24 L34 15 L40 19 L46 11 L52 18 L58 13 L63 20 L67 24 L67 36 L63 27 C55 24 41 24 33 27 Z" fill="${h.base}"/>
-        <path d="M40 19 L46 13 L52 19 Z" fill="${h.hi}" opacity=".45"/>`;
+      return `<path d="M27 41 L28 24 L35 12 L42 18 L49 8 L56 17 L63 12 L68 23 L69 41 L64 28 C55 24 41 24 32 28 Z" ${s}/>
+        <path d="M42 18 L49 11 L56 18 Z" fill="${h.hi}" opacity=".55"/>`;
     case 5: // Middle-parted medium flow
-      return `<path d="M27 45 C25 23 35 14 48 14 C61 14 71 23 69 45 C65 36 62 29 55 26 C53 32 51 35 48 31 C45 35 43 32 41 26 C34 29 31 36 27 45 Z" fill="${h.base}"/>
-        <path d="M36 20 C42 17 47 19 48 22 C49 19 54 17 60 20" fill="none" stroke="${h.hi}" stroke-width="2" opacity=".45"/>`;
+      return `<path d="M26 48 C24 22 34 11 48 11 C62 11 72 22 70 48 C65 36 61 28 54 25 C52 32 50 35 48 30 C46 35 44 32 42 25 C35 28 31 36 26 48 Z" ${s}/>
+        <path d="M36 18 C42 15 47 17 48 21 C49 17 54 15 60 18" fill="none" stroke="${h.hi}" stroke-width="2.2" opacity=".55"/>`;
     case 6: // Tousled wavy/curly top
-      return `<path d="M28 38 C25 32 26 22 33 17 C36 12 45 11 49 14 C55 11 63 14 65 20 C71 24 70 33 67 38 C64 31 59 27 54 29 C50 26 45 26 41 29 C36 27 31 31 28 38 Z" fill="${h.base}"/>
-        <circle cx="42" cy="19" r="3" fill="${h.hi}" opacity=".32"/><circle cx="54" cy="20" r="3" fill="${h.hi}" opacity=".32"/>`;
+      return `<path d="M27 40 C24 33 25 21 33 15 C36 10 45 9 49 12 C56 9 64 13 66 19 C72 23 71 33 68 40 C64 31 59 26 54 29 C50 25 45 25 41 29 C36 26 31 31 27 40 Z" ${s}/>
+        <path d="M36 18 Q42 14 48 17 Q54 14 60 18" fill="none" stroke="${h.hi}" stroke-width="2" opacity=".5"/>`;
     case 7: // Clean buzz / crew cut
-      return `<path d="M30 37 C30 23 37 16 48 16 C59 16 66 23 66 37 L64 31 C58 25 38 25 32 31 Z" fill="${h.base}"/>
-        <path d="M37 20 C43 18 53 18 59 20" fill="none" stroke="${h.hi}" stroke-width="2" opacity=".35"/>`;
+      return `<path d="M29 38 C29 22 36 14 48 14 C60 14 67 22 67 38 L64 30 C57 24 39 24 32 30 Z" ${s}/>
+        <path d="M37 19 C43 17 53 17 59 19" fill="none" stroke="${h.hi}" stroke-width="2" opacity=".45"/>`;
     case 8: // Sharp side-part slick
-      return `<path d="M29 38 C28 21 36 14 49 14 C62 14 68 22 67 38 L64 29 C58 24 44 23 36 27 L33 23 L31 31 Z" fill="${h.base}"/>
-        <path d="M38 18 C47 16 58 18 63 24" fill="none" stroke="${h.hi}" stroke-width="2.4" opacity=".45"/>`;
+      return `<path d="M28 40 C27 20 35 12 49 12 C63 12 69 20 68 40 L64 28 C57 23 43 22 36 27 L33 22 L31 31 Z" ${s}/>
+        <path d="M38 16 C47 14 58 16 64 23" fill="none" stroke="${h.hi}" stroke-width="2.4" opacity=".55"/>`;
     case 9: // Layered wolf-cut
-      return `<path d="M26 46 C25 22 35 13 48 13 C61 13 71 22 70 46 L65 36 L60 32 L54 36 L48 30 L42 36 L36 32 L31 36 Z" fill="${h.base}"/>
-        <path d="M36 18 C43 16 53 16 60 18" fill="none" stroke="${h.hi}" stroke-width="2" opacity=".4"/>`;
-    case 10: // Side-swept with subtle streak
-      return `<path d="M28 40 C27 21 36 13 48 13 C61 13 69 21 68 40 L63 29 C55 26 43 32 34 34 L31 30 Z" fill="${h.base}"/>
-        <path d="M40 24 C47 22 54 24 60 28 C53 29 45 31 38 32 Z" fill="${h.hi}" opacity=".65"/>`;
+      return `<path d="M25 48 C24 21 34 11 48 11 C62 11 72 21 71 48 L65 36 L60 31 L54 36 L48 29 L42 36 L36 31 L31 36 Z" ${s}/>
+        <path d="M36 17 C43 14 53 14 60 17" fill="none" stroke="${h.hi}" stroke-width="2.2" opacity=".5"/>`;
+    case 10: // Side-swept with bold highlight streak
+      return `<path d="M27 42 C26 20 35 11 48 11 C62 11 70 20 69 42 L63 29 C55 25 43 32 34 35 L31 29 Z" ${s}/>
+        <path d="M40 23 C47 20 55 22 61 27 C53 28 45 31 38 32 Z" fill="${h.hi}" opacity=".72"/>`;
     case 11: // Textured quiff
-      return `<path d="M29 37 C28 24 32 13 45 11 C57 10 67 16 67 37 L63 27 C55 22 40 23 33 29 Z" fill="${h.base}"/>
-        <path d="M38 16 C46 13 56 14 61 19 C54 18 45 18 38 16 Z" fill="${h.hi}" opacity=".48"/>`;
+      return `<path d="M28 38 C27 23 32 11 46 9 C58 8 68 15 68 38 L63 26 C55 21 40 22 33 28 Z" ${s}/>
+        <path d="M38 14 C46 11 56 12 62 18 C54 17 45 17 38 14 Z" fill="${h.hi}" opacity=".58"/>`;
     case 12: // Top knot / undercut
-      return `<path d="M30 36 C30 23 37 16 48 16 C59 16 66 23 66 36 L63 27 C56 23 40 23 33 27 Z" fill="${h.base}"/>`;
+      return `<path d="M29 37 C29 22 36 14 48 14 C60 14 67 22 67 37 L63 27 C56 22 40 22 33 27 Z" ${s}/>`;
     default: // Esports club snapback cap
-      return `<path d="M29 38 C29 29 32 25 35 25 H61 C64 25 67 29 67 38 L64 31 H32 Z" fill="${h.base}"/>
-        <path d="M26 27 C27 16 36 11 48 11 C60 11 69 16 70 27 Z" fill="${jerseyColor}"/>
-        <path d="M24 27 C34 23 62 23 72 27 L70 30 C60 27 36 27 26 30 Z" fill="${mixHex(jerseyColor, '#070a12', 0.42)}"/>
-        <rect x="44" y="16" width="8" height="6" rx="1" fill="#ffffff" opacity=".82"/>`;
+      return `<path d="M29 38 C28 28 32 24 35 24 H61 C64 24 68 28 67 38 L64 30 H32 Z" ${s}/>
+        <path d="M25 26 C27 14 36 9 48 9 C60 9 69 14 71 26 Z" fill="${jerseyColor}" stroke="${INK}" stroke-width="2"/>
+        <path d="M22 26 C35 22 61 22 74 26 L71 30 C59 27 37 27 25 30 Z" fill="${mixHex(jerseyColor, '#070a12', 0.45)}" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>
+        <polygon points="48,14 52,18 48,22 44,18" fill="#ffffff" opacity=".88"/>`;
   }
 }
 
 function jerseyMarkup(style, color) {
-  const dark = mixHex(color, '#070a12', 0.46);
-  const light = mixHex(color, '#ffffff', 0.34);
-  const base = `<path d="M10 96 C12 78 21 71 36 69 L48 76 L60 69 C75 71 84 78 86 96 Z" fill="${color}"/>`;
-  const shade = `<path d="M48 76 L60 69 C75 71 84 78 86 96 H48 Z" fill="${dark}" opacity=".26"/>`;
+  const dark = mixHex(color, '#060910', 0.5);
+  const light = mixHex(color, '#ffffff', 0.36);
+  const base = `<path d="M9 96 L16 74 L35 68 L48 77 L61 68 L80 74 L87 96 Z" fill="${color}" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round"/>`;
   let trim = '';
   if (style === 0) {
-    // V-neck esports collar + shoulder panels
-    trim = `<path d="M10 96 C12 80 19 73 30 71 L24 96 Z M86 96 C84 80 77 73 66 71 L72 96 Z" fill="${dark}" opacity=".55"/>
-      <path d="M35 69 L48 80 L61 69" fill="none" stroke="${light}" stroke-width="2.4" stroke-linejoin="round"/>`;
+    trim = `<polygon points="9,96 16,74 30,70 25,96" fill="${dark}"/><polygon points="87,96 80,74 66,70 71,96" fill="${dark}"/>
+      <polyline points="35,68 48,79 61,68" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>`;
   } else if (style === 1) {
-    // Pro zip collar + crisp diagonal chest stripe
-    trim = `<polygon points="18,96 40,74 50,78 32,96" fill="${light}" opacity=".25"/>
-      <path d="M36 69 L48 77 L60 69" fill="none" stroke="#f8fafc" stroke-width="2" opacity=".8"/>
-      <line x1="48" y1="77" x2="48" y2="87" stroke="${dark}" stroke-width="2"/>`;
+    trim = `<polygon points="18,96 40,73 50,78 33,96" fill="${light}" opacity=".30"/>
+      <polyline points="35,68 48,78 61,68" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round"/>
+      <line x1="48" y1="78" x2="48" y2="89" stroke="${INK}" stroke-width="2"/>`;
   } else if (style === 2) {
-    // Raglan dark sleeves + bright chest chevron
-    trim = `<path d="M10 96 C12 79 20 72 34 70 L28 96 Z M86 96 C84 79 76 72 62 70 L68 96 Z" fill="#141824" opacity=".68"/>
-      <polyline points="30,85 48,91 66,85" fill="none" stroke="${light}" stroke-width="2.4" opacity=".65"/>`;
+    trim = `<polygon points="9,96 16,74 33,69 27,96" fill="#141926"/><polygon points="87,96 80,74 63,69 69,96" fill="#141926"/>
+      <polyline points="29,85 48,92 67,85" fill="none" stroke="${light}" stroke-width="2.4" opacity=".8"/>
+      <polyline points="35,68 48,78 61,68" fill="none" stroke="${light}" stroke-width="2.2" stroke-linejoin="round"/>`;
   } else {
-    // Collar band + double racing stripes
-    trim = `<rect x="26" y="72" width="4" height="24" fill="${light}" opacity=".28"/>
-      <rect x="66" y="72" width="4" height="24" fill="${light}" opacity=".28"/>
-      <path d="M36 69 C40 76 56 76 60 69" fill="none" stroke="${light}" stroke-width="2.6"/>`;
+    trim = `<polygon points="24,96 27,72 31,71 29,96" fill="${light}" opacity=".38"/>
+      <polygon points="72,96 69,72 65,71 67,96" fill="${light}" opacity=".38"/>
+      <polyline points="35,68 48,78 61,68" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>`;
   }
-  const badge = `<polygon points="60,81 64,83 63,87 60,89 57,87 56,83" fill="#ffffff" opacity=".78"/>`;
-  return base + shade + trim + badge;
+  const badge = `<polygon points="60,81 64,83 63,87 60,89 57,87 56,83" fill="#ffffff" stroke="${INK}" stroke-width="1" opacity=".88"/>`;
+  return base + trim + badge;
 }
 
 function glassesMarkup(kind) {
   if (kind === 1) {
-    // Thin round wire-frames
-    return `<g fill="#38bdf8" fill-opacity=".10" stroke="#cbd5e1" stroke-width="1.5">
-      <circle cx="40" cy="43" r="6.2"/><circle cx="56" cy="43" r="6.2"/>
-      <path d="M46.2 43 H49.8 M33.8 42.5 L30 41 M62.2 42.5 L66 41" fill="none"/>
+    return `<g fill="#38bdf8" fill-opacity=".14" stroke="#e2e8f0" stroke-width="1.6">
+      <circle cx="39.5" cy="43.5" r="6"/><circle cx="56.5" cy="43.5" r="6"/>
+      <path d="M45.5 43.5 H50.5 M33.5 42.5 L29.5 41 M62.5 42.5 L66.5 41" fill="none"/>
     </g>`;
   }
   if (kind === 2) {
-    // Matte-black rectangular esports frames
-    return `<g fill="#93c5fd" fill-opacity=".10" stroke="#181b24" stroke-width="2">
-      <rect x="33.5" y="38.5" width="12.5" height="8.5" rx="2"/><rect x="50" y="38.5" width="12.5" height="8.5" rx="2"/>
-      <path d="M46 42 H50 M33.5 41.5 L30 40.5 M62.5 41.5 L66 40.5" fill="none"/>
+    return `<g fill="#93c5fd" fill-opacity=".14" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round">
+      <polygon points="32.5,39 46,39 45,47.5 33.5,47.5"/><polygon points="50,39 63.5,39 62.5,47.5 51,47.5"/>
+      <path d="M46 42 H50 M32.5 41.5 L29.5 40.5 M63.5 41.5 L66.5 40.5" fill="none"/>
     </g>`;
   }
   if (kind === 3) {
-    // Half-rim sharp frames
-    return `<g fill="#e0f2fe" fill-opacity=".08" stroke="#334155" stroke-width="1.8">
-      <path d="M33.5 40 H46 V45.5 C46 47 44 47.5 39.8 47.5 C35.5 47.5 33.5 47 33.5 45.5 Z"/>
-      <path d="M50 40 H62.5 V45.5 C62.5 47 60.5 47.5 56.2 47.5 C52 47.5 50 47 50 45.5 Z"/>
+    return `<g fill="#e0f2fe" fill-opacity=".10" stroke="#334155" stroke-width="2" stroke-linejoin="round">
+      <path d="M33 39.5 H46 V45.5 L44 47.2 H35 L33 45.5 Z"/>
+      <path d="M50 39.5 H63 V45.5 L61 47.2 H52 L50 45.5 Z"/>
       <path d="M46 41.5 H50" fill="none"/>
     </g>`;
   }
@@ -383,28 +380,26 @@ function glassesMarkup(kind) {
 }
 
 function headsetMarkup(mode, color) {
-  const glow = mixHex(color, '#ffffff', 0.25);
+  const glow = mixHex(color, '#ffffff', 0.35);
   if (mode === 1) {
-    // Full over-ear pro headset with club-colored LED accent + boom mic
     return `<g>
-      <path d="M24 44 C22 20 33 10 48 10 C63 10 74 20 72 44" fill="none" stroke="#181c26" stroke-width="4.5" stroke-linecap="round"/>
-      <path d="M27 36 C27 19 36 12 48 12 C60 12 69 19 69 36" fill="none" stroke="#334155" stroke-width="1.4" opacity=".7"/>
-      <rect x="21" y="36" width="8" height="17" rx="3.5" fill="#181c26" stroke="#334155" stroke-width="1.2"/>
-      <rect x="67" y="36" width="8" height="17" rx="3.5" fill="#181c26" stroke="#334155" stroke-width="1.2"/>
-      <rect x="22.8" y="40" width="2.2" height="9" rx="1" fill="${glow}"/>
-      <rect x="71" y="40" width="2.2" height="9" rx="1" fill="${glow}"/>
-      <path d="M26 51 C28 58 35 60 43 59" fill="none" stroke="#1e2433" stroke-width="2" stroke-linecap="round"/>
-      <ellipse cx="44" cy="59" rx="2.6" ry="1.7" fill="#0f131d" stroke="#475569" stroke-width=".7"/>
+      <path d="M23 44 C21 19 32 8 48 8 C64 8 75 19 73 44" fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>
+      <path d="M23 44 C21 19 32 8 48 8 C64 8 75 19 73 44" fill="none" stroke="#293245" stroke-width="3" stroke-linecap="round"/>
+      <rect x="19" y="35" width="9" height="19" rx="3" fill="#181e2c" stroke="${INK}" stroke-width="2"/>
+      <rect x="68" y="35" width="9" height="19" rx="3" fill="#181e2c" stroke="${INK}" stroke-width="2"/>
+      <rect x="21.5" y="39" width="2.5" height="11" rx="1" fill="${glow}"/>
+      <rect x="72" y="39" width="2.5" height="11" rx="1" fill="${glow}"/>
+      <path d="M25 52 C28 59 35 61 43 60" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>
+      <ellipse cx="44" cy="60" rx="3" ry="1.8" fill="#1e2536" stroke="${INK}" stroke-width="1.2"/>
     </g>`;
   }
   if (mode === 2) {
-    // Resting around the neck (post-match / media day look)
     return `<g>
-      <path d="M32 67 C34 75 62 75 64 67" fill="none" stroke="#181c26" stroke-width="3.5" stroke-linecap="round"/>
-      <rect x="29" y="65" width="7" height="11" rx="3" transform="rotate(-14 32 70)" fill="#181c26" stroke="#334155" stroke-width="1"/>
-      <rect x="60" y="65" width="7" height="11" rx="3" transform="rotate(14 63 70)" fill="#181c26" stroke="#334155" stroke-width="1"/>
-      <circle cx="32.5" cy="70.5" r="1.4" fill="${glow}"/>
-      <circle cx="63.5" cy="70.5" r="1.4" fill="${glow}"/>
+      <path d="M31 68 C35 77 61 77 65 68" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>
+      <rect x="28" y="65" width="8" height="12" rx="3" transform="rotate(-14 32 71)" fill="#181e2c" stroke="${INK}" stroke-width="1.8"/>
+      <rect x="60" y="65" width="8" height="12" rx="3" transform="rotate(14 64 71)" fill="#181e2c" stroke="${INK}" stroke-width="1.8"/>
+      <rect x="30.5" y="68" width="2" height="6" rx="1" transform="rotate(-14 32 71)" fill="${glow}"/>
+      <rect x="63.5" y="68" width="2" height="6" rx="1" transform="rotate(14 64 71)" fill="${glow}"/>
     </g>`;
   }
   return '';
@@ -426,89 +421,83 @@ export function avatarURL(id, color = '#4DA3FF') {
   const mouthStyle = Math.floor(r() * 4);
   const glassesRoll = r();
   const glasses = glassesRoll < 0.11 ? 1 : glassesRoll < 0.22 ? 2 : glassesRoll < 0.29 ? 3 : 0;
-  // Cap players never wear over-ear headset on top of cap; otherwise ~46% on-head, ~24% around-neck, ~30% clean studio.
+  // Cap players never wear over-ear headset on top of cap; otherwise ~48% on-head, ~24% around-neck, ~28% clean studio.
   const hsRoll = r();
-  const headset = hairStyle === 13 ? (hsRoll < 0.4 ? 2 : 0) : (hsRoll < 0.46 ? 1 : hsRoll < 0.70 ? 2 : 0);
+  const headset = hairStyle === 13 ? (hsRoll < 0.4 ? 2 : 0) : (hsRoll < 0.48 ? 1 : hsRoll < 0.72 ? 2 : 0);
   const beardRoll = r();
   const stubble = beardRoll < 0.16 ? 1 : beardRoll < 0.24 ? 2 : 0;
   const stud = r() < 0.10;
 
-  const bgTop = mixHex(clubCol, '#0c101a', 0.78);
-  const bgBot = mixHex(clubCol, '#080b12', 0.88);
-  const rimGlow = mixHex(clubCol, '#ffffff', 0.22);
+  const bg1 = mixHex(clubCol, '#0d1320', 0.72);
+  const bg2 = '#090c14';
+  const rim = mixHex(clubCol, '#ffffff', 0.35);
 
-  // Eyebrows
-  const browStroke = mixHex(hair.base, '#111116', 0.25);
+  // Expressive inked eyebrows
   const brows = browStyle === 0
-    ? `<path d="M35 37.5 L44 38.8 M61 37.5 L52 38.8" stroke="${browStroke}" stroke-width="2.1" stroke-linecap="round"/>` // focused
+    ? `<path d="M34.5 38.2 L44.5 39.8 M61.5 38.2 L51.5 39.8" stroke="${INK}" stroke-width="2.4" stroke-linecap="round"/>` // intense focused
     : browStyle === 1
-      ? `<path d="M35 38 Q39.5 35.8 44 38 M52 38 Q56.5 35.8 61 38" fill="none" stroke="${browStroke}" stroke-width="1.9" stroke-linecap="round"/>` // calm
+      ? `<path d="M35 38.5 Q39.5 36.2 44 38.5 M52 38.5 Q56.5 36.2 61 38.5" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>` // calm
       : browStyle === 2
-        ? `<path d="M35 38.2 H44 M52 38.2 H61" stroke="${browStroke}" stroke-width="2.4" stroke-linecap="round"/>` // thick serious
-        : `<path d="M35 38.5 Q39.5 36.5 44 38 M52 37.5 Q56.5 35.2 61 37" fill="none" stroke="${browStroke}" stroke-width="1.9" stroke-linecap="round"/>`; // confident
+        ? `<path d="M34.5 38.5 H44.5 M51.5 38.5 H61.5" stroke="${INK}" stroke-width="2.5" stroke-linecap="round"/>` // stoic thick
+        : `<path d="M35 39 L44.5 38.5 M51.5 38.2 Q56.5 35.5 61.5 37.8" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>`; // confident smirk brow
 
-  // Mouth
-  const mouthCol = mixHex(skin.shade, '#6b3228', 0.55);
+  // Crisp cel-shaded mouth
   const mouth = mouthStyle === 0
-    ? `<path d="M43 56 Q48 58 53 56" fill="none" stroke="${mouthCol}" stroke-width="1.7" stroke-linecap="round"/>` // calm slight smile
+    ? `<path d="M43 56.5 L48 57.5 L54 55" fill="none" stroke="${INK}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` // confident smirk
     : mouthStyle === 1
-      ? `<path d="M43 56.5 Q49 58 54 54.8" fill="none" stroke="${mouthCol}" stroke-width="1.7" stroke-linecap="round"/>` // confident smirk
+      ? `<path d="M43.5 56.5 H52.5" stroke="${INK}" stroke-width="1.8" stroke-linecap="round"/>` // stoic focused
       : mouthStyle === 2
-        ? `<path d="M44 56.5 H52" stroke="${mouthCol}" stroke-width="1.8" stroke-linecap="round"/>` // stoic focused
-        : `<path d="M42.5 55.8 Q48 59.5 53.5 55.8" fill="none" stroke="${mouthCol}" stroke-width="1.7" stroke-linecap="round"/>`; // warm smile
+        ? `<path d="M42.5 55.8 Q48 59.5 53.5 55.8" fill="none" stroke="${INK}" stroke-width="1.8" stroke-linecap="round"/>` // warm smile
+        : `<path d="M43.5 56 Q48 57.8 52.5 56" fill="none" stroke="${INK}" stroke-width="1.7" stroke-linecap="round"/>`; // calm slight smile
 
-  // Subtle stubble / neat beard
   const facialHair = stubble === 1
-    ? `<path d="M34 51 C35 60 41 65 48 66 C55 65 61 60 62 51 C60 57 55 61 48 61 C41 61 36 57 34 51 Z" fill="${hair.shade}" opacity=".20"/>`
+    ? `<path d="M34 51 C35 60 41 65 48 66 C55 65 61 60 62 51 C60 57 55 61 48 61 C41 61 36 57 34 51 Z" fill="${hair.shade}" opacity=".24"/>`
     : stubble === 2
-      ? `<path d="M41 59 C43 64 53 64 55 59 C52 61 44 61 41 59 Z" fill="${hair.shade}" opacity=".35"/>`
+      ? `<path d="M41 59 C43 64 53 64 55 59 C52 61 44 61 41 59 Z" fill="${hair.shade}" opacity=".40"/>`
       : '';
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
     <defs>
-      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="${bgTop}"/>
-        <stop offset="100%" stop-color="${bgBot}"/>
+      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${bg1}"/>
+        <stop offset="100%" stop-color="${bg2}"/>
       </linearGradient>
-      <radialGradient id="halo" cx="50%" cy="42%" r="52%">
-        <stop offset="0%" stop-color="${rimGlow}" stop-opacity=".30"/>
-        <stop offset="100%" stop-color="${rimGlow}" stop-opacity="0"/>
-      </radialGradient>
       <clipPath id="face"><path d="${jaw}"/></clipPath>
     </defs>
     <rect width="96" height="96" fill="url(#bg)"/>
-    <rect width="96" height="96" fill="url(#halo)"/>
+    <polygon points="0,0 38,0 14,96 0,96" fill="${clubCol}" opacity=".16"/>
+    <polygon points="74,0 96,0 96,96 58,96" fill="${rim}" opacity=".10"/>
     ${hairBack(hairStyle, hair)}
     ${jerseyMarkup(jerseyStyle, clubCol)}
-    <rect x="41" y="59" width="14" height="15" rx="5" fill="${skin.base}"/>
-    <path d="M41 61 C44 66 52 66 55 61 V66 C51 69 45 69 41 66 Z" fill="${skin.shade}" opacity=".65"/>
-    <ellipse cx="30" cy="45" rx="3.4" ry="5.2" fill="${skin.shade}"/>
-    <ellipse cx="66" cy="45" rx="3.4" ry="5.2" fill="${skin.shade}"/>
-    ${stud ? '<circle cx="29.5" cy="49.5" r="1.3" fill="#e2e8f0"/>' : ''}
-    <path d="${jaw}" fill="${skin.base}"/>
+    <path d="M41 59 V71 L48 76 L55 71 V59 Z" fill="${skin.base}" stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"/>
+    <polygon points="41,60 55,60 55,66 41,63" fill="${skin.shade}"/>
+    <ellipse cx="30" cy="45" rx="3.4" ry="5.2" fill="${skin.shade}" stroke="${INK}" stroke-width="1.6"/>
+    <ellipse cx="66" cy="45" rx="3.4" ry="5.2" fill="${skin.shade}" stroke="${INK}" stroke-width="1.6"/>
+    ${stud ? `<circle cx="29.5" cy="49.5" r="1.4" fill="#e2e8f0" stroke="${INK}" stroke-width=".6"/>` : ''}
+    <path d="${jaw}" fill="${skin.base}" stroke="${INK}" stroke-width="2.1" stroke-linejoin="round"/>
     <g clip-path="url(#face)">
-      <path d="M54 22 H70 V68 H48 C56 62 60 52 60 40 C60 31 58 25 54 22 Z" fill="${skin.shade}" opacity=".32"/>
-      <ellipse cx="42" cy="34" rx="8" ry="5" fill="${skin.hi}" opacity=".25"/>
+      <path d="M53 20 C61 23 65 30 65 42 L63 53 L48 66 L54 53 C57 44 57 31 53 20 Z" fill="${skin.shade}" opacity=".75"/>
+      <path d="M30 40 C30 30 35 23 41 21 C35 28 33 38 34 52 L43 61 L32 53 Z" fill="${rim}" opacity=".28"/>
       ${facialHair}
     </g>
-    <path d="M48 44 L46.8 50.5 L49.6 51.2" fill="none" stroke="${skin.shade}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="${jaw}" fill="none" stroke="${INK}" stroke-width="2.1" stroke-linejoin="round"/>
+    <polygon points="48,43 46.5,50.5 50,51" fill="${skin.shade}"/>
     <g>
-      <ellipse cx="40" cy="43.2" rx="3.6" ry="2.2" fill="#f8fafc"/>
-      <ellipse cx="56" cy="43.2" rx="3.6" ry="2.2" fill="#f8fafc"/>
-      <circle cx="40.3" cy="43.2" r="2.1" fill="${eyeCol}"/>
-      <circle cx="56.3" cy="43.2" r="2.1" fill="${eyeCol}"/>
-      <circle cx="40.3" cy="43.2" r="1.0" fill="#090b10"/>
-      <circle cx="56.3" cy="43.2" r="1.0" fill="#090b10"/>
-      <circle cx="41.1" cy="42.4" r="0.65" fill="#fff"/>
-      <circle cx="57.1" cy="42.4" r="0.65" fill="#fff"/>
-      <path d="M36 42 Q40 40.2 44 42 M52 42 Q56 40.2 60 42" fill="none" stroke="#18181f" stroke-width="1.3" stroke-linecap="round"/>
+      <polygon points="35,41.5 44,42 43.5,45.5 36,45.2" fill="#fff" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>
+      <polygon points="61,41.5 52,42 52.5,45.5 60,45.2" fill="#fff" stroke="${INK}" stroke-width="1.3" stroke-linejoin="round"/>
+      <circle cx="40.2" cy="43.5" r="2.1" fill="${eyeCol}"/>
+      <circle cx="55.8" cy="43.5" r="2.1" fill="${eyeCol}"/>
+      <circle cx="40.2" cy="43.5" r="1.0" fill="#090b10"/>
+      <circle cx="55.8" cy="43.5" r="1.0" fill="#090b10"/>
+      <circle cx="41" cy="42.7" r="0.8" fill="#fff"/>
+      <circle cx="56.6" cy="42.7" r="0.8" fill="#fff"/>
     </g>
     ${brows}
     ${mouth}
     ${hairFront(hairStyle, hair, clubCol)}
     ${glassesMarkup(glasses)}
     ${headsetMarkup(headset, clubCol)}
-    <rect x="0.75" y="0.75" width="94.5" height="94.5" fill="none" stroke="${rimGlow}" stroke-opacity=".22" stroke-width="1.5"/>
+    <rect x="0.75" y="0.75" width="94.5" height="94.5" fill="none" stroke="${rim}" stroke-opacity=".24" stroke-width="1.5"/>
   </svg>`;
 
   const url = toDataUrl(svg);
