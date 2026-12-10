@@ -9,7 +9,7 @@ import {
   conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, weeksTo, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
   financeSummary, shiftBudget, transferRoom, effectiveWageBudget, takeLoan, repayLoan, maxLoanAmount, executeForcedSale, LOAN_APR, LOAN_WEEKS,
   moraleFormNudge, moraleLabel, moraleColor, moraleRules,
-  transferWindow, marketValue, counterIncomingOffer, loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, canPreContract, offerPreContract, isRivalry, dynamicsData,
+  transferWindow, marketValue, counterIncomingOffer, loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, canPreContract, offerPreContract, interestedClubs, isRivalry, dynamicsData,
   DEV_PROGRAMS, DEV_PROGRAM_IDS, DEV_LAB_MAX_AGE, DEV_LAB_MAX_ACTIVE, activeLabPlayers, eligibleLabPlayers, enrollDevLab, cancelDevLab,
   openSponsorEvents, answerSponsorEvent,
   SENTIMENT_NEUTRAL, sentimentLabel, sentimentColor, sentimentRevMult, fmtViewers,
@@ -982,10 +982,12 @@ export function player(el, [pid]) {
   const hb = healthBadge(p);
   const sqEntry = !p.retired ? soloqPlayerEntry(W, p.id) : null;
   const sqPockets = !p.retired ? pocketPicksOf(W, p.id) : [];
+  const interest = !p.retired ? interestedClubs(W, p, 5) : [];
   const pills = [
     `<span class="pill">${roleTag}</span>`,
     p.amateur && !t ? '<span class="pill hi">SoloQ Amateur</span>' : '',
     sqEntry?.prodigy ? '<span class="tag sqq-prodigy">🔥 Prodigy</span>' : '',
+    interest.length ? `<span class="pill">${interest.length} club${interest.length > 1 ? 's' : ''} interested</span>` : '',
     hb ? `<span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : '',
     p.listed ? '<span class="pill">Listed</span>' : '',
     p.sig ? '<span class="pill hi">Signature</span>' : '',
@@ -1037,6 +1039,7 @@ export function player(el, [pid]) {
     <div class="kv"><span>Focus / Prof</span><b>${p.focus ? (ATTR_LABEL[p.focus] ?? CHAMPS[p.focus]?.name) : 'None'} · ${p.professionalism}/20</b></div>
     ${sqEntry ? `<div class="kv"><span>Solo Queue</span><b class="sqq-tier-wrap">${rankCrest(sqEntry.tier, 18)}<span>${esc(SOLOQ_SERVERS[sqEntry.region] ?? REGION_INFO[sqEntry.region]?.tag ?? sqEntry.region)} <span class="${sqTierCls(sqEntry.tier)}">${esc(sqEntry.tier)}</span> #${sqEntry.rank} · <span class="num">${sqEntry.lp.toLocaleString()} LP</span>${sqEntry.gp ? ` · <span class="num">${sqEntry.w}-${sqEntry.l} (${Math.round(sqEntry.wr * 100)}%)</span>` : ''}</span></b></div>` : ''}
     ${sqPockets.length ? `<div class="kv"><span>Pocket picks</span><b>${sqPockets.slice(0, 4).map(x => `${esc(CHAMPS[x.champ]?.name ?? x.champ)} <span class="good num">${Math.round(x.wr * 100)}%</span>`).join(' · ')}</b></div>` : ''}
+    <div class="kv"><span>Transfer interest</span><span>${interest.length ? interest.map(x => `<a class="int-club" href="#/team/${x.team.id}" title="${esc(x.reason)}">${crest(x.team, 14)} <b>${esc(x.team.tag)}</b> <span class="tag ${x.level === 'Bid' ? 'bad' : x.level === 'Major' ? 'warn' : ''}">${x.level}</span></a>`).join(' ') : '<span class="dim">None</span>'}</span></div>
     ${(p.promises ?? []).length ? `<div class="kv"><span>Promises</span><b>${p.promises.map(x => `${PROMISES[x.kind]}${x.broken ? ' <span class="bad">(broken)</span>' : ''}`).join(' · ')}</b></div>` : ''}
     ${mates.length ? `<div class="kv"><span>Chem (${Math.round(teamChem(u))})</span><span class="dim">${mates.map(id => { const c = Math.round(pairChem(u, p.id, id)); return `${esc(W.players[id].name)} <b class="${c >= 60 ? 'good' : c < 40 ? 'bad' : ''}">${c}</b>`; }).join(' · ')}</span></div>` : ''}
     ${ag ? `<div class="kv"><span>Agent</span><b>${esc(ag.name)} <span class="dim small">(${agentLabel(agRel)}${agentClosed(W, u, ag.id) ? ' · closed' : ''})</span></b></div>` : ''}

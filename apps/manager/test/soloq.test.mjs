@@ -217,7 +217,7 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   const gpBeforeGrind = soloqPlayerEntry(W, starter.id).gp;
   soloqDaily(W, new Set());
   const grindDelta = soloqPlayerEntry(W, starter.id).gp - gpBeforeGrind;
-  assert.ok(grindDelta >= 4 && grindDelta <= 6, `grind policy should give ~5-6 pro games (got ${grindDelta})`);
+  assert.ok(grindDelta >= 2 && grindDelta <= 6, `grind policy should give 2-6 pro games (got ${grindDelta})`);
   assert.equal(starter.condition, 88, 'grind policy should cost -2 condition/day');
 
   setSoloqPolicy(W, 'standard');

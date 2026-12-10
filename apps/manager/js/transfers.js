@@ -310,3 +310,108 @@ export function resolvePreContracts(W, joinFn, removeFn, moneyFn) {
   }
   return n;
 }
+
+// ---------------- 7. Interested Clubs (FM-style Player Profile transfer interest) ----------------
+/**
+ * Return AI clubs currently interested in signing player `p`, ranked by urgency/fit.
+ * Combines active bids/pre-contracts with real roster need, budget, region, and SoloQ buzz.
+ * @returns {Array<{ team: object, level: 'Bid' | 'Major' | 'Minor', reason: string }>}
+ */
+export function interestedClubs(W, p, limit = 5) {
+  if (!W || !p || p.retired) return [];
+  const out = [];
+  const seen = new Set();
+
+  // 1. Active pre-contract or open incoming bids always appear first.
+  if (p.preContract?.to) {
+    const dest = team(W, p.preContract.to);
+    if (dest) {
+      seen.add(dest.id);
+      out.push({ team: dest, level: 'Bid', reason: `Pre-contract (${p.preContract.year})`, score: 1000 });
+    }
+  }
+  for (const o of W.offers ?? []) {
+    if (o.status !== 'open' || o.pid !== p.id) continue;
+    const buyer = team(W, o.from);
+    if (!buyer || seen.has(buyer.id)) continue;
+    seen.add(buyer.id);
+    out.push({ team: buyer, level: 'Bid', reason: `Active bid (${fmtMoney(o.fee)})`, score: 950 });
+  }
+
+  const ov = overall(p);
+  const seller = p.teamId ? team(W, p.teamId) : null;
+  const estWage = wageFor(p);
+  const estFee = p.teamId ? marketValue(W, p) : 0;
+  const isFree = !p.teamId;
+  const isExpiring = !!(p.teamId && p.contractEnd <= W.year);
+  const isAmateur = !!(p.amateur && !p.teamId);
+
+  // SoloQ buzz for uncontracted amateurs: clubs only notice amateurs who are climbing or prodigies.
+  let sqEntry = null;
+  if (isAmateur && W.soloq?.ladders?.[p.region]) {
+    sqEntry = W.soloq.ladders[p.region][p.id] ?? null;
+  }
+  if (isAmateur) {
+    const buzz = sqEntry && (sqEntry.prodigy || sqEntry.lp >= 500 || (sqEntry.gp >= 10 && sqEntry.w / sqEntry.gp >= 0.56));
+    if (!buzz && p.potential < 82) return out.slice(0, limit);
+  }
+
+  const roleIdx = ROLES.indexOf(p.role);
+  const role2Idx = ROLES.indexOf(p.role2);
+
+  for (const t of W.teams ?? []) {
+    if (t.id === p.teamId || t.id === W.userTeamId || seen.has(t.id)) continue;
+    if (t.cash < 60000) continue;
+
+    const sameRegion = t.region === (seller?.region ?? p.region);
+    // Cross-region interest is mostly for elite stars or high-potential prodigies.
+    if (!sameRegion && ov < 76 && p.potential < 86) continue;
+
+    // Check squad capacity & wage/transfer affordability.
+    const wantsAcademy = isAmateur || (p.age <= 19 && ov < 66);
+    if (wantsAcademy) {
+      if ((t.academy?.length ?? 0) >= ACADEMY_MAX) continue;
+    } else if ((t.players?.length ?? 0) >= FIRST_TEAM_MAX) {
+      continue;
+    }
+
+    const wageRoom = Math.max(0, effectiveWageBudget(t) - payroll(W, t));
+    const bud = transferRoom(t);
+    const needFee = isFree || isExpiring ? 0 : estFee * (p.listed ? 0.85 : 1.0);
+    if (estWage > wageRoom * 1.15) continue;
+    if (needFee > 0 && (needFee > bud * 1.15 || needFee > t.cash * 0.85)) continue;
+
+    // Evaluate roster upgrade vs current starter in role / role2.
+    const cur1 = roleIdx >= 0 && t.starters?.[roleIdx] ? W.players[t.starters[roleIdx]] : null;
+    const cur2 = role2Idx >= 0 && t.starters?.[role2Idx] ? W.players[t.starters[role2Idx]] : null;
+    const gap1 = cur1 ? overall(p, p.role) - overall(cur1, p.role) : 0;
+    const gap2 = cur2 ? overall(p, p.role2) - overall(cur2, p.role2) : -99;
+    const bestGap = Math.max(gap1, gap2);
+
+    const youthAppeal = p.age <= 20 && p.potential >= 76 ? (p.potential - 70) * 0.9 : 0;
+    if (bestGap < 2 && youthAppeal < 8 && !p.listed && !isFree) continue;
+
+    let score = 0;
+    let reason = '';
+    if (isAmateur) {
+      score = (sqEntry?.prodigy ? 30 : 0) + (sqEntry?.lp ?? 0) / 40 + youthAppeal + (sameRegion ? 18 : -10) + (t.tier === 0 ? 8 : 4);
+      reason = sqEntry?.prodigy ? 'Scouting SoloQ prodigy' : 'Tracking SoloQ prospect';
+    } else {
+      score = bestGap * 4.5 + youthAppeal + (sameRegion ? 14 : -8)
+        + (p.listed ? 16 : 0) + (p.wantsOut ? 12 : 0) + (isExpiring ? 14 : 0) + (isFree ? 10 : 0)
+        + (seller && seller.tier > t.tier ? 8 : 0);
+      if (bestGap >= 5) reason = `Upgrade at ${p.role}`;
+      else if (isExpiring) reason = 'Monitoring expiring deal';
+      else if (p.listed) reason = 'Tracking listed player';
+      else if (youthAppeal >= 10) reason = 'High-potential prospect';
+      else reason = `Squad depth (${p.role})`;
+    }
+
+    if (score < 22) continue;
+    const level = score >= 44 ? 'Major' : 'Minor';
+    out.push({ team: t, level, reason, score });
+  }
+
+  out.sort((a, b) => b.score - a.score || b.team.rep - a.team.rep);
+  return out.slice(0, limit).map(({ team: t, level, reason }) => ({ team: t, level, reason }));
+}

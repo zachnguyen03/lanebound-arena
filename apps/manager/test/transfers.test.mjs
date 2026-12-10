@@ -5,7 +5,7 @@ import {
   createWorld, setUserTeam, userTeam, teamPlayers, allPlayers, ROSTER_MIN,
   transferWindow, marketValue, smartAskingPrice, clubResponse, counterIncomingOffer,
   loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, returnExpiredLoans,
-  canPreContract, offerPreContract, offseasonPlayers, addRivalry, weekly, playerAsk,
+  canPreContract, offerPreContract, interestedClubs, offseasonPlayers, addRivalry, weekly, playerAsk,
 } from '../js/career.js';
 
 const W = createWorld();
@@ -119,4 +119,18 @@ const target = W.players[other.players[0]];
   assert.equal(bosTarget.teamId, u.id, 'Pre-contract player must join user club at offseason rollover');
   assert.ok(!bosTarget.preContract, 'preContract field should clear on arrival');
   console.log('✓ Bosman pre-contracts passed');
+}
+
+// 7. Interested clubs (FM-style player profile interest)
+{
+  const star = W.players[u.starters[0]];
+  star.listed = true;
+  star.contractEnd = W.year;
+  // Give a same-region rival cash & open slot
+  const rival = W.teams.find(t => t.id !== u.id && t.region === u.region && t.tier === 0);
+  if (rival) rival.cash = Math.max(rival.cash, 3_000_000);
+  const clubs = interestedClubs(W, star, 5);
+  assert.ok(clubs.length > 0, 'Listed expiring star should attract interested clubs');
+  assert.ok(clubs.every(c => c.team.id !== u.id && ['Bid', 'Major', 'Minor'].includes(c.level)));
+  console.log(`✓ Interested clubs passed (${clubs.map(c => `${c.team.tag}:${c.level}`).join(', ')})`);
 }

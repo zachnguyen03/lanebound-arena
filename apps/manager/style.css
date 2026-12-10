@@ -315,6 +315,7 @@ a.bx-wrap:hover .bx{border-color:var(--c-text)}
 .pp-tc-tip{top:auto;bottom:calc(100% + 8px);right:auto;left:50%;transform:translateX(-50%)}
 .pp-ctext{font-size:12px;line-height:1.35}
 .pp-kv .kv{padding:5px 0}
+.int-club{display:inline-flex;align-items:center;gap:4px;margin-right:6px;white-space:nowrap}
 .pp-scroll{flex:1;min-height:0;overflow:auto}
 .sq-dash{height:100%;padding:12px 20px;display:flex;flex-direction:column;gap:10px;overflow:hidden;box-sizing:border-box}
 .sq-dash .ch{padding:9px 14px;flex-shrink:0}
