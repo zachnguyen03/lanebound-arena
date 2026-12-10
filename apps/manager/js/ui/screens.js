@@ -16,6 +16,7 @@ import {
   agentOf, agentRel, agentLabel, agentClosed, agentLikelihoodBonus, agentFeeFactor, canAgentMediate, agentMediate,
   recruitmentRecommendations, recruitmentOf, saveBrief, deleteBrief, setAutoScout, MAX_BRIEFS, MAX_AUTO_SCOUTS,
   ensureClubHistory, clubLegends, clubRecords, retireJersey, LEGEND_MIN_GAMES,
+  healthBadge, activeHealthIssues,
 } from '../career.js';
 import { state, go } from './state.js';
 import { playerCards, cardView } from '../cards.js';
@@ -185,14 +186,16 @@ function squadPlayers(el) {
   const dyn = dynamicsData(W, u);
   const pay = payroll(W, u), cap = wageCap(u), capPct = Math.min(100, Math.round((pay / Math.max(1, cap)) * 100));
   const expiring = first.filter(q => q.contractEnd <= W.year).length;
+  const healthCount = activeHealthIssues(W, u).length;
   const row = (q, role) => {
     const m = Math.round(q.morale ?? 60), d = q.moraleDelta ?? 0, fn = moraleFormNudge(m) * 100;
     const dCls = d > 0 ? 'good' : d < 0 ? 'bad' : 'dim';
     const why = q.moraleWhy ?? 'Steady';
     const mTip = `${moraleLabel(m)} (${m}) · ${d > 0 ? '+' : ''}${d.toFixed(1)} last wk · Form ${fn >= 0 ? '+' : ''}${fn.toFixed(1)}% · ${why}`;
+    const hb = healthBadge(q);
     return `<tr class="link ${q === p ? 'me' : ''}" data-sel="${q.id}">
       <td class="dim">${role}</td>
-      <td><span class="tm">${sprite(q.id, u.color, 24)} <b>${esc(q.name)}</b></span></td>
+      <td><span class="tm">${sprite(q.id, u.color, 24)} <b>${esc(q.name)}</b>${hb ? ` <span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : ''}</span></td>
       <td class="n">${q.age}</td>
       <td class="n"><b>${overall(q)}</b></td>
       <td><span class="tm">${bar(q.condition, condColor(q.condition), '54px')} <span class="num">${Math.round(q.condition)}</span></span></td>
@@ -208,7 +211,7 @@ function squadPlayers(el) {
       <div class="card sq-kpi"><span class="caps">Starter morale</span><div class="row between"><b class="num lg" style="color:${moraleColor(avgMorale)}">${avgMorale}</b><span class="small dim">${moraleLabel(avgMorale)} · ${mr.lo}–${mr.hi}</span></div><span class="small dim">${head?.style?.mental ? `Coach: ${head.style.mental}` : 'Standard mental bounds'}</span></div>
       <div class="card sq-kpi"><span class="caps">Squad dynamics</span><div class="row between"><b class="num lg ${dyn.avg >= 60 ? 'good' : dyn.avg < 40 ? 'bad' : ''}">${dyn.avg}</b><span class="small dim">avg chem</span></div><span class="small dim">${dyn.leader ? `Leader: <b>${esc(dyn.leader.name)}</b>` : 'No squad leader'}</span></div>
       <div class="card sq-kpi"><span class="caps">Groups &amp; friction</span><div class="row between"><b class="num lg">${dyn.cliques.length}</b><span class="small ${dyn.tensions.length ? 'warn' : 'dim'}">${dyn.tensions.length} tension${dyn.tensions.length === 1 ? '' : 's'}</span></div><span class="small dim sq-trunc">${dyn.cliques.length ? dyn.cliques.map(c => `${esc(c.region)} (${c.names.length})`).join(', ') : 'No shared-region group'}</span></div>
-      <div class="card sq-kpi"><span class="caps">Attention · Patch ${esc(W.patch?.id ?? '')}</span><div class="row between"><b class="num lg ${dyn.unhappy.length || expiring ? 'warn' : 'good'}">${dyn.unhappy.length + expiring}</b><span class="small dim">alerts</span></div><span class="small dim">${expiring} expiring · ${dyn.unhappy.length} need talk</span></div>
+      <div class="card sq-kpi"><span class="caps">Attention · Patch ${esc(W.patch?.id ?? '')}</span><div class="row between"><b class="num lg ${dyn.unhappy.length || expiring || healthCount ? 'warn' : 'good'}">${dyn.unhappy.length + expiring + healthCount}</b><span class="small dim">alerts</span></div><span class="small dim">${healthCount ? `${healthCount} health · ` : ''}${expiring} expiring · ${dyn.unhappy.length} need talk</span></div>
     </div>
     <div class="sq-grid">
       <div class="sq-left">
@@ -302,7 +305,7 @@ function lineup(el) {
     <div class="lineup">${ROLES.map((role, i) => { const p = W.players[u.starters[i]]; return `<section class="card slot-card"><span class="caps">${role}</span>${sprite(p.id, u.color, 64)}
       ${select(`slot="${i}"`, pool.map(q => [q.id, `${q.name} · ${q.role} · ${overall(q, role)}`]), p.id, 'aria-label="Player"')}
       <div class="kv"><span>In this role</span><b>${overall(p, role)}</b></div><div class="kv"><span>Condition</span><b style="color:${condColor(p.condition)}">${Math.round(p.condition)}</b></div></section>`; }).join('')}</div></div>`;
-  on(el, 'select[data-slot]', 'change', s => { setStarter(W, +s.dataset.slot, s.value); rr(); });
+  on(el, 'select[data-slot]', 'change', s => { const e = setStarter(W, +s.dataset.slot, s.value); if (e) toast(e, true); rr(); });
   $('#auto', el).onclick = () => { autoStarters(W, u); rr(); };
 }
 
@@ -975,8 +978,10 @@ export function player(el, [pid]) {
   }
 
   // Hero status pills
+  const hb = healthBadge(p);
   const pills = [
     `<span class="pill">${roleTag}</span>`,
+    hb ? `<span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : '',
     p.listed ? '<span class="pill">Listed</span>' : '',
     p.sig ? '<span class="pill hi">Signature</span>' : '',
     p.wantsOut ? '<span class="tag bad">Wants out</span>' : '',
@@ -1019,6 +1024,7 @@ export function player(el, [pid]) {
     : '';
 
   const dynamicsCard = card('Dynamics & career', own ? `Morale ${m} (${moraleLabel(m)})` : `Prof ${p.professionalism}/20`, `<div class="pp-pad small pp-kv">
+    ${hb ? `<div class="kv"><span>Health</span><b class="${hb.unavailable ? 'bad' : 'warn'}">${esc(hb.text)}</b></div><div class="kv"><span>Medical note</span><span class="dim">${esc(hb.note)}</span></div>` : '<div class="kv"><span>Health</span><b class="good">Available</b></div>'}
     ${own ? `<div class="kv"><span>Morale</span><b class="num">${m} <span class="${mD > 0 ? 'good' : mD < 0 ? 'bad' : 'dim'}">(${mD > 0 ? '+' : ''}${mD.toFixed(1)})</span> · ${mFn >= 0 ? '+' : ''}${mFn.toFixed(1)}% form</b></div>
       <div class="kv"><span>Drivers</span><span class="dim">${esc(p.moraleWhy ?? 'Steady')}</span></div>
       <div class="kv"><span>Status</span><b>${STATUS_LABEL[statusOf(W, u, p)]}</b></div>` : ''}

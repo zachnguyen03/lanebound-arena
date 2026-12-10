@@ -4,6 +4,7 @@ import { userTeam, mail, clamp, overall, teamPlayers, pick, rand } from './world
 import { newsBrokenPromise } from './news.js';
 import { agentBurn } from './agents.js';
 import { moraleRules } from './coach.js';
+import { applyHealthChoice } from './health.js';
 
 // ---------- Personalities (hidden until scouted or after 60 days at the club) ----------
 export const PERSONAS = {
@@ -121,6 +122,11 @@ export function applyChoice(W, msg, i) {
     case 'start': if (!u.starters.includes(p.id)) { const slot = u.starters.findIndex(id => W.players[id]?.role === p.role); if (slot >= 0) u.starters[slot] = p.id; } p.morale = clamp(p.morale + 5, 20, 100); p.wantsOut = false; return `${p.name} is back in the lineup.`;
     case 'side': p.morale = clamp(p.morale + 6, 20, 100); o.morale = clamp(o.morale - (has(o, 'volatile') ? 12 : 6), 20, 100); return `You backed ${p.name}. ${o.name} sulks.`;
     case 'fine': for (const x of [p, o]) x.morale = clamp(x.morale - 3, 20, 100); u.chem[key(p.id, o.id)] = clamp((u.chem[key(p.id, o.id)] ?? 50) + 6, 0, 100); return 'Both fined. The air clears a little.';
+    case 'health_rest':
+    case 'health_push':
+    case 'stream_approve':
+    case 'stream_decline':
+      return applyHealthChoice(W, u, p, c.act);
   }
   return null;
 }

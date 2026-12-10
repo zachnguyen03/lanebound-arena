@@ -319,13 +319,19 @@ export const leagueTeams = (W, region, tier = 0) => W.teams.filter(t => t.region
 export const payroll = (W, t) => allPlayers(W, t).reduce((n, p) => n + p.wage, 0);
 export const wageCap = t => Math.round(WAGE_CAP[t.tier] * (1 + (t.capBonus ?? 0)));
 
-const fit = (p, role) => overall(p, role) * (p.role === role ? 1 : p.role2 === role ? 0.95 : 0.85) * (0.85 + 0.15 * (p.condition ?? 100) / 100);
+const fit = (p, role) => {
+  const base = overall(p, role) * (p.role === role ? 1 : p.role2 === role ? 0.95 : 0.85) * (0.85 + 0.15 * (p.condition ?? 100) / 100);
+  return p?.health?.unavailable && (p.health.daysLeft ?? 0) > 0 ? base - 1000 : base;
+};
 export { fit };
-// Best total fit over all role assignments (first team only; 10P5 = 30240 worst case).
+// Best total fit over all role assignments (prefers available first-team players; pulls from academy if <5 first-team available).
 export function autoStarters(W, t) {
-  const pool = teamPlayers(W, t);
-  const top = ROLES.map(r => pool.slice().sort((a, b) => fit(b, r) - fit(a, r)).slice(0, 4)); // prune: top 4 per role
-  let best = null, bestSc = -1;
+  const first = teamPlayers(W, t);
+  const availFirst = first.filter(p => !(p.health?.unavailable && (p.health.daysLeft ?? 0) > 0));
+  const pool = availFirst.length >= 5 ? availFirst : [...availFirst, ...academyPlayers(W, t).filter(p => !(p.health?.unavailable && (p.health.daysLeft ?? 0) > 0))];
+  const cand = pool.length >= 5 ? pool : first;
+  const top = ROLES.map(r => cand.slice().sort((a, b) => fit(b, r) - fit(a, r)).slice(0, 4)); // prune: top 4 per role
+  let best = null, bestSc = -Infinity;
   const rec = (i, used, sc, chosen) => {
     if (i === 5) { if (sc > bestSc) { bestSc = sc; best = [...chosen]; } return; }
     for (const p of top[i]) if (!used.has(p.id)) { used.add(p.id); chosen.push(p.id); rec(i + 1, used, sc + fit(p, ROLES[i]), chosen); chosen.pop(); used.delete(p.id); }
@@ -333,7 +339,7 @@ export function autoStarters(W, t) {
   rec(0, new Set(), 0, []);
   if (!best) { // fewer distinct candidates than roles: fill greedily
     best = []; const used = new Set();
-    for (const r of ROLES) { const p = pool.filter(x => !used.has(x.id)).sort((a, b) => fit(b, r) - fit(a, r))[0]; used.add(p.id); best.push(p.id); }
+    for (const r of ROLES) { const p = cand.filter(x => !used.has(x.id)).sort((a, b) => fit(b, r) - fit(a, r))[0]; used.add(p.id); best.push(p.id); }
   }
   t.starters = best;
 }

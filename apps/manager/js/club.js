@@ -19,6 +19,7 @@ import { fansWeekly } from './fans.js';
 import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from './people.js';
 import { agentLikelihoodBonus, agentFeeFactor, recordAgentDeal, agentHeadsUpWeekly, removeAgentClient } from './agents.js';
 import { maybeReturnAsCoach } from './history.js';
+import { isUnavailable, healthWeekly } from './health.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
   allPlayers, autoStarters, mail, payroll, wageCap, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, FACILITIES, STAFF_ROLES, sponsorName, sponsorBase, TRAITS, fmtDate,
@@ -74,6 +75,7 @@ export function dailyCondition(W, t, dow) {
   if (mental) for (const id of t.starters) { const p = W.players[id]; if (p) p.morale = Math.max(p.morale, clamp(p.morale + mental, mr.lo, mr.hi)); }
   const fatigue = sessions.reduce((n, d) => n + DRILLS[d].fatigue, 0);
   for (const p of allPlayers(W, t)) {
+    if (isUnavailable(p)) continue; // resting/sidelined players recover in healthDaily
     const prof = 1.2 - p.professionalism / 50;
     p.condition = clamp(p.condition - Math.max(fatigue, -20) * prof * 0.5 + (dow === 0 || dow === 6 ? 9 : 5), 20, 100);
   }
@@ -145,9 +147,12 @@ export function demote(W, pid) {
   return null;
 }
 export function setStarter(W, slot, pid) {
-  const u = userTeam(W), other = u.starters.indexOf(pid);
+  const u = userTeam(W), p = W.players[pid];
+  if (isUnavailable(p)) return `${p.name} is unavailable (${p.health.label}, ${p.health.daysLeft}d left).`;
+  const other = u.starters.indexOf(pid);
   if (other >= 0) u.starters[other] = u.starters[slot];
   u.starters[slot] = pid;
+  return null;
 }
 export function transferList(W, pid, on = true) { W.players[pid].listed = on; }
 
@@ -428,6 +433,7 @@ export function weekly(W) {
   sponsorEventsWeekly(W);
   fansWeekly(W);
   scrimWeekly(W);
+  healthWeekly(W);
   weeklyDigest(W);
   newsWeekly(W);
 }

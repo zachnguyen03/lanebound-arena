@@ -19,6 +19,7 @@ import { resetSeasonBudgets } from './finance.js';
 import { moraleAfterGame } from './morale.js';
 import { fansAfterGame } from './fans.js';
 import { historyAfterGame, historyTrophy, hasRetiredJersey } from './history.js';
+import { healthDaily, healthAttrPenalty } from './health.js';
 
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
@@ -241,7 +242,7 @@ export const starterPlayers = (W, t) => t.starters.map(id => W.players[id]);
 // morale is passed through to engine.ts formRoll (capped around ±1 win-prob point, no death spirals).
 export function enginePlayer(p, slot, champ, t) {
   const pos = p.role === ROLES[slot] ? 1 : p.role2 === ROLES[slot] ? 0.95 : 0.88;
-  const m = (0.9 + (p.condition ?? 100) * 0.001) * pos;
+  const m = (0.9 + (p.condition ?? 100) * 0.001) * pos * (1 + healthAttrPenalty(p));
   const out = { id: p.id, name: p.name, champ, prof: effProf(p, slot, champ), morale: p.morale ?? 60 };
   const chem = t ? chemBonus(t) : {};
   for (const k of ATTRS) {
@@ -489,6 +490,7 @@ export async function playDay(W, run, { includeUser = false } = {}) {
 export function endDay(W) {
   const dow = weekday(W.year, W.day);
   for (const t of W.teams) dailyCondition(W, t, dow);
+  healthDaily(W);
   scoutingTick(W); expireOffers(W);
   W.day++;
   if (W.day >= daysInYear(W.year)) { W.year++; W.day = 0; newSeason(W); }

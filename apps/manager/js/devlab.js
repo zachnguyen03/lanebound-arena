@@ -3,6 +3,7 @@
 import { ATTRS, CHAMPS, CHAMP_IDS, clamp, overall } from './data.js';
 import { userTeam, allPlayers, mail, rand } from './world.js';
 import { devFactor } from './coach.js';
+import { isUnavailable } from './health.js';
 
 export const DEV_LAB_MAX_AGE = 23;
 export const DEV_LAB_MAX_ACTIVE = 2;
@@ -62,13 +63,14 @@ export const activeLabPlayers = (W, t) => allPlayers(W, t).filter(p => !p.retire
 
 /** Eligible young players at team `t` not already enrolled. */
 export const eligibleLabPlayers = (W, t) =>
-  allPlayers(W, t).filter(p => !p.retired && p.age <= DEV_LAB_MAX_AGE && !p.devLab && !p.loan);
+  allPlayers(W, t).filter(p => !p.retired && p.age <= DEV_LAB_MAX_AGE && !p.devLab && !p.loan && !isUnavailable(p));
 
 /** Enroll a young player (age <= 23) into a 6-week Development Lab program. */
 export function enrollDevLab(W, pid, programId) {
   const u = userTeam(W), p = W.players[pid], prog = DEV_PROGRAMS[programId];
   if (!u || !p || p.teamId !== u.id) return { ok: false, msg: 'Player is not at your club.' };
   if (!prog) return { ok: false, msg: 'Unknown program.' };
+  if (isUnavailable(p)) return { ok: false, msg: `${p.name} is currently unavailable (${p.health.label}).` };
   if (p.age > DEV_LAB_MAX_AGE) return { ok: false, msg: `Development Lab is for players aged ${DEV_LAB_MAX_AGE} or under.` };
   if (p.devLab) return { ok: false, msg: `${p.name} is already enrolled in a lab program.` };
   if (activeLabPlayers(W, u).length >= DEV_LAB_MAX_ACTIVE) return { ok: false, msg: `At most ${DEV_LAB_MAX_ACTIVE} players in the Development Lab at once.` };
