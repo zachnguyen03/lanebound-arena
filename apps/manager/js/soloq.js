@@ -209,27 +209,16 @@ function soloqEnginePlayer(p, slot, champ) {
 }
 
 function sideComms(sideItems) {
-  // Count duo pairs (same non-null teamId on the same side).
-  const byTeam = {};
   const byRegion = {};
   let leader = false;
   for (const item of sideItems) {
-    if (item.teamId) byTeam[item.teamId] = (byTeam[item.teamId] ?? 0) + 1;
     const r = item.p.region;
     if (r) byRegion[r] = (byRegion[r] ?? 0) + 1;
     if (Array.isArray(item.p.persona) && item.p.persona.includes('leader')) leader = true;
   }
-  let duos = 0;
-  const duoTeams = [];
-  for (const [tid, count] of Object.entries(byTeam)) {
-    if (count >= 2) {
-      duos += Math.floor(count / 2);
-      duoTeams.push(tid);
-    }
-  }
   const maxReg = Object.values(byRegion).reduce((a, b) => Math.max(a, b), 0);
   const sharedRegion = sideItems.length ? maxReg / sideItems.length : 0.5;
-  return { comms: { duos, sharedRegion, leader }, duoTeams };
+  return { comms: { duos: 0, sharedRegion, leader } };
 }
 
 /**
@@ -366,52 +355,15 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
           rolePairs.push([a, b]);
         }
 
-        // Balance Blue (0) and Red (1) by LP while keeping teammates as Duo Queue on the same side when possible.
+        // Pure 10-solo matchmaking: balance Blue (0) and Red (1) strictly by LP (largest gap first).
         const blue = new Array(5);
         const red = new Array(5);
-        const assigned = [false, false, false, false, false];
         let blueLp = 0, redLp = 0;
-
-        // Detect teammate pairs across different roles in this lobby.
-        const teamRoles = new Map();
-        for (let ri = 0; ri < 5; ri++) {
-          for (let idx = 0; idx < 2; idx++) {
-            const tid = rolePairs[ri][idx].teamId;
-            if (!tid) continue;
-            if (!teamRoles.has(tid)) teamRoles.set(tid, []);
-            teamRoles.get(tid).push({ ri, idx, item: rolePairs[ri][idx] });
-          }
-        }
-        // Assign duo teammates to the same side first.
-        let duoSide = rng() < 0.5 ? 0 : 1;
-        for (const members of teamRoles.values()) {
-          if (members.length < 2) continue;
-          const distinct = [];
-          const seenR = new Set();
-          for (const mem of members) {
-            if (!assigned[mem.ri] && !seenR.has(mem.ri)) {
-              seenR.add(mem.ri);
-              distinct.push(mem);
-            }
-          }
-          if (distinct.length < 2) continue;
-          for (const mem of distinct.slice(0, 2)) {
-            const other = rolePairs[mem.ri][1 - mem.idx];
-            if (duoSide === 0) {
-              blue[mem.ri] = mem.item; red[mem.ri] = other;
-              blueLp += mem.item.entry.lp; redLp += other.entry.lp;
-            } else {
-              red[mem.ri] = mem.item; blue[mem.ri] = other;
-              redLp += mem.item.entry.lp; blueLp += other.entry.lp;
-            }
-            assigned[mem.ri] = true;
-          }
-          duoSide = 1 - duoSide;
-        }
-
-        // Assign remaining role pairs to balance total LP.
-        for (let ri = 0; ri < 5; ri++) {
-          if (assigned[ri]) continue;
+        const order = [0, 1, 2, 3, 4].sort((i, j) =>
+          Math.abs(rolePairs[j][0].entry.lp - rolePairs[j][1].entry.lp) -
+          Math.abs(rolePairs[i][0].entry.lp - rolePairs[i][1].entry.lp)
+        );
+        for (const ri of order) {
           const [a, b] = rolePairs[ri];
           const hi = a.entry.lp >= b.entry.lp ? a : b;
           const lo = hi === a ? b : a;
@@ -491,22 +443,6 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
           }
 
           compactPlayers[i] = [pl.pid, pl.side, pl.role, pl.champ, pl.k, pl.d, pl.a, pl.rating, lpDelta];
-        }
-
-        // Duo Queue chemistry bonus (+0.3 pair chem on duo win).
-        const winSideItems = sum.winner === 0 ? blue : red;
-        const winDuoTeams = sum.winner === 0 ? blueC.duoTeams : redC.duoTeams;
-        for (const tid of winDuoTeams) {
-          const t = teamMap.get(tid);
-          if (!t) continue;
-          const mates = winSideItems.filter(x => x.teamId === tid).map(x => x.pid);
-          t.chem ??= {};
-          for (let a = 0; a < mates.length; a++) {
-            for (let b = a + 1; b < mates.length; b++) {
-              const k = chemKey(mates[a], mates[b]);
-              t.chem[k] = clamp(+((t.chem[k] ?? 50) + 0.3).toFixed(1), 0, 100);
-            }
-          }
         }
 
         // Ring buffer: store last 40 compact match summaries per region (newest first).
