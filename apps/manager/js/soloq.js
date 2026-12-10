@@ -28,10 +28,8 @@ export function soloqTier(lp, rank = null) {
   return 'Diamond';
 }
 
-function initialLpFor(p, rng = Math.random) {
-  const ov = overall(p);
-  const base = 600 + (ov - 35) * 24 + (rng() - 0.5) * 140;
-  return Math.round(clamp(base, 400, 1750));
+function initialLpFor() {
+  return 0;
 }
 
 function makeEntry(p, lp) {
