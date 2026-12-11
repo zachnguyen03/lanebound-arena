@@ -1287,18 +1287,22 @@ export function player(el, [pid]) {
                 const rawTx = p.transfers ?? [];
                 const topMatchesCurrent = !!(t && (rawTx[0]?.toId === t.id || rawTx[0]?.toTag === t.tag));
                 const txRows = [
-                  ...(t && !topMatchesCurrent ? [{ current: true, year: p.firstYear ?? W.year, day: null, from: 'Original club', fromTag: '', to: t.name, toTag: t.tag, toId: t.id, fee: 0, wage: p.wage ?? 0, value: mVal, kind: 'current' }] : []),
-                  ...rawTx.map((tr, idx) => (idx === 0 && topMatchesCurrent ? { ...tr, current: true, wage: tr.wage || p.wage || 0, value: mVal } : tr)),
+                  ...(t && !topMatchesCurrent ? [{ current: true, year: p.firstYear ?? W.year, day: null, fromId: null, from: 'Original club', fromTag: '', toId: t.id, to: t.name, toTag: t.tag, fee: 0, wage: p.wage ?? 0, kind: 'current' }] : []),
+                  ...rawTx.map((tr, idx) => (idx === 0 && topMatchesCurrent ? { ...tr, current: true, wage: tr.wage || p.wage || 0 } : tr)),
                 ];
-                return txRows.length ? `<div class="pp-scroll"><table><thead><tr><th>Date</th><th>Club / Move</th><th class="n">Fee / Val</th><th class="n">Wage</th></tr></thead><tbody>${txRows.map(tr => {
+                const teamBadge = (tid, tag) => {
+                  const tm = tid ? team(W, tid) : W.teams.find(x => x.tag === tag);
+                  return tm ? `<span class="tm" style="display:inline-flex;gap:4px">${crest(tm, 14)}<b>${esc(tm.tag)}</b></span>` : `<b>${esc(tag)}</b>`;
+                };
+                return txRows.length ? `<div class="pp-scroll"><table><thead><tr><th>Date</th><th>Club / Move</th><th class="n">Fee</th><th class="n">Wage</th></tr></thead><tbody>${txRows.map(tr => {
                   const dateTxt = tr.day != null ? `${fmtDate(tr.year, tr.day)} ${tr.year}` : `${tr.year}–now`;
                   const moveHtml = tr.fromTag
-                    ? `<b>${esc(tr.fromTag)}</b> <span class="dim">→</span> <b>${esc(tr.toTag)}</b>`
-                    : `<b>${esc(tr.toTag)}</b> <span class="dim small">(Current)</span>`;
+                    ? `${teamBadge(tr.fromId, tr.fromTag)} <span class="dim">→</span> ${teamBadge(tr.toId, tr.toTag)}`
+                    : `${teamBadge(tr.toId, tr.toTag)} <span class="dim small">(Current)</span>`;
                   const feeHtml = tr.fee > 0
                     ? `<b class="num">${money(tr.fee)}</b>`
-                    : tr.current && tr.value
-                      ? `<span class="dim small">Val</span> <span class="num">${money(tr.value)}</span>`
+                    : tr.kind === 'current'
+                      ? '<span class="dim">—</span>'
                       : `<span class="${tr.kind === 'release' ? 'bad' : tr.kind === 'loan' ? 'warn' : 'dim'}">${esc(TRANSFER_KIND_LABEL[tr.kind] ?? tr.kind ?? 'Free')}</span>`;
                   const wageHtml = tr.wage > 0 ? `${money(tr.wage)}/yr` : '—';
                   return `<tr class="${tr.current ? 'me' : ''}"><td class="dim small">${dateTxt}</td><td class="small" title="${esc(tr.fromTag ? `${tr.from} → ${tr.to}` : tr.to)}">${moveHtml}</td><td class="n small">${feeHtml}</td><td class="n num small dim">${wageHtml}</td></tr>`;
