@@ -1292,13 +1292,13 @@ export function player(el, [pid]) {
                 ];
                 const teamBadge = (tid, tag) => {
                   const tm = tid ? team(W, tid) : W.teams.find(x => x.tag === tag);
-                  return tm ? `<span class="tm" style="display:inline-flex;gap:4px">${crest(tm, 14)}<b>${esc(tm.tag)}</b></span>` : `<b>${esc(tag)}</b>`;
+                  return tm ? `<span class="tx-tm">${crest(tm, 14)}<b>${esc(tm.tag)}</b></span>` : `<b>${esc(tag)}</b>`;
                 };
-                return txRows.length ? `<div class="pp-scroll"><table><thead><tr><th>Date</th><th>Club / Move</th><th class="n">Fee</th><th class="n">Wage</th></tr></thead><tbody>${txRows.map(tr => {
+                return txRows.length ? `<div class="pp-scroll"><table class="pp-tx-tbl"><thead><tr><th>Date</th><th>Club / Move</th><th class="n">Fee</th><th class="n">Wage</th></tr></thead><tbody>${txRows.map(tr => {
                   const dateTxt = tr.day != null ? `${fmtDate(tr.year, tr.day)} ${tr.year}` : `${tr.year}–now`;
                   const moveHtml = tr.fromTag
-                    ? `${teamBadge(tr.fromId, tr.fromTag)} <span class="dim">→</span> ${teamBadge(tr.toId, tr.toTag)}`
-                    : `${teamBadge(tr.toId, tr.toTag)} <span class="dim small">(Current)</span>`;
+                    ? `<span class="tx-move">${teamBadge(tr.fromId, tr.fromTag)}<span class="dim">→</span>${teamBadge(tr.toId, tr.toTag)}</span>`
+                    : `<span class="tx-move">${teamBadge(tr.toId, tr.toTag)}<span class="dim small">(Current)</span></span>`;
                   const feeHtml = tr.fee > 0
                     ? `<b class="num">${money(tr.fee)}</b>`
                     : tr.kind === 'current'

@@ -298,6 +298,9 @@ a.bx-wrap:hover .bx{border-color:var(--c-text)}
 .pp-val-poor{color:var(--c-bad)}
 .pp-key{color:var(--c-text);font-weight:600}
 .pp-tabs{display:inline-flex;align-items:center;gap:4px}
+.pp-tx-tbl td{vertical-align:middle}
+.tx-move,.tx-tm{display:inline-flex;align-items:center;gap:4px;line-height:1.2;vertical-align:middle}
+.tx-move{gap:6px}
 .pp-tab{background:transparent;border:1px solid transparent;color:var(--c-dim);font:inherit;font-size:12px;font-weight:600;padding:2px 8px;cursor:pointer;text-transform:uppercase;letter-spacing:.04em}
 .pp-tab:hover{color:var(--c-text)}
 .pp-tab.on{color:var(--c-text);background:var(--c-panel-2);border-color:var(--c-line-2)}
