@@ -574,3 +574,39 @@ img.crest{display:inline-block;vertical-align:middle;object-fit:contain;filter:d
 .wc-coach-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;background:var(--c-panel-2);border:1px solid var(--c-line)}
 .wc-roll-row td:first-child{color:var(--c-action);font-weight:600}
 @media (max-width:1100px){.pp-dash,.sq-dash,.inb-dash,.home-dash,.sqq-dash,.wc-dash{height:auto;overflow:visible}.fin-kpis,.pp-kpis,.sq-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-grid,.sq-grid,.sq-dyn-cols,.hd-grid,.inb-dash,.home-dash .home-cards,.sqq-grid,.wc-grid,.wc-groups-grid,.wc-ko-cols,.wc-pi-strip{grid-template-columns:1fr}.hd-lead{border-right:0;border-bottom:1px solid var(--c-line)}.sq-dyn-col:not(:first-child){border-left:0;padding-left:0;border-top:1px solid var(--c-line);padding-top:8px}.inb-keys,.sqq-pol-meta{display:none}}
+
+/* FM-style Simulation, Holiday modal & Processing overlay */
+.btn-warn{background:#b45309;color:#fff;border-color:#d97706}
+.btn-warn:hover{background:#d97706}
+.sim-modal-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}
+.sim-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.sim-ms{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--c-line);text-align:left}
+.sim-dirs{border-left:1px solid var(--c-line);padding-left:16px}
+.sim-chk{display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;line-height:1.35}
+.sim-chk input{margin-top:2px;accent-color:var(--c-gold)}
+.sim-ov-bg{position:fixed;inset:0;z-index:900;background:rgba(8,10,16,.76);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px}
+.sim-ov-card{width:min(820px,96vw);padding:18px 20px;display:flex;flex-direction:column;gap:14px;border:1px solid var(--c-line2);box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.sim-ov-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.sim-ov-head h2{margin:2px 0 0}
+.sim-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.sim-day{border:1px solid var(--c-line);border-radius:8px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;background:var(--c-bg2);min-height:70px;text-align:center}
+.sim-day.past{opacity:.5}
+.sim-day.today{border-color:var(--c-gold);background:rgba(212,175,55,.1);box-shadow:0 0 0 1px rgba(212,175,55,.28)}
+.sim-day.has-match{border-color:var(--c-gold)}
+.sim-ev-tag{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.sim-prog{height:4px;background:var(--c-line);border-radius:999px;overflow:hidden;position:relative}
+.sim-prog i{display:block;height:100%;background:var(--c-gold);border-radius:999px;transition:width .12s linear}
+.sim-prog i.indet{width:32%;animation:simIndet 1.2s ease-in-out infinite}
+@keyframes simIndet{0%{transform:translateX(-110%)}100%{transform:translateX(340%)}}
+.sim-ticker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-height:190px;max-height:240px}
+.sim-tcol{display:flex;flex-direction:column;gap:8px;border:1px solid var(--c-line);border-radius:8px;padding:10px 12px;background:var(--c-bg2);min-height:0;overflow:hidden}
+.sim-tcol h4{margin:0}
+.sim-tlist{display:flex;flex-direction:column;gap:5px;overflow-y:auto;min-height:0;padding-right:2px}
+.sim-trow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;align-items:center;gap:6px;padding:4px 6px;border-radius:5px;background:rgba(255,255,255,.02)}
+.sim-trow.me{background:rgba(212,175,55,.12);border:1px solid rgba(212,175,55,.35)}
+.sim-trow span:nth-child(1){text-align:right}
+.sim-tcomp{font-size:11px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.sim-erow{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:5px;background:rgba(255,255,255,.02)}
+.sim-erow .tag{flex-shrink:0;font-size:10px}
+.sim-ov-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-top:4px;border-top:1px solid var(--c-line)}
+@media (max-width:800px){.sim-modal-grid,.sim-ticker{grid-template-columns:1fr}.sim-dirs{border-left:0;padding-left:0;border-top:1px solid var(--c-line);padding-top:12px}.sim-strip{grid-template-columns:repeat(4,minmax(0,1fr))}}

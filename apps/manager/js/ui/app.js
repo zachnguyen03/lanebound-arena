@@ -4,6 +4,7 @@ import {
   createWorld, newSeason, setUserTeam, userTeam, team, unread, fmtDate, playDay, endDay, simTo, userSeriesToday, nextUserSeries, currentSplit,
   REGIONS, REGION_INFO, TIERS, WAGE_CAP, leagueTeams, strength, D, overall, teamPlayers, tierName, acceptOffer, rejectOffer, acceptSponsor, ordinal, money as addMoney,
   takeJob, confLabel, applyChoice, gameSummary,
+  primaryContinueState, nextMilestones, calendarStripDays, simBaseline, simStopCheck, collectDayTicker,
 } from '../career.js';
 import { state, go, run, save, autosave, applySettings } from './state.js';
 import { listSaves, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
@@ -59,11 +60,14 @@ const errorState = e => `<div class="pad">${empty('Something went wrong drawing 
 export function dateLabel(W) {
   const d = W.day, y = W.year;
   const phase = d < D(W, 0, 5) ? 'Pre-season' : d < D(W, 3, 31) ? 'Spring Split' : d < D(W, 4, 6) ? 'Spring break' : d < D(W, 5, 1) ? 'Vernal Invitational'
-    : d < D(W, 6, 6) ? 'Mid-season' : d < D(W, 8, 30) ? 'Summer Split' : d < D(W, 9, 1) ? 'Promotion' : d < D(W, 10, 1) ? 'Grand Convergence' : 'Off-season';
+    : d < D(W, 6, 6) ? 'Mid-season' : d < D(W, 8, 30) ? 'Summer Split' : d < D(W, 9, 1) ? 'Promotion' : d < D(W, 10, 1) ? 'Grand Convergence'
+    : d >= D(W, 10, 22) && d <= D(W, 11, 20) ? 'World Cup' : 'Off-season';
   return `${fmtDate(y, d)} ${y} · <b>${phase}</b>`;
 }
 function topBar(tab) {
   const W = state.W, n = unread(W);
+  const cst = primaryContinueState(W);
+  const btnCls = cst.kind === 'match' ? 'btn-blue' : cst.kind === 'respond' ? 'btn-warn' : 'btn-primary';
   return `<header class="top">
     <a class="wm" href="#/home">LANE<i>/</i>BOUND</a>
     <nav class="tabs" aria-label="Main">${TABS.map(([k, l]) => `<a class="tab ${tab === k ? 'on' : ''}" href="#/${k}">${l}</a>`).join('')}</nav>
@@ -71,59 +75,281 @@ function topBar(tab) {
     <a class="icon-btn ${tab === 'inbox' ? 'on' : ''}" href="#/inbox" aria-label="Inbox, ${n} unread"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x=".75" y=".75" width="16.5" height="12.5"/><path d="m1 1 8 6 8-6"/></svg>${n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</a>
     <a class="icon-btn ${tab === 'settings' ? 'on' : ''}" href="#/settings" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="2.5"/><path d="M9 1v2.5M9 14.5V17M1 9h2.5M14.5 9H17M3.3 3.3l1.8 1.8M12.9 12.9l1.8 1.8M3.3 14.7l1.8-1.8M12.9 5.1l1.8-1.8"/></svg></a>
     <span class="date" id="date">${dateLabel(W)}</span>
-    ${state.busy ? '<button class="btn btn-secondary" id="stop">Stop</button>' : `<span class="cont"><button class="btn btn-primary" id="continue">${userSeriesToday(W) ? 'Play match ▸' : W.rollover && !W.rollover.seen ? 'Season review ▸' : 'Continue ▸'}</button><button class="btn btn-ghost" id="simmenu" aria-label="More sim options" aria-haspopup="menu">▾</button></span>`}
+    ${state.busy
+      ? '<button class="btn btn-secondary" id="stop">Stop</button>'
+      : `<span class="cont"><button class="btn ${btnCls}" id="continue" title="Spacebar">${esc(cst.label)}</button><button class="btn btn-ghost btn-xs" id="stepday" title="Advance 1 day">+1d</button><button class="btn btn-ghost" id="simmenu" aria-label="Sim & Holiday controls" aria-haspopup="menu" title="Sim / Go on Holiday">▾</button></span>`}
   </header>`;
 }
 function wireTop() {
-  $('#continue', app)?.addEventListener('click', () => advance('day'));
+  $('#continue', app)?.addEventListener('click', () => handlePrimaryContinue());
+  $('#stepday', app)?.addEventListener('click', () => advance('day'));
   $('#stop', app)?.addEventListener('click', () => { state.stop = true; });
   $('#simmenu', app)?.addEventListener('click', simMenu);
 }
+
+// Global FM hotkeys: Space triggers Continue (or pauses while simming); Esc pauses simulation.
+window.addEventListener('keydown', e => {
+  if (!state.W || !state.W.userTeamId) return;
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  if (e.key === 'Escape' && state.busy) {
+    e.preventDefault();
+    state.stop = true;
+    return;
+  }
+  if (e.code === 'Space') {
+    if (document.querySelector('.modal-bg')) return;
+    if (location.hash.startsWith('#/match/') || location.hash.startsWith('#/report/')) return;
+    e.preventDefault();
+    if (state.busy) state.stop = true;
+    else handlePrimaryContinue();
+  }
+});
+
+function handlePrimaryContinue() {
+  const W = state.W;
+  if (!W || state.busy) return;
+  const cst = primaryContinueState(W);
+  if (cst.route) return go(cst.route);
+  advance('continue', { label: 'Next event or match' });
+}
+
 function simMenu() {
   const W = state.W, next = nextUserSeries(W);
-  modal(`<div class="ch"><h3>Sim controls</h3><span class="meta">Pauses on your fixtures${state.settings.pauseOffers ? ' and new offers' : ''}</span></div>
-    <div class="mbody stack">
-      <button class="btn btn-secondary" data-mode="match">Next match${next ? ` · ${fmtDate(W.year, next.day)}` : ''}</button>
-      <label class="row">Until <input type="date" id="until" value="${new Date(Date.UTC(W.year, 0, W.day + 8)).toISOString().slice(0, 10)}"> <button class="btn btn-secondary" data-mode="date">Go</button></label>
-      <button class="btn btn-secondary" data-mode="season">Rest of season (auto-play my matches)</button>
-    </div><div class="mfoot"><button class="btn btn-ghost" data-close>Cancel</button></div>`, (m, close) => {
-    on(m, '[data-mode]', 'click', b => {
-      const mode = b.dataset.mode;
-      let until = mode;
-      if (mode === 'date') { const v = new Date(m.querySelector('#until').value); if (isNaN(v)) return toast('Pick a date.', true); until = { year: v.getUTCFullYear(), day: Math.round((v - Date.UTC(v.getUTCFullYear(), 0, 1)) / 864e5) }; }
-      close(); advance(until);
+  const nextOpp = next ? team(W, next.a === W.userTeamId ? next.b : next.a) : null;
+  const milestones = nextMilestones(W, 4);
+  const s = state.settings;
+  const targetDateVal = new Date(Date.UTC(W.year, 0, W.day + 15)).toISOString().slice(0, 10);
+
+  modal(`<div class="ch"><h3>Sim &amp; Go on Holiday</h3><span class="meta">FM-style processing controls</span></div>
+    <div class="mbody sim-modal-grid">
+      <div class="stack">
+        <h4 class="caps dim">Quick targets</h4>
+        <div class="sim-presets">
+          <button class="btn btn-secondary" data-mode="day">+1 Day</button>
+          <button class="btn btn-secondary" data-mode="match">Next Match${next ? ` · ${esc(nextOpp?.tag ?? '')} (${fmtDate(W.year, next.day)})` : ''}</button>
+          <button class="btn btn-secondary" data-jump="7">+1 Week</button>
+          <button class="btn btn-secondary" data-jump="14">+2 Weeks</button>
+          <button class="btn btn-secondary" data-jump="30">+1 Month</button>
+          <button class="btn btn-secondary" data-mode="season">End of Season (Dec 31)</button>
+        </div>
+        ${milestones.length ? `<h4 class="caps dim mt">Next milestones</h4><div class="sim-presets">${milestones.map(ms => `<button class="btn btn-ghost sim-ms" data-msyear="${ms.year}" data-msday="${ms.day}" data-mslabel="${esc(ms.label)}"><span>${esc(ms.label)}</span><span class="dim small">${fmtDate(ms.year, ms.day)}</span></button>`).join('')}</div>` : ''}
+        <h4 class="caps dim mt">Custom date</h4>
+        <div class="row" style="gap:8px"><input type="date" id="until" value="${targetDateVal}"><button class="btn btn-primary btn-xs" data-mode="date">Go to date ▸</button></div>
+      </div>
+
+      <div class="stack sim-dirs">
+        <h4 class="caps dim">Holiday &amp; pause directives</h4>
+        <label class="sim-chk"><input type="checkbox" id="dirAuto"> <span><b>Go on Holiday</b> (auto-play my matches)</span></label>
+        <label class="sim-chk"><input type="checkbox" id="dirMust" ${s.pauseMustRespond !== false ? 'checked' : ''}> <span>Pause on Must-Respond decisions</span></label>
+        <label class="sim-chk"><input type="checkbox" id="dirOffers" ${s.pauseOffers !== false ? 'checked' : ''}> <span>Pause on transfer offers &amp; job approaches</span></label>
+        <label class="sim-chk"><input type="checkbox" id="dirInj" ${s.pauseInjuries !== false ? 'checked' : ''}> <span>Pause on player injuries &amp; recoveries</span></label>
+        <label class="sim-chk"><input type="checkbox" id="dirScout" ${s.pauseScouting ? 'checked' : ''}> <span>Pause on scouting reports</span></label>
+        <label class="sim-chk"><input type="checkbox" id="dirEv" ${s.pauseEvents ? 'checked' : ''}> <span>Pause on major events (Patch / World Cup)</span></label>
+        <div class="row between mt small"><span class="dim">Processing speed</span>${seg('simspd', [['normal', 'Normal'], ['fast', 'Fast']], s.simSpeed ?? 'normal')}</div>
+      </div>
+    </div>
+    <div class="mfoot"><span class="dim small">Tip: Press <b>Space</b> to Continue or Pause anytime.</span><span class="sp"></span><button class="btn btn-ghost" data-close>Cancel</button></div>`, (m, close) => {
+    const syncDirs = () => {
+      s.pauseMustRespond = m.querySelector('#dirMust').checked;
+      s.pauseOffers = m.querySelector('#dirOffers').checked;
+      s.pauseInjuries = m.querySelector('#dirInj').checked;
+      s.pauseScouting = m.querySelector('#dirScout').checked;
+      s.pauseEvents = m.querySelector('#dirEv').checked;
+      applySettings();
+    };
+    on(m, 'input[type="checkbox"]', 'change', syncDirs);
+    on(m, '[data-simspd]', 'click', b => {
+      s.simSpeed = b.dataset.simspd;
+      applySettings();
+      m.querySelectorAll('[data-simspd]').forEach(x => x.classList.toggle('on', x === b));
     });
+    const getAuto = () => m.querySelector('#dirAuto').checked;
+
+    on(m, '[data-mode]', 'click', b => {
+      syncDirs();
+      const mode = b.dataset.mode;
+      let until = mode, label = mode === 'season' ? 'End of Season' : mode === 'match' ? 'Next Match' : '1 Day';
+      const autoUser = mode === 'season' ? true : getAuto();
+      if (mode === 'date') {
+        const v = new Date(m.querySelector('#until').value);
+        if (isNaN(v)) return toast('Pick a date.', true);
+        until = { year: v.getUTCFullYear(), day: Math.round((v - Date.UTC(v.getUTCFullYear(), 0, 1)) / 864e5) };
+        label = fmtDate(until.year, until.day);
+      }
+      close();
+      advance(until, { autoUser, label });
+    });
+    on(m, '[data-jump]', 'click', b => {
+      syncDirs();
+      const days = +b.dataset.jump;
+      const dt = new Date(Date.UTC(W.year, 0, 1 + W.day + days));
+      const yr = dt.getUTCFullYear();
+      const until = { year: yr, day: Math.round((dt - Date.UTC(yr, 0, 1)) / 864e5) };
+      close();
+      advance(until, { autoUser: getAuto(), label: `+${days} days` });
+    });
+    on(m, '[data-msday]', 'click', b => {
+      syncDirs();
+      const until = { year: +b.dataset.msyear, day: +b.dataset.msday };
+      close();
+      advance(until, { autoUser: getAuto(), label: b.dataset.mslabel });
+    });
+  }, { wide: true });
+}
+
+// ---------- FM-style Live Processing Overlay ----------
+let simOverlayEl = null;
+function ensureSimOverlay() {
+  if (simOverlayEl) return simOverlayEl;
+  simOverlayEl = document.createElement('div');
+  simOverlayEl.className = 'sim-ov-bg';
+  document.body.append(simOverlayEl);
+  return simOverlayEl;
+}
+function hideSimOverlay() {
+  simOverlayEl?.remove();
+  simOverlayEl = null;
+}
+function renderSimOverlay(W, ctx) {
+  const ov = ensureSimOverlay();
+  const strip = calendarStripDays(W, 1, 5);
+  const pct = ctx.totalDays > 0 ? Math.min(100, Math.round((ctx.daysDone / ctx.totalDays) * 100)) : null;
+  const spd = state.settings.simSpeed ?? 'normal';
+  ov.innerHTML = `<div class="sim-ov-card card">
+    <div class="sim-ov-head">
+      <div>
+        <span class="caps gold">${ctx.autoUser ? 'On Holiday' : 'Processing'} · ${esc(ctx.label)}</span>
+        <h2 class="disp xl">${dateLabel(W)}</h2>
+      </div>
+      <div class="row" style="gap:10px;align-items:center">
+        <span class="num small dim">Day ${ctx.daysDone}${ctx.totalDays > 0 ? ` / ${ctx.totalDays}` : ''}</span>
+        ${seg('ovspd', [['normal', 'Normal'], ['fast', 'Fast']], spd)}
+      </div>
+    </div>
+
+    <div class="sim-strip">${strip.map(d => `<div class="sim-day ${d.isToday ? 'today' : ''} ${d.isPast ? 'past' : ''} ${d.userMatch ? 'has-match' : ''}">
+      <span class="caps">${d.dow}</span>
+      <b class="small">${esc(d.dateShort)}</b>
+      ${d.userMatch ? `<span class="tag hi">vs ${esc(d.userMatch.oppTag)}</span>` : d.event ? `<span class="tag sim-ev-tag" title="${esc(d.event.label)}">${esc(d.event.label.slice(0, 12))}</span>` : d.seriesCount ? `<span class="dim small">${d.seriesCount} ser</span>` : '<span class="dim small">·</span>'}
+    </div>`).join('')}</div>
+
+    <div class="sim-prog"><i class="${pct == null ? 'indet' : ''}" style="width:${pct ?? 35}%"></i></div>
+
+    <div class="sim-ticker">
+      <div class="sim-tcol">
+        <h4 class="caps dim">Live results</h4>
+        <div class="sim-tlist">${ctx.results.length ? ctx.results.slice(0, 10).map(r => `<div class="sim-trow ${r.mine ? 'me' : ''}"><span class="small ${r.winner === 0 ? 'good' : ''}"><b>${esc(r.aTag)}</b></span><b class="num small">${esc(r.score)}</b><span class="small ${r.winner === 1 ? 'good' : ''}"><b>${esc(r.bTag)}</b></span><span class="dim small sim-tcomp">${esc(r.comp)}</span></div>`).join('') : '<span class="dim small">No matches completed yet…</span>'}</div>
+      </div>
+      <div class="sim-tcol">
+        <h4 class="caps dim">Club &amp; world activity</h4>
+        <div class="sim-tlist">${ctx.events.length ? ctx.events.slice(0, 10).map(ev => `<div class="sim-erow"><span class="tag">${esc(ev.cat)}</span><span class="small">${esc(ev.title)}</span></div>`).join('') : '<span class="dim small">Listening for headlines, transfers, and reports…</span>'}</div>
+      </div>
+    </div>
+
+    <div class="sim-ov-foot">
+      <span class="small dim">${state.stop ? 'Stopping after today…' : 'Press Space or Esc to pause'}</span>
+      <button class="btn btn-secondary" id="ovStop">${state.stop ? 'Stopping…' : 'Pause / Stop'}</button>
+    </div>
+  </div>`;
+
+  $('#ovStop', ov).onclick = () => { state.stop = true; renderSimOverlay(W, ctx); };
+  on(ov, '[data-ovspd]', 'click', b => {
+    state.settings.simSpeed = b.dataset.ovspd;
+    applySettings();
+    renderSimOverlay(W, ctx);
   });
 }
 
-// Continue / sim. mode: 'day' | 'match' | 'season' | { year, day }
-async function advance(mode) {
+// Continue / sim. mode: 'day' | 'continue' | 'match' | 'season' | { year, day }
+async function advance(mode, opts = {}) {
   const W = state.W;
   if (state.busy) return;
   if (W.rollover && !W.rollover.seen) return go('#/rollover');
+  const autoUser = opts.autoUser ?? (mode === 'season');
   const mine = userSeriesToday(W);
-  if (mine && mode !== 'season') return go(`#/match/${mine.id}`);
+  if (mine && !autoUser) return go(`#/match/${mine.id}`);
   if (state.settings.confirmContinue && mode === 'day' && !confirm('Advance to the next day?')) return;
-  const offers0 = W.offers.filter(o => o.status === 'open').length;
-  const scout0 = W.inbox.filter(m => m.cat === 'scouting').length;
-  const stopOnNews = () => (state.settings.pauseOffers && W.offers.filter(o => o.status === 'open').length > offers0) || (state.settings.pauseScouting && W.inbox.filter(m => m.cat === 'scouting').length > scout0);
+
+  const base = simBaseline(W);
+  const s = state.settings;
+  const directives = {
+    autoUser,
+    pauseMustRespond: s.pauseMustRespond !== false,
+    pauseOffers: s.pauseOffers !== false,
+    pauseScouting: !!s.pauseScouting,
+    pauseInjuries: s.pauseInjuries !== false,
+    pauseEvents: !!s.pauseEvents,
+  };
+  const cursor = {
+    finishedSeries: new Set(base.finishedSeries),
+    lastMailId: base.inboxMaxId,
+  };
+  const totalDays = typeof mode === 'object'
+    ? Math.max(1, (mode.year - W.year) * 365 + (mode.day - W.day))
+    : 0;
+  const ctx = {
+    label: opts.label ?? (mode === 'continue' ? 'Continue' : mode === 'match' ? 'Next Match' : mode === 'season' ? 'End of Season' : 'Simulating'),
+    autoUser,
+    daysDone: 0,
+    totalDays,
+    results: [],
+    events: [],
+  };
+
   state.busy = true; state.stop = false;
-  route();
   let res = 'day';
+  let stopInfo = { stop: false, reason: null, route: null };
+
   try {
-    if (mode === 'day') { await playDay(W, run); endDay(W); }
-    else {
+    if (mode === 'day') {
+      await playDay(W, run, { includeUser: autoUser });
+      endDay(W);
+    } else {
+      renderSimOverlay(W, ctx);
+      const until = mode === 'continue' ? 'match' : mode;
       res = await simTo(W, run, {
-        until: mode, autoUser: mode === 'season', shouldStop: () => state.stop || stopOnNews(),
-        onDay: () => { const d = $('#date', app); if (d) d.innerHTML = dateLabel(W); return new Promise(r => setTimeout(r)); },
+        until,
+        autoUser,
+        shouldStop: () => {
+          if (state.stop) return true;
+          if (ctx.daysDone === 0) return false;
+          const chk = simStopCheck(W, base, directives);
+          if (chk.stop) { stopInfo = chk; return true; }
+          return false;
+        },
+        onDay: () => {
+          ctx.daysDone++;
+          const tick = collectDayTicker(W, cursor);
+          if (tick.results.length) ctx.results = [...tick.results.reverse(), ...ctx.results].slice(0, 20);
+          if (tick.events.length) ctx.events = [...tick.events.reverse(), ...ctx.events].slice(0, 20);
+          const d = $('#date', app);
+          if (d) d.innerHTML = dateLabel(W);
+          renderSimOverlay(W, ctx);
+          const delay = (state.settings.simSpeed ?? 'normal') === 'fast' ? 0 : 95;
+          return new Promise(r => setTimeout(r, delay));
+        },
       });
     }
-  } catch (e) { console.error(e); toast(`Simulation error: ${e.message}`, true); }
+  } catch (e) {
+    console.error(e);
+    toast(`Simulation error: ${e.message}`, true);
+  }
+
+  hideSimOverlay();
   state.busy = false;
   if (state.settings.autosave === 'daily' || new Date(Date.UTC(W.year, 0, 1 + W.day)).getUTCDay() === 1 || res !== 'day') autosave();
   if (res === 'sacked') return go('#/jobs');
   if (W.rollover && !W.rollover.seen) return go('#/rollover');
-  if (res === 'stopped' && stopOnNews()) toast('Paused: something needs your attention in the inbox.');
+  if (stopInfo.reason) {
+    toast(`Paused: ${stopInfo.reason}`);
+    if (stopInfo.route && stopInfo.route !== '#/inbox' && stopInfo.route.startsWith('#/match/')) return go(stopInfo.route);
+  } else if (res === 'match' && !autoUser) {
+    const mToday = userSeriesToday(W);
+    if (mToday) toast(`Matchday vs ${team(W, mToday.a === W.userTeamId ? mToday.b : mToday.a)?.name ?? 'opponent'}!`);
+  } else if (ctx.daysDone > 1) {
+    toast(`Simulated ${ctx.daysDone} days.`);
+  }
   route();
 }
 
