@@ -693,9 +693,13 @@ function cashForecastSvg(cash, weeklyNet, w = 340, h = 92) {
   </svg>`;
 }
 
-export function club(el) {
-  const W = state.W, u = userTeam(W), led = ledger(u).slice(-6), lines = staffLines(W, u);
-  initManager(W);
+export function club(el, args, sub = 'finance') {
+  initManager(state.W);
+  ({ finance: clubFinance, board: clubBoard, history: clubHistoryTab }[sub] ?? clubFinance)(el);
+}
+
+function clubFinance(el) {
+  const W = state.W, u = userTeam(W), led = ledger(u).slice(-6);
   const fin = financeSummary(W, u), curPay = payroll(W, u), wBud = effectiveWageBudget(u), tRoom = transferRoom(u);
   const maxAbs = Math.max(1, ...led.map(m => Math.abs(m.net)));
   const maxLoan = maxLoanAmount(u);
@@ -703,15 +707,14 @@ export function club(el) {
   const margin = fin.rev.total > 0 ? Math.round((fin.weeklyNet / fin.rev.total) * 100) : 0;
   const wagePct = Math.round((curPay / Math.max(1, wBud)) * 100);
   const totalDebt = (u.loans ?? []).reduce((n, l) => n + l.remaining, 0);
+  const events = openSponsorEvents(W);
 
-  const crisisBanner = fin.stage === 0 ? '' : `<section class="crisis-box">
+  const crisisBanner = fin.stage === 0 ? '' : `<section class="crisis-box cb-crisis">
     <div class="row between wrap">
       <div><b class="bad">CASH CRISIS · STAGE ${fin.stage}/3</b> <span class="small dim">(${fin.redWeeks} ${fin.redWeeks === 1 ? 'week' : 'weeks'} in the red)</span></div>
       <div class="row small"><span class="tag ${fin.stage >= 1 ? 'bad' : 'dim'}">1 Embargo</span><span class="tag ${fin.stage >= 2 ? 'bad' : 'dim'}">2 Late Wages</span><span class="tag ${fin.stage >= 3 ? 'bad' : 'dim'}">3 Forced Sale</span></div>
     </div>
-    <p class="small mt">${fin.stage === 1 ? 'Transfer embargo active until cash recovers above $0.' : fin.stage === 2 ? 'Wages are paid late: squad morale is dropping every week and star players may demand a transfer.' : 'The board has ordered an immediate forced player sale to restore club liquidity.'}</p>
-    ${fin.forcedSale ? `<div class="mt small"><b>Forced-sale shortlist</b> — sell one player before the deadline or the board sells automatically:
-      ${fin.forcedSale.candidates.map(id => { const p = W.players[id]; if (!p || p.teamId !== u.id) return ''; const fee = Math.max(10000, Math.round(valueOf(p) * 0.8 / 1000) * 1000); return `<div class="row between mt"><span>${pLink(p)} <span class="dim">${p.role} · ${money(p.wage)}/yr</span></span><button class="btn btn-secondary btn-xs" data-fsell="${p.id}">Sell for ${money(fee)}</button></div>`; }).join('')}</div>` : ''}
+    ${fin.forcedSale ? `<div class="mt small"><b>Forced-sale shortlist:</b> ${fin.forcedSale.candidates.map(id => { const p = W.players[id]; if (!p || p.teamId !== u.id) return ''; const fee = Math.max(10000, Math.round(valueOf(p) * 0.8 / 1000) * 1000); return `<span class="mr">${pLink(p)} <button class="btn btn-secondary btn-xs" data-fsell="${p.id}">Sell ${money(fee)}</button></span>`; }).join(' ')}</div>` : ''}
   </section>`;
 
   const revRows = [
@@ -736,9 +739,9 @@ export function club(el) {
     </tr>`;
   };
 
-  el.innerHTML = `<div class="pad club-dash">
+  el.innerHTML = `<div class="cb-dash">
     ${crisisBanner}
-    <section class="fin-kpis">
+    <section class="fin-kpis cb-kpis">
       <div class="card fin-kpi">
         <span class="caps dim">Cash on hand</span>
         <b class="disp xl num ${u.cash < 0 ? 'bad' : 'good'}">${money(u.cash)}</b>
@@ -768,42 +771,39 @@ export function club(el) {
       </div>
     </section>
 
-    ${openSponsorEvents(W).map(ev => `<section class="card mt" style="border-color:var(--c-action)"><div class="ch"><h3>Sponsor engagement: ${esc(ev.title)}</h3><span class="meta warn">Expires in ${Math.max(0, ev.expires - W.day)}d</span></div>
-      <div class="pad-s"><p class="small dim">${esc(ev.desc)}</p>
-      <div class="row wrap mt">${ev.choices.map(c => `<button class="btn btn-secondary btn-xs" data-sev="${ev.id}" data-schoice="${c.id}">${esc(c.label)}</button>`).join('')}</div></div></section>`).join('')}
-
-    <div class="split-wide mt">
-      <div class="stack">
-        ${card('Income statement (P&L)', `<span class="${fin.weeklyNet >= 0 ? 'good' : 'bad'}">${fin.weeklyNet >= 0 ? 'Surplus' : 'Deficit'} ${money(Math.abs(fin.weeklyNet))}/wk</span> · <a href="#/stats/economy">Full ledger ▸</a>`, `<div class="pad-s">
-          <div class="g2 fin-pnl-grid">
-            <div>
-              <h4 class="caps good">Revenue streams</h4>
-              <table class="pnl-tbl small"><thead><tr><th>Stream</th><th class="n">Weekly</th><th class="n">Annual</th><th class="n">Share</th></tr></thead>
-                <tbody>${revRows.map(([l, s, v]) => pnlRow(l, s, v, revTot, 'good', 'var(--c-good)')).join('')}
-                <tr class="pnl-tot"><td><b>Total revenue</b></td><td class="n num good"><b>+${money(fin.rev.total)}</b></td><td class="n num good"><b>+${money(fin.rev.total * 52)}</b></td><td class="n dim">100%</td></tr></tbody>
-              </table>
-            </div>
-            <div>
-              <h4 class="caps bad">Operating expenses</h4>
-              <table class="pnl-tbl small"><thead><tr><th>Cost</th><th class="n">Weekly</th><th class="n">Annual</th><th class="n">Share</th></tr></thead>
-                <tbody>${expRows.map(([l, s, v]) => pnlRow(l, s, v, expTot, 'bad', 'var(--c-bad)')).join('')}
-                <tr class="pnl-tot"><td><b>Total expenses</b></td><td class="n num bad"><b>−${money(fin.exp.total)}</b></td><td class="n num bad"><b>−${money(fin.exp.total * 52)}</b></td><td class="n dim">100%</td></tr></tbody>
-              </table>
-            </div>
+    <div class="cb-grid cb-grid-fin">
+      <div class="cb-col">
+        ${card('Income statement (P&L)', `<span class="${fin.weeklyNet >= 0 ? 'good' : 'bad'}">${fin.weeklyNet >= 0 ? 'Surplus' : 'Deficit'} ${money(Math.abs(fin.weeklyNet))}/wk</span> · <a href="#/stats/economy">Full ledger ▸</a>`, `<div class="cb-body g2 fin-pnl-grid">
+          <div>
+            <h4 class="caps good">Revenue streams</h4>
+            <table class="pnl-tbl small"><thead><tr><th>Stream</th><th class="n">Wk</th><th class="n">Yr</th><th class="n">%</th></tr></thead>
+              <tbody>${revRows.map(([l, s, v]) => pnlRow(l, s, v, revTot, 'good', 'var(--c-good)')).join('')}
+              <tr class="pnl-tot"><td><b>Total</b></td><td class="n num good"><b>+${money(fin.rev.total)}</b></td><td class="n num good"><b>+${money(fin.rev.total * 52)}</b></td><td class="n dim">100%</td></tr></tbody>
+            </table>
           </div>
-          <div class="g2 fin-charts mt">
-            <div class="fin-chart-box">
-              <div class="row between small"><span class="caps dim">12-month cash projection</span><b class="num ${fin.forecastCash < 0 ? 'bad' : 'good'}">${money(fin.forecastCash)}</b></div>
-              ${cashForecastSvg(u.cash, fin.weeklyNet)}
-            </div>
-            <div class="fin-chart-box">
-              <div class="row between small"><span class="caps dim">Historical monthly net</span><span class="dim">Last ${led.length} mo</span></div>
-              ${led.length ? `<div class="months">${led.map(m => `<div class="month" title="${m.month}: ${money(m.net)}"><i style="height:${Math.max(4, Math.abs(m.net) / maxAbs * 56)}px;background:${m.net >= 0 ? 'var(--c-good)' : 'var(--c-bad)'}"></i><span class="small dim">${m.month.slice(5)}</span><span class="small num">${money(m.net)}</span></div>`).join('')}</div>` : '<p class="dim small mt">No closed months yet.</p>'}
-            </div>
+          <div>
+            <h4 class="caps bad">Operating expenses</h4>
+            <table class="pnl-tbl small"><thead><tr><th>Cost</th><th class="n">Wk</th><th class="n">Yr</th><th class="n">%</th></tr></thead>
+              <tbody>${expRows.map(([l, s, v]) => pnlRow(l, s, v, expTot, 'bad', 'var(--c-bad)')).join('')}
+              <tr class="pnl-tot"><td><b>Total</b></td><td class="n num bad"><b>−${money(fin.exp.total)}</b></td><td class="n num bad"><b>−${money(fin.exp.total * 52)}</b></td><td class="n dim">100%</td></tr></tbody>
+            </table>
           </div>
         </div>`)}
 
-        ${card('Budget allocation & treasury', `Credit line up to ${money(maxLoan)} · ${Math.round(LOAN_APR * 100)}% APR`, `<div class="pad-s g2 fin-treasury">
+        ${card('Cash projection & monthly net', `12m forecast <b class="num ${fin.forecastCash < 0 ? 'bad' : 'good'}">${money(fin.forecastCash)}</b>`, `<div class="cb-body g2 fin-charts">
+          <div class="fin-chart-box">
+            <div class="row between small"><span class="caps dim">12-month cash projection</span><b class="num ${fin.forecastCash < 0 ? 'bad' : 'good'}">${money(fin.forecastCash)}</b></div>
+            ${cashForecastSvg(u.cash, fin.weeklyNet)}
+          </div>
+          <div class="fin-chart-box">
+            <div class="row between small"><span class="caps dim">Historical monthly net</span><span class="dim">Last ${led.length} mo</span></div>
+            ${led.length ? `<div class="months">${led.map(m => `<div class="month" title="${m.month}: ${money(m.net)}"><i style="height:${Math.max(4, Math.abs(m.net) / maxAbs * 52)}px;background:${m.net >= 0 ? 'var(--c-good)' : 'var(--c-bad)'}"></i><span class="small dim">${m.month.slice(5)}</span><span class="small num">${money(m.net)}</span></div>`).join('')}</div>` : '<p class="dim small mt">No closed months yet.</p>'}
+          </div>
+        </div>`)}
+      </div>
+
+      <div class="cb-col">
+        ${card('Budget allocation & treasury', `Credit up to ${money(maxLoan)} · ${Math.round(LOAN_APR * 100)}% APR`, `<div class="cb-body stack">
           <div>
             <h4 class="caps dim">Budget allocator</h4>
             <div class="kv small"><span>Wage budget</span><b class="num">${money(wBud)} <span class="dim">(room ${money(Math.max(0, wBud - curPay))})</span></b></div>
@@ -816,9 +816,9 @@ export function club(el) {
             </div>
             <div class="row mt"><button class="btn btn-secondary btn-xs" id="budget" ${u.capBonus ? 'disabled' : ''}>${u.capBonus ? 'Board raised cap (+10%)' : 'Request +10% cap from board'}</button></div>
           </div>
-          <div>
+          <div class="cb-sep">
             <h4 class="caps dim">Credit facility (${(u.loans ?? []).length}/2 loans)</h4>
-            ${(u.loans ?? []).length ? `<div class="small">${u.loans.map(l => `<div class="kv"><span><b>${money(l.remaining)}</b> left · ${money(l.weekly)}/wk (${l.weeksLeft}w)</span><button class="btn btn-ghost btn-xs" data-repay="${l.id}">Pay off</button></div>`).join('')}</div>` : '<p class="dim small">Debt-free. Loans require ≥35 board confidence and carry 10% APR over 52 weeks.</p>'}
+            ${(u.loans ?? []).length ? `<div class="small">${u.loans.map(l => `<div class="kv"><span><b>${money(l.remaining)}</b> left · ${money(l.weekly)}/wk (${l.weeksLeft}w)</span><button class="btn btn-ghost btn-xs" data-repay="${l.id}">Pay off</button></div>`).join('')}</div>` : '<p class="dim small">Debt-free. Loans require ≥35 board confidence (10% APR, 52w).</p>'}
             <div class="row mt">
               <button class="btn btn-secondary btn-xs" id="loanHalf">Borrow ${money(Math.round(maxLoan / 2 / 10000) * 10000)}</button>
               <button class="btn btn-secondary btn-xs" id="loanMax">Borrow ${money(maxLoan)}</button>
@@ -826,39 +826,64 @@ export function club(el) {
           </div>
         </div>`)}
 
-        ${card('Facilities & upkeep', u.build ? `Building: ${FACILITIES[u.build.key].name}, done ${fmtDate(u.build.year, u.build.done)}` : `Weekly upkeep ${money(fin.exp.operating)}/wk`, `<table><tbody>${Object.entries(FACILITIES).map(([k, f]) => `<tr><td><b>${f.name}</b><div class="dim small">${f.effect}</div></td><td><span class="dots">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= u.facilities[k] ? 'on' : ''}"></i>`).join('')}</span></td><td class="n">${u.facilities[k] >= 5 ? 'Max' : `${money(f.cost(u.facilities[k] + 1))} · ${f.days(u.facilities[k] + 1)} d`}</td><td>${u.facilities[k] < 5 ? `<button class="btn btn-secondary btn-xs" data-build="${k}" ${u.build ? 'disabled' : ''}>Upgrade</button>` : ''}</td></tr>`).join('')}</tbody></table>`)}
-      </div>
-
-      <div class="stack">
-        ${card('Board & governance', `Confidence <b class="${W.board.conf < 25 ? 'bad' : W.board.conf < 40 ? 'warn' : 'good'}">${Math.round(W.board.conf)}</b> · ${confLabel(W.board.conf)}`, `<div class="pad-s">${bar(W.board.conf, W.board.conf < 25 ? 'var(--c-bad)' : W.board.conf < 40 ? 'var(--c-warn)' : 'var(--c-good)')}
-          <p class="dim small mt">Dismissal below 15 after a split, or below 5 at any time. Monthly P&amp;L feeds board confidence.</p>
-          <div class="kv small"><span>Season target</span><b>${esc(u.target)}</b></div>
-          <div class="kv small"><span>Annual P&amp;L target</span><b class="num">${money(u.budgets?.targetNet ?? 0)}</b></div>
-          ${(u.goals ?? []).map(g => `<div class="kv small"><span>Goal by ${g.by}</span><b class="${g.done > 0 ? 'good' : g.done < 0 ? 'bad' : ''}">${esc(g.text)}${g.done > 0 ? ' ✓' : g.done < 0 ? ' ✗' : ''}</b></div>`).join('')}
-          <div class="kv small"><span>Club reputation</span><b>${u.rep}</b></div>
-          <div class="kv small"><span>Trophies</span><b>${u.trophies.map(esc).join(', ') || 'none yet'}</b></div>
-          <h4 class="caps mt">Recent board mood</h4><div class="small">${(W.board.log ?? []).slice(0, 6).map(l => `<div><span class="${l.d >= 0 ? 'good' : 'bad'} num">${l.d >= 0 ? '+' : ''}${l.d}</span> ${esc(l.why)}</div>`).join('') || '<span class="dim">Nothing yet.</span>'}</div>
+        ${card('Commercial sponsors', `${u.sponsors.length}/3 active${events.length ? ` · <span class="warn">${events.length} event${events.length > 1 ? 's' : ''}</span>` : ''}`, `<div class="cb-body stack">
+          ${events.map(ev => `<div class="cb-sev"><div class="row between small"><b class="gold">${esc(ev.title)}</b><span class="warn">Expires ${Math.max(0, ev.expires - W.day)}d</span></div><p class="small dim">${esc(ev.desc)}</p><div class="row wrap mt">${ev.choices.map(c => `<button class="btn btn-secondary btn-xs" data-sev="${ev.id}" data-schoice="${c.id}">${esc(c.label)}</button>`).join('')}</div></div>`).join('')}
+          <table><thead><tr><th>Partner</th><th class="n">Weekly</th><th class="n">Until</th></tr></thead><tbody>
+            ${u.sponsors.map(s => `<tr><td><b>${esc(s.name)}</b></td><td class="n good num">${money(s.weekly)}/wk</td><td class="n dim">${s.until}</td></tr>`).join('') || '<tr><td colspan="3" class="warn small">No active sponsors — watch your inbox for commercial deals.</td></tr>'}
+          </tbody></table>
         </div>`)}
-
-        ${card('Staff & commercial partners', `${u.sponsors.length}/3 sponsors`, `<table><tbody>${Object.entries(STAFF_ROLES).map(([k, label], i) => { const c = u.staff[k], sl = lines[i]; return `<tr><td>${label}</td>${c ? `<td><b>${esc(c.name)}</b></td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}</td><td><button class="btn btn-ghost btn-xs" data-fire="${k}">Release</button></td>` : `<td colspan="3" class="warn">Open role</td><td><button class="btn btn-secondary btn-xs" data-hire="${k}">Hire</button></td>`}</tr>${c ? `<tr><td colspan="5" class="dim small" style="white-space:normal;border-top:0;padding-top:0">${esc(sl.text)}</td></tr>` : ''}`; }).join('')}
-          ${u.sponsors.map(s => `<tr><td>Sponsor</td><td><b>${esc(s.name)}</b></td><td class="n good">${money(s.weekly)}/wk</td><td class="n dim">to ${s.until}</td><td></td></tr>`).join('') || '<tr><td colspan="5" class="warn small">No active sponsors — watch your inbox for commercial deals.</td></tr>'}</tbody></table>`)}
-
-        ${clubHistoryCard(W, u, true)}
-
-        ${card('Manager profile', `Reputation <b>${W.manager.rep}</b>`, `<div class="pad-s">${W.manager.offers.filter(o => o.kind === 'approach').map(o => { const t = team(W, o.teamId); return `<div class="kv small"><span class="tm">${crest(t, 20)} <b>${esc(t.name)}</b> want you (rep ${t.rep}, ${esc(tierName(t.region, t.tier))})</span><button class="btn btn-secondary btn-xs" data-job="${t.id}">Accept</button></div>`; }).join('')}
-          <table><thead><tr><th>Club</th><th>Years</th><th class="n">W-L</th><th class="n">Trophies</th><th>Left</th></tr></thead><tbody>${[...W.manager.history, { club: u.name, from: W.manager.since, to: 'now', w: '', l: '', trophies: '', how: '' }].map(h => `<tr><td>${esc(h.club)}</td><td>${h.from}–${h.to}</td><td class="n">${h.w === '' ? '' : `${h.w}-${h.l}`}</td><td class="n">${h.trophies}</td><td class="${h.how === 'sacked' ? 'bad' : ''}">${h.how}</td></tr>`).join('')}</tbody></table></div>`)}
       </div>
     </div>
   </div>`;
-  wireRetireJersey(el, W, u);
+
   on(el, '[data-shift]', 'click', b => { const r = shiftBudget(W, +b.dataset.shift); toast(r.msg, !r.ok); rr(); });
   on(el, '[data-sev]', 'click', b => { const r = answerSponsorEvent(W, b.dataset.sev, b.dataset.schoice); toast(r.msg, !r.ok); rr(); });
   on(el, '[data-fsell]', 'click', b => { const r = executeForcedSale(W, u, b.dataset.fsell); toast(r.msg, !r.ok); rr(); });
   on(el, '[data-repay]', 'click', b => { const r = repayLoan(W, b.dataset.repay); toast(r.msg, !r.ok); rr(); });
   $('#loanHalf', el)?.addEventListener('click', () => { const r = takeLoan(W, Math.round(maxLoan / 2)); toast(r.msg, !r.ok); rr(); });
   $('#loanMax', el)?.addEventListener('click', () => { const r = takeLoan(W, maxLoan); toast(r.msg, !r.ok); rr(); });
-  on(el, '[data-build]', 'click', b => { const e = upgradeFacility(W, b.dataset.build); toast(e ?? 'Construction started.', !!e); rr(); });
   $('#budget', el)?.addEventListener('click', () => { const r = requestBudget(W); toast(r.msg, !r.ok); rr(); });
+}
+
+function clubBoard(el) {
+  const W = state.W, u = userTeam(W), lines = staffLines(W, u), fin = financeSummary(W, u);
+
+  el.innerHTML = `<div class="cb-dash">
+    <div class="cb-grid cb-grid-board">
+      <div class="cb-col">
+        ${card('Board & governance', `Confidence <b class="${W.board.conf < 25 ? 'bad' : W.board.conf < 40 ? 'warn' : 'good'}">${Math.round(W.board.conf)}</b> · ${confLabel(W.board.conf)}`, `<div class="cb-body">
+          ${bar(W.board.conf, W.board.conf < 25 ? 'var(--c-bad)' : W.board.conf < 40 ? 'var(--c-warn)' : 'var(--c-good)')}
+          <p class="dim small mt">Dismissal below 15 after a split, or below 5 at any time. Monthly P&amp;L feeds board confidence.</p>
+          <div class="kv small"><span>Season target</span><b>${esc(u.target)}</b></div>
+          <div class="kv small"><span>Annual P&amp;L target</span><b class="num">${money(u.budgets?.targetNet ?? 0)}</b></div>
+          ${(u.goals ?? []).map(g => `<div class="kv small"><span>Goal by ${g.by}</span><b class="${g.done > 0 ? 'good' : g.done < 0 ? 'bad' : ''}">${esc(g.text)}${g.done > 0 ? ' ✓' : g.done < 0 ? ' ✗' : ''}</b></div>`).join('')}
+          <div class="kv small"><span>Club reputation</span><b>${u.rep}</b></div>
+          <div class="kv small"><span>Trophies</span><b>${u.trophies.length ? `${u.trophies.length} (${u.trophies.slice(-3).map(esc).join(', ')})` : 'none yet'}</b></div>
+          <h4 class="caps mt">Recent board mood</h4>
+          <div class="small">${(W.board.log ?? []).slice(0, 7).map(l => `<div><span class="${l.d >= 0 ? 'good' : 'bad'} num">${l.d >= 0 ? '+' : ''}${l.d}</span> ${esc(l.why)}</div>`).join('') || '<span class="dim">Nothing yet.</span>'}</div>
+        </div>`)}
+
+        ${card('Manager profile', `Reputation <b>${W.manager.rep}</b>`, `<div class="cb-body">
+          ${W.manager.offers.filter(o => o.kind === 'approach').map(o => { const t = team(W, o.teamId); return `<div class="kv small"><span class="tm">${crest(t, 20)} <b>${esc(t.name)}</b> want you (rep ${t.rep}, ${esc(tierName(t.region, t.tier))})</span><button class="btn btn-secondary btn-xs" data-job="${t.id}">Accept</button></div>`; }).join('')}
+          <table><thead><tr><th>Club</th><th>Years</th><th class="n">W-L</th><th class="n">Trophies</th><th>Left</th></tr></thead><tbody>
+            ${[...W.manager.history, { club: u.name, from: W.manager.since, to: 'now', w: '', l: '', trophies: '', how: '' }].map(h => `<tr><td>${esc(h.club)}</td><td>${h.from}–${h.to}</td><td class="n">${h.w === '' ? '' : `${h.w}-${h.l}`}</td><td class="n">${h.trophies}</td><td class="${h.how === 'sacked' ? 'bad' : ''}">${h.how}</td></tr>`).join('')}
+          </tbody></table>
+        </div>`)}
+      </div>
+
+      <div class="cb-col">
+        ${card('Coaching staff', `${Object.values(u.staff).filter(Boolean).length}/4 roles filled`, `<div class="cb-body">
+          <table><tbody>${Object.entries(STAFF_ROLES).map(([k, label], i) => { const c = u.staff[k], sl = lines[i]; return `<tr><td>${label}</td>${c ? `<td><b>${esc(c.name)}</b></td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}</td><td><button class="btn btn-ghost btn-xs" data-fire="${k}">Release</button></td>` : `<td colspan="3" class="warn">Open role</td><td><button class="btn btn-secondary btn-xs" data-hire="${k}">Hire</button></td>`}</tr>${c ? `<tr><td colspan="5" class="dim small" style="white-space:normal;border-top:0;padding-top:0">${esc(sl.text)}</td></tr>` : ''}`; }).join('')}</tbody></table>
+        </div>`)}
+
+        ${card('Facilities & upkeep', u.build ? `Building: ${FACILITIES[u.build.key].name}, done ${fmtDate(u.build.year, u.build.done)}` : `Weekly upkeep ${money(fin.exp.operating)}/wk`, `<div class="cb-body">
+          <table><tbody>${Object.entries(FACILITIES).map(([k, f]) => `<tr><td><b>${f.name}</b><div class="dim small">${f.effect}</div></td><td><span class="dots">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= u.facilities[k] ? 'on' : ''}"></i>`).join('')}</span></td><td class="n">${u.facilities[k] >= 5 ? 'Max' : `${money(f.cost(u.facilities[k] + 1))} · ${f.days(u.facilities[k] + 1)} d`}</td><td>${u.facilities[k] < 5 ? `<button class="btn btn-secondary btn-xs" data-build="${k}" ${u.build ? 'disabled' : ''}>Upgrade</button>` : ''}</td></tr>`).join('')}</tbody></table>
+        </div>`)}
+      </div>
+    </div>
+  </div>`;
+
+  on(el, '[data-build]', 'click', b => { const e = upgradeFacility(W, b.dataset.build); toast(e ?? 'Construction started.', !!e); rr(); });
   on(el, '[data-job]', 'click', b => { const t = team(W, b.dataset.job); if (confirm(`Leave ${u.name} for ${t.name}?`)) { takeJob(W, t.id, setUserTeam); toast(`Welcome to ${t.name}.`); go('#/home'); } });
   on(el, '[data-fire]', 'click', b => { fireStaff(W, b.dataset.fire); rr(); });
   on(el, '[data-hire]', 'click', b => {
@@ -866,6 +891,46 @@ export function club(el) {
     modal(`<div class="ch"><h3>Hire ${STAFF_ROLES[role]}</h3><span class="meta">Candidates refresh weekly</span></div><table><tbody>${staffMarket(W).map(c => `<tr><td>${esc(c.name)}${c.formerPlayerId ? ` <span class="pill hi">${c.formerClubId === u.id ? 'Club alumni' : 'Former pro'}</span>` : ''}${role === 'head' && c.style ? ` <span class="dim small">${esc(styleLine(c.style))}</span>` : ''}</td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}/yr</td><td><button class="btn btn-secondary" data-pick="${c.id}">Hire</button></td></tr>`).join('')}</tbody></table><div class="mfoot"><button class="btn btn-ghost" data-close>Cancel</button></div>`,
       (m, close) => on(m, '[data-pick]', 'click', x => { const e = hireStaff(W, role, x.dataset.pick); toast(e ?? 'Hired.', !!e); close(); rr(); }));
   });
+}
+
+function clubHistoryTab(el) {
+  const W = state.W, u = userTeam(W);
+  const h = ensureClubHistory(u);
+  const rec = clubRecords(W, u);
+  const legends = clubLegends(W, u, 12);
+  const trophies = h.trophies ?? [];
+  const jerseys = h.retiredJerseys ?? [];
+  const seasons = (u.history ?? []).slice().reverse();
+
+  el.innerHTML = `<div class="cb-dash">
+    <div class="cb-hist-top">
+      ${card('Trophy cabinet', `${trophies.length} honours`, `<div class="cb-body ch-trophies">${trophies.length ? trophies.map(tr => `<span class="ch-trophy">🏆 ${esc(tr.label ?? `${tr.comp} ${tr.year}`)}</span>`).join('') : '<span class="dim small">No trophies won yet — lift a split, playoff, or international title to fill the cabinet.</span>'}</div>`)}
+      ${card('Retired jerseys', `${jerseys.length} in the rafters`, `<div class="cb-body ch-jerseys">${jerseys.length ? jerseys.map(j => `<div class="ch-jersey"><b class="disp">#${j.number}</b><span>${esc(j.name)}</span><span class="dim small">${esc(j.role)} · ${j.year}</span></div>`).join('') : '<span class="dim small">No retired jerseys yet. Honour a club legend below once they reach 10+ games or a trophy.</span>'}</div>`)}
+    </div>
+
+    <div class="cb-grid cb-grid-hist">
+      ${card('Club legends', `${legends.length} tracked`, `<div class="cb-body">${legends.length ? `<table><thead><tr><th>Player</th><th>Tier</th><th class="n">GP</th><th class="n">W%</th><th class="n">KDA</th><th class="n">MVP</th><th class="n">🏆</th><th></th></tr></thead><tbody>${legends.map(l => {
+        const eligible = !l.hasRetiredJersey && (l.gp >= LEGEND_MIN_GAMES || l.trophies >= 1);
+        const nameCell = W.players[l.pid] ? `<a href="#/player/${l.pid}">${esc(l.name)}</a>` : esc(l.name);
+        return `<tr><td>${nameCell}${l.jersey != null ? ` <span class="pill hi">#${l.jersey}</span>` : ''}</td><td><span class="${l.tier === 'Legend' ? 'gold' : l.tier === 'Icon' ? 'good' : 'dim'} small">${l.tier}</span></td><td class="n">${l.gp}</td><td class="n">${l.winPct}%</td><td class="n">${l.kda}</td><td class="n">${l.mvp}</td><td class="n">${l.trophies || '—'}</td><td class="n">${eligible ? `<button class="btn btn-ghost btn-xs" data-retire-jersey="${l.pid}" data-rname="${esc(l.name)}">Retire #</button>` : ''}</td></tr>`;
+      }).join('')}</tbody></table>` : '<span class="dim small">Play matches to build club legends.</span>'}</div>`)}
+
+      ${card('All-time club records', `${rec.games} games played`, `<div class="cb-body">
+        <div class="kv small"><span>All-time record</span><b class="num">${rec.wins}-${rec.games - rec.wins} (${rec.winPct}%)</b></div>
+        <div class="kv small"><span>Best win streak</span><b class="num">${rec.bestStreak}W <span class="dim">(cur ${rec.curStreak}W)</span></b></div>
+        <div class="kv small"><span>Biggest win</span><b>${rec.biggestWin ? `${esc(rec.biggestWin.score)} vs ${esc(rec.biggestWin.oppTag)} <span class="dim">(${rec.biggestWin.year})</span>` : '<span class="dim">—</span>'}</b></div>
+        <div class="kv small"><span>Most kills (game)</span><b>${rec.mostKillsGame ? `${esc(rec.mostKillsGame.name)} (${rec.mostKillsGame.kda}) <span class="dim">${rec.mostKillsGame.year}</span>` : '<span class="dim">—</span>'}</b></div>
+        <div class="kv small"><span>Best match rating</span><b>${rec.bestRatingGame ? `${esc(rec.bestRatingGame.name)} (${rec.bestRatingGame.rating}) <span class="dim">${rec.bestRatingGame.year}</span>` : '<span class="dim">—</span>'}</b></div>
+        <div class="kv small"><span>Most appearances</span><b>${rec.mostGames ? `${esc(rec.mostGames.name)} <span class="dim">(${rec.mostGames.gp} GP)</span>` : '<span class="dim">—</span>'}</b></div>
+        <div class="kv small"><span>All-time kills</span><b>${rec.mostKills ? `${esc(rec.mostKills.name)} <span class="dim">(${rec.mostKills.k})</span>` : '<span class="dim">—</span>'}</b></div>
+        <div class="kv small"><span>All-time MVPs</span><b>${rec.mostMvps ? `${esc(rec.mostMvps.name)} <span class="dim">(${rec.mostMvps.mvp})</span>` : '<span class="dim">—</span>'}</b></div>
+      </div>`)}
+
+      ${card('Season-by-season', `${seasons.length} completed`, `<div class="cb-body">${seasons.length ? `<table><thead><tr><th>Year</th><th>League</th><th>Target</th><th class="n">Best</th><th>Result</th></tr></thead><tbody>${seasons.map(s => `<tr><td class="num"><b>${s.year}</b></td><td class="dim small">${esc(tierName(u.region, s.tier))}</td><td class="small">${esc(s.target ?? '—')}</td><td class="n num">${s.best && s.best < 99 ? ordinal(s.best) : '—'}</td><td class="${s.met ? 'good' : s.met === false ? 'bad' : 'dim'} small">${s.met ? 'Met ✓' : s.met === false ? 'Missed' : '—'}</td></tr>`).join('')}</tbody></table>` : '<span class="dim small">Completed seasons will be archived here after each rollover.</span>'}</div>`)}
+    </div>
+  </div>`;
+
+  wireRetireJersey(el, W, u);
 }
 
 function clubHistoryCard(W, t, canRetire = false) {
