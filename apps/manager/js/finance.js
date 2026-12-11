@@ -2,8 +2,8 @@
 // monthly P&L board reactions, staged cash crisis (embargo -> late wages -> forced sale), loans, AI parity, and v8->v9 migration.
 import { REGION_INFO, clamp, overall } from './data.js';
 import {
-  userTeam, teamPlayers, allPlayers, mail, payroll, wageCap, sponsorBase,
-  ROSTER_MIN, ECONOMY_SCALE, valueOf, randInt,
+  userTeam, teamPlayers, academyPlayers, allPlayers, mail, payroll, wageCap, sponsorBase,
+  ROSTER_MIN, ECONOMY_SCALE, valueOf, makePlayer, autoStarters, rand, randInt,
 } from './world.js';
 import { boardDelta } from './board.js';
 import { SENTIMENT_NEUTRAL, sentimentRevMult } from './fans.js';
@@ -216,13 +216,12 @@ function clearCrisis(t) {
   t.crisis.forcedSale = null;
 }
 
-/** Pick up to 3 sellable players for a forced-sale shortlist (never drops below ROSTER_MIN). */
+/** Pick up to 3 sellable players for a forced-sale shortlist (5-man clubs can sell via academy/trialist fill). */
 function forcedSaleCandidates(W, t) {
   const ps = allPlayers(W, t).filter(p => !p.retired);
-  if (ps.length <= ROSTER_MIN) return [];
-  // Prefer high-wage / high-value first-team players so a sale actually fixes cash.
+  if (!ps.length) return [];
+  // Prefer high-wage / high-value players so a sale actually fixes cash.
   return ps
-    .filter(p => p.squad === 'first' ? t.players.length > ROSTER_MIN : true)
     .sort((a, b) => (b.wage + valueOf(b) * 0.4) - (a.wage + valueOf(a) * 0.4))
     .slice(0, 3)
     .map(p => p.id);
@@ -232,7 +231,7 @@ function forcedSaleCandidates(W, t) {
 export function executeForcedSale(W, t, pid) {
   const p = W.players[pid];
   if (!p || p.teamId !== t.id) return { ok: false, msg: 'Player is no longer at the club.' };
-  if (p.squad === 'first' && t.players.length <= ROSTER_MIN) return { ok: false, msg: 'Cannot drop below minimum roster size.' };
+  const soldRole = p.role;
   const fee = Math.max(10000, Math.round((valueOf(p) * 0.8) / 1000) * 1000);
   // Pick an affluent AI club in the same or higher tier as buyer, else release to free agency with league buyout.
   const buyer = W.teams
@@ -259,6 +258,27 @@ export function executeForcedSale(W, t, pid) {
     if (p.transfers.length > 15) p.transfers.length = 15;
     W.freeAgents.push(p.id);
   }
+  // Keep selling club at a legal 5-man lineup: promote academy player or call up a $5k/yr emergency trialist.
+  while (t.players.length < ROSTER_MIN) {
+    if (t.academy.length > 0) {
+      const best = academyPlayers(W, t).sort((a, b) => ((b.role === soldRole ? 15 : 0) + overall(b)) - ((a.role === soldRole ? 15 : 0) + overall(a)))[0];
+      if (best) {
+        t.academy = t.academy.filter(id => id !== best.id);
+        t.players.push(best.id);
+        best.squad = 'first';
+        best.fromAcademy = true;
+        continue;
+      }
+    }
+    const trialist = makePlayer(W, rand(28, 38), soldRole, randInt(17, 19), t.region);
+    trialist.teamId = t.id;
+    trialist.squad = 'first';
+    trialist.wage = 5000;
+    trialist.contractEnd = W.year;
+    t.players.push(trialist.id);
+    (trialist.transfers ??= []).unshift({ year: W.year, day: W.day, fromId: null, toId: t.id, from: 'Free Agent', fromTag: 'FA', to: t.name, toTag: t.tag, fee: 0, wage: 5000, kind: 'free' });
+  }
+  autoStarters(W, t);
   if (t.crisis) {
     t.crisis.forcedSale = null;
     if (t.cash >= 0) t.crisis.redWeeks = 0;

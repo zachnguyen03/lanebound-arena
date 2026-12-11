@@ -192,6 +192,34 @@ function join(W, t, p, { wage = wageFor(p), years = 2, squad } = {}) {
   migrateSoloqPlayer(W, p, t.region);
   ensurePeople(W, p); chemJoin(W, t, p);
 }
+// Ensure a club has at least ROSTER_MIN first-team players after a sale:
+// 1) auto-promote best-fit academy player; 2) otherwise call up a $5k/yr local emergency trialist.
+export function ensureMinRoster(W, t, roleHint = null) {
+  const notes = [];
+  while (t.players.length < ROSTER_MIN) {
+    if (t.academy.length > 0) {
+      const best = academyPlayers(W, t).sort((a, b) =>
+        ((roleHint && b.role === roleHint ? 15 : 0) + overall(b)) - ((roleHint && a.role === roleHint ? 15 : 0) + overall(a))
+      )[0];
+      if (best) {
+        t.academy = t.academy.filter(id => id !== best.id);
+        t.players.push(best.id);
+        best.squad = 'first';
+        best.fromAcademy = true;
+        notes.push(`${best.name} promoted from academy`);
+        continue;
+      }
+    }
+    const role = roleHint ?? ROLES[t.players.length % 5];
+    const trialist = makePlayer(W, rand(28, 38), role, randInt(17, 19), t.region);
+    join(W, t, trialist, { wage: 5000, years: 1, squad: 'first' });
+    recordTransfer(W, trialist, null, t.id, 0, 'free', 5000);
+    notes.push(`${trialist.name} (${role}) called up as $5k/yr emergency trialist`);
+  }
+  if (notes.length) autoStarters(W, t);
+  return notes;
+}
+
 // Top up a short first team from free agents, then pick starters.
 export function fillAndStart(W, t) {
   while (t.players.length < ROSTER_MIN) {
@@ -317,10 +345,14 @@ export function offerTerms(W, pid, terms) {
   if (u.players.length + u.academy.length >= FIRST_TEAM_MAX + ACADEMY_MAX) return { ok: false, msg: 'Your squad is full (20).' };
   const out = !free && neg.swapPid ? W.players[neg.swapPid].wage : 0;
   const wBud = effectiveWageBudget(u);
-  if (payroll(W, u) - out + terms.wage > wBud) return { ok: false, msg: `That wage breaks the wage budget (${fmtMoney(Math.max(0, wBud - payroll(W, u)))} room).` };
   const fee = free ? 0 : neg.fee;
-  if (fee + (terms.bonus ?? 0) > u.cash) return { ok: false, msg: 'Not enough cash for the fee and bonus.' };
-  if (fee > transferRoom(u)) return { ok: false, msg: `Exceeds transfer budget (${fmtMoney(transferRoom(u))} available).` };
+  const upfront = fee + (terms.bonus ?? 0);
+  // Transfer embargo blocks paid fees/bonuses, NOT $0 free-agent signings.
+  const emergencyFree = free && upfront === 0 && terms.wage <= 25000 && u.players.length <= ROSTER_MIN;
+  if (!emergencyFree && payroll(W, u) - out + terms.wage > wBud) return { ok: false, msg: `That wage breaks the wage budget (${fmtMoney(Math.max(0, wBud - payroll(W, u)))} room).` };
+  if (emergencyFree && payroll(W, u) - out + terms.wage > wageCap(u)) return { ok: false, msg: 'That wage would break the league wage cap.' };
+  if (upfront > 0 && upfront > u.cash) return { ok: false, msg: 'Not enough cash for the fee and bonus.' };
+  if (fee > 0 && fee > transferRoom(u)) return { ok: false, msg: `Exceeds transfer budget (${fmtMoney(transferRoom(u))} available).` };
   const l = termsLikelihood(W, p, u, terms);
   if (l < 0.5) { recordAgentDeal(W, u, p.agentId, false); return { ok: false, likelihood: l, msg: `${p.name} wants a better offer.` }; }
   const seller = team(W, p.teamId);
@@ -373,13 +405,17 @@ export function aiBids(W, chance = 0.25) {
 export function acceptOffer(W, oid) {
   const o = W.offers.find(x => x.id === oid), p = W.players[o.pid], u = userTeam(W), buyer = team(W, o.from);
   if (o.status !== 'open') return 'This offer is no longer open.';
-  if (p.squad === 'first' && u.players.length <= ROSTER_MIN) return `You need at least ${ROSTER_MIN} first-team players.`;
+  const soldRole = p.role;
   money(W, u, o.fee, 'transfers'); money(W, buyer, -o.fee, 'transfers');
   recordTransferSale(u, o.fee); recordTransferSpend(buyer, o.fee);
   removeFromClub(W, p); join(W, buyer, p, { wage: o.wage, years: o.contractEnd - W.year + 1 }); autoStarters(W, buyer);
   recordTransfer(W, p, u.id, buyer.id, o.fee, 'transfer');
   newsTransfer(W, p, u, buyer, o.fee);
   o.status = 'accepted';
+  const fillNotes = ensureMinRoster(W, u, soldRole);
+  if (fillNotes.length) {
+    mail(W, `Roster fill after selling ${p.name}`, `${fillNotes.join('; ')} so ${u.name} stays at 5 first-team players.`, 'squad');
+  }
   return null;
 }
 export function rejectOffer(W, oid) { const o = W.offers.find(x => x.id === oid); if (o) o.status = 'rejected'; }
