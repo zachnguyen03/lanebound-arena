@@ -195,9 +195,18 @@ function join(W, t, p, { wage = wageFor(p), years = 2, squad } = {}) {
 // Top up a short first team from free agents, then pick starters.
 export function fillAndStart(W, t) {
   while (t.players.length < ROSTER_MIN) {
-    const fa = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired).sort((a, b) => overall(b) - overall(a))[0];
-    if (!fa) break;
-    join(W, t, fa, { wage: Math.min(wageFor(fa), Math.max(5000, capRoom(W, t))), years: 1, squad: 'first' });
+    const room = Math.max(0, capRoom(W, t));
+    const maxOvr = t.tier === 0 ? 99 : t.tier === 1 ? 74 : 62;
+    const pool = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired);
+    if (!pool.length) break;
+    // Prefer the strongest free agent the club can actually afford & attract for its tier.
+    const realistic = pool.filter(p => wageFor(p) <= Math.max(15000, room) && overall(p) <= maxOvr);
+    const fa = realistic.length
+      ? realistic.sort((a, b) => overall(b) - overall(a))[0]
+      // Emergency fallback: pick the cheapest/lowest-OVR free agent, never a superstar for pennies.
+      : pool.sort((a, b) => overall(a) - overall(b))[0];
+    const wage = Math.max(5000, Math.min(wageFor(fa), Math.max(5000, room)));
+    join(W, t, fa, { wage, years: 1, squad: 'first' });
     recordTransfer(W, fa, null, t.id, 0, 'free');
   }
   autoStarters(W, t);
@@ -606,9 +615,12 @@ export function weekly(W) {
 
 // ---------------- AI market ----------------
 export function aiMarket(W, offseason) {
-  for (const t of W.teams) {
+  // Higher-tier & higher-rep clubs get first crack at top free agents.
+  const ordered = W.teams.slice().sort((a, b) => a.tier - b.tier || b.rep - a.rep);
+  for (const t of ordered) {
     if (t.id === W.userTeamId) continue;
     const target = t.tier === 0 ? 8 : 7;
+    const maxOvr = t.tier === 0 ? 99 : t.tier === 1 ? 76 : 64;
     if (offseason) { // release weak bench players
       const avg = t.starters.length ? t.starters.reduce((n, id) => n + overall(W.players[id]), 0) / 5 : 50;
       for (const p of teamPlayers(W, t)) if (!t.starters.includes(p.id) && overall(p) < avg - 15 && t.players.length > ROSTER_MIN + 1) { recordTransfer(W, p, t.id, null, 0, 'release', 0); removeFromClub(W, p); W.freeAgents.push(p.id); }
@@ -624,7 +636,7 @@ export function aiMarket(W, offseason) {
       const weakest = t.starters.map((pid, i) => ({ i, ov: overall(W.players[pid], ROLES[i]) })).sort((a, b) => a.ov - b.ov)[0];
       const role = ROLES[weakest?.i ?? 0];
       const room = capRoom(W, t);
-      const fa = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired && wageFor(p) <= room).sort((a, b) => overall(b, role) - overall(a, role))[0];
+      const fa = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired && wageFor(p) <= room && overall(p) <= maxOvr).sort((a, b) => overall(b, role) - overall(a, role))[0];
       if (!fa) break;
       join(W, t, fa, { wage: wageFor(fa), years: randInt(1, 3), squad: 'first' });
       recordTransfer(W, fa, null, t.id, 0, 'free');
