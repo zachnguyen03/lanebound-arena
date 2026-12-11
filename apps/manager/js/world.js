@@ -122,9 +122,43 @@ function finishPlayer(W, p) {
   return p;
 }
 
+// ---------------- Nationalities & flags ----------------
+export const REGION_NATIONALITIES = {
+  'Eastern Crown': ['South Korea'],
+  'Jade Delta': ['China', 'China', 'China', 'China', 'China', 'Taiwan', 'Hong Kong'],
+  'Westmark': ['France', 'Germany', 'Spain', 'Poland', 'Denmark', 'Sweden', 'Turkey', 'Czech Republic', 'Netherlands', 'United Kingdom', 'Belgium', 'Italy', 'Greece', 'Croatia', 'Portugal', 'Norway'],
+  'Frontier': ['United States', 'United States', 'United States', 'Canada', 'Canada', 'Mexico', 'Brazil', 'Argentina'],
+  'Sunward': ['Vietnam', 'Vietnam', 'Taiwan', 'Taiwan', 'Japan', 'Australia', 'Hong Kong', 'Thailand', 'Philippines', 'Malaysia', 'Singapore'],
+};
+export const COUNTRY_CODE = {
+  'South Korea': 'KR', 'China': 'CN', 'Vietnam': 'VN', 'United States': 'US', 'Taiwan': 'TW',
+  'Canada': 'CA', 'Hong Kong': 'HK', 'France': 'FR', 'Turkey': 'TR', 'Germany': 'DE',
+  'Spain': 'ES', 'Poland': 'PL', 'Sweden': 'SE', 'Czech Republic': 'CZ', 'Denmark': 'DK',
+  'Australia': 'AU', 'Japan': 'JP', 'Greece': 'GR', 'Ukraine': 'UA', 'Lithuania': 'LT',
+  'Croatia': 'HR', 'Argentina': 'AR', 'Italy': 'IT', 'Egypt': 'EG', 'Serbia': 'RS',
+  'Portugal': 'PT', 'Bulgaria': 'BG', 'Israel': 'IL', 'Slovenia': 'SI', 'Lebanon': 'LB',
+  'Syria': 'SY', 'Netherlands': 'NL', 'Algeria': 'DZ', 'North Macedonia': 'MK', 'Austria': 'AT',
+  'India': 'IN', 'Latvia': 'LV', 'Montenegro': 'ME', 'Mongolia': 'MN', 'Cambodia': 'KH',
+  'Morocco': 'MA', 'Mauritius': 'MU', 'Thailand': 'TH', 'Brazil': 'BR', 'Mexico': 'MX',
+  'United Kingdom': 'GB', 'Belgium': 'BE', 'Norway': 'NO', 'Philippines': 'PH', 'Malaysia': 'MY', 'Singapore': 'SG',
+};
+export function flagOf(nationality) {
+  const cc = COUNTRY_CODE[nationality];
+  if (!cc) return '🏳️';
+  return String.fromCodePoint(...[...cc].map(ch => 0x1f1e6 + ch.charCodeAt(0) - 65));
+}
+export function nationalityOf(p) {
+  if (!p) return 'South Korea';
+  if (p.nationality) return p.nationality;
+  const pool = REGION_NATIONALITIES[p.region] ?? REGION_NATIONALITIES['Eastern Crown'];
+  const h = [...String(p.id ?? p.name ?? '')].reduce((a, c) => ((a * 31 + c.charCodeAt(0)) >>> 0), 0);
+  return pool[h % pool.length];
+}
+
 export function makePlayer(W, level, role, age = randInt(17, 27), region = pick(REGIONS)) {
+  const nationality = pick(REGION_NATIONALITIES[region] ?? REGION_NATIONALITIES['Eastern Crown']);
   const p = {
-    id: `p${W.nextPid++}`, name: newName(W), region, age, role, role2: pick(ROLES.filter(r => r !== role)),
+    id: `p${W.nextPid++}`, name: newName(W), region, nationality, age, role, role2: pick(ROLES.filter(r => r !== role)),
     teamId: null, squad: null, morale: 70, condition: 90, form: [], focus: null, prof: {}, traits: [],
     professionalism: randInt(5, 20), listed: false,
   };

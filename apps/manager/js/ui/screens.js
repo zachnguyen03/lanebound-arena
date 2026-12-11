@@ -2,7 +2,7 @@
 import { ROLES, ROLE_WEIGHTS, CHAMPS, CHAMP_IDS, ATTRS, ATTR_LABEL, ATTR_SHORT, REGIONS, PLAN_PRESETS, clonePlan } from '../data.js';
 import { DOCTRINES, DOCTRINE_IDS, ROLE_DUTIES, RULE_TEMPLATES, compFit, doctrineOfPlan } from '../strategy.js';
 import {
-  userTeam, team, teamPlayers, academyPlayers, allPlayers, overall, strength, payroll, wageCap, capRoom, valueOf, wageFor, MASTERY, potentialStars, fmtDate, weekday,
+  userTeam, team, teamPlayers, academyPlayers, allPlayers, overall, strength, payroll, wageCap, capRoom, valueOf, wageFor, MASTERY, potentialStars, fmtDate, weekday, nationalityOf, flagOf,
   nextUserSeries, involvesUser, userLeague, sortedTable, currentSplit, autoStarters, setStarter, promote, demote, transferList, releaseCompensation, releasePlayer,
   termsLikelihood, playerAsk, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
   staffMarket, employedCoaches, hireStaff, poachCoach, poachWillingness, renewCoach, fireStaff, buyoutOf, upgradeFacility, FACILITIES, STAFF_ROLES, COACH_ATTRS, COACH_ATTR_LABEL, COACH_TRAITS, COACH_ROLE_WEIGHTS, coachAttr, roleRating, ensureCoach, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
@@ -207,7 +207,7 @@ function squadPlayers(el) {
     const hb = healthBadge(q);
     return `<tr class="link ${q === p ? 'me' : ''}" data-sel="${q.id}">
       <td class="dim">${role}</td>
-      <td><span class="tm">${sprite(q.id, u.color, 24)} <b>${esc(q.name)}</b>${hb ? ` <span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : ''}</span></td>
+      <td><span class="tm">${sprite(q.id, u.color, 24)} <span title="${esc(nationalityOf(q))}">${flagOf(nationalityOf(q))}</span> <b>${esc(q.name)}</b>${hb ? ` <span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : ''}</span></td>
       <td class="n">${q.age}</td>
       <td class="n"><b>${overall(q)}</b></td>
       <td><span class="tm">${bar(q.condition, condColor(q.condition), '54px')} <span class="num">${Math.round(q.condition)}</span></span></td>
@@ -1224,7 +1224,7 @@ export function player(el, [pid]) {
         <div class="row" style="gap:14px;align-items:center">
           ${sprite(p.id, t?.color ?? '#556', 68)}
           <div>
-            <div class="row wrap small" style="gap:8px;align-items:baseline"><h1 class="disp xxl">${esc(p.name)}</h1> ${tLink(t)} <span class="caps dim">${p.role} (${p.role2}) · Age ${p.age} · ${esc(p.region)}</span></div>
+            <div class="row wrap small" style="gap:8px;align-items:baseline"><h1 class="disp xxl">${esc(p.name)}</h1> ${tLink(t)} <span class="caps dim">${p.role} (${p.role2}) · Age ${p.age} · <span title="${esc(p.region)}">${flagOf(nationalityOf(p))} ${esc(nationalityOf(p))}</span></span></div>
             <div class="row wrap small" style="gap:6px;margin-top:4px">${pills}</div>
           </div>
         </div>
@@ -1580,7 +1580,7 @@ export function soloqScreen(el, args = []) {
     }
     return `<tr class="${isMine ? 'me' : ''}">
       <td class="n num ${r.rank === 1 ? 'gold' : r.rank <= 3 ? 'good' : 'dim'}"><b>${r.rank}</b></td>
-      <td><div class="tm">${sprite(p.id, t?.color ?? '#556', 22)} ${pLink(p)} ${t ? `<span class="tag">${esc(t.tag)}</span>` : isUnsignAm ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'}${r.prodigy ? ' <span class="tag sqq-prodigy">🔥 Prodigy</span>' : ''}</div></td>
+      <td><div class="tm">${sprite(p.id, t?.color ?? '#556', 22)} <span title="${esc(nationalityOf(p))}">${flagOf(nationalityOf(p))}</span> ${pLink(p)} ${t ? `<span class="tag">${esc(t.tag)}</span>` : isUnsignAm ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'}${r.prodigy ? ' <span class="tag sqq-prodigy">🔥 Prodigy</span>' : ''}</div></td>
       <td class="dim small">${ROLE_SHORT[r.role] ?? r.role}</td>
       <td><span class="sqq-tier-wrap">${rankCrest(r.tier, 22)}<span class="sqq-tier ${sqTierCls(r.tier)}">${esc(r.tier)}</span> <b class="num">${r.lp.toLocaleString()}</b> <span class="dim small">LP</span></span></td>
       <td class="n num">${r.gp ? `${r.w}-${r.l} <span class="${wrCls}">(${wrPct}%)</span>` : '<span class="dim">0-0</span>'}</td>
