@@ -161,13 +161,20 @@ export function ensureSoloQ(W) {
     }
   }
 
-  // Ensure every active player has an entry in their home region ladder.
+  // Ensure every active player has an entry in their home region ladder (and prune stale old-region entries when not bootcamping).
   const teamMap = new Map((W.teams ?? []).map(t => [t.id, t]));
+  const bootcamp = activeBootcamp(W, sq);
   for (const p of Object.values(W.players ?? {})) {
     if (!p || p.retired) continue;
     const r = homeRegionOf(W, p, teamMap);
     if (!sq.ladders[r][p.id]) {
       sq.ladders[r][p.id] = makeEntry(p, initialLpFor(p));
+    }
+    const bcReg = bootcamp && p.teamId && bootcamp.teams.has(p.teamId) ? bootcamp.region : null;
+    for (const otherR of REGIONS) {
+      if (otherR !== r && otherR !== bcReg && sq.ladders[otherR]?.[p.id]) {
+        delete sq.ladders[otherR][p.id];
+      }
     }
   }
 
@@ -724,23 +731,20 @@ export function soloqLeaderboard(W, region, opts = {}) {
   return out;
 }
 
-/** Single player's SoloQ ladder entry (with region, rank, tier). */
+/** Single player's SoloQ ladder entry in their current region (or active bootcamp region). */
 export function soloqPlayerEntry(W, pid) {
   const sq = ensureSoloQ(W);
   const p = W.players[pid];
   if (!p || p.retired) return null;
 
-  const preferred = homeRegionOf(W, p);
-  const candidates = [];
-  for (const r of REGIONS) {
-    const entry = sq.ladders[r]?.[pid];
-    if (entry) candidates.push({ r, entry });
-  }
-  if (!candidates.length) return null;
-  // Prefer the ladder with the most recent games played (handles active international bootcamps), tie-breaking by home region.
-  candidates.sort((a, b) => (b.entry.lastDay ?? -1) - (a.entry.lastDay ?? -1) || (a.r === preferred ? -1 : b.r === preferred ? 1 : 0));
-  const { r, entry } = candidates[0];
-  const ladder = sq.ladders[r];
+  const bootcamp = activeBootcamp(W, sq);
+  const activeRegion = (bootcamp && p.teamId && bootcamp.teams.has(p.teamId) && sq.ladders[bootcamp.region]?.[pid])
+    ? bootcamp.region
+    : homeRegionOf(W, p);
+  const ladder = sq.ladders[activeRegion];
+  const entry = ladder?.[pid];
+  if (!entry) return null;
+
   let rank = 1;
   for (const other of Object.values(ladder)) {
     if (other.pid === pid) continue;
@@ -750,7 +754,7 @@ export function soloqPlayerEntry(W, pid) {
   }
   return {
     ...entry,
-    region: r,
+    region: activeRegion,
     rank,
     tier: soloqTier(entry.lp, rank),
     wr: entry.gp ? entry.w / entry.gp : 0,
