@@ -41,6 +41,25 @@ const u = userTeam(W);
   // Marking chosen clears Must-Respond
   W.inbox[0].data.chosen = 0;
   assert.equal(mustRespondItems(W).length, 0);
+
+  // Multiple Must-Respond items -> oldest item is selected first
+  const day0 = W.day;
+  W.day = day0 + 1;
+  mail(W, 'Older choice', 'Came earlier.', 'squad', { choices: [{ label: 'Ok' }] });
+  const olderId = W.inbox[0].id;
+  W.day = day0 + 5;
+  mail(W, 'Newer choice', 'Came later.', 'squad', { choices: [{ label: 'Ok' }] });
+  const newerId = W.inbox[0].id;
+  const ordered = mustRespondItems(W);
+  assert.equal(ordered.length, 2);
+  assert.equal(ordered[0].id, olderId);
+  assert.equal(ordered[1].id, newerId);
+  const stOld = primaryContinueState(W);
+  if (stOld.kind === 'respond') assert.equal(stOld.targetItem.id, olderId);
+  // Clean up
+  W.inbox.find(m => m.id === olderId).data.chosen = 0;
+  W.inbox.find(m => m.id === newerId).data.chosen = 0;
+  W.day = day0;
 }
 
 // 3. Pause on incoming transfer offer

@@ -110,6 +110,11 @@ function handlePrimaryContinue() {
   const W = state.W;
   if (!W || state.busy) return;
   const cst = primaryContinueState(W);
+  if (cst.kind === 'respond' && cst.targetItem?.kind === 'inbox_choice') {
+    state.inboxTarget = cst.targetItem.id;
+    if (location.hash === '#/inbox') return route();
+    return go('#/inbox');
+  }
   if (cst.route) return go(cst.route);
   advance('continue', { label: 'Next event or match' });
 }

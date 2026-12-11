@@ -16,12 +16,16 @@ export function mustRespondItems(W) {
   const u = userTeam(W);
   if (!W || !u) return [];
   const items = [];
+  const dk = (y, d) => (y ?? W.year) * 400 + (d ?? W.day);
 
   if (u.crisis?.forcedSale?.candidates?.length) {
+    const fs = u.crisis.forcedSale;
     items.push({
       kind: 'forced_sale',
       label: 'Board forced-sale shortlist',
       route: '#/club/finance',
+      dateKey: dk(fs.year, fs.day),
+      orderId: 0,
     });
   }
 
@@ -31,20 +35,26 @@ export function mustRespondItems(W) {
       id: ev.id,
       label: `Sponsor event: ${ev.title}`,
       route: '#/club/finance',
+      dateKey: dk(ev.year, ev.day),
+      orderId: 0,
     });
   }
 
   for (const m of W.inbox ?? []) {
-    if (m.data?.choices?.length && m.data.chosen == null) {
+    if (!m.archived && m.data?.choices?.length && m.data.chosen == null) {
       items.push({
         kind: 'inbox_choice',
         id: m.id,
         label: m.title,
         route: '#/inbox',
+        dateKey: dk(m.year, m.day),
+        orderId: typeof m.id === 'number' ? m.id : 0,
       });
     }
   }
 
+  // Oldest decision first (FM-style: resolve earliest pending item first).
+  items.sort((a, b) => (a.dateKey - b.dateKey) || (a.orderId - b.orderId));
   return items;
 }
 
@@ -74,6 +84,7 @@ export function primaryContinueState(W) {
       kind: 'respond',
       label: `Must Respond (${must.length}) ▸`,
       route: must[0].route,
+      targetItem: must[0],
       items: must,
       count: must.length,
     };
