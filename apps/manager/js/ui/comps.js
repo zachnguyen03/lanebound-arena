@@ -21,7 +21,7 @@ function wirePickers(el) {
 export function competitions(el, args, sub) {
   const W = state.W, u = userTeam(W);
   ui.region ??= u.region; ui.split ??= currentSplit(W);
-  ({ league, bracket, international, schedule, awards, meta })[sub](el, W, u);
+  ({ league, world, bracket, international, schedule, awards, meta })[sub ?? 'league'](el, W, u);
   wirePickers(el);
 }
 
@@ -40,8 +40,147 @@ function meta(el, W, u) {
   $('select[data-metarole]', el).onchange = e => { ui.metaRole = e.target.value; rr(); };
 }
 
-// ---------- League pyramid (19) ----------
+// ---------- Current League Hub (user's league: table, playoffs, stats, fixtures, news) ----------
 function league(el, W, u) {
+  const myR = REGIONS.indexOf(u.region);
+  const sp = ui.split ?? currentSplit(W);
+  const compKey = `${W.year}-${sp}-${myR}-${u.tier}`;
+  const c = W.comps[compKey];
+  const po = u.tier === 0 ? W.comps[`${W.year}-${sp}-po-${myR}`] : null;
+  const rows = c ? sortedTable(c.table) : [];
+  const n = rows.length;
+  const myRank = rows.findIndex(x => x.id === u.id) + 1;
+  const myRow = rows[myRank - 1];
+  const mark = i => u.tier === 0 ? (i < 6 ? 'po' : i === n - 1 ? 'down' : i === n - 2 ? 'playin' : '') : u.tier === 1 ? (i === 0 ? 'up' : i === 1 ? 'playin' : i === n - 1 ? 'down' : '') : (i === 0 ? 'up' : '');
+
+  const leagueTeamIds = new Set(c?.teams ?? []);
+  const allSeries = Object.values(W.series).filter(s => s.comp === compKey || (po && s.comp === po.key));
+  const playedSeries = allSeries.filter(s => s.winner).sort((a, b) => b.day - a.day);
+  const upcomingSeries = allSeries.filter(s => !s.winner).sort((a, b) => a.day - b.day);
+  const totalRegSeries = n > 1 ? n * (n - 1) : 0;
+  const playedReg = Object.values(W.series).filter(s => s.comp === compKey && s.winner).length;
+
+  // Player stats & champion meta scoped to this league comp
+  const pStats = c ? Object.values(W.players)
+    .filter(p => !p.retired && p.stats?.[compKey]?.gp >= 1)
+    .map(p => {
+      const a = p.stats[compKey];
+      return {
+        p,
+        t: team(W, a.team ?? p.teamId),
+        gp: a.gp,
+        rating: a.rating / a.gp,
+        kda: (a.k + a.a) / Math.max(1, a.d),
+        kpg: a.k / a.gp,
+        dpm: a.mins ? Math.round(a.dmg / a.mins) : 0,
+        mvp: a.mvp ?? 0,
+      };
+    }) : [];
+  const mvpTop = pStats.slice().sort((a, b) => b.rating - a.rating || b.mvp - a.mvp).slice(0, 6);
+  const topKda = pStats.slice().sort((a, b) => b.kda - a.kda)[0];
+  const topKpg = pStats.slice().sort((a, b) => b.kpg - a.kpg)[0];
+  const topDpm = pStats.slice().sort((a, b) => b.dpm - a.dpm)[0];
+
+  // Top picked champions in this league
+  const cCounts = {};
+  for (const g of W.games ?? []) {
+    if (g.comp !== compKey && (!po || g.comp !== po.key)) continue;
+    for (const side of [0, 1]) {
+      const won = (side === 0 ? g.blue : g.red) === g.winner;
+      for (const id of g.picks?.[side] ?? []) {
+        const e = (cCounts[id] ??= { id, gp: 0, w: 0 });
+        e.gp++; if (won) e.w++;
+      }
+    }
+  }
+  const topChamps = Object.values(cCounts).sort((a, b) => b.gp - a.gp || b.w - a.w).slice(0, 4);
+
+  // League news (prefer stories mentioning clubs in this league/region, fallback to recent news)
+  const newsAll = (W.inbox ?? []).filter(m => m.cat === 'news');
+  const regNews = newsAll.filter(m =>
+    (m.data?.clubs ?? []).some(id => leagueTeamIds.has(id)) ||
+    m.title.includes(REGION_INFO[u.region].league) ||
+    m.title.includes(u.name)
+  );
+  const newsList = (regNews.length ? regNews : newsAll).slice(0, 7);
+
+  // Compact Playoff Bracket card (only when playoffs exist)
+  const poCard = po ? card(
+    `${esc(po.name)}`,
+    po.done ? `Champion: <b class="gold">${esc(team(W, po.champion)?.name ?? '')}</b> · <a href="#/competitions/bracket">Full bracket ▸</a>` : `<span class="gold">Playoffs live</span> · <a href="#/competitions/bracket">Full bracket ▸</a>`,
+    `<div class="lg-body"><div class="lg-po-grid">${po.matches.map(m => {
+      const s = m.sid && W.series[m.sid];
+      const aT = s ? team(W, s.a) : null, bT = s ? team(W, s.b) : null;
+      const mine = s && (s.a === u.id || s.b === u.id);
+      const href = s?.games?.length ? `#/report/${s.games.at(-1)}` : '#/competitions/bracket';
+      return `<a class="lg-po-m ${mine ? 'mine' : ''}" href="${href}">
+        <div class="row between small dim"><span>${esc(m.label)}</span><span>${s?.winner ? 'Final' : s ? fmtDate(W.year, s.day) : `Bo${m.bo}`}</span></div>
+        <div class="row between small"><span class="tm ${s?.winner === s?.a ? 'good' : ''}">${aT ? `${crest(aT, 14)} <b>${esc(aT.tag)}</b>` : '<span class="dim">TBD</span>'}</span><b class="num">${s ? s.wins[s.a] : '–'}</b></div>
+        <div class="row between small"><span class="tm ${s?.winner === s?.b ? 'good' : ''}">${bT ? `${crest(bT, 14)} <b>${esc(bT.tag)}</b>` : '<span class="dim">TBD</span>'}</span><b class="num">${s ? s.wins[s.b] : '–'}</b></div>
+      </a>`;
+    }).join('')}</div></div>`
+  ) : '';
+
+  const seriesRow = s => {
+    const aT = team(W, s.a), bT = team(W, s.b), mine = s.a === u.id || s.b === u.id;
+    const score = s.winner ? `<b class="num">${s.wins[s.a]}–${s.wins[s.b]}</b>` : `<span class="dim small">Bo${s.bestOf}</span>`;
+    const link = s.games?.length ? `<a class="small" href="#/report/${s.games.at(-1)}">▸</a>` : '';
+    return `<tr class="${mine ? 'me' : ''}">
+      <td class="dim small">${fmtDate(W.year, s.day)}</td>
+      <td class="${s.winner === s.a ? 'good' : ''}">${aT ? `<span class="tm">${crest(aT, 15)} <b>${esc(aT.tag)}</b></span>` : '?'}</td>
+      <td class="n">${score}</td>
+      <td class="${s.winner === s.b ? 'good' : ''}">${bT ? `<span class="tm">${crest(bT, 15)} <b>${esc(bT.tag)}</b></span>` : '?'}</td>
+      <td class="n">${link}</td>
+    </tr>`;
+  };
+
+  el.innerHTML = `<div class="lg-dash">
+    <div class="lg-head">
+      <div class="row" style="gap:10px;align-items:center">
+        ${crest(u, 28)}
+        <div>
+          <h2 class="disp lg">${esc(tierName(u.region, u.tier))} · ${sp === 'spring' ? 'Spring' : 'Summer'} ${W.year}</h2>
+          <span class="small dim">${myRow ? `Standing <b>#${myRank}/${n}</b> (${myRow.w}-${myRow.l}) · Target: <b>${esc(u.target)}</b>` : `Target: <b>${esc(u.target)}</b>`}${po ? ` · <b class="gold">${po.done ? 'Playoffs complete' : 'Playoffs active'}</b>` : c ? ` · ${playedReg}/${totalRegSeries} series played` : ''}</span>
+        </div>
+      </div>
+      <div class="row" style="gap:10px;align-items:center">
+        <span class="legend small"><i class="po"></i>Playoffs <i class="up"></i>Promo <i class="playin"></i>Play-in <i class="down"></i>Rel</span>
+        ${splitPick()}
+      </div>
+    </div>
+
+    <div class="lg-grid">
+      <div class="lg-col">
+        ${card('Standings', c ? (c.done ? 'Final' : `${playedReg}/${totalRegSeries} series`) : 'Not started', c ? `<div class="lg-body"><table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Games</th><th class="n">K-D</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="${x.id === u.id ? 'me' : ''} ${mark(i)}"><td class="num dim">${i + 1}</td><td>${tLink(team(W, x.id))}</td><td class="n num"><b>${x.w}-${x.l}</b></td><td class="n num dim">${x.gw}-${x.gl}</td><td class="n num ${x.k - x.d > 0 ? 'good' : x.k - x.d < 0 ? 'bad' : 'dim'}">${x.k - x.d >= 0 ? '+' : ''}${x.k - x.d}</td></tr>`).join('')}</tbody></table></div>` : `<div class="lg-body">${empty('Split not started', `The ${sp} split hasn't begun yet.`)}</div>`)}
+      </div>
+
+      <div class="lg-col">
+        ${poCard}
+        ${card('Recent & upcoming series', `<a href="#/competitions/schedule">Schedule ▸</a>`, `<div class="lg-body">
+          ${upcomingSeries.length ? `<h4 class="caps dim lg-h4">Upcoming</h4><table><tbody>${upcomingSeries.slice(0, po ? 4 : 6).map(seriesRow).join('')}</tbody></table>` : ''}
+          ${playedSeries.length ? `<h4 class="caps dim lg-h4 ${upcomingSeries.length ? 'mt' : ''}">Latest results</h4><table><tbody>${playedSeries.slice(0, po ? 5 : 8).map(seriesRow).join('')}</tbody></table>` : (!upcomingSeries.length ? empty('No series yet') : '')}
+        </div>`)}
+      </div>
+
+      <div class="lg-col">
+        ${card('League leaders', `<a href="#/stats/players">All stats ▸</a>`, `<div class="lg-body">
+          ${mvpTop.length ? `<table><thead><tr><th>#</th><th>Player</th><th class="n">KDA</th><th class="n">Rtg</th><th class="n">MVP</th></tr></thead><tbody>${mvpTop.map((x, i) => `<tr class="${x.t?.id === u.id ? 'me' : ''}"><td class="num dim">${i + 1}</td><td><span class="tm">${sprite(x.p.id, x.t?.color, 20)} ${pLink(x.p)} <span class="dim small">${esc(x.t?.tag ?? '')}</span></span></td><td class="n num dim">${x.kda.toFixed(1)}</td><td class="n num"><b>${x.rating.toFixed(1)}</b></td><td class="n num gold">${x.mvp || '–'}</td></tr>`).join('')}</tbody></table>
+          <div class="lg-stat-strip mt">
+            ${topKda ? `<div class="kv small"><span>Best KDA</span><b>${pLink(topKda.p)} <span class="num good">${topKda.kda.toFixed(1)}</span></b></div>` : ''}
+            ${topKpg ? `<div class="kv small"><span>Kills / game</span><b>${pLink(topKpg.p)} <span class="num">${topKpg.kpg.toFixed(1)}</span></b></div>` : ''}
+            ${topDpm ? `<div class="kv small"><span>DMG / min</span><b>${pLink(topDpm.p)} <span class="num">${topDpm.dpm}</span></b></div>` : ''}
+          </div>` : '<span class="dim small">Play matches to populate league leaders.</span>'}
+          ${topChamps.length ? `<div class="lg-champs mt"><span class="caps dim">Most picked</span><div class="row wrap" style="gap:6px;margin-top:4px">${topChamps.map(ch => `<span class="lg-ch">${champSprite(ch.id, 18)} <b>${esc(CHAMPS[ch.id]?.name ?? ch.id)}</b> <span class="dim num small">${ch.gp}g · ${Math.round((ch.w / ch.gp) * 100)}%</span></span>`).join('')}</div></div>` : ''}
+        </div>`)}
+
+        ${card('League news', `<a href="#/inbox">Inbox ▸</a>`, `<div class="lg-body">${newsList.length ? `<div class="lg-news">${newsList.map(m => `<a class="lg-news-item" href="#/inbox"><div class="row between small"><b class="lg-ntitle">${esc(m.title)}</b><span class="dim">${fmtDate(m.year, m.day)}</span></div><div class="dim small lg-nbody">${esc(m.body)}</div></a>`).join('')}</div>` : '<span class="dim small">No league headlines yet.</span>'}</div>`)}
+      </div>
+    </div>
+  </div>`;
+}
+
+// ---------- World league pyramid (19) ----------
+function world(el, W, u) {
   const r = REGIONS.indexOf(ui.region);
   const tbl = tier => {
     const c = W.comps[`${W.year}-${ui.split}-${r}-${tier}`];

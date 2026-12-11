@@ -22,7 +22,7 @@ const TABS = [
 const SUBS = {
   squad: [['players', 'Players'], ['lineup', 'Lineup'], ['contracts', 'Contracts'], ['academy', 'Academy']],
   transfers: [['market', 'Market'], ['shortlist', 'Shortlist'], ['offers', 'Offers']],
-  competitions: [['league', 'League'], ['bracket', 'Bracket'], ['international', 'International'], ['schedule', 'Schedule'], ['awards', 'Awards'], ['meta', 'Meta']],
+  competitions: [['league', 'League'], ['world', 'World'], ['bracket', 'Bracket'], ['international', 'International'], ['schedule', 'Schedule'], ['awards', 'Awards'], ['meta', 'Meta']],
   stats: [['overview', 'Overview'], ['datahub', 'Data Hub'], ['players', 'Players'], ['champions', 'Champions'], ['cards', 'Cards'], ['teams', 'Teams'], ['games', 'Games'], ['replays', 'Replays'], ['economy', 'Economy']],
   club: [['finance', 'Finance'], ['board', 'Board & Governance'], ['history', 'Club History']],
 };
