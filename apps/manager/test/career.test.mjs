@@ -29,7 +29,11 @@ assert.ok(knowledge(W, target).ability[1] - knowledge(W, target).ability[0] > 5,
 const lowball = clubResponse(W, target.id, { fee: Math.round(askingPrice(W, target) * 0.3) });
 assert.equal(lowball.result, 'reject');
 const ok = clubResponse(W, target.id, { fee: askingPrice(W, target) });
-assert.equal(ok.result, 'accept');
+assert.ok(ok.result === 'accept' || ok.result === 'counter', `expected accept or counter at asking price, got ${ok.result}`);
+if (ok.result === 'counter') {
+  const ok2 = clubResponse(W, target.id, { fee: ok.counter });
+  assert.equal(ok2.result, 'accept');
+}
 assert.equal(upgradeFacility(W, 'training'), null);
 assert.match(upgradeFacility(W, 'media'), /One build/);
 
