@@ -13,18 +13,21 @@ import { topChallengerAmateurs } from './soloq.js';
 const fmtMoney = n => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}k`);
 
 /** Record a player transfer/move onto p.transfers (newest first, capped at 15). */
-export function recordTransfer(W, p, fromId, toId, fee, kind) {
+export function recordTransfer(W, p, fromId, toId, fee, kind, wage = null) {
   if (!W || !p) return;
   const fromT = fromId ? team(W, fromId) : null;
   const toT = toId ? team(W, toId) : null;
   (p.transfers ??= []).unshift({
     year: W.year,
     day: W.day,
+    fromId: fromId ?? null,
+    toId: toId ?? null,
     from: fromId ? (fromT?.name ?? fromId) : 'Free Agent',
     fromTag: fromId ? (fromT?.tag ?? '?') : 'FA',
     to: toId ? (toT?.name ?? toId) : 'Free Agent',
     toTag: toId ? (toT?.tag ?? '?') : 'FA',
     fee: fee ?? 0,
+    wage: wage ?? p.wage ?? 0,
     kind: kind ?? (fee ? 'transfer' : 'free'),
   });
   if (p.transfers.length > 15) p.transfers.length = 15;

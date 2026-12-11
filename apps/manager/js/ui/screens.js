@@ -1279,11 +1279,31 @@ export function player(el, [pid]) {
               <button class="pp-tab ${playerHistTab === 'games' ? 'on' : ''}" data-phtab="games">Recent games</button>
               <button class="pp-tab ${playerHistTab === 'transfers' ? 'on' : ''}" data-phtab="transfers">Transfer history</button>
             </div>
-            <span class="meta">${playerHistTab === 'games' ? `Last ${p.history.length}` : `${(p.transfers ?? []).length} moves`}</span>
+            <span class="meta">${playerHistTab === 'games' ? `Last ${p.history.length}` : `${(p.transfers ?? []).length + (t && !((p.transfers ?? [])[0]?.toId === t.id || (p.transfers ?? [])[0]?.toTag === t.tag) ? 1 : 0)} clubs`}</span>
           </div>
           ${playerHistTab === 'games'
             ? (p.history.length ? `<div class="pp-scroll"><table><tbody>${p.history.map(h => `<tr><td class="dim small">${fmtDate(h.year, h.day)}</td><td class="small">vs ${esc(team(W, h.opp)?.tag ?? '?')}</td><td><span class="tm">${champSprite(h.champ, 20)} ${CHAMPS[h.champ]?.name}</span></td><td class="n small">${h.k}/${h.d}/${h.a}</td><td class="n"><b>${h.rating}</b></td><td><span class="f ${h.win ? 'w' : 'l'}">${h.win ? 'W' : 'L'}</span></td><td>${W.reports[h.g] ? `<a class="small" href="#/report/${h.g}">▸</a>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="pp-pad dim small">No games yet</div>`)
-            : ((p.transfers ?? []).length ? `<div class="pp-scroll"><table><thead><tr><th>Date</th><th>Move</th><th class="n">Fee / Type</th></tr></thead><tbody>${p.transfers.map(tr => `<tr><td class="dim small">${fmtDate(tr.year, tr.day)} ${tr.year}</td><td class="small" title="${esc(`${tr.from} → ${tr.to}`)}"><b>${esc(tr.fromTag)}</b> <span class="dim">→</span> <b>${esc(tr.toTag)}</b></td><td class="n small">${tr.fee > 0 ? `<b class="num">${money(tr.fee)}</b>` : `<span class="${tr.kind === 'release' ? 'bad' : tr.kind === 'loan' ? 'warn' : 'dim'}">${esc(TRANSFER_KIND_LABEL[tr.kind] ?? tr.kind ?? 'Free')}</span>`}</td></tr>`).join('')}</tbody></table></div>` : `<div class="pp-pad dim small">Original club — no transfers recorded yet.</div>`)}
+            : (() => {
+                const rawTx = p.transfers ?? [];
+                const topMatchesCurrent = !!(t && (rawTx[0]?.toId === t.id || rawTx[0]?.toTag === t.tag));
+                const txRows = [
+                  ...(t && !topMatchesCurrent ? [{ current: true, year: p.firstYear ?? W.year, day: null, from: 'Original club', fromTag: '', to: t.name, toTag: t.tag, toId: t.id, fee: 0, wage: p.wage ?? 0, value: mVal, kind: 'current' }] : []),
+                  ...rawTx.map((tr, idx) => (idx === 0 && topMatchesCurrent ? { ...tr, current: true, wage: tr.wage || p.wage || 0, value: mVal } : tr)),
+                ];
+                return txRows.length ? `<div class="pp-scroll"><table><thead><tr><th>Date</th><th>Club / Move</th><th class="n">Fee / Val</th><th class="n">Wage</th></tr></thead><tbody>${txRows.map(tr => {
+                  const dateTxt = tr.day != null ? `${fmtDate(tr.year, tr.day)} ${tr.year}` : `${tr.year}–now`;
+                  const moveHtml = tr.fromTag
+                    ? `<b>${esc(tr.fromTag)}</b> <span class="dim">→</span> <b>${esc(tr.toTag)}</b>`
+                    : `<b>${esc(tr.toTag)}</b> <span class="dim small">(Current)</span>`;
+                  const feeHtml = tr.fee > 0
+                    ? `<b class="num">${money(tr.fee)}</b>`
+                    : tr.current && tr.value
+                      ? `<span class="dim small">Val</span> <span class="num">${money(tr.value)}</span>`
+                      : `<span class="${tr.kind === 'release' ? 'bad' : tr.kind === 'loan' ? 'warn' : 'dim'}">${esc(TRANSFER_KIND_LABEL[tr.kind] ?? tr.kind ?? 'Free')}</span>`;
+                  const wageHtml = tr.wage > 0 ? `${money(tr.wage)}/yr` : '—';
+                  return `<tr class="${tr.current ? 'me' : ''}"><td class="dim small">${dateTxt}</td><td class="small" title="${esc(tr.fromTag ? `${tr.from} → ${tr.to}` : tr.to)}">${moveHtml}</td><td class="n small">${feeHtml}</td><td class="n num small dim">${wageHtml}</td></tr>`;
+                }).join('')}</tbody></table></div>` : `<div class="pp-pad dim small">Unattached — no transfers recorded yet.</div>`;
+              })()}
         </section>
       </div>
       <div class="pp-col">
