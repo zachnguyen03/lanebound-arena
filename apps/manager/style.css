@@ -538,4 +538,39 @@ img.crest{display:inline-block;vertical-align:middle;object-fit:contain;filter:d
 .sqq-sb-tbl td,.sqq-sb-tbl th{padding:4px 7px;font-size:12px}
 .sqq-sb-tbl td:first-child,.sqq-sb-tbl th:first-child{padding-left:14px}
 .sqq-sb-tbl td:last-child,.sqq-sb-tbl th:last-child{padding-right:14px}
-@media (max-width:1100px){.pp-dash,.sq-dash,.inb-dash,.home-dash,.sqq-dash{height:auto;overflow:visible}.fin-kpis,.pp-kpis,.sq-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-grid,.sq-grid,.sq-dyn-cols,.hd-grid,.inb-dash,.home-dash .home-cards,.sqq-grid{grid-template-columns:1fr}.hd-lead{border-right:0;border-bottom:1px solid var(--c-line)}.sq-dyn-col:not(:first-child){border-left:0;padding-left:0;border-top:1px solid var(--c-line);padding-top:8px}.inb-keys,.sqq-pol-meta{display:none}}
+/* Lanebound World Cup screen */
+.wc-dash{height:100%;width:100%;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:12px 20px;box-sizing:border-box}
+.wc-dash .ch{padding:8px 14px;flex-shrink:0}
+.wc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;flex-shrink:0}
+.wc-grid{flex:1;min-height:0;display:grid;grid-template-columns:1.2fr 1fr;gap:12px;align-items:stretch}
+.wc-grid-pre{grid-template-columns:1.1fr 1fr}
+.wc-grid-medals{grid-template-columns:0.95fr 1.35fr}
+.wc-col{display:flex;flex-direction:column;gap:10px;min-height:0;height:100%}
+.wc-col>.card{flex:1;min-height:0;display:flex;flex-direction:column}
+.wc-col>.wc-pi-card{flex:0 0 auto}
+.wc-body{flex:1;min-height:0;overflow:auto;padding:8px 12px}
+.wc-nlink{display:inline-flex;align-items:center;gap:5px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;text-align:left}
+.wc-nlink:hover span:first-of-type{text-decoration:underline;color:var(--c-action)}
+.wc-udot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--c-action);flex:none;margin-left:2px}
+.wc-sched{display:flex;flex-direction:column;gap:7px}
+.wc-sched-row{display:flex;align-items:flex-start;gap:10px;padding:6px 8px;background:var(--c-panel-2);border:1px solid var(--c-line)}
+.wc-sched-row .pill{flex:none;min-width:74px;text-align:center}
+.wc-pi-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.wc-pi-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:8px 12px}
+.wc-pi-box{display:flex;flex-direction:column;gap:3px;padding:6px 8px;background:var(--c-panel-2);border:1px solid var(--c-line)}
+.wc-groups-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.wc-grp{background:var(--c-panel-2);border:1px solid var(--c-line);display:flex;flex-direction:column}
+.wc-grp-head{display:flex;justify-content:space-between;align-items:center;padding:5px 9px;border-bottom:1px solid var(--c-line);font-size:12px}
+.wc-grp-tbl td{padding:4px 7px;font-size:12.5px}
+.wc-grp-tbl tr.wc-adv td:first-child{box-shadow:inset 3px 0 var(--c-good)}
+.wc-champ-hero{padding:10px 12px;margin-bottom:10px;background:var(--c-action-wash);border:1px solid var(--c-action)}
+.wc-champ-title{font-size:18px;font-weight:700;line-height:1.2}
+.wc-flag-xl{font-size:32px;line-height:1}
+.wc-flag-lg{font-size:26px;line-height:1}
+.wc-ko-cols{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+.wc-ko-col{display:flex;flex-direction:column;gap:6px}
+.wc-ko-box{display:flex;flex-direction:column;gap:3px;padding:7px 9px;background:var(--c-panel-2);border:1px solid var(--c-line)}
+.wc-ko-box.wc-ko-final{border-color:var(--c-action);background:var(--c-action-wash)}
+.wc-coach-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;background:var(--c-panel-2);border:1px solid var(--c-line)}
+.wc-roll-row td:first-child{color:var(--c-action);font-weight:600}
+@media (max-width:1100px){.pp-dash,.sq-dash,.inb-dash,.home-dash,.sqq-dash,.wc-dash{height:auto;overflow:visible}.fin-kpis,.pp-kpis,.sq-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pp-grid,.sq-grid,.sq-dyn-cols,.hd-grid,.inb-dash,.home-dash .home-cards,.sqq-grid,.wc-grid,.wc-groups-grid,.wc-ko-cols,.wc-pi-strip{grid-template-columns:1fr}.hd-lead{border-right:0;border-bottom:1px solid var(--c-line)}.sq-dyn-col:not(:first-child){border-left:0;padding-left:0;border-top:1px solid var(--c-line);padding-top:8px}.inb-keys,.sqq-pol-meta{display:none}}

@@ -1215,6 +1215,7 @@ export function player(el, [pid]) {
     ${mates.length ? `<div class="kv"><span>Chem (${Math.round(teamChem(u))})</span><span class="dim">${mates.map(id => { const c = Math.round(pairChem(u, p.id, id)); return `${esc(W.players[id].name)} <b class="${c >= 60 ? 'good' : c < 40 ? 'bad' : ''}">${c}</b>`; }).join(' · ')}</span></div>` : ''}
     ${ag ? `<div class="kv"><span>Agent</span><b>${esc(ag.name)} <span class="dim small">(${agentLabel(agRel)}${agentClosed(W, u, ag.id) ? ' · closed' : ''})</span></b></div>` : ''}
     ${own && canAgentMediate(W, u, p) ? `<div class="mt"><button class="btn btn-secondary btn-xs" id="mediate-agent">Ask agent to mediate</button></div>` : ''}
+    ${p.wcCaps > 0 ? `<div class="kv"><span>World Cup caps</span><b>${flagOf(nationalityOf(p))} ${p.wcCaps} caps</b></div>` : ''}
     ${p.awards.length ? `<div class="kv"><span>Awards</span><b class="gold">${p.awards.slice(0, 3).map(a => `🏆 ${esc(a)}`).join(' · ')}</b></div>` : ''}
   </div>`);
 

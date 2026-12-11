@@ -500,7 +500,18 @@ export function createWorld() {
   return W;
 }
 
-export const team = (W, id) => W.teams.find(t => t.id === id);
+export const team = (W, id) => {
+  const club = W.teams.find(t => t.id === id);
+  if (club) return club;
+  if (typeof id === 'string' && id.startsWith('wc-') && W.worldcup?.editions) {
+    for (const ed of Object.values(W.worldcup.editions)) {
+      for (const n of Object.values(ed.nations ?? {})) {
+        if (n.id === id) return n;
+      }
+    }
+  }
+  return undefined;
+};
 export const userTeam = W => team(W, W.userTeamId);
 export const teamPlayers = (W, t) => t.players.map(id => W.players[id]);
 export const academyPlayers = (W, t) => t.academy.map(id => W.players[id]);

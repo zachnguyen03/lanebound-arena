@@ -23,3 +23,4 @@ export * from './fans.js';
 export * from './history.js';
 export * from './health.js';
 export * from './soloq.js';
+export * from './worldcup.js';

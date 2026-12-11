@@ -1,16 +1,17 @@
 // Competitions (League pyramid 19, Bracket 06, International 20, Schedule 12, Awards 07) and the Stats centre (14, 14b, 14c, Teams, Games, Economy).
-import { ROLES, CHAMPS, REGIONS, REGION_INFO, TIERS, EVENTS } from '../data.js';
+import { ROLES, CHAMPS, REGIONS, REGION_INFO, TIERS, EVENTS, overall } from '../data.js';
 import {
-  userTeam, team, sortedTable, currentSplit, fmtDate, dayOfDate, weekday, involvesUser, tierName, QUOTA,
+  userTeam, team, allPlayers, sortedTable, currentSplit, fmtDate, dayOfDate, weekday, involvesUser, tierName, QUOTA,
   compKeys, archiveYears, playerRows, teamRows, champRows, cardRows, gameRows, ledger, toCSV, tierList,
-  datahub,
+  datahub, flagOf, nationalityOf, styleLine, isUnavailable,
+  ensureWorldCup, nationalRankings, selectWorldCupField, iso3Of, macroRegionOf, nationColor,
 } from '../career.js';
 import { state } from './state.js';
-import { esc, $, on, money, num, crest, sprite, empty, card, table, wireTables, download, select, seg } from './dom.js';
-import { champSprite, pLink, tLink } from './screens.js';
+import { esc, $, on, money, num, crest, sprite, empty, card, table, wireTables, download, select, seg, modal, ROLE_SHORT } from './dom.js';
+import { champSprite, pLink, tLink, cLink } from './screens.js';
 
 const rr = () => state.rerender();
-const ui = { region: null, split: null, event: null, month: null, scope: 'season', year: null, sregion: '', tier: '0', role: '', minGp: 3, awardYear: null, award: null };
+const ui = { region: null, split: null, event: null, month: null, scope: 'season', year: null, sregion: '', tier: '0', role: '', minGp: 3, awardYear: null, award: null, wcYear: null, wcView: 'tournament' };
 const regionPick = () => select('region', REGIONS.map(r => [r, REGION_INFO[r].tag]), ui.region);
 const splitPick = () => seg('split', [['spring', 'Spring'], ['summer', 'Summer']], ui.split);
 function wirePickers(el) {
@@ -21,7 +22,7 @@ function wirePickers(el) {
 export function competitions(el, args, sub) {
   const W = state.W, u = userTeam(W);
   ui.region ??= u.region; ui.split ??= currentSplit(W);
-  ({ league, world, bracket, international, schedule, awards, meta })[sub ?? 'league'](el, W, u);
+  ({ league, world, bracket, international, worldcup, schedule, awards, meta })[sub ?? 'league'](el, W, u);
   wirePickers(el);
 }
 
@@ -263,6 +264,411 @@ function international(el, W, u) {
     : `<div class="g3">${c.groups.map(g => card(g.name, '', `<table><thead><tr><th>Team</th><th class="n">W-L</th><th class="n">K-D</th></tr></thead><tbody>${sortedTable(g.table).map(x => `<tr class="${x.id === u.id ? 'me' : ''}"><td>${tLink(team(W, x.id))} <span class="dim small">${esc(REGION_INFO[team(W, x.id).region]?.tag ?? '')}</span></td><td class="n">${x.w}-${x.l}</td><td class="n">${x.k - x.d}</td></tr>`).join('')}</tbody></table>`)).join('')}</div>
       ${c.matches ? `<div class="mt">${bracketView(W, c, u, treeLayout(c))}</div>` : `<p class="dim mt">Knockouts start when the group stage ends.</p>`}`}</div>`;
   on(el, '[data-event]', 'click', b => { ui.event = b.dataset.event; rr(); });
+}
+
+// ---------- Lanebound World Cup ----------
+function wcPlayerStat(p, year) {
+  const a = p?.stats?.[`${year}-wc`], b = p?.stats?.[`${year}-wc-pi`];
+  if (!a && !b) return null;
+  const gp = (a?.gp ?? 0) + (b?.gp ?? 0);
+  if (!gp) return null;
+  const k = (a?.k ?? 0) + (b?.k ?? 0);
+  const d = (a?.d ?? 0) + (b?.d ?? 0);
+  const ast = (a?.a ?? 0) + (b?.a ?? 0);
+  const rating = (a?.rating ?? 0) + (b?.rating ?? 0);
+  const mvp = (a?.mvp ?? 0) + (b?.mvp ?? 0);
+  return { gp, kda: (k + ast) / Math.max(1, d), rating: rating / gp, mvp };
+}
+
+function openNationModal(W, ed, year, country, u, rankByCountry) {
+  const n = ed?.nations?.[country] ?? null;
+  const rk = rankByCountry.get(country);
+  const flag = n?.flag ?? flagOf(country);
+  const tag = n?.tag ?? iso3Of(country);
+  const macro = n?.macroRegion ?? macroRegionOf(country);
+  const color = n?.color ?? nationColor(country);
+  const coach = n?.coachId ? W.coaches?.[n.coachId] : (n?.staff?.head ?? (ed?.coaches?.[country] ? W.coaches?.[ed.coaches[country]] : null));
+  const clubOf = p => (p.teamId ? team(W, p.teamId) : null);
+
+  let rowsHtml = '';
+  if (n) {
+    const starterRows = n.starters.map((pid, idx) => {
+      const p = W.players[pid];
+      if (!p) return '';
+      const cl = clubOf(p), st = wcPlayerStat(p, year), role = ROLES[idx] ?? p.role;
+      return `<tr class="${u && p.teamId === u.id ? 'me' : ''}">
+        <td class="dim small">${ROLE_SHORT[role] ?? role}</td>
+        <td><span class="tm">${sprite(p.id, color, 22)} ${pLink(p)}</span></td>
+        <td>${cl ? tLink(cl) : '<span class="dim small">Free Agent</span>'}</td>
+        <td class="n num">${p.age}</td>
+        <td class="n num"><b>${overall(p, role)}</b></td>
+        <td class="n num dim">${st ? st.gp : '–'}</td>
+        <td class="n num">${st ? st.kda.toFixed(1) : '–'}</td>
+        <td class="n num"><b>${st ? st.rating.toFixed(1) : '–'}</b></td>
+      </tr>`;
+    }).join('');
+    const subRows = (n.subs ?? []).map(pid => {
+      const p = W.players[pid];
+      if (!p) return '';
+      const cl = clubOf(p), st = wcPlayerStat(p, year);
+      return `<tr class="${u && p.teamId === u.id ? 'me' : ''}">
+        <td class="dim small">${ROLE_SHORT[p.role] ?? p.role}</td>
+        <td><span class="tm">${sprite(p.id, color, 22)} ${pLink(p)}</span></td>
+        <td>${cl ? tLink(cl) : '<span class="dim small">Free Agent</span>'}</td>
+        <td class="n num">${p.age}</td>
+        <td class="n num"><b>${overall(p)}</b></td>
+        <td class="n num dim">${st ? st.gp : '–'}</td>
+        <td class="n num">${st ? st.kda.toFixed(1) : '–'}</td>
+        <td class="n num"><b>${st ? st.rating.toFixed(1) : '–'}</b></td>
+      </tr>`;
+    }).join('');
+    rowsHtml = `<table>
+      <thead><tr><th>Role</th><th>Player</th><th>Club</th><th class="n">Age</th><th class="n">OVR</th><th class="n">GP</th><th class="n">KDA</th><th class="n">Rtg</th></tr></thead>
+      <tbody>
+        <tr class="group"><td colspan="8">Starting five</td></tr>
+        ${starterRows}
+        <tr class="group"><td colspan="8">Substitutes</td></tr>
+        ${subRows || '<tr><td colspan="8" class="dim small">No substitutes selected.</td></tr>'}
+      </tbody>
+    </table>`;
+  } else {
+    const pool = Object.values(W.players ?? {})
+      .filter(p => p && !p.retired && !isUnavailable(p) && nationalityOf(p) === country)
+      .sort((a, b) => overall(b) - overall(a))
+      .slice(0, 10);
+    rowsHtml = `<p class="dim small" style="margin:0 0 8px">Projected national pool · official 7-player squad is announced on 25 Nov.</p>
+      <table>
+        <thead><tr><th>Role</th><th>Player</th><th>Club</th><th class="n">Age</th><th class="n">OVR</th></tr></thead>
+        <tbody>${pool.map(p => {
+          const cl = clubOf(p);
+          return `<tr class="${u && p.teamId === u.id ? 'me' : ''}">
+            <td class="dim small">${ROLE_SHORT[p.role] ?? p.role}</td>
+            <td><span class="tm">${sprite(p.id, color, 22)} ${pLink(p)}</span></td>
+            <td>${cl ? tLink(cl) : '<span class="dim small">Free Agent</span>'}</td>
+            <td class="n num">${p.age}</td>
+            <td class="n num"><b>${overall(p)}</b></td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="5" class="dim small">No eligible players found.</td></tr>'}</tbody>
+      </table>`;
+  }
+
+  modal(`<div class="ch">
+      <div class="row" style="gap:8px;align-items:center">
+        <span class="wc-flag-lg">${flag}</span>
+        <div>
+          <h3 style="margin:0">${esc(country)} <span class="dim small">(${esc(tag)})</span></h3>
+          <span class="small dim">${esc(macro)} · World Rank <b>#${rk?.rank ?? '—'}</b>${rk ? ` · Strength ${rk.strength.toFixed(1)} · 3Y Pts ${rk.points}` : ''}</span>
+        </div>
+      </div>
+      <span class="pill">${year} World Cup</span>
+    </div>
+    <div class="mbody">
+      <div class="wc-coach-bar">
+        <span class="caps dim">National Head Coach</span>
+        ${coach ? `<b>${cLink(coach)}</b> <span class="dim small">${esc(styleLine(coach))}</span>` : '<span class="dim small">To be appointed (22 Nov)</span>'}
+      </div>
+      <div class="mt">${rowsHtml}</div>
+    </div>
+    <div class="mfoot"><button class="btn btn-primary" data-close>Close</button></div>`, (m, close) => {
+    on(m, 'a[href^="#/"]', 'click', () => close());
+  }, { wide: true });
+}
+
+export function worldcup(el, W, u) {
+  const wc = ensureWorldCup(W);
+  const edYears = Object.keys(wc.editions).map(Number);
+  const years = [...new Set([...edYears, W.year])].sort((a, b) => b - a);
+  const year = ui.wcYear && years.includes(ui.wcYear) ? ui.wcYear : years[0];
+  const ed = wc.editions[year] ?? null;
+  const view = ui.wcView ?? 'tournament';
+
+  const rankings = nationalRankings(W);
+  const rankByCountry = new Map(rankings.map(r => [r.country, r]));
+  const field = selectWorldCupField(W);
+  const userClubPids = new Set(u ? allPlayers(W, u).map(p => p.id) : []);
+
+  const nationById = id => {
+    if (!id) return null;
+    if (ed?.nations) {
+      for (const n of Object.values(ed.nations)) if (n.id === id) return n;
+    }
+    return team(W, id);
+  };
+  const nationHasUser = country => {
+    const n = ed?.nations?.[country];
+    return !!(n && (n.players ?? []).some(pid => userClubPids.has(pid)));
+  };
+  const nationBtn = (country, { showTag = false, compact = false } = {}) => {
+    const hasU = nationHasUser(country);
+    const flag = flagOf(country);
+    const label = compact ? iso3Of(country) : country;
+    return `<button type="button" class="wc-nlink" data-wcnation="${esc(country)}" title="View ${esc(country)} squad">${flag} <span>${esc(label)}</span>${showTag && !compact ? ` <span class="dim small">${esc(iso3Of(country))}</span>` : ''}${hasU ? '<span class="wc-udot" title="Includes your club\'s player"></span>' : ''}</button>`;
+  };
+
+  let statusText = 'Scheduled Nov 22', statusCls = '';
+  if (ed) {
+    if (ed.phase === 'done' && ed.champion) {
+      statusText = `Champion: ${flagOf(ed.champion)} ${ed.champion}${ed.mvpName ? ` · MVP: ${ed.mvpName}` : ''}`;
+      statusCls = 'hi';
+    } else if (ed.phase === 'knockouts') statusText = 'Knockouts';
+    else if (ed.phase === 'groups') statusText = 'Group Stage';
+    else if (ed.phase === 'playin') statusText = 'Play-In';
+    else if (ed.phase === 'coaches') statusText = 'Coaches appointed';
+    else statusText = 'Active';
+  }
+
+  let bodyHtml = '';
+
+  if (view === 'medals') {
+    const medalRows = Object.entries(wc.medals ?? {})
+      .map(([country, m]) => ({ country, ...m }))
+      .sort((a, b) => b.gold - a.gold || b.silver - a.silver || b.semi - a.semi || b.apps - a.apps || a.country.localeCompare(b.country));
+
+    const autoSet = new Set(ed && year === W.year ? ed.autoQualified : field.autoQualified.map(n => n.country));
+    const piSet = new Set(ed && year === W.year ? ed.playIn : field.playIn.map(n => n.country));
+    const defChamp = ed && year === W.year ? ed.defendingChampion : field.defendingChampion;
+
+    bodyHtml = `<div class="wc-grid wc-grid-medals">
+      <div class="wc-col">
+        ${card('All-time World Cup medals', `${medalRows.length} nations`, medalRows.length
+          ? `<div class="wc-body"><table><thead><tr><th>#</th><th>Nation</th><th class="n">🥇</th><th class="n">🥈</th><th class="n">🥉</th><th class="n">Apps</th></tr></thead><tbody>
+            ${medalRows.map((m, i) => `<tr>
+              <td class="num dim">${i + 1}</td>
+              <td>${nationBtn(m.country, { showTag: true })}</td>
+              <td class="n num gold"><b>${m.gold || '–'}</b></td>
+              <td class="n num">${m.silver || '–'}</td>
+              <td class="n num dim">${m.semi || '–'}</td>
+              <td class="n num dim">${m.apps}</td>
+            </tr>`).join('')}
+          </tbody></table></div>`
+          : `<div class="wc-body">${empty('No medals awarded yet', 'The Lanebound World Cup concludes each December. Gold, silver, and semifinal medals will be tracked here.')}</div>`)}
+      </div>
+      <div class="wc-col">
+        ${card('Live national world rankings', `${rankings.length} eligible nations · Top 12 Auto + 8 Play-In`, `<div class="wc-body"><table>
+          <thead><tr><th>#</th><th>Nation</th><th>Region</th><th class="n">STR</th><th class="n">3Y Pts</th><th class="n">Score</th><th class="n">Status</th></tr></thead>
+          <tbody>${rankings.map(r => {
+            const stBadge = r.country === defChamp
+              ? '<span class="tag gold">Def. Champ</span>'
+              : autoSet.has(r.country)
+                ? '<span class="tag good">Auto-Q</span>'
+                : piSet.has(r.country)
+                  ? '<span class="tag blue">Play-In</span>'
+                  : '<span class="dim small">—</span>';
+            return `<tr>
+              <td class="num dim">${r.rank}</td>
+              <td>${nationBtn(r.country, { showTag: true })}</td>
+              <td class="small dim">${esc(r.macroRegion)}</td>
+              <td class="n num">${r.strength.toFixed(1)}</td>
+              <td class="n num dim">${r.points}</td>
+              <td class="n num"><b>${r.score.toFixed(1)}</b></td>
+              <td class="n">${stBadge}</td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>`)}
+      </div>
+    </div>`;
+  } else if (!ed) {
+    // Pre-tournament preview
+    bodyHtml = `<div class="wc-grid wc-grid-pre">
+      <div class="wc-col">
+        ${card(`${year} World Cup schedule &amp; format`, 'Nov 22 – Dec 16', `<div class="wc-body">
+          <div class="wc-sched">
+            <div class="wc-sched-row"><span class="pill">Nov 22</span><div><b>National Head Coaches Appointed</b><div class="dim small">Federations select top regional coaches to lead the 20 participating nations.</div></div></div>
+            <div class="wc-sched-row"><span class="pill">Nov 25</span><div><b>National Squads Announced</b><div class="dim small">Each coach picks 5 starters + 2 subs tailored to their tactical style.</div></div></div>
+            <div class="wc-sched-row"><span class="pill">Nov 27–28</span><div><b>Play-In Qualifiers (4 × Bo3)</b><div class="dim small">8 contenders (#13–#20) battle for the final 4 Group Stage berths.</div></div></div>
+            <div class="wc-sched-row"><span class="pill">Dec 1–5</span><div><b>Group Stage (16 Nations · Bo1)</b><div class="dim small">4 groups of 4. Top 2 in each group advance to the Knockouts.</div></div></div>
+            <div class="wc-sched-row"><span class="pill hi">Dec 8–16</span><div><b>Knockouts &amp; Grand Final (Bo5)</b><div class="dim small">Quarterfinals (Dec 8–9) → Semifinals (Dec 12–13) → Grand Final (Dec 16).</div></div></div>
+          </div>
+          <p class="dim small mt" style="margin-bottom:0">Regional auto-quotas: <b>APAC 5 · EMEA 4 · AMERICAS 3</b>${field.defendingChampion ? ` · Defending champion: <b>${flagOf(field.defendingChampion)} ${esc(field.defendingChampion)}</b>` : ''}.</p>
+        </div>`)}
+        ${card('Projected Play-In contenders', '8 nations · 4 × Bo3', `<div class="wc-body"><div class="wc-pi-grid">
+          ${field.pairings.map(([a, b], i) => `<div class="wc-pi-box">
+            <div class="row between small dim"><span>Play-In ${i + 1}</span><span>Bo3 · Nov ${i < 2 ? '27' : '28'}</span></div>
+            <div class="row between small">${nationBtn(a.country)}<span class="num dim">#${a.rank}</span></div>
+            <div class="row between small">${nationBtn(b.country)}<span class="num dim">#${b.rank}</span></div>
+          </div>`).join('')}
+        </div></div>`)}
+      </div>
+      <div class="wc-col">
+        ${card('Projected top 12 auto-qualifiers', 'Live national rankings', `<div class="wc-body"><table>
+          <thead><tr><th>#</th><th>Nation</th><th>Region</th><th class="n">STR</th><th class="n">3Y Pts</th><th class="n">Score</th></tr></thead>
+          <tbody>${field.autoQualified.map((n, i) => `<tr>
+            <td class="num dim">${i + 1}</td>
+            <td>${nationBtn(n.country, { showTag: true })}${n.country === field.defendingChampion ? ' <span class="tag gold">Def</span>' : ''}</td>
+            <td class="small dim">${esc(n.macroRegion)}</td>
+            <td class="n num">${n.strength.toFixed(1)}</td>
+            <td class="n num dim">${n.points}</td>
+            <td class="n num"><b>${n.score.toFixed(1)}</b></td>
+          </tr>`).join('')}</tbody>
+        </table></div>`)}
+      </div>
+    </div>`;
+  } else {
+    // Active or completed edition
+    const piComp = ed.playInComp ? W.comps[ed.playInComp] : null;
+    const comp = ed.comp ? W.comps[ed.comp] : null;
+
+    // Play-In strip
+    const piStrip = piComp?.matches?.length ? card(
+      'Play-In qualifiers',
+      piComp.done ? 'Complete · 4 nations advanced' : '4 × Bo3 · Nov 27–28',
+      `<div class="wc-pi-strip">${piComp.matches.map(m => {
+        const s = m.sid ? W.series[m.sid] : null;
+        const aN = nationById(ed, s?.a ?? m.a), bN = nationById(ed, s?.b ?? m.b);
+        const rep = s?.games?.length ? `<a class="small" href="#/report/${s.games.at(-1)}">Report ▸</a>` : `<span class="dim small">${s ? fmtDate(year, s.day) : 'Bo3'}</span>`;
+        return `<div class="wc-pi-box">
+          <div class="row between small dim"><span>${esc(m.label)}</span>${rep}</div>
+          <div class="row between small ${s?.winner === aN?.id ? 'good' : ''}">${aN ? nationBtn(aN.country, { compact: true }) : '<span class="dim">TBD</span>'}<b class="num">${s ? (s.wins[aN?.id] ?? 0) : '–'}</b></div>
+          <div class="row between small ${s?.winner === bN?.id ? 'good' : ''}">${bN ? nationBtn(bN.country, { compact: true }) : '<span class="dim">TBD</span>'}<b class="num">${s ? (s.wins[bN?.id] ?? 0) : '–'}</b></div>
+        </div>`;
+      }).join('')}</div>`,
+      'wc-pi-card'
+    ) : '';
+
+    // Groups (4 × 4) or Qualified Field before groups begin
+    const groupsCard = comp?.groups?.length ? card(
+      'Group stage',
+      comp.matches ? 'Complete · Top 2 advanced' : '4 groups of 4 · Top 2 advance',
+      `<div class="wc-body"><div class="wc-groups-grid">${comp.groups.map(g => {
+        const rows = sortedTable(g.table);
+        return `<div class="wc-grp">
+          <div class="wc-grp-head"><b>${esc(g.name)}</b><span class="dim small">W-L / K-D</span></div>
+          <table class="wc-grp-tbl"><tbody>${rows.map((x, i) => {
+            const n = nationById(ed, x.id);
+            const kd = x.k - x.d;
+            return `<tr class="${i < 2 ? 'wc-adv' : ''}">
+              <td class="num dim" style="width:18px">${i + 1}</td>
+              <td>${n ? nationBtn(n.country) : esc(x.id)}</td>
+              <td class="n num"><b>${x.w}-${x.l}</b></td>
+              <td class="n num small ${kd > 0 ? 'good' : kd < 0 ? 'bad' : 'dim'}">${kd >= 0 ? '+' : ''}${kd}</td>
+            </tr>`;
+          }).join('')}</tbody></table>
+        </div>`;
+      }).join('')}</div></div>`
+    ) : card(
+      'Auto-qualified nations',
+      'Group Stage begins Dec 1',
+      `<div class="wc-body"><table><thead><tr><th>#</th><th>Nation</th><th>Region</th><th>Head Coach</th></tr></thead><tbody>
+        ${(ed.autoQualified ?? []).map((country, i) => {
+          const cid = ed.coaches?.[country];
+          const coach = cid ? W.coaches?.[cid] : null;
+          return `<tr>
+            <td class="num dim">${i + 1}</td>
+            <td>${nationBtn(country, { showTag: true })}</td>
+            <td class="small dim">${esc(macroRegionOf(country))}</td>
+            <td class="small">${coach ? cLink(coach) : '<span class="dim">—</span>'}</td>
+          </tr>`;
+        }).join('')}
+      </tbody></table></div>`
+    );
+
+    // Knockouts (QF -> SF -> Final) + Champion Hero Banner
+    const resolveKo = src => {
+      if (!comp || !src) return null;
+      if (src[0] === 'S') return comp.seeds?.[+src.slice(1) - 1] ?? null;
+      const m = comp.matches?.find(x => x.id === src.slice(2));
+      const s = m?.sid ? W.series[m.sid] : null;
+      if (!s?.winner) return null;
+      return src[0] === 'W' ? s.winner : (s.winner === s.a ? s.b : s.a);
+    };
+    const koBox = m => {
+      const s = m.sid ? W.series[m.sid] : null;
+      const aId = s ? s.a : resolveKo(m.a);
+      const bId = s ? s.b : resolveKo(m.b);
+      const aN = nationById(ed, aId), bN = nationById(ed, bId);
+      const rep = s?.games?.length ? `<a class="small" href="#/report/${s.games.at(-1)}">Report ▸</a>` : `<span class="dim small">${s ? fmtDate(year, s.day) : fmtDate(year, m.day)}</span>`;
+      const isFinal = m.id === 'F';
+      return `<div class="wc-ko-box ${isFinal ? 'wc-ko-final' : ''}">
+        <div class="row between small dim"><span>${esc(m.label)}</span>${rep}</div>
+        <div class="row between small ${s?.winner && s.winner === aId ? 'good' : s?.winner ? 'dim' : ''}">${aN ? nationBtn(aN.country, { compact: !isFinal }) : '<span class="dim">TBD</span>'}<b class="num">${s ? (s.wins[aId] ?? 0) : '–'}</b></div>
+        <div class="row between small ${s?.winner && s.winner === bId ? 'good' : s?.winner ? 'dim' : ''}">${bN ? nationBtn(bN.country, { compact: !isFinal }) : '<span class="dim">TBD</span>'}<b class="num">${s ? (s.wins[bId] ?? 0) : '–'}</b></div>
+      </div>`;
+    };
+
+    const champBanner = ed.phase === 'done' && ed.champion ? `<div class="wc-champ-hero">
+      <div class="row" style="gap:10px;align-items:center">
+        <span class="wc-flag-xl">${flagOf(ed.champion)}</span>
+        <div>
+          <span class="caps gold">${year} Lanebound World Cup Champions</span>
+          <div class="wc-champ-title">${nationBtn(ed.champion)}</div>
+          <div class="small dim">${ed.runnerUp && comp?.final?.score ? `Defeated ${flagOf(ed.runnerUp)} ${esc(ed.runnerUp)} ${comp.final.score[0]}–${comp.final.score[1]} in the Grand Final` : 'Grand Final Champions'}${ed.mvp && W.players[ed.mvp] ? ` · MVP: ${pLink(W.players[ed.mvp])}` : ed.mvpName ? ` · MVP: <b>${esc(ed.mvpName)}</b>` : ''}</div>
+        </div>
+      </div>
+    </div>` : '';
+
+    const koBody = comp?.matches?.length ? (() => {
+      const qfs = comp.matches.filter(m => m.id.startsWith('QF'));
+      const sfs = comp.matches.filter(m => m.id.startsWith('SF'));
+      const fin = comp.matches.filter(m => m.id === 'F');
+      return `${champBanner}<div class="wc-ko-cols">
+        <div class="wc-ko-col"><span class="caps dim small">Quarterfinals · Bo5</span>${qfs.map(koBox).join('')}</div>
+        <div class="wc-ko-col"><span class="caps dim small">Semifinals · Bo5</span>${sfs.map(koBox).join('')}<span class="caps dim small mt">Grand Final · Bo5</span>${fin.map(koBox).join('')}</div>
+      </div>`;
+    })() : `${champBanner}${empty('Knockouts not started', 'Top 2 nations from each group advance to the Bo5 Quarterfinals starting Dec 8.')}`;
+
+    const koCard = card('Knockout bracket', comp?.done ? 'Complete' : 'QF → SF → Grand Final (Bo5)', `<div class="wc-body">${koBody}</div>`);
+
+    // Tournament MVP Leaders (top 6 by `${year}-wc` avg rating)
+    const wcKey = `${year}-wc`;
+    const mvpList = Object.values(W.players ?? {})
+      .filter(p => p?.stats?.[wcKey]?.gp >= 1)
+      .map(p => {
+        const a = p.stats[wcKey];
+        const cl = p.teamId ? team(W, p.teamId) : null;
+        return {
+          p,
+          cl,
+          nat: nationalityOf(p),
+          gp: a.gp,
+          kda: (a.k + a.a) / Math.max(1, a.d),
+          rating: a.rating / a.gp,
+          mvp: a.mvp ?? 0,
+        };
+      })
+      .sort((a, b) => b.rating - a.rating || b.mvp - a.mvp || b.kda - a.kda)
+      .slice(0, 6);
+
+    const mvpCard = card(
+      'Tournament MVP race',
+      mvpList.length ? `Top ${mvpList.length} by rating` : 'Group Stage & Knockouts',
+      `<div class="wc-body">${mvpList.length
+        ? `<table><thead><tr><th>#</th><th>Player</th><th>Club</th><th class="n">KDA</th><th class="n">Rtg</th><th class="n">MVP</th></tr></thead><tbody>
+          ${mvpList.map((x, i) => `<tr class="${u && x.p.teamId === u.id ? 'me' : ''}">
+            <td class="num dim">${i + 1}</td>
+            <td><span class="tm"><span title="${esc(x.nat)}">${flagOf(x.nat)}</span> ${pLink(x.p)}</span></td>
+            <td class="small dim">${esc(x.cl?.tag ?? 'FA')}</td>
+            <td class="n num dim">${x.kda.toFixed(1)}</td>
+            <td class="n num"><b>${x.rating.toFixed(1)}</b></td>
+            <td class="n num gold">${x.mvp || '–'}</td>
+          </tr>`).join('')}
+        </tbody></table>`
+        : '<span class="dim small">MVP race updates once Group Stage matches begin.</span>'}</div>`
+    );
+
+    bodyHtml = `<div class="wc-grid">
+      <div class="wc-col">${piStrip}${groupsCard}</div>
+      <div class="wc-col">${koCard}${mvpCard}</div>
+    </div>`;
+  }
+
+  el.innerHTML = `<div class="wc-dash">
+    <div class="wc-head">
+      <div class="row wrap" style="gap:10px;align-items:center">
+        <h2 class="disp lg" style="margin:0">🏆 Lanebound World Cup ${year}</h2>
+        ${select('wcyear', years.map(y => [y, y]), year)}
+        <span class="pill ${statusCls}">${statusText}</span>
+      </div>
+      <div class="chips">
+        <button class="chip ${view === 'tournament' ? 'on' : ''}" data-wcview="tournament">Tournament</button>
+        <button class="chip ${view === 'medals' ? 'on' : ''}" data-wcview="medals">Medals &amp; Rankings</button>
+      </div>
+    </div>
+    ${bodyHtml}
+  </div>`;
+
+  $('select[data-wcyear]', el)?.addEventListener('change', e => { ui.wcYear = +e.target.value; rr(); });
+  on(el, '[data-wcview]', 'click', b => { ui.wcView = b.dataset.wcview; rr(); });
+  on(el, '[data-wcnation]', 'click', b => openNationModal(W, ed, year, b.dataset.wcnation, u, rankByCountry));
 }
 
 // ---------- Schedule (12) ----------

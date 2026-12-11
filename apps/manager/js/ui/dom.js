@@ -122,6 +122,7 @@ export function download(name, text, type = 'text/csv') {
 export const NEWS_META = {
   title: { label: 'CHAMPION', cls: 'gold', href: '#/competitions/bracket', cta: 'Competitions' },
   intl: { label: 'INTL', cls: 'gold', href: '#/competitions/international', cta: 'International' },
+  worldcup: { label: 'World Cup', cls: 'gold', href: '#/competitions/worldcup', cta: 'World Cup' },
   patch: { label: 'PATCH', cls: 'blue', href: '#/competitions/meta', cta: 'Meta & Patch' },
   transfer: { label: 'TRANSFER', cls: 'good', href: '#/transfers/market', cta: 'Transfer Market' },
   result: { label: 'UPSET', cls: 'blue', href: '#/competitions/league', cta: 'Standings' },

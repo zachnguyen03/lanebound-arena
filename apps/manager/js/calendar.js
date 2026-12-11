@@ -21,6 +21,7 @@ import { fansAfterGame } from './fans.js';
 import { historyAfterGame, historyTrophy, hasRetiredJersey } from './history.js';
 import { healthDaily, healthAttrPenalty } from './health.js';
 import { soloqDaily, offseasonSoloQ } from './soloq.js';
+import { worldcupAppointCoaches, worldcupAssembleSquads, worldcupStartGroups, worldcupCheckAdvance, worldcupSummary } from './worldcup.js';
 
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
@@ -53,7 +54,7 @@ const tableFor = ids => Object.fromEntries(ids.map(id => [id, { w: 0, l: 0, gw: 
 export const sortedTable = table => Object.entries(table).sort(([, a], [, b]) => b.w - a.w || (b.gw - b.gl) - (a.gw - a.gl) || (b.k - b.d) - (a.k - a.d)).map(([id, r]) => ({ id, ...r }));
 
 // ---------------- Series ----------------
-function newSeries(W, comp, a, b, bestOf, day, label, match = null) {
+export function newSeries(W, comp, a, b, bestOf, day, label, match = null) {
   W.nextSeries ??= 1;
   const s = { id: `s${W.nextSeries++}`, comp: comp.key, a, b, bestOf, day, label, match, games: [], wins: { [a]: 0, [b]: 0 }, winner: null };
   W.series[s.id] = s;
@@ -77,7 +78,10 @@ export function newSeason(W) {
   ev(D(W, 8, 24), 'patch', 'Worlds patch');
   ev(D(W, 6, 6) + 85, 'promo', 'Promotion play-ins');
   ev(D(W, 9, 1), 'convergence', `${EVENTS.convergence} begins`);
-  ev(D(W, 10, 15), 'rollover', 'Season review');
+  ev(D(W, 10, 22), 'wc_coaches', 'World Cup federations appoint coaches');
+  ev(D(W, 10, 25), 'wc_squads', 'World Cup squads & Play-In announced');
+  ev(D(W, 11, 1), 'wc_groups', 'Lanebound World Cup begins');
+  ev(D(W, 11, 31), 'rollover', 'Season review');
 }
 
 function startLeagues(W, split) {
@@ -294,11 +298,12 @@ export function stakesOf(W, s) {
 export function gameJob(W, s) {
   const [blue, red] = nextGameSides(s).map(id => team(W, id));
   const c = W.comps[s.comp];
+  const isWC = c.kind === 'worldcup' || c.kind === 'wc-playin';
   const d = autoDraft(starterPlayers(W, blue), starterPlayers(W, red), Math.random, { prefs: [draftPrefs(W, blue), draftPrefs(W, red)] });
-  const full = involvesUser(W, s) || CFG.simDetail === 'all' || (CFG.simDetail === 'top' && (c.tier === 0 || c.kind === 'intl'));
+  const full = involvesUser(W, s) || CFG.simDetail === 'all' || (CFG.simDetail === 'top' && (c.tier === 0 || c.kind === 'intl' || isWC));
   const [cb, cr] = [blue, red].map(t => loadCards(s, t, aiLoadout(W, s, t)));
   const cards = [cb, cr].flatMap((loadout, side) => loadout.map(c => ({ side, id: c.id, pid: c.pid, rarity: c.rarity })));
-  const playoffs = c.kind === 'playoffs' || c.kind === 'intl';
+  const playoffs = c.kind === 'playoffs' || c.kind === 'intl' || isWC;
   return { s, blue: blue.id, red: red.id, draft: { picks: d.picks, bans: d.bans }, cards, payload: { teamA: engineTeam(W, blue, d.picks[0], blue.plan, cb, { playoffs }), teamB: engineTeam(W, red, d.picks[1], red.plan, cr, { playoffs }), seed: Math.floor(Math.random() * 2 ** 31), fast: !full, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods } } };
 }
 
@@ -310,27 +315,30 @@ const REPORT_KEEP = 40;
 
 export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
   const winner = sum.winner === 0 ? blue : red, c = W.comps[s.comp];
+  const isWC = c.kind === 'worldcup' || c.kind === 'wc-playin';
   const g = {
     id: W.nextGame++, comp: s.comp, sid: s.id, year: W.year, day: W.day, n: s.games.length + 1, blue, red, winner, dur: Math.round(sum.duration),
     kills: sum.kills, score: sum.score, caps: sum.caps, fb: sum.fbSide, mvp: sum.mvp, picks: draft.picks, bans: draft.bans,
-    pl: c.tier === 0 || c.kind === 'intl' || involvesUser(W, s) ? sum.players.map(p => [p.pid, p.champ, p.k, p.d, p.a, p.obj, p.dmg, p.rating]) : null, // lower tiers: result only (save size)
+    pl: c.tier === 0 || c.kind === 'intl' || isWC || involvesUser(W, s) ? sum.players.map(p => [p.pid, p.champ, p.k, p.d, p.a, p.obj, p.dmg, p.rating]) : null, // lower tiers: result only (save size)
     fast: !!sum.fast, pt: W.patch?.id,
   };
   const cards = cardGameRecord(W, sum, cardLoadouts);
   if (cards) g.cards = cards;
   W.games.push(g);
   s.games.push(g.id); s.wins[winner]++;
-  if (involvesUser(W, s) || s.match === 'GF' || s.match === 'F') {
+  if (involvesUser(W, s) || s.match === 'GF' || s.match === 'F' || (c.kind === 'worldcup' && s.match)) {
     W.reports[g.id] = { ...sum, blue, red, comp: s.comp, picks: draft.picks, bans: draft.bans };
     const ids = Object.keys(W.reports).map(Number).sort((a, b) => a - b);
     for (const id of ids.slice(0, Math.max(0, ids.length - REPORT_KEEP))) delete W.reports[id];
   }
+  const statKey = isWC ? `${W.year}-wc` : s.comp;
   for (const pl of sum.players) {
     const p = W.players[pl.pid];
     if (!p) continue;
     const won = (pl.side === 0 ? blue : red) === winner;
     p.firstYear ??= W.year;
-    const agg = p.stats[s.comp] ??= emptyAgg();
+    if (isWC) p.wcCaps = (p.wcCaps ?? 0) + 1;
+    const agg = p.stats[statKey] ??= emptyAgg();
     agg.gp++; if (won) agg.w++;
     agg.team = pl.side === 0 ? blue : red; // ponytail: club of the latest game in this competition; split rows per club if mid-split moves matter
     (agg.rc ??= [0, 0, 0, 0, 0])[ROLES.indexOf(pl.role)]++;
@@ -347,16 +355,18 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
   }
   matchFatigue(W, sum.players.map(p => p.pid));
   moraleAfterGame(W, sum, blue, red);
-  historyAfterGame(W, sum, blue, red);
-  g.viewers = fansAfterGame(W, sum, blue, red, stakesOf(W, s));
-  for (const side of [0, 1]) chemAfterGame(W, team(W, side === 0 ? blue : red), sum.players.filter(p => p.side === side).map(p => p.pid), (side === 0 ? blue : red) === winner);
-  [blue, red].forEach((tid, side) => {
-    const ts = team(W, tid).season[s.comp] ??= emptyTeam();
-    ts.gp++; if (tid === winner) ts.w++;
-    ts.kills += sum.kills[side]; ts.deaths += sum.players.reduce((n, p) => n + (p.side === side ? p.d : 0), 0); // includes deaths with no killer
-    ts.score += sum.score[side]; ts.scoreAgainst += sum.score[1 - side]; ts.caps += sum.caps[side];
-    ts.mins += sum.duration / 60; if (sum.fbSide === side) ts.fb++;
-  });
+  if (!isWC) {
+    historyAfterGame(W, sum, blue, red);
+    g.viewers = fansAfterGame(W, sum, blue, red, stakesOf(W, s));
+    for (const side of [0, 1]) chemAfterGame(W, team(W, side === 0 ? blue : red), sum.players.filter(p => p.side === side).map(p => p.pid), (side === 0 ? blue : red) === winner);
+    [blue, red].forEach((tid, side) => {
+      const ts = team(W, tid).season[s.comp] ??= emptyTeam();
+      ts.gp++; if (tid === winner) ts.w++;
+      ts.kills += sum.kills[side]; ts.deaths += sum.players.reduce((n, p) => n + (p.side === side ? p.d : 0), 0); // includes deaths with no killer
+      ts.score += sum.score[side]; ts.scoreAgainst += sum.score[1 - side]; ts.caps += sum.caps[side];
+      ts.mins += sum.duration / 60; if (sum.fbSide === side) ts.fb++;
+    });
+  }
   if (s.wins[winner] >= Math.ceil(s.bestOf / 2)) seriesDone(W, s, winner);
   return g;
 }
@@ -372,6 +382,10 @@ export function seriesDone(W, s, winner) {
       const g = W.games.find(x => x.id === gid);
       for (const [tid, side] of [[g.blue, 0], [g.red, 1]]) { table[tid].k += g.kills[side]; table[tid].d += g.kills[1 - side]; if (g.winner === tid) table[tid].gw++; else table[tid].gl++; }
     }
+  }
+  if (c.kind === 'worldcup' || c.kind === 'wc-playin') {
+    worldcupCheckAdvance(W, c);
+    return;
   }
   const swing = isRivalry(W, s.a, s.b) ? 2 : 1; // rival games: double the morale swing
   for (const id of [winner, loser]) {
@@ -521,6 +535,9 @@ function runEvent(W, e) {
     case 'convergence': startInternational(W, 'convergence'); break;
     case 'promo': startPromotion(W); break;
     case 'patch': newPatch(W); break;
+    case 'wc_coaches': worldcupAppointCoaches(W); break;
+    case 'wc_squads': worldcupAssembleSquads(W); break;
+    case 'wc_groups': worldcupStartGroups(W); break;
     case 'rollover': rollover(W); break;
     default: break;
   }
@@ -546,7 +563,7 @@ export async function simTo(W, run, { until = 'match', autoUser = false, shouldS
   return 'limit';
 }
 
-// ---------------- Rollover (Nov 15) ----------------
+// ---------------- Rollover (Dec 31) ----------------
 function rollover(W) {
   const u = userTeam(W);
   const roy = rookieAwards(W);
@@ -583,7 +600,8 @@ function rollover(W) {
   for (const p of Object.values(W.players)) if (p.retired && !p.awards.length && !hasRetiredJersey(W, p.id)) delete W.players[p.id];
   W.rollover = {
     year: W.year, seen: false, review, moves: moves.map(m => ({ ...m, name: team(W, m.id).name, region: team(W, m.id).region })), roy,
-    champions: W.champions.filter(c => c.year === W.year), retired: people.retired, left: people.left, newgens: people.newgens.length,
+    champions: W.champions.filter(c => c.year === W.year), worldCup: worldcupSummary(W, W.year),
+    retired: people.retired, left: people.left, newgens: people.newgens.length,
   };
   mail(W, `${W.year} season review`, `The season is over. Contracts that ended have expired, ${people.newgens.length} newgens entered the free-agent pool, and the ${W.year + 1} schedule starts on ${fmtDate(W.year + 1, dayOfDate(W.year + 1, 0, 5))}.`, 'board');
 }
