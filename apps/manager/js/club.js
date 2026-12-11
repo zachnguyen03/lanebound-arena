@@ -198,6 +198,7 @@ export function fillAndStart(W, t) {
     const fa = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired).sort((a, b) => overall(b) - overall(a))[0];
     if (!fa) break;
     join(W, t, fa, { wage: Math.min(wageFor(fa), Math.max(5000, capRoom(W, t))), years: 1, squad: 'first' });
+    recordTransfer(W, fa, null, t.id, 0, 'free');
   }
   autoStarters(W, t);
 }
@@ -610,12 +611,12 @@ export function aiMarket(W, offseason) {
     const target = t.tier === 0 ? 8 : 7;
     if (offseason) { // release weak bench players
       const avg = t.starters.length ? t.starters.reduce((n, id) => n + overall(W.players[id]), 0) / 5 : 50;
-      for (const p of teamPlayers(W, t)) if (!t.starters.includes(p.id) && overall(p) < avg - 15 && t.players.length > ROSTER_MIN + 1) { removeFromClub(W, p); W.freeAgents.push(p.id); }
+      for (const p of teamPlayers(W, t)) if (!t.starters.includes(p.id) && overall(p) < avg - 15 && t.players.length > ROSTER_MIN + 1) { recordTransfer(W, p, t.id, null, 0, 'release', 0); removeFromClub(W, p); W.freeAgents.push(p.id); }
       // Over the wage cap (e.g. after relegation): shed the priciest non-starters, academy first.
       for (const p of allPlayers(W, t).filter(x => !t.starters.includes(x.id)).sort((a, b) => (a.squad === 'academy' ? -1 : 0) - (b.squad === 'academy' ? -1 : 0) || b.wage - a.wage)) {
         if (capRoom(W, t) >= 0) break;
         if (p.squad === 'first' && t.players.length <= ROSTER_MIN) continue;
-        removeFromClub(W, p); W.freeAgents.push(p.id);
+        recordTransfer(W, p, t.id, null, 0, 'release', 0); removeFromClub(W, p); W.freeAgents.push(p.id);
       }
     }
     let guard = 0;
@@ -626,6 +627,7 @@ export function aiMarket(W, offseason) {
       const fa = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired && wageFor(p) <= room).sort((a, b) => overall(b, role) - overall(a, role))[0];
       if (!fa) break;
       join(W, t, fa, { wage: wageFor(fa), years: randInt(1, 3), squad: 'first' });
+      recordTransfer(W, fa, null, t.id, 0, 'free');
       newsTransfer(W, fa, null, t, 0);
     }
     // Academy: top-league clubs keep a few prospects.
@@ -634,6 +636,7 @@ export function aiMarket(W, offseason) {
         const prospect = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired && p.age <= 19).sort((a, b) => b.potential - a.potential)[0];
         if (!prospect) break;
         join(W, t, prospect, { wage: Math.min(wageFor(prospect), 15000), years: 2, squad: 'academy' });
+        recordTransfer(W, prospect, null, t.id, 0, 'free');
       }
       // Promote the best academy prospect if they beat the weakest bench player.
       const best = academyPlayers(W, t).sort((a, b) => overall(b) - overall(a))[0];
@@ -657,9 +660,9 @@ export function offseasonPlayers(W) {
     if (retire) { if (p.teamId === u?.id) retired.push(p.name); retirePlayer(W, p); continue; }
     if (p.teamId && p.contractEnd < W.year + 1) {
       const t = team(W, p.teamId);
-      if (t.id === W.userTeamId) { left.push(p.name); removeFromClub(W, p); W.freeAgents.push(p.id); }
+      if (t.id === W.userTeamId) { left.push(p.name); recordTransfer(W, p, t.id, null, 0, 'expired', 0); removeFromClub(W, p); W.freeAgents.push(p.id); }
       else if (Math.random() < 0.7 && capRoom(W, t) + p.wage >= wageFor(p)) { p.contractEnd = W.year + randInt(1, 3); p.wage = wageFor(p); }
-      else { removeFromClub(W, p); W.freeAgents.push(p.id); }
+      else { recordTransfer(W, p, t.id, null, 0, 'expired', 0); removeFromClub(W, p); W.freeAgents.push(p.id); }
     }
   }
   // Newgens: 3 per role per region, aged 15-19.

@@ -1099,7 +1099,7 @@ const ATTR_GROUPS = [
 ];
 
 let playerHistTab = 'games', playerHistPid = null;
-const TRANSFER_KIND_LABEL = { transfer: 'Transfer', free: 'Free', loan: 'Loan', 'pre-contract': 'Bosman', release: 'Released', swap: 'Swap' };
+const TRANSFER_KIND_LABEL = { transfer: 'Transfer', free: 'Free', loan: 'Loan', 'pre-contract': 'Bosman', release: 'Released', expired: 'Expired', swap: 'Swap' };
 
 export function player(el, [pid]) {
   const W = state.W, p = W.players[pid];

@@ -251,8 +251,12 @@ export function executeForcedSale(W, t, pid) {
     p.squad = 'first';
     p.listed = false;
     buyer.players.push(p.id);
+    (p.transfers ??= []).unshift({ year: W.year, day: W.day, fromId: t.id, toId: buyer.id, from: t.name, fromTag: t.tag, to: buyer.name, toTag: buyer.tag, fee, wage: p.wage ?? 0, kind: 'transfer' });
+    if (p.transfers.length > 15) p.transfers.length = 15;
   } else {
     p.listed = false;
+    (p.transfers ??= []).unshift({ year: W.year, day: W.day, fromId: t.id, toId: null, from: t.name, fromTag: t.tag, to: 'Free Agent', toTag: 'FA', fee: 0, wage: 0, kind: 'release' });
+    if (p.transfers.length > 15) p.transfers.length = 15;
     W.freeAgents.push(p.id);
   }
   if (t.crisis) {
