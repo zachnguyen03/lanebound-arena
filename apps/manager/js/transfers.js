@@ -12,6 +12,24 @@ import { topChallengerAmateurs } from './soloq.js';
 
 const fmtMoney = n => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}k`);
 
+/** Record a player transfer/move onto p.transfers (newest first, capped at 15). */
+export function recordTransfer(W, p, fromId, toId, fee, kind) {
+  if (!W || !p) return;
+  const fromT = fromId ? team(W, fromId) : null;
+  const toT = toId ? team(W, toId) : null;
+  (p.transfers ??= []).unshift({
+    year: W.year,
+    day: W.day,
+    from: fromId ? (fromT?.name ?? fromId) : 'Free Agent',
+    fromTag: fromId ? (fromT?.tag ?? '?') : 'FA',
+    to: toId ? (toT?.name ?? toId) : 'Free Agent',
+    toTag: toId ? (toT?.tag ?? '?') : 'FA',
+    fee: fee ?? 0,
+    kind: kind ?? (fee ? 'transfer' : 'free'),
+  });
+  if (p.transfers.length > 15) p.transfers.length = 15;
+}
+
 // ---------------- 1. Transfer Windows ----------------
 // Off-season: days 315..365 and 0..25 (mid-Nov through late Jan)
 // Mid-season: days 145..195 (late May through mid July)
@@ -152,6 +170,7 @@ export function aiTransfers(W, moneyFn, joinFn, removeFn) {
     recordTransferSale(seller, fee);
     removeFn(W, target);
     joinFn(W, buyer, target, { wage: newWage, years: randInt(2, 3), squad: 'first' });
+    recordTransfer(W, target, seller.id, buyer.id, fee, 'transfer');
     autoStarters(W, buyer);
     autoStarters(W, seller);
     newsTransfer(W, target, seller, buyer, fee);
@@ -183,6 +202,7 @@ export function aiTransfers(W, moneyFn, joinFn, removeFn) {
     p.amateur = false;
     if (W.soloq?.amateurs) W.soloq.amateurs = W.soloq.amateurs.filter(id => id !== p.id);
     joinFn(W, t, p, { wage, years: randInt(2, 3), squad });
+    recordTransfer(W, p, null, t.id, 0, 'free');
     autoStarters(W, t);
     newsTransfer(W, p, null, t, 0);
     amateurSigned++;
@@ -220,6 +240,7 @@ export function loanOutPlayer(W, pid, targetTeamId) {
   p.squad = 'first';
   dest.players.push(p.id);
   p.loan = { from: u.id, origSquad, untilYear: W.year, wageShare: 0.7 };
+  recordTransfer(W, p, u.id, dest.id, 0, 'loan');
   autoStarters(W, dest);
   mail(W, `Loan agreed: ${p.name} → ${dest.name}`, `${p.name} joins ${dest.name} on loan until the end of ${W.year}. They will cover 70% of wages while ${p.name} gets stage time.`, 'squad');
   return { ok: true, msg: `${p.name} loaned to ${dest.name}.` };
@@ -302,6 +323,7 @@ export function resolvePreContracts(W, joinFn, removeFn, moneyFn) {
     if (prev) removeFn(W, p);
     if (pc.bonus > 0) moneyFn(W, dest, -pc.bonus, 'bonuses');
     joinFn(W, dest, p, { wage: pc.wage, years: pc.years, squad: 'first' });
+    recordTransfer(W, p, prev?.id ?? null, dest.id, 0, 'pre-contract');
     newsTransfer(W, p, prev, dest, 0);
     if (dest.id === W.userTeamId) {
       mail(W, `Pre-contract arrival: ${p.name}`, `${p.name} has officially joined ${dest.name} on a free transfer.`, 'news');

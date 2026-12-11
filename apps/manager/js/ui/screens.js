@@ -5,7 +5,7 @@ import {
   userTeam, team, teamPlayers, academyPlayers, allPlayers, overall, strength, payroll, wageCap, capRoom, valueOf, wageFor, MASTERY, potentialStars, fmtDate, weekday,
   nextUserSeries, involvesUser, userLeague, sortedTable, currentSplit, autoStarters, setStarter, promote, demote, transferList, releaseCompensation, releasePlayer,
   termsLikelihood, playerAsk, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
-  staffMarket, hireStaff, fireStaff, upgradeFacility, FACILITIES, STAFF_ROLES, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
+  staffMarket, employedCoaches, hireStaff, poachCoach, poachWillingness, renewCoach, fireStaff, buyoutOf, upgradeFacility, FACILITIES, STAFF_ROLES, COACH_ATTRS, COACH_ATTR_LABEL, COACH_TRAITS, COACH_ROLE_WEIGHTS, coachAttr, roleRating, ensureCoach, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
   conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, weeksTo, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
   financeSummary, shiftBudget, transferRoom, effectiveWageBudget, takeLoan, repayLoan, maxLoanAmount, executeForcedSale, LOAN_APR, LOAN_WEEKS,
   moraleFormNudge, moraleLabel, moraleColor, moraleRules,
@@ -28,7 +28,18 @@ const rr = () => state.rerender();
 // Champion portrait: the Watch app's painted 64 px art (apps/watch/public).
 export const champSprite = (id, size = 32) => `<span class="sprite" style="width:${size}px;height:${size}px" title="${esc(CHAMPS[id]?.name)}"><img src="/champions/portraits/painted/${id}/${id}-64.png" alt="" width="${size}" height="${size}"></span>`;
 export const pLink = p => `<a href="#/player/${p.id}">${esc(p.name)}</a>`;
+export const cLink = c => (c ? `<a href="#/coach/${c.id}">${esc(c.name)}</a>` : '<span class="dim">—</span>');
 export const tLink = t => (t ? `<a class="tm" href="#/team/${t.id}">${crest(t, 18)} ${esc(t.name)}</a>` : '<span class="dim">Free agent</span>');
+const coachValCls = v => (v >= 17 ? 'pp-val-elite' : v >= 14 ? 'pp-val-high' : v >= 10 ? 'pp-val-mid' : v >= 7 ? 'pp-val-low' : 'pp-val-poor');
+const COACH_ATTR_SHORT = { tactics: 'TAC', drafting: 'DRF', management: 'MGT', development: 'DEV', analytics: 'ANL', discipline: 'DSC' };
+const COACH_ROLE_KEYS = {
+  head: ['tactics', 'management', 'drafting'],
+  strategy: ['drafting', 'tactics', 'analytics'],
+  development: ['development', 'discipline', 'management'],
+  analyst: ['analytics', 'drafting', 'tactics'],
+  performance: ['discipline', 'management', 'development'],
+};
+const COACH_MENTAL_LABEL = { motivator: 'Motivator', disciplinarian: 'Disciplinarian', players: "Players' coach" };
 const recent = (W, tid, n = 5) => W.games.filter(g => g.blue === tid || g.red === tid).slice(-n).map(g => g.winner === tid);
 export function winChance(W, a, b) { const d = strength(W, a) - strength(W, b); return 1 / (1 + Math.exp(-(d * 0.05 + d ** 3 * 0.00044))); }
 const seasonAgg = (W, t) => { const a = { gp: 0, fb: 0, mins: 0, score: 0, sa: 0 }; for (const [k, s] of Object.entries(t.season)) if (k.startsWith(String(W.year))) { a.gp += s.gp; a.fb += s.fb; a.mins += s.mins; a.score += s.score; a.sa += s.scoreAgainst; } return a; };
@@ -872,9 +883,17 @@ function clubBoard(el) {
       </div>
 
       <div class="cb-col">
-        ${card('Coaching staff', `${Object.values(u.staff).filter(Boolean).length}/4 roles filled`, `<div class="cb-body">
-          <table><tbody>${Object.entries(STAFF_ROLES).map(([k, label], i) => { const c = u.staff[k], sl = lines[i]; return `<tr><td>${label}</td>${c ? `<td><b>${esc(c.name)}</b></td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}</td><td><button class="btn btn-ghost btn-xs" data-fire="${k}">Release</button></td>` : `<td colspan="3" class="warn">Open role</td><td><button class="btn btn-secondary btn-xs" data-hire="${k}">Hire</button></td>`}</tr>${c ? `<tr><td colspan="5" class="dim small" style="white-space:normal;border-top:0;padding-top:0">${esc(sl.text)}</td></tr>` : ''}`; }).join('')}</tbody></table>
-        </div>`)}
+        <section class="card">
+          <div class="ch"><h3>Coaching staff</h3><div class="row"><span class="meta">${Object.values(u.staff).filter(Boolean).length}/${Object.keys(STAFF_ROLES).length} roles filled</span><button class="btn btn-secondary btn-xs" id="browseCoaches">Browse coach market</button></div></div>
+          <div class="cb-body">
+            <table><thead><tr><th>Role</th><th>Coach</th><th class="n">Fit</th><th class="n">Wage</th><th class="n">Ends</th><th></th></tr></thead><tbody>${Object.entries(STAFF_ROLES).map(([k, label], i) => {
+              const c = u.staff[k], sl = lines[i];
+              if (c) ensureCoach(c, W.year);
+              const fit = c ? roleRating(c, k) : 0;
+              return `<tr><td>${label}</td>${c ? `<td><b>${cLink(c)}</b></td><td class="n"><b class="num ${coachValCls(fit)}">${fit}</b></td><td class="n">${money(c.wage)}</td><td class="n ${(c.contractEnd ?? W.year) <= W.year ? 'warn' : 'dim'}">${c.contractEnd ?? W.year}</td><td class="n" style="white-space:nowrap"><button class="btn btn-secondary btn-xs" data-renew="${k}" title="Extend contract (+2y)">Renew</button> <button class="btn btn-ghost btn-xs" data-fire="${k}">Release</button></td>` : `<td colspan="4" class="warn">Open role</td><td class="n"><button class="btn btn-secondary btn-xs" data-hire="${k}">Hire</button></td>`}</tr>${c ? `<tr><td colspan="6" class="dim small" style="white-space:normal;border-top:0;padding-top:0">${esc(sl.text)}</td></tr>` : ''}`;
+            }).join('')}</tbody></table>
+          </div>
+        </section>
 
         ${card('Facilities & upkeep', u.build ? `Building: ${FACILITIES[u.build.key].name}, done ${fmtDate(u.build.year, u.build.done)}` : `Weekly upkeep ${money(fin.exp.operating)}/wk`, `<div class="cb-body">
           <table><tbody>${Object.entries(FACILITIES).map(([k, f]) => `<tr><td><b>${f.name}</b><div class="dim small">${f.effect}</div></td><td><span class="dots">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= u.facilities[k] ? 'on' : ''}"></i>`).join('')}</span></td><td class="n">${u.facilities[k] >= 5 ? 'Max' : `${money(f.cost(u.facilities[k] + 1))} · ${f.days(u.facilities[k] + 1)} d`}</td><td>${u.facilities[k] < 5 ? `<button class="btn btn-secondary btn-xs" data-build="${k}" ${u.build ? 'disabled' : ''}>Upgrade</button>` : ''}</td></tr>`).join('')}</tbody></table>
@@ -885,12 +904,95 @@ function clubBoard(el) {
 
   on(el, '[data-build]', 'click', b => { const e = upgradeFacility(W, b.dataset.build); toast(e ?? 'Construction started.', !!e); rr(); });
   on(el, '[data-job]', 'click', b => { const t = team(W, b.dataset.job); if (confirm(`Leave ${u.name} for ${t.name}?`)) { takeJob(W, t.id, setUserTeam); toast(`Welcome to ${t.name}.`); go('#/home'); } });
-  on(el, '[data-fire]', 'click', b => { fireStaff(W, b.dataset.fire); rr(); });
-  on(el, '[data-hire]', 'click', b => {
-    const role = b.dataset.hire;
-    modal(`<div class="ch"><h3>Hire ${STAFF_ROLES[role]}</h3><span class="meta">Candidates refresh weekly</span></div><table><tbody>${staffMarket(W).map(c => `<tr><td>${esc(c.name)}${c.formerPlayerId ? ` <span class="pill hi">${c.formerClubId === u.id ? 'Club alumni' : 'Former pro'}</span>` : ''}${role === 'head' && c.style ? ` <span class="dim small">${esc(styleLine(c.style))}</span>` : ''}</td><td class="n">${c.rating}/20</td><td class="n">${money(c.wage)}/yr</td><td><button class="btn btn-secondary" data-pick="${c.id}">Hire</button></td></tr>`).join('')}</tbody></table><div class="mfoot"><button class="btn btn-ghost" data-close>Cancel</button></div>`,
-      (m, close) => on(m, '[data-pick]', 'click', x => { const e = hireStaff(W, role, x.dataset.pick); toast(e ?? 'Hired.', !!e); close(); rr(); }));
+  on(el, '[data-fire]', 'click', b => { fireStaff(W, b.dataset.fire); toast('Staff member released.'); rr(); });
+  on(el, '[data-renew]', 'click', b => { const r = renewCoach(W, b.dataset.renew, 2); toast(r.msg, !r.ok); rr(); });
+  on(el, '[data-hire]', 'click', b => openStaffMarketModal(W, u, b.dataset.hire));
+  $('#browseCoaches', el)?.addEventListener('click', () => {
+    const firstOpen = Object.keys(STAFF_ROLES).find(k => !u.staff[k]) ?? 'head';
+    openStaffMarketModal(W, u, firstOpen);
   });
+}
+
+function openStaffMarketModal(W, u, initialRole = 'head') {
+  let role = initialRole;
+  let tab = 'free';
+
+  modal('<div id="sm-root"></div>', (m, close) => {
+    const root = $('#sm-root', m);
+    const draw = () => {
+      const keyAttrs = COACH_ROLE_KEYS[role] ?? COACH_ROLE_KEYS.head;
+      const list = tab === 'free' ? staffMarket(W, role) : employedCoaches(W, role);
+      const roleOpts = Object.entries(STAFF_ROLES).map(([k, l]) => `<option value="${k}" ${k === role ? 'selected' : ''}>${esc(l)}</option>`).join('');
+
+      const rows = list.slice(0, 40).map(c => {
+        ensureCoach(c, W.year);
+        const fit = roleRating(c, role);
+        const curClub = c.teamId ? team(W, c.teamId) : null;
+        const badge = c.formerPlayerId
+          ? `<span class="pill hi">${c.formerClubId === u.id ? 'Club alumni' : 'Former pro'}</span>`
+          : curClub
+            ? `<span class="pill">${esc(curClub.tag)} · ${esc(STAFF_ROLES[c.role] ?? c.role ?? 'Staff')}</span>`
+            : '<span class="pill">Free agent</span>';
+        const traitPills = (c.traits ?? []).map(tr => `<span class="pill hi">${esc(tr)}</span>`).join(' ');
+        const attrCells = keyAttrs.map(a => {
+          const v = coachAttr(c, a);
+          return `<td class="n"><b class="num ${coachValCls(v)}">${v}</b></td>`;
+        }).join('');
+        const contractCell = tab === 'free'
+          ? `<span class="dim small">Pref ${esc(STAFF_ROLES[c.preferredRole] ?? 'Head coach')}</span>`
+          : `<b class="num">${money(c.buyout ?? buyoutOf(W, c))}</b><div class="dim small">ends ${c.contractEnd ?? W.year}</div>`;
+        let actionBtn;
+        if (tab === 'free') {
+          actionBtn = `<button class="btn btn-secondary btn-xs" data-pick="${c.id}">Hire</button>`;
+        } else {
+          const will = poachWillingness(W, c, u, role);
+          actionBtn = `<button class="btn ${will.willing ? 'btn-secondary' : 'btn-ghost'} btn-xs" data-poach="${c.id}" title="${esc(will.reason)}">Poach</button>`;
+        }
+        return `<tr>
+          <td>
+            <div class="row wrap" style="gap:6px;align-items:center"><b>${cLink(c)}</b> ${badge} ${traitPills}</div>
+            ${role === 'head' && c.style ? `<div class="dim small">${esc(styleLine(c.style))}</div>` : ''}
+          </td>
+          <td class="n"><b class="num pp-attr-val ${coachValCls(fit)}">${fit}</b></td>
+          ${attrCells}
+          <td class="n">${money(c.wage)}/yr</td>
+          <td class="n">${contractCell}</td>
+          <td class="n">${actionBtn}</td>
+        </tr>`;
+      }).join('');
+
+      root.innerHTML = `<div class="ch">
+          <div class="row wrap" style="gap:10px;align-items:center">
+            <h3>Coach Market</h3>
+            <select id="sm-role" aria-label="Target staff role">${roleOpts}</select>
+            <div class="pp-tabs">
+              <button class="pp-tab ${tab === 'free' ? 'on' : ''}" data-smtab="free">Free Agents (${staffMarket(W, role).length})</button>
+              <button class="pp-tab ${tab === 'poach' ? 'on' : ''}" data-smtab="poach">Employed — Poach (${employedCoaches(W, role).length})</button>
+            </div>
+          </div>
+          <span class="meta">Hiring for ${esc(STAFF_ROLES[role])}</span>
+        </div>
+        <div class="sm-table-wrap">
+          ${list.length ? `<table><thead><tr><th>Coach</th><th class="n">Fit</th>${keyAttrs.map(a => `<th class="n" title="${esc(COACH_ATTR_LABEL[a])}">${COACH_ATTR_SHORT[a]}</th>`).join('')}<th class="n">Wage</th><th class="n">${tab === 'free' ? 'Preference' : 'Buyout'}</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="mbody dim">No coaches available in this pool.</div>`}
+        </div>
+        <div class="mfoot"><span class="dim small">Click any coach name to view their full profile.</span><span class="sp"></span><button class="btn btn-ghost" data-close>Close</button></div>`;
+
+      $('#sm-role', root).onchange = e => { role = e.target.value; draw(); };
+      on(root, '[data-smtab]', 'click', b => { tab = b.dataset.smtab; draw(); });
+      on(root, 'a[href^="#/coach/"]', 'click', () => close());
+      on(root, '[data-pick]', 'click', x => {
+        const e = hireStaff(W, role, x.dataset.pick);
+        toast(e ?? `Hired as ${STAFF_ROLES[role]}.`, !!e);
+        if (!e) { close(); rr(); }
+      });
+      on(root, '[data-poach]', 'click', x => {
+        const r = poachCoach(W, role, x.dataset.poach);
+        toast(r.msg, !r.ok);
+        if (r.ok) { close(); rr(); }
+      });
+    };
+    draw();
+  }, { wide: true });
 }
 
 function clubHistoryTab(el) {
@@ -996,9 +1098,13 @@ const ATTR_GROUPS = [
   ['Mentality', ['aggression', 'resilience', 'clutch']],
 ];
 
+let playerHistTab = 'games', playerHistPid = null;
+const TRANSFER_KIND_LABEL = { transfer: 'Transfer', free: 'Free', loan: 'Loan', 'pre-contract': 'Bosman', release: 'Released', swap: 'Swap' };
+
 export function player(el, [pid]) {
   const W = state.W, p = W.players[pid];
   if (!p) { el.innerHTML = `<div class="pad">${empty('Player not found', 'They may have retired and left the records.')}</div>`; return; }
+  if (playerHistPid !== pid) { playerHistPid = pid; playerHistTab = 'games'; }
   const u = userTeam(W), t = team(W, p.teamId), k = knowledge(W, p), own = t?.id === W.userTeamId;
   const loanedMine = p.loan?.from === W.userTeamId;
   ensurePeople(W, p);
@@ -1167,7 +1273,18 @@ export function player(el, [pid]) {
       </div>
       <div class="pp-col">
         ${card('Stats by competition', `${comps.length}`, comps.length ? `<div class="pp-scroll"><table><thead><tr><th>Comp</th><th class="n">GP</th><th class="n">W</th><th class="n">KDA</th><th class="n">DMG/m</th><th class="n">Rtg</th><th class="n">MVP</th></tr></thead><tbody>${comps.map(c => `<tr><td>${esc(c.name)}</td><td class="n">${c.gp}</td><td class="n">${c.w}</td><td class="n">${num((c.k + c.a) / Math.max(1, c.d), 1)}</td><td class="n">${Math.round(c.dmg / c.mins)}</td><td class="n"><b>${num(c.rating / c.gp, 1)}</b></td><td class="n">${c.mvp}</td></tr>`).join('')}</tbody></table></div>` : `<div class="pp-pad dim small">No games yet</div>`)}
-        ${card('Recent games', `Last ${p.history.length}`, p.history.length ? `<div class="pp-scroll"><table><tbody>${p.history.map(h => `<tr><td class="dim small">${fmtDate(h.year, h.day)}</td><td class="small">vs ${esc(team(W, h.opp)?.tag ?? '?')}</td><td><span class="tm">${champSprite(h.champ, 20)} ${CHAMPS[h.champ]?.name}</span></td><td class="n small">${h.k}/${h.d}/${h.a}</td><td class="n"><b>${h.rating}</b></td><td><span class="f ${h.win ? 'w' : 'l'}">${h.win ? 'W' : 'L'}</span></td><td>${W.reports[h.g] ? `<a class="small" href="#/report/${h.g}">▸</a>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="pp-pad dim small">No games yet</div>`)}
+        <section class="card">
+          <div class="ch">
+            <div class="pp-tabs">
+              <button class="pp-tab ${playerHistTab === 'games' ? 'on' : ''}" data-phtab="games">Recent games</button>
+              <button class="pp-tab ${playerHistTab === 'transfers' ? 'on' : ''}" data-phtab="transfers">Transfer history</button>
+            </div>
+            <span class="meta">${playerHistTab === 'games' ? `Last ${p.history.length}` : `${(p.transfers ?? []).length} moves`}</span>
+          </div>
+          ${playerHistTab === 'games'
+            ? (p.history.length ? `<div class="pp-scroll"><table><tbody>${p.history.map(h => `<tr><td class="dim small">${fmtDate(h.year, h.day)}</td><td class="small">vs ${esc(team(W, h.opp)?.tag ?? '?')}</td><td><span class="tm">${champSprite(h.champ, 20)} ${CHAMPS[h.champ]?.name}</span></td><td class="n small">${h.k}/${h.d}/${h.a}</td><td class="n"><b>${h.rating}</b></td><td><span class="f ${h.win ? 'w' : 'l'}">${h.win ? 'W' : 'L'}</span></td><td>${W.reports[h.g] ? `<a class="small" href="#/report/${h.g}">▸</a>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<div class="pp-pad dim small">No games yet</div>`)
+            : ((p.transfers ?? []).length ? `<div class="pp-scroll"><table><thead><tr><th>Date</th><th>Move</th><th class="n">Fee / Type</th></tr></thead><tbody>${p.transfers.map(tr => `<tr><td class="dim small">${fmtDate(tr.year, tr.day)} ${tr.year}</td><td class="small" title="${esc(`${tr.from} → ${tr.to}`)}"><b>${esc(tr.fromTag)}</b> <span class="dim">→</span> <b>${esc(tr.toTag)}</b></td><td class="n small">${tr.fee > 0 ? `<b class="num">${money(tr.fee)}</b>` : `<span class="${tr.kind === 'release' ? 'bad' : tr.kind === 'loan' ? 'warn' : 'dim'}">${esc(TRANSFER_KIND_LABEL[tr.kind] ?? tr.kind ?? 'Free')}</span>`}</td></tr>`).join('')}</tbody></table></div>` : `<div class="pp-pad dim small">Original club — no transfers recorded yet.</div>`)}
+        </section>
       </div>
       <div class="pp-col">
         ${cardsCard}
@@ -1197,12 +1314,151 @@ export function player(el, [pid]) {
       (mEl, close) => { mEl.querySelector('#yes').onclick = () => { const err = releasePlayer(W, pid); close(); toast(err ?? `${p.name} released.`, !!err); rr(); }; });
   });
   $('#mediate-agent', el)?.addEventListener('click', () => { const err = agentMediate(W, u, p.id); toast(err ?? `${p.name}'s agent has spoken with them.`, !!err); rr(); });
+  on(el, '[data-phtab]', 'click', b => { playerHistTab = b.dataset.phtab; rr(); });
 }
+
+export function coachView(el, [cid]) {
+  const W = state.W, u = userTeam(W);
+  let c = W.coaches?.[cid] ?? null;
+  if (!c) {
+    for (const t of W.teams ?? []) {
+      const found = Object.values(t.staff ?? {}).find(x => x?.id === cid);
+      if (found) { c = found; break; }
+    }
+  }
+  if (!c) c = (W.staffPool?.list ?? []).find(x => x?.id === cid) ?? (W.formerPlayerCoaches ?? []).find(x => x?.id === cid) ?? null;
+  if (!c) { el.innerHTML = `<div class="pad">${empty('Coach not found', 'This coach is no longer in the database.', '<a class="btn btn-secondary" href="#/club/board">Back to Staff</a>')}</div>`; return; }
+
+  ensureCoach(c, W.year);
+  const t = c.teamId ? team(W, c.teamId) : null;
+  const own = !!(t && t.id === W.userTeamId);
+  const activeRole = c.role ?? c.preferredRole ?? 'head';
+  const roleWeights = COACH_ROLE_WEIGHTS[activeRole] ?? COACH_ROLE_WEIGHTS.head;
+  const alumniP = c.formerPlayerId ? W.players[c.formerPlayerId] : null;
+  const roleOpts = Object.entries(STAFF_ROLES).map(([k, l]) => `<option value="${k}" ${k === activeRole ? 'selected' : ''}>${esc(l)}</option>`).join('');
+
+  let actions = '';
+  if (!c.retired) {
+    if (own) {
+      actions = `<div class="row wrap">
+        <button class="btn btn-primary btn-xs" id="cRenew">Renew (+2y)</button>
+        <button class="btn btn-ghost btn-xs" id="cFire">Release</button>
+      </div>`;
+    } else if (!c.teamId) {
+      actions = `<div class="row wrap">
+        <select id="cRole" aria-label="Role to hire for">${roleOpts}</select>
+        <button class="btn btn-primary btn-xs" id="cHire">Hire</button>
+      </div>`;
+    } else {
+      const fee = buyoutOf(W, c);
+      actions = `<div class="row wrap">
+        <select id="cRole" aria-label="Role to poach for">${roleOpts}</select>
+        <button class="btn btn-primary btn-xs" id="cPoach">Poach (Buyout ${money(fee)})</button>
+      </div>`;
+    }
+  }
+
+  const pills = [
+    `<span class="pill">${c.role ? esc(STAFF_ROLES[c.role] ?? c.role) : `Prefers ${esc(STAFF_ROLES[c.preferredRole] ?? 'Head coach')}`}</span>`,
+    c.retired ? '<span class="pill">Retired</span>' : '',
+    ...(c.traits ?? []).map(tr => `<span class="pill hi" title="${esc(COACH_TRAITS[tr] ?? '')}">${esc(tr)}</span>`),
+    alumniP ? `<span class="pill">Former pro → ${pLink(alumniP)}</span>` : '',
+  ].filter(Boolean).join(' ');
+
+  const attrsCard = card('Attributes', `1–20 scale · ${esc(STAFF_ROLES[activeRole] ?? 'Coach')}`, `<div class="pp-pad">
+    ${COACH_ATTRS.map(k => {
+      const val = coachAttr(c, k);
+      const isKey = (roleWeights[k] ?? 0) >= 0.25;
+      return `<div class="pp-attr ${isKey ? 'is-key' : ''}"><span class="${isKey ? 'pp-key' : 'dim'}">${esc(COACH_ATTR_LABEL[k])}</span><b class="num pp-attr-val ${coachValCls(val)}">${val}</b></div>`;
+    }).join('')}
+  </div>`);
+
+  const roleFitCard = card('Role fit', 'All 5 staff roles', `<div class="pp-pad">
+    ${Object.entries(STAFF_ROLES).map(([k, label]) => {
+      const fit = roleRating(c, k);
+      const isCur = c.role === k;
+      const isPref = !c.role && c.preferredRole === k;
+      return `<div class="pp-attr ${isCur || isPref ? 'is-key' : ''}"><span class="${isCur || isPref ? 'pp-key' : 'dim'}">${esc(label)}${isCur ? ' <span class="pill">Current</span>' : isPref ? ' <span class="pill">Preferred</span>' : ''}</span><b class="num pp-attr-val ${coachValCls(fit)}">${fit}</b></div>`;
+    }).join('')}
+  </div>`);
+
+  const st = c.style ?? {};
+  const planInfo = PLAN_PRESETS[st.plan] ?? PLAN_PRESETS.standard;
+  const philCard = card('Philosophy & traits', esc(COACH_MENTAL_LABEL[st.mental] ?? st.mental ?? 'Balanced'), `<div class="pp-pad small pp-kv">
+    <div class="dim" style="margin-bottom:8px">${st.plan ? esc(styleLine(st)) : '—'}</div>
+    <div class="kv"><span>Preferred plan</span><b>${esc(planInfo?.name ?? st.plan ?? 'Standard')}</b></div>
+    <div class="kv"><span>Mentality</span><b>${esc(COACH_MENTAL_LABEL[st.mental] ?? st.mental ?? '—')}</b></div>
+    <div class="kv"><span>Draft approach</span><b style="text-transform:capitalize">${esc(st.draft ?? '—')}</b></div>
+    <div class="kv"><span>Card tendencies</span><b>${st.cards ? `${esc(st.cards.risk)} · ${esc((st.cards.tags ?? []).join(' + '))}` : '—'}</b></div>
+    <h4 class="caps dim mt">Coaching traits</h4>
+    ${(c.traits ?? []).length
+      ? c.traits.map(tr => `<div class="cp-trait"><span class="pill hi">${esc(tr)}</span><span class="dim">${esc(COACH_TRAITS[tr] ?? '')}</span></div>`).join('')
+      : '<div class="dim">No special traits.</div>'}
+  </div>`);
+
+  const trophiesCard = card('Trophy cabinet', `${(c.trophies ?? []).length} honours`, `<div class="pp-pad ch-trophies">
+    ${(c.trophies ?? []).length
+      ? c.trophies.map(tr => `<span class="ch-trophy">🏆 ${esc(typeof tr === 'string' ? tr : (tr.label ?? `${tr.comp ?? ''} ${tr.year ?? ''}`))}</span>`).join('')
+      : '<span class="dim small">No trophies won yet.</span>'}
+  </div>`);
+
+  const histRows = [];
+  if (t) {
+    histRows.push(`<tr><td>${tLink(t)}</td><td class="small">${esc(STAFF_ROLES[c.role] ?? c.role ?? 'Staff')}</td><td class="dim small">${c.since ?? W.year}–now</td><td><span class="good small">Active</span></td></tr>`);
+  }
+  for (const h of (c.history ?? []).slice().reverse()) {
+    const ht = h.teamId ? team(W, h.teamId) : null;
+    histRows.push(`<tr><td>${ht ? tLink(ht) : esc(h.teamName ?? h.teamId ?? '—')}</td><td class="small">${esc(STAFF_ROLES[h.role] ?? h.role ?? 'Staff')}</td><td class="dim small">${h.from}–${h.to}</td><td class="small ${h.how === 'sacked' ? 'bad' : h.how === 'poached' ? 'gold' : 'dim'}">${esc(h.how ?? '—')}</td></tr>`);
+  }
+  const histCard = card('Career history', `${histRows.length} spells`, histRows.length
+    ? `<div class="pp-scroll"><table><thead><tr><th>Club</th><th>Role</th><th>Years</th><th>How</th></tr></thead><tbody>${histRows.join('')}</tbody></table></div>`
+    : `<div class="pp-pad dim small">No previous clubs recorded.</div>`);
+
+  el.innerHTML = `<div class="pp-dash">
+    <section class="card pp-hero">
+      <div class="row between wrap">
+        <div class="row" style="gap:14px;align-items:center">
+          ${sprite(c.id, t?.color ?? '#556', 64)}
+          <div>
+            <div class="row wrap small" style="gap:8px;align-items:baseline">
+              <h1 class="disp xxl">${esc(c.name)}</h1>
+              ${tLink(t)}
+              <span class="caps dim">Age ${c.age ?? '—'} · ${esc(c.region ?? '—')} · Rep ${c.reputation ?? '—'} · ${money(c.wage)}/yr${t ? ` · ends ${c.contractEnd}` : ''}</span>
+            </div>
+            <div class="row wrap small" style="gap:6px;margin-top:4px">${pills}</div>
+          </div>
+        </div>
+        ${actions}
+      </div>
+    </section>
+
+    <div class="pp-grid">
+      <div class="pp-col">
+        ${attrsCard}
+        ${roleFitCard}
+      </div>
+      <div class="pp-col">
+        ${philCard}
+        ${trophiesCard}
+      </div>
+      <div class="pp-col">
+        ${histCard}
+      </div>
+    </div>
+  </div>`;
+
+  $('#cRenew', el)?.addEventListener('click', () => { const r = renewCoach(W, c.role, 2); toast(r.msg, !r.ok); rr(); });
+  $('#cFire', el)?.addEventListener('click', () => { fireStaff(W, c.role); toast(`${c.name} released.`); rr(); });
+  $('#cHire', el)?.addEventListener('click', () => { const role = $('#cRole', el).value; const err = hireStaff(W, role, c.id); toast(err ?? `${c.name} hired as ${STAFF_ROLES[role]}.`, !!err); rr(); });
+  $('#cPoach', el)?.addEventListener('click', () => { const role = $('#cRole', el).value; const r = poachCoach(W, role, c.id); toast(r.msg, !r.ok); rr(); });
+}
+
 export function teamView(el, [tid]) {
   const W = state.W, t = team(W, tid);
   if (!t) { el.innerHTML = `<div class="pad">${empty('Club not found')}</div>`; return; }
+  const head = headOf(t);
   el.innerHTML = `<div class="pad split-wide">
-    <section class="card"><div class="pp-head">${crest(t, 72)}<div><span class="caps">${esc(tierName(t.region, t.tier))} · rep ${t.rep}</span><h1 class="disp xxl">${esc(t.name)}</h1><span class="dim">Strength ${strength(W, t)} · ${money(t.cash)} · coach ${coachRating(t)}/20</span>${headOf(t)?.style ? `<br><span class="dim small">${esc(headOf(t).name)} · ${esc(styleLine(headOf(t).style))}</span>` : ''}</div></div>
+    <section class="card"><div class="pp-head">${crest(t, 72)}<div><span class="caps">${esc(tierName(t.region, t.tier))} · rep ${t.rep}</span><h1 class="disp xxl">${esc(t.name)}</h1><span class="dim">Strength ${strength(W, t)} · ${money(t.cash)} · coach ${coachRating(t)}/20</span>${head?.style ? `<br><span class="dim small">${cLink(head)} · ${esc(styleLine(head.style))}</span>` : ''}</div></div>
       <table><thead><tr><th>Role</th><th>Player</th><th class="n">Age</th><th class="n">OVR</th><th>Contract</th></tr></thead><tbody>${t.starters.map((id, i) => { const p = W.players[id]; return `<tr><td class="dim">${ROLES[i]}</td><td><span class="tm">${sprite(p.id, t.color, 24)} ${pLink(p)}</span></td><td class="n">${p.age}</td><td class="n">${t.id === W.userTeamId || knowledge(W, p).exact ? overall(p) : '?'}</td><td>${p.contractEnd}</td></tr>`; }).join('')}
       ${teamPlayers(W, t).filter(p => !t.starters.includes(p.id)).map(p => `<tr><td class="dim">Sub</td><td>${pLink(p)}</td><td class="n">${p.age}</td><td class="n">${knowledge(W, p).exact ? overall(p) : '?'}</td><td>${p.contractEnd}</td></tr>`).join('')}</tbody></table></section>
     ${clubHistoryCard(W, t, t.id === W.userTeamId)}</div>`;

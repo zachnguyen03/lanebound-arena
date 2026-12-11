@@ -1,0 +1,1877 @@
+[
+  {
+    "id": "coach-kim",
+    "name": "KIM",
+    "region": "Eastern Crown",
+    "age": 37,
+    "preferredRole": "head",
+    "teamId": "lck-t0-gen-g",
+    "attrs": {
+      "tactics": 18,
+      "drafting": 19,
+      "management": 17,
+      "development": 15,
+      "analytics": 17,
+      "discipline": 18
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "scale"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Playoff Closer", "Draft Architect"],
+    "reputation": 92,
+    "trophies": ["Worlds 2018", "LCK Spring 2024", "MSI 2024"]
+  },
+  {
+    "id": "coach-dandy",
+    "name": "DanDy",
+    "region": "Eastern Crown",
+    "age": 32,
+    "preferredRole": "head",
+    "teamId": "lck-t0-hanwha-life-esports",
+    "attrs": {
+      "tactics": 17,
+      "drafting": 16,
+      "management": 17,
+      "development": 15,
+      "analytics": 16,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "early",
+      "draft": "counter",
+      "cards": { "tags": ["early", "objective"], "risk": "balanced" },
+      "mental": "players"
+    },
+    "traits": ["Playoff Closer"],
+    "reputation": 86,
+    "trophies": ["LCK Summer 2024", "MSI 2026"]
+  },
+  {
+    "id": "coach-kkoma",
+    "name": "kkOma",
+    "region": "Eastern Crown",
+    "age": 40,
+    "preferredRole": "head",
+    "teamId": "lck-t0-t1",
+    "attrs": {
+      "tactics": 18,
+      "drafting": 17,
+      "management": 20,
+      "development": 17,
+      "analytics": 15,
+      "discipline": 19
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "counter",
+      "cards": { "tags": ["comeback", "fight"], "risk": "balanced" },
+      "mental": "motivator"
+    },
+    "traits": ["Playoff Closer", "Culture Builder"],
+    "reputation": 96,
+    "trophies": ["Worlds 2013", "Worlds 2015", "Worlds 2016", "Worlds 2024"]
+  },
+  {
+    "id": "coach-bengi",
+    "name": "Bengi",
+    "region": "Eastern Crown",
+    "age": 32,
+    "preferredRole": "head",
+    "teamId": "lck-t0-dplus-kia",
+    "attrs": {
+      "tactics": 16,
+      "drafting": 15,
+      "management": 17,
+      "development": 16,
+      "analytics": 14,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "comfort",
+      "cards": { "tags": ["objective", "comeback"], "risk": "safe" },
+      "mental": "players"
+    },
+    "traits": ["Culture Builder"],
+    "reputation": 80,
+    "trophies": []
+  },
+  {
+    "id": "coach-score",
+    "name": "Score",
+    "region": "Eastern Crown",
+    "age": 33,
+    "preferredRole": "head",
+    "teamId": "lck-t0-kt-rolster",
+    "attrs": {
+      "tactics": 16,
+      "drafting": 16,
+      "management": 15,
+      "development": 14,
+      "analytics": 15,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "fight"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Draft Architect"],
+    "reputation": 77,
+    "trophies": ["LCK Summer 2022", "LCK Spring 2023"]
+  },
+  {
+    "id": "coach-ryu",
+    "name": "Ryu",
+    "region": "Eastern Crown",
+    "age": 31,
+    "preferredRole": "head",
+    "teamId": "lck-t0-bnk-fearx",
+    "attrs": {
+      "tactics": 14,
+      "drafting": 15,
+      "management": 14,
+      "development": 16,
+      "analytics": 13,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "early",
+      "draft": "wildcard",
+      "cards": { "tags": ["early", "fight"], "risk": "gambler" },
+      "mental": "players"
+    },
+    "traits": ["Youth Whisperer"],
+    "reputation": 70,
+    "trophies": []
+  },
+  {
+    "id": "coach-edgar",
+    "name": "Edgar",
+    "region": "Eastern Crown",
+    "age": 41,
+    "preferredRole": "head",
+    "teamId": "lck-t0-hanjin-brion",
+    "attrs": {
+      "tactics": 15,
+      "drafting": 14,
+      "management": 16,
+      "development": 17,
+      "analytics": 13,
+      "discipline": 17
+    },
+    "style": {
+      "plan": "scale",
+      "draft": "comfort",
+      "cards": { "tags": ["comeback", "scale"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Culture Builder", "Youth Whisperer"],
+    "reputation": 75,
+    "trophies": ["Worlds 2017"]
+  },
+  {
+    "id": "coach-chelly",
+    "name": "Chelly",
+    "region": "Eastern Crown",
+    "age": 29,
+    "preferredRole": "head",
+    "teamId": "lck-t0-nongshim-redforce",
+    "attrs": {
+      "tactics": 13,
+      "drafting": 13,
+      "management": 14,
+      "development": 16,
+      "analytics": 14,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "scale",
+      "draft": "meta",
+      "cards": { "tags": ["scale", "objective"], "risk": "balanced" },
+      "mental": "motivator"
+    },
+    "traits": ["Youth Whisperer"],
+    "reputation": 64,
+    "trophies": []
+  },
+  {
+    "id": "coach-ssong",
+    "name": "Ssong",
+    "region": "Eastern Crown",
+    "age": 36,
+    "preferredRole": "head",
+    "teamId": "lck-t0-kiwoom-drx",
+    "attrs": {
+      "tactics": 15,
+      "drafting": 16,
+      "management": 15,
+      "development": 14,
+      "analytics": 14,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "counter",
+      "cards": { "tags": ["comeback", "objective"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Playoff Closer"],
+    "reputation": 76,
+    "trophies": ["Worlds 2022"]
+  },
+  {
+    "id": "coach-rapidstar",
+    "name": "RapidStar",
+    "region": "Eastern Crown",
+    "age": 33,
+    "preferredRole": "head",
+    "teamId": "lck-t0-dn-soopers",
+    "attrs": {
+      "tactics": 14,
+      "drafting": 15,
+      "management": 13,
+      "development": 14,
+      "analytics": 15,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "split",
+      "draft": "meta",
+      "cards": { "tags": ["scale", "early"], "risk": "balanced" },
+      "mental": "players"
+    },
+    "traits": ["Draft Architect"],
+    "reputation": 67,
+    "trophies": []
+  },
+  {
+    "id": "coach-tabe",
+    "name": "Tabe",
+    "region": "Jade Delta",
+    "age": 35,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-anyone-s-legend",
+    "attrs": {
+      "tactics": 18,
+      "drafting": 19,
+      "management": 17,
+      "development": 16,
+      "analytics": 17,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "counter",
+      "cards": { "tags": ["fight", "comeback"], "risk": "gambler" },
+      "mental": "motivator"
+    },
+    "traits": ["Draft Architect", "Meta Pioneer"],
+    "reputation": 87,
+    "trophies": ["MSI 2021", "MSI 2022"]
+  },
+  {
+    "id": "coach-bigwei",
+    "name": "BigWei",
+    "region": "Jade Delta",
+    "age": 34,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-bilibili-gaming",
+    "attrs": {
+      "tactics": 18,
+      "drafting": 18,
+      "management": 19,
+      "development": 16,
+      "analytics": 16,
+      "discipline": 17
+    },
+    "style": {
+      "plan": "early",
+      "draft": "meta",
+      "cards": { "tags": ["fight", "early"], "risk": "balanced" },
+      "mental": "motivator"
+    },
+    "traits": ["Playoff Closer", "Culture Builder"],
+    "reputation": 93,
+    "trophies": ["LPL Spring 2024", "LPL Summer 2024", "Worlds 2026"]
+  },
+  {
+    "id": "coach-daeny",
+    "name": "Daeny",
+    "region": "Jade Delta",
+    "age": 33,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-invictus-gaming",
+    "attrs": {
+      "tactics": 19,
+      "drafting": 19,
+      "management": 15,
+      "development": 16,
+      "analytics": 18,
+      "discipline": 17
+    },
+    "style": {
+      "plan": "split",
+      "draft": "wildcard",
+      "cards": { "tags": ["early", "fight"], "risk": "gambler" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Meta Pioneer", "Draft Architect"],
+    "reputation": 88,
+    "trophies": ["Worlds 2020"]
+  },
+  {
+    "id": "coach-1874",
+    "name": "1874",
+    "region": "Jade Delta",
+    "age": 30,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-lgd-gaming",
+    "attrs": {
+      "tactics": 14,
+      "drafting": 13,
+      "management": 14,
+      "development": 15,
+      "analytics": 14,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "comfort",
+      "cards": { "tags": ["fight", "comeback"], "risk": "balanced" },
+      "mental": "players"
+    },
+    "traits": ["SoloQ Scout"],
+    "reputation": 65,
+    "trophies": []
+  },
+  {
+    "id": "coach-rashomon",
+    "name": "Rashomon",
+    "region": "Jade Delta",
+    "age": 31,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-ninjas-in-pyjamas-cn",
+    "attrs": {
+      "tactics": 14,
+      "drafting": 15,
+      "management": 14,
+      "development": 13,
+      "analytics": 14,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "early",
+      "draft": "counter",
+      "cards": { "tags": ["early", "fight"], "risk": "gambler" },
+      "mental": "motivator"
+    },
+    "traits": ["Draft Architect"],
+    "reputation": 67,
+    "trophies": []
+  },
+  {
+    "id": "coach-warhorse",
+    "name": "WarHorse",
+    "region": "Jade Delta",
+    "age": 36,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-team-we",
+    "attrs": {
+      "tactics": 16,
+      "drafting": 16,
+      "management": 16,
+      "development": 14,
+      "analytics": 15,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "fight"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Playoff Closer"],
+    "reputation": 79,
+    "trophies": ["Worlds 2019"]
+  },
+  {
+    "id": "coach-cvmax",
+    "name": "cvMax",
+    "region": "Jade Delta",
+    "age": 36,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-jd-gaming",
+    "attrs": {
+      "tactics": 17,
+      "drafting": 16,
+      "management": 14,
+      "development": 19,
+      "analytics": 15,
+      "discipline": 17
+    },
+    "style": {
+      "plan": "early",
+      "draft": "wildcard",
+      "cards": { "tags": ["fight", "early"], "risk": "gambler" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Youth Whisperer", "SoloQ Scout"],
+    "reputation": 82,
+    "trophies": []
+  },
+  {
+    "id": "coach-homme",
+    "name": "Homme",
+    "region": "Jade Delta",
+    "age": 40,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-top-esports",
+    "attrs": {
+      "tactics": 19,
+      "drafting": 19,
+      "management": 18,
+      "development": 16,
+      "analytics": 17,
+      "discipline": 19
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "scale"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Draft Architect", "Playoff Closer"],
+    "reputation": 91,
+    "trophies": ["MSI 2023", "LPL Spring 2023", "LPL Summer 2023"]
+  },
+  {
+    "id": "coach-maokai",
+    "name": "Maokai",
+    "region": "Jade Delta",
+    "age": 34,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-edward-gaming",
+    "attrs": {
+      "tactics": 16,
+      "drafting": 16,
+      "management": 17,
+      "development": 15,
+      "analytics": 15,
+      "discipline": 17
+    },
+    "style": {
+      "plan": "scale",
+      "draft": "meta",
+      "cards": { "tags": ["scale", "objective"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Culture Builder"],
+    "reputation": 81,
+    "trophies": ["Worlds 2021"]
+  },
+  {
+    "id": "coach-afei",
+    "name": "AFei",
+    "region": "Jade Delta",
+    "age": 32,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-thundertalk-gaming",
+    "attrs": {
+      "tactics": 13,
+      "drafting": 13,
+      "management": 14,
+      "development": 15,
+      "analytics": 13,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "comfort",
+      "cards": { "tags": ["comeback", "fight"], "risk": "balanced" },
+      "mental": "players"
+    },
+    "traits": ["Youth Whisperer"],
+    "reputation": 63,
+    "trophies": []
+  },
+  {
+    "id": "coach-nofe",
+    "name": "Nofe",
+    "region": "Jade Delta",
+    "age": 37,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-weibo-gaming",
+    "attrs": {
+      "tactics": 15,
+      "drafting": 16,
+      "management": 15,
+      "development": 14,
+      "analytics": 15,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "counter",
+      "cards": { "tags": ["objective", "comeback"], "risk": "balanced" },
+      "mental": "motivator"
+    },
+    "traits": ["Draft Architect"],
+    "reputation": 74,
+    "trophies": ["LCK Summer 2016"]
+  },
+  {
+    "id": "coach-u",
+    "name": "U",
+    "region": "Jade Delta",
+    "age": 32,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-lng-esports",
+    "attrs": {
+      "tactics": 14,
+      "drafting": 14,
+      "management": 15,
+      "development": 14,
+      "analytics": 13,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "scale",
+      "draft": "comfort",
+      "cards": { "tags": ["scale", "comeback"], "risk": "safe" },
+      "mental": "players"
+    },
+    "traits": ["Culture Builder"],
+    "reputation": 68,
+    "trophies": []
+  },
+  {
+    "id": "coach-poppy",
+    "name": "Poppy",
+    "region": "Jade Delta",
+    "age": 31,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-ultra-prime",
+    "attrs": {
+      "tactics": 12,
+      "drafting": 13,
+      "management": 13,
+      "development": 14,
+      "analytics": 12,
+      "discipline": 12
+    },
+    "style": {
+      "plan": "split",
+      "draft": "wildcard",
+      "cards": { "tags": ["early", "comeback"], "risk": "gambler" },
+      "mental": "motivator"
+    },
+    "traits": ["SoloQ Scout"],
+    "reputation": 60,
+    "trophies": []
+  },
+  {
+    "id": "coach-noname",
+    "name": "NONAME",
+    "region": "Jade Delta",
+    "age": 35,
+    "preferredRole": "head",
+    "teamId": "lpl-t0-oh-my-god",
+    "attrs": {
+      "tactics": 13,
+      "drafting": 12,
+      "management": 13,
+      "development": 15,
+      "analytics": 12,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "early",
+      "draft": "comfort",
+      "cards": { "tags": ["fight", "early"], "risk": "gambler" },
+      "mental": "players"
+    },
+    "traits": ["Youth Whisperer"],
+    "reputation": 62,
+    "trophies": []
+  },
+  {
+    "id": "coach-dylan-falco",
+    "name": "Dylan Falco",
+    "region": "Westmark",
+    "age": 34,
+    "preferredRole": "head",
+    "teamId": "lec-t0-g2-esports",
+    "attrs": {
+      "tactics": 18,
+      "drafting": 19,
+      "management": 17,
+      "development": 15,
+      "analytics": 17,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "split",
+      "draft": "wildcard",
+      "cards": { "tags": ["fight", "objective"], "risk": "gambler" },
+      "mental": "players"
+    },
+    "traits": ["Draft Architect", "Playoff Closer"],
+    "reputation": 88,
+    "trophies": ["LEC 2023 Season Finals", "LEC 2024 Season Finals"]
+  },
+  {
+    "id": "coach-melzhet",
+    "name": "Melzhet",
+    "region": "Westmark",
+    "age": 30,
+    "preferredRole": "head",
+    "teamId": "lec-t0-movistar-koi",
+    "attrs": {
+      "tactics": 16,
+      "drafting": 16,
+      "management": 16,
+      "development": 18,
+      "analytics": 15,
+      "discipline": 17
+    },
+    "style": {
+      "plan": "early",
+      "draft": "counter",
+      "cards": { "tags": ["early", "fight"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Youth Whisperer", "Culture Builder"],
+    "reputation": 78,
+    "trophies": []
+  },
+  {
+    "id": "coach-reha",
+    "name": "Reha",
+    "region": "Westmark",
+    "age": 29,
+    "preferredRole": "head",
+    "teamId": "lec-t0-karmine-corp",
+    "attrs": {
+      "tactics": 16,
+      "drafting": 15,
+      "management": 17,
+      "development": 16,
+      "analytics": 15,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "meta",
+      "cards": { "tags": ["fight", "comeback"], "risk": "balanced" },
+      "mental": "motivator"
+    },
+    "traits": ["Culture Builder"],
+    "reputation": 76,
+    "trophies": ["EMEA Masters"]
+  },
+  {
+    "id": "coach-fredy122",
+    "name": "fredy122",
+    "region": "Westmark",
+    "age": 33,
+    "preferredRole": "head",
+    "teamId": "lec-t0-natus-vincere",
+    "attrs": {
+      "tactics": 15,
+      "drafting": 15,
+      "management": 15,
+      "development": 14,
+      "analytics": 14,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "scale"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Draft Architect"],
+    "reputation": 72,
+    "trophies": ["LEC Summer 2022"]
+  },
+  {
+    "id": "coach-mac",
+    "name": "Mac",
+    "region": "Westmark",
+    "age": 33,
+    "preferredRole": "head",
+    "teamId": "lec-t0-team-vitality",
+    "attrs": {
+      "tactics": 16,
+      "drafting": 15,
+      "management": 17,
+      "development": 17,
+      "analytics": 15,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "counter",
+      "cards": { "tags": ["fight", "comeback"], "risk": "balanced" },
+      "mental": "motivator"
+    },
+    "traits": ["Culture Builder", "Youth Whisperer"],
+    "reputation": 79,
+    "trophies": ["LEC Spring 2021", "LEC Summer 2021"]
+  },
+  {
+    "id": "coach-guilhoto",
+    "name": "Guilhoto",
+    "region": "Westmark",
+    "age": 32,
+    "preferredRole": "head",
+    "teamId": "lec-t0-giantx",
+    "attrs": {
+      "tactics": 15,
+      "drafting": 15,
+      "management": 14,
+      "development": 14,
+      "analytics": 16,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "scale",
+      "draft": "meta",
+      "cards": { "tags": ["scale", "objective"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Meta Pioneer"],
+    "reputation": 71,
+    "trophies": []
+  },
+  {
+    "id": "coach-grabbz",
+    "name": "GrabbZ",
+    "region": "Westmark",
+    "age": 31,
+    "preferredRole": "head",
+    "teamId": "lec-t0-fnatic",
+    "attrs": {
+      "tactics": 16,
+      "drafting": 16,
+      "management": 18,
+      "development": 14,
+      "analytics": 14,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "early",
+      "draft": "wildcard",
+      "cards": { "tags": ["fight", "comeback"], "risk": "gambler" },
+      "mental": "players"
+    },
+    "traits": ["Playoff Closer", "Culture Builder"],
+    "reputation": 83,
+    "trophies": ["MSI 2019", "LEC 2019", "LEC 2020"]
+  },
+  {
+    "id": "coach-swiffer",
+    "name": "Swiffer",
+    "region": "Westmark",
+    "age": 31,
+    "preferredRole": "head",
+    "teamId": "lec-t0-sk-gaming",
+    "attrs": {
+      "tactics": 13,
+      "drafting": 13,
+      "management": 14,
+      "development": 15,
+      "analytics": 13,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "comfort",
+      "cards": { "tags": ["objective", "early"], "risk": "safe" },
+      "mental": "players"
+    },
+    "traits": ["Youth Whisperer"],
+    "reputation": 64,
+    "trophies": []
+  },
+  {
+    "id": "coach-peter-dun",
+    "name": "Peter Dun",
+    "region": "Westmark",
+    "age": 37,
+    "preferredRole": "head",
+    "teamId": "lec-t0-team-heretics",
+    "attrs": {
+      "tactics": 15,
+      "drafting": 15,
+      "management": 16,
+      "development": 18,
+      "analytics": 16,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "split",
+      "draft": "counter",
+      "cards": { "tags": ["comeback", "scale"], "risk": "balanced" },
+      "mental": "motivator"
+    },
+    "traits": ["Youth Whisperer", "SoloQ Scout"],
+    "reputation": 75,
+    "trophies": []
+  },
+  {
+    "id": "coach-striker",
+    "name": "Striker",
+    "region": "Westmark",
+    "age": 30,
+    "preferredRole": "head",
+    "teamId": "lec-t0-shifters",
+    "attrs": {
+      "tactics": 12,
+      "drafting": 13,
+      "management": 13,
+      "development": 15,
+      "analytics": 12,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "early",
+      "draft": "wildcard",
+      "cards": { "tags": ["early", "fight"], "risk": "gambler" },
+      "mental": "motivator"
+    },
+    "traits": ["SoloQ Scout"],
+    "reputation": 61,
+    "trophies": []
+  },
+  {
+    "id": "coach-spawn",
+    "name": "Spawn",
+    "region": "Frontier",
+    "age": 36,
+    "preferredRole": "head",
+    "teamId": "lcs-t0-team-liquid",
+    "attrs": {
+      "tactics": 17,
+      "drafting": 16,
+      "management": 18,
+      "development": 17,
+      "analytics": 16,
+      "discipline": 18
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "scale"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Culture Builder", "Playoff Closer"],
+    "reputation": 82,
+    "trophies": ["LCS Spring 2024"]
+  },
+  {
+    "id": "coach-rigby",
+    "name": "Rigby",
+    "region": "Frontier",
+    "age": 32,
+    "preferredRole": "head",
+    "teamId": "lcs-t0-lyon",
+    "attrs": {
+      "tactics": 16,
+      "drafting": 16,
+      "management": 15,
+      "development": 15,
+      "analytics": 15,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "early",
+      "draft": "counter",
+      "cards": { "tags": ["early", "objective"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Draft Architect"],
+    "reputation": 74,
+    "trophies": []
+  },
+  {
+    "id": "coach-reapered",
+    "name": "Reapered",
+    "region": "Frontier",
+    "age": 34,
+    "preferredRole": "head",
+    "teamId": "lcs-t0-cloud9",
+    "attrs": {
+      "tactics": 17,
+      "drafting": 18,
+      "management": 15,
+      "development": 16,
+      "analytics": 15,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "split",
+      "draft": "wildcard",
+      "cards": { "tags": ["fight", "early"], "risk": "gambler" },
+      "mental": "players"
+    },
+    "traits": ["Draft Architect", "Meta Pioneer"],
+    "reputation": 81,
+    "trophies": ["LCS Spring 2020", "LCS Summer 2021"]
+  },
+  {
+    "id": "coach-reven",
+    "name": "Reven",
+    "region": "Frontier",
+    "age": 31,
+    "preferredRole": "head",
+    "teamId": "lcs-t0-shopify-rebellion",
+    "attrs": {
+      "tactics": 14,
+      "drafting": 14,
+      "management": 14,
+      "development": 15,
+      "analytics": 14,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "comeback"], "risk": "balanced" },
+      "mental": "players"
+    },
+    "traits": ["Youth Whisperer"],
+    "reputation": 66,
+    "trophies": []
+  },
+  {
+    "id": "coach-nukeduck",
+    "name": "Nukeduck",
+    "region": "Frontier",
+    "age": 30,
+    "preferredRole": "head",
+    "teamId": "lcs-t0-flyquest",
+    "attrs": {
+      "tactics": 16,
+      "drafting": 18,
+      "management": 15,
+      "development": 15,
+      "analytics": 16,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "split",
+      "draft": "wildcard",
+      "cards": { "tags": ["fight", "comeback"], "risk": "gambler" },
+      "mental": "players"
+    },
+    "traits": ["Meta Pioneer", "Draft Architect"],
+    "reputation": 80,
+    "trophies": ["LCS Summer 2024"]
+  },
+  {
+    "id": "coach-goldenglue",
+    "name": "Goldenglue",
+    "region": "Frontier",
+    "age": 29,
+    "preferredRole": "head",
+    "teamId": "lcs-t0-sentinels",
+    "attrs": {
+      "tactics": 13,
+      "drafting": 13,
+      "management": 14,
+      "development": 15,
+      "analytics": 13,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "early",
+      "draft": "comfort",
+      "cards": { "tags": ["early", "fight"], "risk": "balanced" },
+      "mental": "motivator"
+    },
+    "traits": ["Youth Whisperer"],
+    "reputation": 63,
+    "trophies": []
+  },
+  {
+    "id": "coach-inero",
+    "name": "Inero",
+    "region": "Frontier",
+    "age": 32,
+    "preferredRole": "head",
+    "teamId": "lcs-t0-disguised",
+    "attrs": {
+      "tactics": 13,
+      "drafting": 14,
+      "management": 14,
+      "development": 15,
+      "analytics": 13,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "counter",
+      "cards": { "tags": ["comeback", "fight"], "risk": "gambler" },
+      "mental": "motivator"
+    },
+    "traits": ["SoloQ Scout"],
+    "reputation": 65,
+    "trophies": []
+  },
+  {
+    "id": "coach-thinkcard",
+    "name": "Thinkcard",
+    "region": "Frontier",
+    "age": 33,
+    "preferredRole": "head",
+    "teamId": "lcs-t0-dignitas",
+    "attrs": {
+      "tactics": 12,
+      "drafting": 13,
+      "management": 14,
+      "development": 14,
+      "analytics": 12,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "scale",
+      "draft": "comfort",
+      "cards": { "tags": ["scale", "comeback"], "risk": "safe" },
+      "mental": "players"
+    },
+    "traits": ["Culture Builder"],
+    "reputation": 62,
+    "trophies": []
+  },
+  {
+    "id": "coach-naul",
+    "name": "Naul",
+    "region": "Sunward",
+    "age": 28,
+    "preferredRole": "head",
+    "teamId": "lcp-t0-team-secret-whales",
+    "attrs": {
+      "tactics": 15,
+      "drafting": 15,
+      "management": 15,
+      "development": 15,
+      "analytics": 14,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "early",
+      "draft": "counter",
+      "cards": { "tags": ["fight", "early"], "risk": "gambler" },
+      "mental": "motivator"
+    },
+    "traits": ["Playoff Closer"],
+    "reputation": 72,
+    "trophies": []
+  },
+  {
+    "id": "coach-chawy",
+    "name": "Chawy",
+    "region": "Sunward",
+    "age": 35,
+    "preferredRole": "head",
+    "teamId": "lcp-t0-ctbc-flying-oyster",
+    "attrs": {
+      "tactics": 16,
+      "drafting": 16,
+      "management": 16,
+      "development": 15,
+      "analytics": 15,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "fight"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Draft Architect", "Culture Builder"],
+    "reputation": 77,
+    "trophies": ["PCS Summer 2022"]
+  },
+  {
+    "id": "coach-sofm",
+    "name": "SofM",
+    "region": "Sunward",
+    "age": 28,
+    "preferredRole": "head",
+    "teamId": "lcp-t0-mvk-esports",
+    "attrs": {
+      "tactics": 17,
+      "drafting": 16,
+      "management": 14,
+      "development": 16,
+      "analytics": 16,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "split",
+      "draft": "wildcard",
+      "cards": { "tags": ["early", "fight"], "risk": "gambler" },
+      "mental": "players"
+    },
+    "traits": ["Meta Pioneer", "SoloQ Scout"],
+    "reputation": 78,
+    "trophies": []
+  },
+  {
+    "id": "coach-archie",
+    "name": "Archie",
+    "region": "Sunward",
+    "age": 33,
+    "preferredRole": "head",
+    "teamId": "lcp-t0-gam-esports",
+    "attrs": {
+      "tactics": 15,
+      "drafting": 14,
+      "management": 17,
+      "development": 15,
+      "analytics": 13,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "early",
+      "draft": "comfort",
+      "cards": { "tags": ["fight", "early"], "risk": "gambler" },
+      "mental": "motivator"
+    },
+    "traits": ["Culture Builder", "Playoff Closer"],
+    "reputation": 75,
+    "trophies": ["VCS 2023", "VCS 2024"]
+  },
+  {
+    "id": "coach-corgi",
+    "name": "CorGi",
+    "region": "Sunward",
+    "age": 31,
+    "preferredRole": "head",
+    "teamId": "lcp-t0-deep-cross-gaming",
+    "attrs": {
+      "tactics": 14,
+      "drafting": 14,
+      "management": 13,
+      "development": 13,
+      "analytics": 14,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "scale"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Draft Architect"],
+    "reputation": 65,
+    "trophies": []
+  },
+  {
+    "id": "coach-chu",
+    "name": "Chu",
+    "region": "Sunward",
+    "age": 29,
+    "preferredRole": "head",
+    "teamId": "lcp-t0-ground-zero-gaming",
+    "attrs": {
+      "tactics": 12,
+      "drafting": 12,
+      "management": 13,
+      "development": 15,
+      "analytics": 12,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "scale",
+      "draft": "comfort",
+      "cards": { "tags": ["scale", "comeback"], "risk": "balanced" },
+      "mental": "players"
+    },
+    "traits": ["Youth Whisperer"],
+    "reputation": 61,
+    "trophies": []
+  },
+  {
+    "id": "coach-kazu",
+    "name": "Kazu",
+    "region": "Sunward",
+    "age": 34,
+    "preferredRole": "head",
+    "teamId": "lcp-t0-detonation-focusme",
+    "attrs": {
+      "tactics": 14,
+      "drafting": 14,
+      "management": 15,
+      "development": 14,
+      "analytics": 14,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "comeback"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Culture Builder"],
+    "reputation": 68,
+    "trophies": ["LJL 2021", "LJL 2022", "LJL 2023"]
+  },
+  {
+    "id": "coach-vical",
+    "name": "VicaL",
+    "region": "Sunward",
+    "age": 32,
+    "preferredRole": "head",
+    "teamId": "lcp-t0-fukuoka-softbank-hawks-gaming",
+    "attrs": {
+      "tactics": 13,
+      "drafting": 13,
+      "management": 13,
+      "development": 15,
+      "analytics": 13,
+      "discipline": 14
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "counter",
+      "cards": { "tags": ["fight", "objective"], "risk": "balanced" },
+      "mental": "motivator"
+    },
+    "traits": ["Youth Whisperer"],
+    "reputation": 64,
+    "trophies": []
+  },
+  {
+    "id": "coach-pep-guardiola",
+    "name": "Pep Guardiola",
+    "region": "Westmark",
+    "age": 55,
+    "preferredRole": "head",
+    "teamId": null,
+    "attrs": {
+      "tactics": 20,
+      "drafting": 19,
+      "management": 17,
+      "development": 17,
+      "analytics": 18,
+      "discipline": 18
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "early"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Meta Pioneer", "Draft Architect"],
+    "reputation": 98,
+    "trophies": []
+  },
+  {
+    "id": "coach-jose-mourinho",
+    "name": "Jose Mourinho",
+    "region": "Westmark",
+    "age": 63,
+    "preferredRole": "head",
+    "teamId": null,
+    "attrs": {
+      "tactics": 19,
+      "drafting": 18,
+      "management": 16,
+      "development": 12,
+      "analytics": 15,
+      "discipline": 19
+    },
+    "style": {
+      "plan": "scale",
+      "draft": "counter",
+      "cards": { "tags": ["comeback", "objective"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Playoff Closer"],
+    "reputation": 94,
+    "trophies": []
+  },
+  {
+    "id": "coach-carlo-ancelotti",
+    "name": "Carlo Ancelotti",
+    "region": "Westmark",
+    "age": 67,
+    "preferredRole": "performance",
+    "teamId": null,
+    "attrs": {
+      "tactics": 17,
+      "drafting": 16,
+      "management": 20,
+      "development": 15,
+      "analytics": 13,
+      "discipline": 17
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "comfort",
+      "cards": { "tags": ["comeback", "fight"], "risk": "balanced" },
+      "mental": "players"
+    },
+    "traits": ["Culture Builder", "Playoff Closer"],
+    "reputation": 96,
+    "trophies": []
+  },
+  {
+    "id": "coach-jurgen-klopp",
+    "name": "Jurgen Klopp",
+    "region": "Westmark",
+    "age": 59,
+    "preferredRole": "head",
+    "teamId": null,
+    "attrs": {
+      "tactics": 18,
+      "drafting": 15,
+      "management": 19,
+      "development": 18,
+      "analytics": 15,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "early",
+      "draft": "comfort",
+      "cards": { "tags": ["early", "fight"], "risk": "gambler" },
+      "mental": "motivator"
+    },
+    "traits": ["Culture Builder", "Youth Whisperer"],
+    "reputation": 95,
+    "trophies": []
+  },
+  {
+    "id": "coach-alex-ferguson",
+    "name": "Alex Ferguson",
+    "region": "Westmark",
+    "age": 84,
+    "preferredRole": "head",
+    "teamId": null,
+    "attrs": {
+      "tactics": 18,
+      "drafting": 16,
+      "management": 20,
+      "development": 19,
+      "analytics": 14,
+      "discipline": 20
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "comfort",
+      "cards": { "tags": ["comeback", "early"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Culture Builder", "Playoff Closer"],
+    "reputation": 99,
+    "trophies": []
+  },
+  {
+    "id": "coach-xabi-alonso",
+    "name": "Xabi Alonso",
+    "region": "Westmark",
+    "age": 44,
+    "preferredRole": "strategy",
+    "teamId": null,
+    "attrs": {
+      "tactics": 18,
+      "drafting": 18,
+      "management": 16,
+      "development": 16,
+      "analytics": 17,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "split",
+      "draft": "counter",
+      "cards": { "tags": ["objective", "comeback"], "risk": "balanced" },
+      "mental": "players"
+    },
+    "traits": ["Meta Pioneer", "Draft Architect"],
+    "reputation": 88,
+    "trophies": []
+  },
+  {
+    "id": "coach-zinedine-zidane",
+    "name": "Zinedine Zidane",
+    "region": "Westmark",
+    "age": 54,
+    "preferredRole": "performance",
+    "teamId": null,
+    "attrs": {
+      "tactics": 16,
+      "drafting": 15,
+      "management": 19,
+      "development": 14,
+      "analytics": 12,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "comfort",
+      "cards": { "tags": ["comeback", "fight"], "risk": "balanced" },
+      "mental": "players"
+    },
+    "traits": ["Playoff Closer"],
+    "reputation": 92,
+    "trophies": []
+  },
+  {
+    "id": "coach-diego-simeone",
+    "name": "Diego Simeone",
+    "region": "Frontier",
+    "age": 56,
+    "preferredRole": "performance",
+    "teamId": null,
+    "attrs": {
+      "tactics": 18,
+      "drafting": 15,
+      "management": 18,
+      "development": 15,
+      "analytics": 14,
+      "discipline": 20
+    },
+    "style": {
+      "plan": "scale",
+      "draft": "counter",
+      "cards": { "tags": ["comeback", "fight"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Culture Builder"],
+    "reputation": 90,
+    "trophies": []
+  },
+  {
+    "id": "coach-phil-jackson",
+    "name": "Phil Jackson",
+    "region": "Frontier",
+    "age": 80,
+    "preferredRole": "performance",
+    "teamId": null,
+    "attrs": {
+      "tactics": 18,
+      "drafting": 16,
+      "management": 20,
+      "development": 16,
+      "analytics": 13,
+      "discipline": 19
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "comfort",
+      "cards": { "tags": ["comeback", "scale"], "risk": "safe" },
+      "mental": "players"
+    },
+    "traits": ["Culture Builder", "Playoff Closer"],
+    "reputation": 98,
+    "trophies": []
+  },
+  {
+    "id": "coach-gregg-popovich",
+    "name": "Gregg Popovich",
+    "region": "Frontier",
+    "age": 77,
+    "preferredRole": "development",
+    "teamId": null,
+    "attrs": {
+      "tactics": 19,
+      "drafting": 17,
+      "management": 19,
+      "development": 20,
+      "analytics": 16,
+      "discipline": 19
+    },
+    "style": {
+      "plan": "standard",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "scale"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Culture Builder", "Youth Whisperer"],
+    "reputation": 97,
+    "trophies": []
+  },
+  {
+    "id": "coach-erik-spoelstra",
+    "name": "Erik Spoelstra",
+    "region": "Sunward",
+    "age": 55,
+    "preferredRole": "analyst",
+    "teamId": null,
+    "attrs": {
+      "tactics": 19,
+      "drafting": 17,
+      "management": 17,
+      "development": 18,
+      "analytics": 19,
+      "discipline": 19
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "counter",
+      "cards": { "tags": ["comeback", "objective"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Draft Architect", "Youth Whisperer"],
+    "reputation": 93,
+    "trophies": []
+  },
+  {
+    "id": "coach-steve-kerr",
+    "name": "Steve Kerr",
+    "region": "Frontier",
+    "age": 60,
+    "preferredRole": "head",
+    "teamId": null,
+    "attrs": {
+      "tactics": 18,
+      "drafting": 17,
+      "management": 18,
+      "development": 16,
+      "analytics": 16,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "split",
+      "draft": "meta",
+      "cards": { "tags": ["fight", "early"], "risk": "balanced" },
+      "mental": "players"
+    },
+    "traits": ["Meta Pioneer", "Culture Builder"],
+    "reputation": 92,
+    "trophies": []
+  },
+  {
+    "id": "coach-bill-belichick",
+    "name": "Bill Belichick",
+    "region": "Frontier",
+    "age": 74,
+    "preferredRole": "strategy",
+    "teamId": null,
+    "attrs": {
+      "tactics": 20,
+      "drafting": 19,
+      "management": 16,
+      "development": 16,
+      "analytics": 18,
+      "discipline": 20
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "counter",
+      "cards": { "tags": ["objective", "comeback"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Draft Architect", "Playoff Closer"],
+    "reputation": 97,
+    "trophies": []
+  },
+  {
+    "id": "coach-andy-reid",
+    "name": "Andy Reid",
+    "region": "Frontier",
+    "age": 68,
+    "preferredRole": "strategy",
+    "teamId": null,
+    "attrs": {
+      "tactics": 19,
+      "drafting": 19,
+      "management": 18,
+      "development": 17,
+      "analytics": 16,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "split",
+      "draft": "wildcard",
+      "cards": { "tags": ["early", "fight"], "risk": "gambler" },
+      "mental": "players"
+    },
+    "traits": ["Meta Pioneer", "Playoff Closer"],
+    "reputation": 95,
+    "trophies": []
+  },
+  {
+    "id": "coach-pat-riley",
+    "name": "Pat Riley",
+    "region": "Frontier",
+    "age": 81,
+    "preferredRole": "performance",
+    "teamId": null,
+    "attrs": {
+      "tactics": 17,
+      "drafting": 16,
+      "management": 19,
+      "development": 15,
+      "analytics": 14,
+      "discipline": 20
+    },
+    "style": {
+      "plan": "early",
+      "draft": "meta",
+      "cards": { "tags": ["fight", "early"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Culture Builder"],
+    "reputation": 94,
+    "trophies": []
+  },
+  {
+    "id": "coach-ceb",
+    "name": "Ceb",
+    "region": "Jade Delta",
+    "age": 34,
+    "preferredRole": "performance",
+    "teamId": null,
+    "attrs": {
+      "tactics": 17,
+      "drafting": 18,
+      "management": 19,
+      "development": 16,
+      "analytics": 15,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "split",
+      "draft": "wildcard",
+      "cards": { "tags": ["comeback", "fight"], "risk": "gambler" },
+      "mental": "motivator"
+    },
+    "traits": ["Playoff Closer", "Culture Builder"],
+    "reputation": 91,
+    "trophies": []
+  },
+  {
+    "id": "coach-puppey",
+    "name": "Puppey",
+    "region": "Eastern Crown",
+    "age": 36,
+    "preferredRole": "strategy",
+    "teamId": null,
+    "attrs": {
+      "tactics": 19,
+      "drafting": 20,
+      "management": 16,
+      "development": 16,
+      "analytics": 17,
+      "discipline": 18
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "counter",
+      "cards": { "tags": ["objective", "early"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Draft Architect", "Meta Pioneer"],
+    "reputation": 92,
+    "trophies": []
+  },
+  {
+    "id": "coach-kuroky",
+    "name": "KuroKy",
+    "region": "Jade Delta",
+    "age": 33,
+    "preferredRole": "development",
+    "teamId": null,
+    "attrs": {
+      "tactics": 17,
+      "drafting": 17,
+      "management": 17,
+      "development": 17,
+      "analytics": 15,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "scale",
+      "draft": "comfort",
+      "cards": { "tags": ["scale", "comeback"], "risk": "safe" },
+      "mental": "players"
+    },
+    "traits": ["Culture Builder"],
+    "reputation": 87,
+    "trophies": []
+  },
+  {
+    "id": "coach-zonic",
+    "name": "zonic",
+    "region": "Westmark",
+    "age": 40,
+    "preferredRole": "head",
+    "teamId": null,
+    "attrs": {
+      "tactics": 19,
+      "drafting": 17,
+      "management": 19,
+      "development": 16,
+      "analytics": 17,
+      "discipline": 19
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "meta",
+      "cards": { "tags": ["objective", "early"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Playoff Closer", "Culture Builder"],
+    "reputation": 94,
+    "trophies": []
+  },
+  {
+    "id": "coach-b1ad3",
+    "name": "B1ad3",
+    "region": "Westmark",
+    "age": 39,
+    "preferredRole": "analyst",
+    "teamId": null,
+    "attrs": {
+      "tactics": 20,
+      "drafting": 18,
+      "management": 15,
+      "development": 18,
+      "analytics": 20,
+      "discipline": 18
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "counter",
+      "cards": { "tags": ["objective", "scale"], "risk": "safe" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Meta Pioneer", "Youth Whisperer"],
+    "reputation": 93,
+    "trophies": []
+  },
+  {
+    "id": "coach-karrigan",
+    "name": "karrigan",
+    "region": "Westmark",
+    "age": 36,
+    "preferredRole": "head",
+    "teamId": null,
+    "attrs": {
+      "tactics": 18,
+      "drafting": 17,
+      "management": 18,
+      "development": 17,
+      "analytics": 15,
+      "discipline": 15
+    },
+    "style": {
+      "plan": "early",
+      "draft": "wildcard",
+      "cards": { "tags": ["comeback", "fight"], "risk": "gambler" },
+      "mental": "motivator"
+    },
+    "traits": ["Playoff Closer", "Culture Builder"],
+    "reputation": 90,
+    "trophies": []
+  },
+  {
+    "id": "coach-mini",
+    "name": "mini",
+    "region": "Sunward",
+    "age": 36,
+    "preferredRole": "analyst",
+    "teamId": null,
+    "attrs": {
+      "tactics": 19,
+      "drafting": 18,
+      "management": 15,
+      "development": 16,
+      "analytics": 19,
+      "discipline": 16
+    },
+    "style": {
+      "plan": "objective",
+      "draft": "counter",
+      "cards": { "tags": ["objective", "comeback"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Draft Architect"],
+    "reputation": 86,
+    "trophies": []
+  },
+  {
+    "id": "coach-potter",
+    "name": "Potter",
+    "region": "Sunward",
+    "age": 39,
+    "preferredRole": "development",
+    "teamId": null,
+    "attrs": {
+      "tactics": 18,
+      "drafting": 17,
+      "management": 18,
+      "development": 19,
+      "analytics": 16,
+      "discipline": 17
+    },
+    "style": {
+      "plan": "early",
+      "draft": "wildcard",
+      "cards": { "tags": ["fight", "comeback"], "risk": "gambler" },
+      "mental": "motivator"
+    },
+    "traits": ["Youth Whisperer", "Playoff Closer"],
+    "reputation": 88,
+    "trophies": []
+  },
+  {
+    "id": "coach-crusty",
+    "name": "Crusty",
+    "region": "Eastern Crown",
+    "age": 37,
+    "preferredRole": "development",
+    "teamId": null,
+    "attrs": {
+      "tactics": 18,
+      "drafting": 17,
+      "management": 17,
+      "development": 20,
+      "analytics": 16,
+      "discipline": 18
+    },
+    "style": {
+      "plan": "early",
+      "draft": "meta",
+      "cards": { "tags": ["fight", "early"], "risk": "balanced" },
+      "mental": "disciplinarian"
+    },
+    "traits": ["Youth Whisperer", "SoloQ Scout"],
+    "reputation": 91,
+    "trophies": []
+  },
+  {
+    "id": "coach-artosis",
+    "name": "Artosis",
+    "region": "Eastern Crown",
+    "age": 43,
+    "preferredRole": "analyst",
+    "teamId": null,
+    "attrs": {
+      "tactics": 17,
+      "drafting": 17,
+      "management": 12,
+      "development": 14,
+      "analytics": 19,
+      "discipline": 13
+    },
+    "style": {
+      "plan": "scale",
+      "draft": "counter",
+      "cards": { "tags": ["scale", "objective"], "risk": "balanced" },
+      "mental": "players"
+    },
+    "traits": ["Meta Pioneer"],
+    "reputation": 83,
+    "trophies": []
+  }
+]

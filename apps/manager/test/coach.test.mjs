@@ -179,7 +179,7 @@ assert.equal(scoutReport(W, headless).coach, null);
   loss(A1);
   assert.notEqual(A1.staff.head.id, old1); assert.equal(planKeyOf(A1.plan), A1.staff.head.style.plan);
   assert.equal(A1.seriesLossStreak, 0); assert.equal(A1.coachSince, day()); assert.ok(news0() > n0);
-  assert.equal(W.staffPool.list.length, poolLen); assert.equal(staffMarket(W).map(c => c.id).join(), pool0);
+  assert.equal(W.staffPool.list.length, poolLen); assert.equal(W.coaches[old1].teamId, null); assert.ok(staffMarket(W).some(c => c.id === old1));
   // one sacking per club per season
   A1.coachSince = day() - 200; A1.seriesLossStreak = 6; const again = A1.staff.head.id; sackCheck(W, A1, 'streak'); assert.equal(A1.staff.head.id, again);
   // hired under 26 weeks ago: unchanged

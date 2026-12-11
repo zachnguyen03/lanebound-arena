@@ -2,7 +2,7 @@
 import { PLAN_PRESETS, clonePlan, clamp } from './data.js';
 import { scoutDays } from './club.js';
 import { aiChoice } from './draft.js';
-import { makeStaff, STAFF_ROLES } from './world.js';
+import { makeStaff, STAFF_ROLES, roleRating, coachAttr, ensureCoach } from './world.js';
 import { newsCoach } from './news.js';
 
 export const PLAN_KEYS = ['standard', 'early', 'scale', 'split', 'objective'];
@@ -36,30 +36,55 @@ export const headOf = t => t.staff?.head ?? null;
 const DRAFT_DELTAS = { comfort: { comfort: 1.5, meta: 0.5 }, meta: { meta: 2.5 }, counter: { counter: 1 }, wildcard: { noise: 4 } };
 /** Draft-noise multiplier a strategy coach of this rating applies. */
 export const strategyNoise = r => 1.5 - styleScale(r);
-/** A club's AI draft weights: the head coach's draft style scaled by rating; sharper staff drafts with less noise and stronger opponent-form reads. */
+/** A club's AI draft weights: the head coach's draft style scaled by drafting attribute; sharper staff drafts with less noise and stronger opponent-form reads. */
 export function draftWeights(t) {
   const head = headOf(t), strat = t.staff?.strategy;
-  const bestCoach = Math.max(head?.rating ?? 6, strat?.rating ?? 0);
+  const hDraft = head ? coachAttr(head, 'drafting') : 6;
+  const sDraft = strat ? coachAttr(strat, 'drafting') : 0;
+  const bestCoach = Math.max(hDraft, sDraft);
   // Weak coaches barely scout opponent form; good/elite coaches heavily weight hot-form target bans.
   const form = Math.max(0, (styleScale(bestCoach) - 0.35) / 0.65);
   const w = { comfort: 1, meta: 1, counter: 0, noise: 1, form };
-  const k = styleScale(head?.rating ?? 6);
+  const k = styleScale(hDraft);
   for (const [key, v] of Object.entries(DRAFT_DELTAS[head?.style?.draft] ?? {})) w[key] += v * k;
-  w.noise *= strategyNoise(strat?.rating ?? head?.rating ?? 6);
-  // P12: right after a patch, sharp staff cut through the meta noise faster (patchFocus weeks).
-  if ((t.patchFocus ?? 0) > 0) w.noise *= 1 - 0.2 * k;
+  w.noise *= strategyNoise(strat ? sDraft : hDraft);
+  if (head?.traits?.includes('Draft Architect') || strat?.traits?.includes('Draft Architect')) w.noise *= 0.9;
+  // P12: right after a patch, sharp staff cut through the meta noise faster (patchFocus weeks); Meta Pioneer cuts even further.
+  if ((t.patchFocus ?? 0) > 0) {
+    const pioneer = head?.traits?.includes('Meta Pioneer') || strat?.traits?.includes('Meta Pioneer');
+    w.noise *= 1 - (pioneer ? 0.35 : 0.2) * k;
+  }
   return w;
 }
 
 /** Morale rules from the head coach's mental style: series swing multipliers, morale [lo, hi], demand-talk bonus, weekly drift after a series loss, promise grace weeks. */
 export function moraleRules(t) {
-  const head = headOf(t), k = styleScale(head?.rating ?? 6), r = { win: 1, loss: 1, lo: 20, hi: 100, demand: 0, drift: 0, grace: 0 };
+  const head = headOf(t), perf = t.staff?.performance;
+  const mgmt = head ? coachAttr(head, 'management') : (perf ? coachAttr(perf, 'management') : 6);
+  const k = styleScale(mgmt), r = { win: 1, loss: 1, lo: 20, hi: 100, demand: 0, drift: 0, grace: 0 };
   switch (head?.style?.mental) {
     case 'motivator': r.loss = 1 - 0.5 * k; r.drift = 2 * k; break;
     case 'disciplinarian': r.win = r.loss = 1 + 0.5 * k; r.demand = 3 * k; break;
     case 'players': r.win = r.loss = 1 - 0.4 * k; r.lo = 45; r.hi = 85; r.grace = 1; break;
   }
   return r;
+}
+
+/** Injury/burnout risk multiplier from Performance Coach & Head Coach discipline (1.0 down to 0.72 at discipline 20). */
+export function coachInjuryMult(t) {
+  const perf = t?.staff?.performance, head = headOf(t);
+  const disc = Math.max(perf ? coachAttr(perf, 'discipline') : 0, head ? coachAttr(head, 'discipline') * 0.85 : 0);
+  if (disc < 14) return 1;
+  return +(1 - ((disc - 13) / 7) * 0.28).toFixed(3);
+}
+
+/** Mental-health break risk multiplier from Head Coach & Performance Coach management (1.0 down to 0.72 at management 20). */
+export function coachMentalMult(t) {
+  const perf = t?.staff?.performance, head = headOf(t);
+  const mgmt = Math.max(head ? coachAttr(head, 'management') : 0, perf ? coachAttr(perf, 'management') : 0);
+  const cb = (head?.traits?.includes('Culture Builder') || perf?.traits?.includes('Culture Builder')) ? 0.9 : 1;
+  if (mgmt < 14) return cb;
+  return +((1 - ((mgmt - 13) / 7) * 0.28) * cb).toFixed(3);
 }
 
 /** A fixed 10-session AI training week per plan (Mon AM .. Fri PM), fitted to the plan; each has one rest. */
@@ -72,35 +97,47 @@ export const AI_WEEKS = {
 };
 
 export const SHARP = { teamfight: ['dmg', 0.002], aim: ['dmg', 0.001], mechanics: ['dmg', 0.001], aggression: ['ms', 0.015], macro: ['cap', 0.03], vod: ['taken', -0.003] };
-/** Match bonuses from the last 10 training sessions: each drill counts up to 3 times. */
+/** Match bonuses from the last 10 training sessions: each drill counts up to 3 times. Performance coach discipline boosts sharpness efficiency. */
 export function sharpness(t) {
   const s = { dmg: 0, ms: 0, cap: 0, taken: 0 }, n = {};
+  const perf = t?.staff?.performance;
+  const disc = perf ? coachAttr(perf, 'discipline') : 0;
+  const eff = disc >= 13 ? 1 + (disc - 12) * 0.015 : 1; // up to +12% at discipline 20
   for (const d of t.training?.log ?? []) {
     const e = SHARP[d];
-    if (e && (n[d] = (n[d] ?? 0) + 1) <= 3) s[e[0]] = +(s[e[0]] + e[1]).toFixed(4);
+    if (e && (n[d] = (n[d] ?? 0) + 1) <= 3) s[e[0]] = +(s[e[0]] + e[1] * eff).toFixed(4);
   }
   return s;
 }
 
-/** Player growth multiplier of a development coach (missing coach counts as rating 6). */
-export const devFactor = r => 1 + ((r ?? 6) - 10) / 20;
+/** Player growth multiplier of a development coach (accepts rating number, coach object, or team; missing coach counts as rating 6). */
+export function devFactor(tOrRating, player = null) {
+  if (typeof tOrRating === 'number' || tOrRating == null) return 1 + ((tOrRating ?? 6) - 10) / 20;
+  const c = 'staff' in tOrRating ? tOrRating.staff?.development : tOrRating;
+  const devVal = c ? coachAttr(c, 'development') : 6;
+  let f = 1 + (devVal - 10) / 20;
+  if (c?.traits?.includes('Youth Whisperer') && player && (player.age ?? 99) <= 19) f *= 1.15;
+  return +f.toFixed(4);
+}
 export const FIT_DMG = 0.017;
 /** Win-chance gain (fraction) per +1.0 of each stat for the fast engine; measured on the full engine by test/coach-fit.mjs (see the design spec). */
 export const PASSIVE_STATS = { dmg: 2.276, ms: 0.185, cap: 0.082, taken: -2.424 };
-/** Does the plan match the head coach's favourite? Fit gives a team damage bonus scaled by the coach's rating. */
-export function coachFit(t, plan = t.plan) {
+/** Does the plan match the head coach's favourite? Fit gives a team damage bonus scaled by the coach's tactics (boosted by Playoff Closer in playoffs/intl). */
+export function coachFit(t, plan = t.plan, { playoffs = false } = {}) {
   const head = headOf(t);
   if (!head) return { fit: false, want: null, dmg: 0 };
   const fit = planKeyOf(plan) === head.style.plan;
-  return { fit, want: head.style.plan, dmg: fit ? +(FIT_DMG * styleScale(head.rating)).toFixed(4) : 0 };
+  const tactics = coachAttr(head, 'tactics');
+  const closer = playoffs && head.traits?.includes('Playoff Closer') ? 1.35 : 1;
+  return { fit, want: head.style.plan, dmg: fit ? +(FIT_DMG * styleScale(tactics) * closer).toFixed(4) : 0 };
 }
 /** Always-on match cards (upfront team stats for the whole game; never loaded, rested, revealed or fired as events). */
-export function passiveCards(t, plan = t.plan) {
+export function passiveCards(t, plan = t.plan, opts = {}) {
   const mk = (id, stats) => {
     const upfront = Object.entries(stats).filter(([, v]) => v).map(([stat, v]) => ({ stat, v, target: 'team' }));
     return upfront.length ? [{ id, owner: 'mid', trigger: { on: 'time', t: 1e9 }, effects: [], upfront, passive: true, rarity: 'common', pid: null }] : [];
   };
-  return [...mk('passive:fit', { dmg: coachFit(t, plan).dmg }), ...mk('passive:training', sharpness(t))];
+  return [...mk('passive:fit', { dmg: coachFit(t, plan, opts).dmg }), ...mk('passive:training', sharpness(t))];
 }
 
 /** v7 -> v8: give every coach a style and point AI plans at their head coach's style. The user's plan is untouched. */
@@ -113,10 +150,11 @@ export function migrateV7(W) {
 
 /** Hint prefs: the club's meta, neutral draft weights and only the strategy coach's noise (not the head coach's draft style). */
 const hintPrefs = (prefs, rating) => ({ meta: prefs.meta, w: { comfort: 1, meta: 1, counter: 0, noise: strategyNoise(rating) } });
-// Strategy coach hint: the best aiChoice with probability styleScale(rating), else the second best (best treated as banned).
-// rating undefined (no strategy coach) -> null. seed makes the roll stable across re-renders.
-export function strategyHint(d, side, mine, theirs, prefs, rating, seed = d.i) {
-  if (rating == null) return null;
+// Strategy coach hint: the best aiChoice with probability styleScale(drafting), else the second best (best treated as banned).
+// ratingOrCoach undefined (no strategy coach) -> null. seed makes the roll stable across re-renders.
+export function strategyHint(d, side, mine, theirs, prefs, ratingOrCoach, seed = d.i) {
+  if (ratingOrCoach == null) return null;
+  const rating = typeof ratingOrCoach === 'object' ? coachAttr(ratingOrCoach, 'drafting') : ratingOrCoach;
   prefs = hintPrefs(prefs, rating);
   const steady = () => 0.5, best = aiChoice(d, side, mine, theirs, steady, prefs);
   const roll = (Math.imul(seed + 1, 2654435761) >>> 0) / 2 ** 32;
@@ -138,26 +176,52 @@ export function sharpLine(t) {
   const s = sharpness(t), p = (v, n) => v ? `${bonusPct(v)} ${n}` : null;
   return [p(s.dmg, 'damage'), p(s.cap, 'capture'), p(s.taken, 'damage taken'), p(s.ms, 'move speed')].filter(Boolean).join(' · ') || 'none yet';
 }
-/** The four staff roles with the numbers each one's rating produces. */
+/** The five staff roles with the numbers each one's attributes produce. */
 export function staffLines(W, t) {
   const m = moraleRules(t);
   return Object.entries(STAFF_ROLES).map(([k, role]) => {
     const c = t.staff?.[k];
     if (!c) return { role, name: null, text: k === 'development' ? `No development coach: growth ${bonusPct(devFactor(undefined) - 1)}` : `No ${role.toLowerCase()}` };
-    const pf = bonusPct(FIT_DMG * styleScale(c.rating));
+    const pf = bonusPct(FIT_DMG * styleScale(coachAttr(c, 'tactics')));
     let text;
     if (k === 'head') {
       const eff = { motivator: `morale loss after defeats ${bonusPct(m.loss - 1)}, bounce back +${+m.drift.toFixed(1)} morale a week`, disciplinarian: `morale swings ${bonusPct(m.win - 1)}, demand talks +${+m.demand.toFixed(1)}`, players: `morale swings ${bonusPct(m.win - 1)}, morale kept in ${m.lo}–${m.hi}, promises hold ${m.grace} week longer` }[c.style.mental];
       text = `${styleLine(c.style)}: ${eff}, fit ${pf} damage with ${PLAN_PRESETS[c.style.plan].name}`;
-    } else if (k === 'strategy') text = `draft noise ${bonusPct(strategyNoise(c.rating) - 1)}, pick hints (best pick ${Math.round(styleScale(c.rating) * 100)}% of the time)`;
-    else if (k === 'development') text = `growth ${bonusPct(devFactor(c.rating) - 1)}`;
-    else text = `scouting ${scoutDays(t)} days${c.rating >= 12 ? ', report shows card style' : ''}`;
+    } else if (k === 'strategy') {
+      const dr = coachAttr(c, 'drafting');
+      text = `draft noise ${bonusPct(strategyNoise(dr) - 1)}, pick hints (best pick ${Math.round(styleScale(dr) * 100)}% of the time)`;
+    } else if (k === 'development') {
+      text = `growth ${bonusPct(devFactor(c) - 1)}`;
+    } else if (k === 'analyst') {
+      const an = coachAttr(c, 'analytics');
+      text = `scouting ${scoutDays(t)} days${an >= 12 ? ', report shows card style' : ''}${an >= 15 ? ' + comfort picks' : ''}`;
+    } else {
+      const disc = coachAttr(c, 'discipline');
+      const inj = coachInjuryMult(t);
+      const ment = coachMentalMult(t);
+      const sharp = disc >= 13 ? Math.round((disc - 12) * 1.5) : 0;
+      text = `injury/burnout risk ${bonusPct(inj - 1)}, mental break risk ${bonusPct(ment - 1)}${sharp ? `, sharpness +${sharp}%` : ''}`;
+    }
     return { role, name: c.name, rating: c.rating, text };
   });
 }
 
-// ---------------- AI coach market ----------------
+// ---------------- AI coach market & lifecycle ----------------
 const dayKey = W => W.year * 400 + W.day, SACK_GRACE = 182, SACK_STREAK = 6;
+
+/** Record a closed coaching spell on coach `c`'s career history. */
+export function recordCoachSpell(c, t, fromYear, toYear, how) {
+  if (!c || !t) return;
+  (c.history ??= []).push({
+    teamId: t.id,
+    teamName: t.name,
+    role: c.role ?? 'head',
+    from: fromYear ?? toYear,
+    to: toYear,
+    how,
+  });
+}
+
 /** AI clubs only. reason 'streak': 6 straight league series losses; 'table': top-tier club finished in the bottom two. Skipped within 26 weeks of a hire; at most one sacking per club per season. */
 export function sackCheck(W, t, reason) {
   if (t.id === W.userTeamId || !headOf(t)) return;
@@ -165,9 +229,106 @@ export function sackCheck(W, t, reason) {
   if (t.coachSince != null && dayKey(W) - t.coachSince < SACK_GRACE) return; // missing coachSince: hired long ago
   if (reason === 'streak' ? (t.seriesLossStreak ?? 0) >= SACK_STREAK : reason === 'table' && t.tier === 0) replaceCoach(W, t, reason);
 }
-/** Replace an AI club's head coach with a fresh hire (never drawn from the user's staff pool); the plan follows the new style. */
+/** Replace an AI club's head coach: old coach enters free-agent pool in W.coaches with closed history spell; prefers hiring a fitting free agent from W.coaches before falling back to makeStaff. */
 export function replaceCoach(W, t, reason = 'streak') {
-  const old = t.staff.head, neu = makeStaff(W, t.rep);
-  t.staff.head = neu; t.plan = clonePlan(PLAN_PRESETS[neu.style.plan]); t.seriesLossStreak = 0; t.coachSince = dayKey(W); t.lastSackYear = W.year;
+  const old = t.staff.head;
+  W.coaches ??= {};
+  if (old) {
+    ensureCoach(old, W.year);
+    recordCoachSpell(old, t, old.since ?? W.year, W.year, reason === 'expired' ? 'expired' : reason === 'poached' ? 'poached' : 'sacked');
+    old.teamId = null;
+    old.role = null;
+    W.coaches[old.id] = old;
+  }
+  const poolIds = new Set((W.staffPool?.list ?? []).map(c => c.id));
+  const candidates = Object.values(W.coaches).filter(c =>
+    c && !c.retired && !c.teamId && c.id !== old?.id && !poolIds.has(c.id) &&
+    Math.abs((c.reputation ?? c.rating * 4.5) - t.rep) <= 28
+  );
+  candidates.sort((a, b) => {
+    const score = c => roleRating(c, 'head') * 3 + (c.region === t.region ? 4 : 0) + (c.preferredRole === 'head' ? 3 : 0) - Math.abs((c.reputation ?? 50) - t.rep) * 0.1;
+    return score(b) - score(a);
+  });
+  const neu = candidates[0] ?? makeStaff(W, t.rep, { role: 'head', region: t.region });
+  ensureCoach(neu, W.year);
+  neu.teamId = t.id;
+  neu.role = 'head';
+  neu.since = W.year;
+  neu.contractEnd = W.year + 2;
+  neu.rating = roleRating(neu, 'head');
+  neu._ratingRef = neu.rating;
+  W.coaches[neu.id] = neu;
+  t.staff.head = neu;
+  t.plan = clonePlan(PLAN_PRESETS[neu.style.plan]);
+  t.seriesLossStreak = 0;
+  t.coachSince = dayKey(W);
+  t.lastSackYear = W.year;
   newsCoach(W, t, old, neu, reason);
+}
+
+/** Offseason coach aging, retirement (>=62), and contract expirations. */
+export function offseasonCoaches(W) {
+  W.coaches ??= {};
+  // Ensure all employed club staff are tracked in W.coaches.
+  for (const t of W.teams ?? []) {
+    for (const [role, c] of Object.entries(t.staff ?? {})) {
+      if (!c) continue;
+      ensureCoach(c, W.year);
+      c.teamId = t.id;
+      c.role = role;
+      W.coaches[c.id] = c;
+    }
+  }
+  const retired = [], expired = [];
+  for (const c of Object.values(W.coaches)) {
+    if (!c || c.retired) continue;
+    ensureCoach(c, W.year);
+    c.age = (c.age ?? 35) + 1;
+    const t = c.teamId ? W.teams.find(x => x.id === c.teamId) : null;
+    if (c.age >= 62) {
+      if (t) {
+        const prevRole = c.role;
+        recordCoachSpell(c, t, c.since ?? W.year, W.year, 'retired');
+        if (prevRole) t.staff[prevRole] = null;
+        if (t.id === W.userTeamId) {
+          W.inbox.unshift({ id: W.nextMsg++, year: W.year, day: W.day, title: `${c.name} retires`, body: `${STAFF_ROLES[prevRole] ?? 'Coach'} ${c.name} (age ${c.age}) has retired from coaching.`, cat: 'news', read: false, data: null });
+        } else if (prevRole === 'head') {
+          c.retired = true; c.teamId = null; c.role = null;
+          retired.push(c.id);
+          replaceCoach(W, t, 'expired');
+          continue;
+        }
+      }
+      c.retired = true;
+      c.teamId = null;
+      c.role = null;
+      retired.push(c.id);
+      continue;
+    }
+    if (t && (c.contractEnd ?? W.year + 1) < W.year + 1) {
+      const prevRole = c.role;
+      if (t.id === W.userTeamId) {
+        recordCoachSpell(c, t, c.since ?? W.year, W.year, 'expired');
+        if (prevRole) t.staff[prevRole] = null;
+        c.teamId = null;
+        c.role = null;
+        expired.push(c.id);
+        W.inbox.unshift({ id: W.nextMsg++, year: W.year, day: W.day, title: `${c.name}'s contract expired`, body: `${STAFF_ROLES[prevRole] ?? 'Coach'} ${c.name} left the club at the end of their contract and entered the free-agent market.`, cat: 'news', read: false, data: null });
+      } else if (Math.random() < 0.75) {
+        c.contractEnd = W.year + 2;
+      } else {
+        if (prevRole === 'head') {
+          replaceCoach(W, t, 'expired');
+        } else {
+          recordCoachSpell(c, t, c.since ?? W.year, W.year, 'expired');
+          if (prevRole) t.staff[prevRole] = null;
+          c.teamId = null;
+          c.role = null;
+        }
+        expired.push(c.id);
+      }
+    }
+  }
+  if (W.formerPlayerCoaches) W.formerPlayerCoaches = W.formerPlayerCoaches.filter(c => !c.retired);
+  return { retired, expired };
 }

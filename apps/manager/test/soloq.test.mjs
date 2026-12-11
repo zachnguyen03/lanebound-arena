@@ -314,7 +314,9 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   assert.deepEqual(rep.players[2].pocketPicks.map(x => x.champ), ['helvar'], 'scoutReport should include opponent starter pocketPicks');
 
   // 8c. policy === 'grind' increases wrist RSI risk vs standard/light
-  // Set starter0 to low condition and heavy drills so wristChance is clearly bounded.
+  // Set starter0 to low condition and heavy drills (neutral staff) so wristChance is clearly bounded.
+  const savedStaff = uTeam.staff;
+  uTeam.staff = {};
   uTeam.training.plan = ['mechanics', 'mechanics', 'mechanics', 'mechanics', 'vod', 'vod', 'vod', 'vod', 'rest', 'rest'];
   for (const id of uTeam.players) {
     const p = W2.players[id];
@@ -339,6 +341,7 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   healthWeekly(W2, () => 0.05);
   assert.equal(uTeam.players.some(id => W2.players[id].health?.id === 'wrist_strain'), true, 'grind policy should raise wrist RSI risk (1.35x)');
   for (const id of uTeam.players) delete W2.players[id].health;
+  uTeam.staff = savedStaff;
   setSoloqPolicy(W2, 'standard');
 
   // 8d. Signing an amateur via offerTerms clears p.amateur, removes from W.soloq.amateurs, and places in academy if age <= 20

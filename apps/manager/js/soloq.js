@@ -1,7 +1,7 @@
 // Regional Solo Queue ladders, amateur prospect pool, daily MMR matchmaking, and offseason reset.
 // Additive & lazily initialized on W.soloq (no save-version break). Pure data logic (no DOM).
 import { ROLES, ATTRS, CHAMPS, CHAMP_IDS, REGIONS, REGION_INFO, overall, clamp } from './data.js';
-import { makePlayer, team, userTeam, mail, TRAITS, rand, randInt } from './world.js';
+import { makePlayer, team, userTeam, mail, TRAITS, rand, randInt, coachAttr } from './world.js';
 import { isUnavailable, healthAttrPenalty } from './health.js';
 import { fastMatch } from './fastsim.js';
 import { story } from './news.js';
@@ -567,13 +567,22 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
   }
 
   // Occasional scout tip inbox mail for top rising amateur in user's region.
+  // Analyst with analytics >= 14 or SoloQ Scout trait lowers cooldown & widens prodigy detection.
   const uTeam = W.userTeamId ? teamMap.get(W.userTeamId) : null;
-  if (uTeam && (W.day - (sq.lastScoutTipDay ?? -999) >= 14 || W.day < (sq.lastScoutTipDay ?? 0)) && rng() < 0.15) {
+  const uAnalyst = uTeam?.staff?.analyst;
+  const analystVal = uAnalyst ? coachAttr(uAnalyst, 'analytics') : 0;
+  const hasSoloqScout = !!(uAnalyst?.traits?.includes('SoloQ Scout') || uTeam?.staff?.head?.traits?.includes('SoloQ Scout'));
+  const tipCooldown = hasSoloqScout ? 7 : analystVal >= 14 ? 10 : 14;
+  const tipChance = hasSoloqScout ? 0.28 : analystVal >= 14 ? 0.22 : 0.15;
+  const wideDetect = hasSoloqScout || analystVal >= 14;
+  if (uTeam && (W.day - (sq.lastScoutTipDay ?? -999) >= tipCooldown || W.day < (sq.lastScoutTipDay ?? 0)) && rng() < tipChance) {
     const uLadder = sq.ladders[uTeam.region] ?? {};
     const prodigy = Object.values(uLadder)
       .filter(e => {
         const p = W.players[e.pid];
-        return p && p.amateur && !p.teamId && !p.retired && e.prodigy && !e.scoutTipped;
+        if (!p || !p.amateur || p.teamId || p.retired || e.scoutTipped) return false;
+        if (e.prodigy) return true;
+        return wideDetect && e.gp >= 6 && (e.lp >= 1200 || e.w / Math.max(1, e.gp) >= 0.55);
       })
       .sort((a, b) => b.lp - a.lp)[0];
     if (prodigy) {

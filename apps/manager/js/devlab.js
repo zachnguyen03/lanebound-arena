@@ -1,7 +1,7 @@
 // P11: Development Lab — targeted 6-week skill programs for young players (age <= 23)
 // trading faster attribute/mastery growth against condition fatigue and burnout risk.
 import { ATTRS, CHAMPS, CHAMP_IDS, clamp, overall } from './data.js';
-import { userTeam, allPlayers, mail, rand } from './world.js';
+import { userTeam, allPlayers, mail, rand, coachAttr } from './world.js';
 import { devFactor } from './coach.js';
 import { isUnavailable } from './health.js';
 
@@ -92,7 +92,9 @@ export function cancelDevLab(W, pid) {
 export function devLabWeekly(W, rng = Math.random) {
   for (const t of W.teams ?? []) {
     const facLvl = Math.max(t.facilities?.training ?? 1, t.facilities?.academy ?? 1);
-    const mult = (1 + 0.06 * (facLvl - 1)) * devFactor(t.staff?.development?.rating);
+    const devCoach = t.staff?.development;
+    const disc = devCoach ? coachAttr(devCoach, 'discipline') : 10;
+    const discBurnoutMult = disc >= 12 ? clamp(1 - (disc - 11) * 0.03, 0.72, 1) : 1;
     for (const p of allPlayers(W, t)) {
       if (!p.devLab) continue;
       const prog = DEV_PROGRAMS[p.devLab.id];
@@ -103,8 +105,9 @@ export function devLabWeekly(W, rng = Math.random) {
 
       // Program complete!
       const ovBefore = overall(p);
+      const mult = (1 + 0.06 * (facLvl - 1)) * devFactor(t, p);
       const profMult = 0.85 + (p.professionalism ?? 10) / 50;
-      const burnedOut = rng() < prog.burnout * (1.2 - (p.professionalism ?? 10) / 40);
+      const burnedOut = rng() < prog.burnout * (1.2 - (p.professionalism ?? 10) / 40) * discBurnoutMult;
       const scale = mult * profMult * (burnedOut ? 0.55 : 1);
       const gained = [];
 

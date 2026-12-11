@@ -27,7 +27,7 @@ const SUBS = {
   club: [['finance', 'Finance'], ['board', 'Board & Governance'], ['history', 'Club History']],
 };
 const VIEWS = {
-  home: S.home, squad: S.squad, training: S.training, tactics: S.tactics, transfers: S.transfers, soloq: S.soloqScreen, club: S.club, player: S.player, team: S.teamView, negotiate: S.negotiate,
+  home: S.home, squad: S.squad, training: S.training, tactics: S.tactics, transfers: S.transfers, soloq: S.soloqScreen, club: S.club, player: S.player, team: S.teamView, coach: S.coachView, negotiate: S.negotiate,
   competitions: C.competitions, stats: C.stats, inbox, settings,
 };
 

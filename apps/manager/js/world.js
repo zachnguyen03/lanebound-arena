@@ -4,6 +4,7 @@ import { coachStyle } from './coach.js';
 import { assignAgents } from './agents.js';
 import TEAMS_DATA from '../data/lol-2026/teams.json';
 import PLAYERS_DATA from '../data/lol-2026/players.json';
+import COACHES_DATA from '../data/lol-2026/coaches.json';
 
 export const SAVE_VERSION = 10; // v10: agent relationships (P9); v9: finance overhaul (budgets, fanbase, revenue/operating streams, loans, cash crisis); v8: head coaches have a style and AI plans follow it; v7: gamble cards replace 8 card ids; v6: real LoL 2026 clubs and players
 export const START_YEAR = 2027;
@@ -175,12 +176,123 @@ export const FACILITIES = {
   academy: { name: 'Academy', effect: 'Academy growth and better newgens', cost: lvl => 100000 * lvl, days: lvl => 20 + 10 * lvl },
   media: { name: 'Media studio', effect: 'More sponsor income', cost: lvl => 80000 * lvl, days: lvl => 15 + 8 * lvl },
 };
-export const STAFF_ROLES = { head: 'Head coach', strategy: 'Strategy coach', development: 'Development coach', analyst: 'Analyst' };
-export function makeStaff(W, level) {
-  // every generated staff gets a style (so the market can show it); only the head's is used
-  const r = clamp(Math.round(level / 5 + rand(-3, 3)), 3, 20);
+export const STAFF_ROLES = {
+  head: 'Head coach',
+  strategy: 'Strategy coach',
+  development: 'Development coach',
+  analyst: 'Analyst',
+  performance: 'Performance coach',
+};
+export const COACH_ATTRS = ['tactics', 'drafting', 'management', 'development', 'analytics', 'discipline'];
+export const COACH_ATTR_LABEL = {
+  tactics: 'Tactics',
+  drafting: 'Drafting',
+  management: 'Man-Management',
+  development: 'Development',
+  analytics: 'Analytics',
+  discipline: 'Discipline',
+};
+export const COACH_TRAITS = {
+  'Draft Architect': 'Sharpens ban/pick reads and cuts draft noise.',
+  'Youth Whisperer': 'Accelerates development of prospects aged 19 and under.',
+  'Playoff Closer': 'Boosts tactical execution and coach fit in playoffs and internationals.',
+  'Culture Builder': 'Strengthens dressing-room stability and lowers mental-break risk.',
+  'Meta Pioneer': 'Adapts faster after every patch, cutting meta noise further.',
+  'SoloQ Scout': 'Widens Solo Queue prodigy detection and shortens scout-tip cooldowns.',
+};
+export const COACH_ROLE_WEIGHTS = {
+  head:        { tactics: 0.30, management: 0.30, discipline: 0.20, drafting: 0.20 },
+  strategy:    { drafting: 0.45, tactics: 0.40, analytics: 0.15 },
+  development: { development: 0.55, discipline: 0.25, management: 0.20 },
+  analyst:     { analytics: 0.55, drafting: 0.30, tactics: 0.15 },
+  performance: { discipline: 0.55, management: 0.30, development: 0.15 },
+};
+export const coachWageFor = r => Math.round((20000 + r * 5000) * (r >= 15 ? 1.2 : 1));
+
+export function roleRating(c, role = null) {
+  if (!c) return 0;
+  const r = role ?? c.role ?? c.preferredRole ?? 'head';
+  const w = COACH_ROLE_WEIGHTS[r] ?? COACH_ROLE_WEIGHTS.head;
+  if (!c.attrs) return clamp(Math.round(c.rating ?? 6), 1, 20);
+  let sum = 0;
+  for (const [k, wt] of Object.entries(w)) sum += (c.attrs[k] ?? c.rating ?? 6) * wt;
+  return clamp(Math.round(sum), 1, 20);
+}
+
+/** Read a single coach attribute (respects direct c.rating overrides in legacy tests/saves). */
+export function coachAttr(c, attr) {
+  if (!c) return 6;
+  if (c._ratingRef != null && c.rating !== c._ratingRef) return clamp(c.rating ?? 6, 1, 20);
+  return clamp(c.attrs?.[attr] ?? c.rating ?? 6, 1, 20);
+}
+
+/** Lazily initialize 6 attributes and metadata on a coach (100% additive for legacy saves). */
+export function ensureCoach(c, year = START_YEAR) {
+  if (!c) return null;
+  c.style ??= coachStyle(c.id ?? c.name ?? 'c0');
+  const rng = mulberry32(hashStr(String(c.id ?? c.name ?? 'c0')));
+  const base = clamp(Math.round(c.rating ?? 10), 1, 20);
+  if (!c.attrs) {
+    const attrs = {};
+    for (const k of COACH_ATTRS) {
+      let v = base + Math.floor(rng() * 5) - 2; // -2..+2
+      if (k === 'drafting' && (c.style.draft === 'meta' || c.style.draft === 'counter')) v += 1;
+      if (k === 'management' && (c.style.mental === 'motivator' || c.style.mental === 'players')) v += 1;
+      if (k === 'discipline' && c.style.mental === 'disciplinarian') v += 2;
+      if (k === 'tactics' && (c.style.plan === 'objective' || c.style.plan === 'split')) v += 1;
+      attrs[k] = clamp(Math.round(v), 1, 20);
+    }
+    c.attrs = attrs;
+  }
+  c.preferredRole ??= c.role ?? 'head';
+  c.age ??= 28 + Math.floor(rng() * 25); // 28..52
+  c.reputation ??= clamp(Math.round(base * 4.5 + 5), 10, 99);
+  c.contractEnd ??= year + 1;
+  c.traits ??= [];
+  c.history ??= [];
+  c.trophies ??= [];
+  if (!('teamId' in c)) c.teamId = null;
+  if (!('role' in c)) c.role = null;
+  c.rating ??= roleRating(c, c.role ?? c.preferredRole);
+  c.wage ??= coachWageFor(c.rating);
+  if (c._ratingRef == null) c._ratingRef = c.rating;
+  return c;
+}
+
+export function makeStaff(W, level, opts = {}) {
+  // every generated staff gets 6 attributes, a style, and is registered in W.coaches
+  const role = opts.role ?? opts.preferredRole ?? pick(Object.keys(STAFF_ROLES));
+  const base = clamp(Math.round(level / 5 + rand(-3, 3)), 3, 20);
+  const w = COACH_ROLE_WEIGHTS[role] ?? COACH_ROLE_WEIGHTS.head;
+  const attrs = {};
+  for (const k of COACH_ATTRS) {
+    const emphasis = (w[k] ?? 0) >= 0.4 ? 2 : (w[k] ?? 0) >= 0.2 ? 1 : -1;
+    attrs[k] = clamp(Math.round(base + emphasis + rand(-2, 2)), 1, 20);
+  }
+  const r = roleRating({ attrs }, role);
   const id = `c${W.nextPid++}`;
-  return { id, name: newName(W), rating: r, wage: Math.round((20000 + r * 5000) * (r >= 15 ? 1.2 : 1)), style: coachStyle(id) };
+  const traits = opts.traits ?? (r >= 15 && Math.random() < 0.35 ? [pick(Object.keys(COACH_TRAITS))] : []);
+  const c = {
+    id,
+    name: opts.name ?? newName(W),
+    rating: r,
+    _ratingRef: r,
+    attrs,
+    wage: opts.wage ?? coachWageFor(r),
+    style: opts.style ?? coachStyle(id),
+    age: opts.age ?? randInt(28, 52),
+    region: opts.region ?? pick(REGIONS),
+    preferredRole: role,
+    traits,
+    reputation: opts.reputation ?? clamp(Math.round(r * 4.5 + rand(-5, 8)), 10, 95),
+    contractEnd: opts.contractEnd ?? (W.year + randInt(1, 2)),
+    history: [],
+    trophies: [],
+    teamId: opts.teamId ?? null,
+    role: opts.assignedRole ?? null,
+  };
+  (W.coaches ??= {})[c.id] = c;
+  return c;
 }
 
 function emptyClub(W, { id, name, tag, region, tier, color, rep }) {
@@ -192,7 +304,15 @@ function emptyClub(W, { id, name, tag, region, tier, color, rep }) {
     build: null, sponsors: [], staff: {}, fin: {}, trophies: [], history: [], season: {}, target: '', targetPlace: 6,
     training: { plan: null }, focusPoints: 15, scrims: [], agentRels: {},
   };
-  for (const k of Object.keys(STAFF_ROLES)) t.staff[k] = tier === 0 || k === 'head' ? makeStaff(W, rep) : null;
+  for (const k of Object.keys(STAFF_ROLES)) {
+    if (tier === 0 || k === 'head') {
+      const c = makeStaff(W, rep, { role: k, region, teamId: id, assignedRole: k, contractEnd: W.year + randInt(1, 2) });
+      c.since = W.year;
+      t.staff[k] = c;
+    } else {
+      t.staff[k] = null;
+    }
+  }
   t.plan = clonePlan(PLAN_PRESETS[t.staff.head.style.plan]);
   t.sponsors = [{ name: sponsorName(), weekly: sponsorBase(t), until: W.year + randInt(0, 1) }];
   W.teams.push(t);
@@ -280,11 +400,12 @@ export const sponsorBase = t => Math.round(t.rep * 185 * REGION_INFO[t.region].s
 // ---------------- World ----------------
 export function createWorld() {
   const W = {
-    v: SAVE_VERSION, year: START_YEAR, day: 0, userTeamId: null, players: {}, teams: [], freeAgents: [], names: {},
+    v: SAVE_VERSION, year: START_YEAR, day: 0, userTeamId: null, players: {}, coaches: {}, teams: [], freeAgents: [], names: {},
     nextPid: 1, comps: {}, series: {}, fixtures: {}, brackets: [], inbox: [], offers: [], scouting: {}, shortlist: [], negotiations: {}, agents: {},
     champions: [], games: [], reports: {}, nextGame: 1, nextMsg: 1, pendingUserSeries: null, rollover: null, news: [],
   };
   for (const row of PLAYERS_DATA) W.names[row.ign] = 1;
+  for (const row of COACHES_DATA) W.names[row.name] = 1;
 
   const byTeam = new Map();
   for (const row of PLAYERS_DATA) {
@@ -303,6 +424,41 @@ export function createWorld() {
         makeRealClub(W, td, byTeam.get(td.id) || [], colorIdx++, used);
       }
     }
+  }
+  // Seed real Tier-0 Head Coaches and real/cross-sport free agents from coaches.json into W.coaches.
+  const teamMap = new Map(W.teams.map(t => [t.id, t]));
+  for (const row of COACHES_DATA) {
+    const pref = row.preferredRole ?? 'head';
+    const assignedRole = row.teamId ? 'head' : null;
+    const rating = roleRating({ attrs: row.attrs }, assignedRole ?? pref);
+    const c = {
+      id: row.id,
+      name: row.name,
+      region: row.region,
+      age: row.age ?? 35,
+      preferredRole: pref,
+      attrs: { ...row.attrs },
+      style: row.style ? structuredClone(row.style) : coachStyle(row.id),
+      traits: [...(row.traits ?? [])],
+      reputation: row.reputation ?? clamp(Math.round(rating * 4.5 + 5), 10, 99),
+      trophies: [...(row.trophies ?? [])],
+      history: [],
+      rating,
+      _ratingRef: rating,
+      wage: coachWageFor(rating),
+      contractEnd: row.teamId ? W.year + 2 : W.year,
+      teamId: row.teamId ?? null,
+      role: assignedRole,
+      since: row.teamId ? W.year : null,
+      real: true,
+    };
+    if (row.teamId && teamMap.has(row.teamId)) {
+      const t = teamMap.get(row.teamId);
+      if (t.staff.head && W.coaches[t.staff.head.id]) delete W.coaches[t.staff.head.id];
+      t.staff.head = c;
+      t.plan = clonePlan(PLAN_PRESETS[c.style.plan]);
+    }
+    W.coaches[c.id] = c;
   }
   for (let i = 0; i < 60; i++) { const p = makePlayer(W, rand(28, 55), pick(ROLES)); W.freeAgents.push(p.id); }
   for (let i = 0; i < 30; i++) { const p = makePlayer(W, rand(26, 52), pick(ROLES), randInt(14, 17)); W.freeAgents.push(p.id); }
@@ -358,4 +514,4 @@ export const tierName = (region, tier) => {
   const named = REGION_INFO[region].tiers?.[tier];
   return named || `${REGION_INFO[region].tag} ${TIERS[tier]}`;
 };
-export { REGIONS, REGION_INFO, TIERS, TEAMS_DATA, PLAYERS_DATA };
+export { REGIONS, REGION_INFO, TIERS, TEAMS_DATA, PLAYERS_DATA, COACHES_DATA };

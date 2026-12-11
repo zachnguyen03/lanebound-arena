@@ -1,7 +1,7 @@
 // Squad, contracts, transfers, scouting, training, development, staff, facilities, sponsors and finances.
 // User actions return an error string (or null / a result object). No DOM.
 import { ROLE_WEIGHTS, ROLES, CHAMPS, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO } from './data.js';
-import { AI_WEEKS, moraleRules, planKeyOf, devFactor } from './coach.js';
+import { AI_WEEKS, moraleRules, planKeyOf, devFactor, recordCoachSpell, replaceCoach } from './coach.js';
 import { metaFit } from './meta.js';
 import { scrimWeekly } from './scrims.js';
 import { weeklyDigest } from './highlights.js';
@@ -10,7 +10,7 @@ import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, 
 import { moraleWeekly } from './morale.js';
 import {
   transferWindow, smartAskingPrice, sellerAcceptRatio, checkBiddingWar,
-  aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts, interestedClubs,
+  aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts, interestedClubs, recordTransfer,
 } from './transfers.js';
 import { patchWeekly } from './meta.js';
 import { devLabWeekly } from './devlab.js';
@@ -24,6 +24,7 @@ import { migrateSoloqPlayer } from './soloq.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
   allPlayers, autoStarters, mail, payroll, wageCap, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, FACILITIES, STAFF_ROLES, sponsorName, sponsorBase, TRAITS, fmtDate,
+  coachAttr, roleRating, ensureCoach,
 } from './world.js';
 
 // ---------------- Finances ----------------
@@ -107,7 +108,7 @@ export function develop(W, p) {
   let rate = age <= 21 ? 0.3 * gap : age <= 25 ? 0.12 * gap : age <= 28 ? 0 : -0.07 * (age - 28);
   if (rate > 0 && t) {
     rate *= 1 + 0.05 * ((academy ? t.facilities.academy : t.facilities.training) - 1);
-    rate *= devF = devFactor(t.staff.development?.rating);
+    rate *= devF = devFactor(t, p);
     rate *= 0.8 + p.professionalism / 50;
     if (p.traits.includes('Professional')) rate *= 1.15;
     if (has(p, 'lazy')) rate *= 0.85;
@@ -117,9 +118,14 @@ export function develop(W, p) {
   const plan = t ? trainingPlan(t, W) : [];
   const drillCount = {};
   for (const d of plan) for (const a of DRILLS[d].attrs) drillCount[a] = (drillCount[a] ?? 0) + 1;
+  const devCoach = t?.staff?.development;
+  const macroCoachBoost = !!(t && rate > 0 && age <= 20 && devCoach &&
+    (coachAttr(devCoach, 'development') >= 13 || devCoach.traits?.includes('Youth Whisperer')) &&
+    ((p.aim + p.execution) / 2 > (p.decision + p.teamwork) / 2 + 12));
   for (const k of ATTRS) {
     let d = rate * rand(0.3, 1.7) * (starter ? 1.2 : academy ? 1 : 0.8);
     if (rate > 0 && below) d += (drillCount[k] ?? 0) * 0.06 * Math.min(1, gap + 0.3);
+    if (macroCoachBoost && (k === 'decision' || k === 'teamwork')) d = d * 1.35 + 0.1;
     if (p.focus === k && d > -0.2) d += 0.25;
     p[k] = clamp(+(p[k] + d).toFixed(2), 8, 99);
   }
@@ -170,6 +176,7 @@ export function releasePlayer(W, pid) {
   if (p.squad === 'first' && u.players.length <= ROSTER_MIN) return `The first team needs at least ${ROSTER_MIN} players.`;
   money(W, u, -releaseCompensation(W, p), 'compensation');
   removeFromClub(W, p); W.freeAgents.push(p.id);
+  recordTransfer(W, p, u.id, null, 0, 'release');
   return null;
 }
 function join(W, t, p, { wage = wageFor(p), years = 2, squad } = {}) {
@@ -228,7 +235,7 @@ export function renew(W, pid, terms) {
 
 // ---------------- Scouting ----------------
 export const SCOUT_COST = 1000;
-export const scoutDays = t => Math.max(7, 15 - t.facilities.analytics - Math.floor((t.staff.analyst?.rating ?? 0) / 7));
+export const scoutDays = t => Math.max(7, 15 - t.facilities.analytics - Math.floor((t.staff.analyst ? coachAttr(t.staff.analyst, 'analytics') : 0) / 7));
 export function scout(W, pid) {
   const u = userTeam(W);
   if (W.scouting[pid]) return 'Already scouted or in progress.';
@@ -310,11 +317,12 @@ export function offerTerms(W, pid, terms) {
   if (!free) {
     money(W, u, -fee, 'transfers'); money(W, seller, fee, 'transfers');
     recordTransferSpend(u, fee); recordTransferSale(seller, fee);
-    if (neg.swapPid) { const sw = W.players[neg.swapPid]; removeFromClub(W, sw); join(W, seller, sw, { wage: sw.wage, years: Math.max(1, sw.contractEnd - W.year + 1) }); autoStarters(W, seller); }
+    if (neg.swapPid) { const sw = W.players[neg.swapPid]; removeFromClub(W, sw); join(W, seller, sw, { wage: sw.wage, years: Math.max(1, sw.contractEnd - W.year + 1) }); recordTransfer(W, sw, u.id, seller.id, 0, 'swap'); autoStarters(W, seller); }
     removeFromClub(W, p);
   }
   money(W, u, -(terms.bonus ?? 0), 'bonuses');
   join(W, u, p, { wage: terms.wage, years: terms.years }); addPromises(W, p, terms.promises);
+  recordTransfer(W, p, seller?.id ?? null, u.id, fee, free ? 'free' : 'transfer');
   recordAgentDeal(W, u, p.agentId, true, (terms.bonus ?? 0) / Math.max(1, terms.wage));
   delete W.negotiations[pid];
   W.shortlist = W.shortlist.filter(id => id !== pid);
@@ -359,6 +367,7 @@ export function acceptOffer(W, oid) {
   money(W, u, o.fee, 'transfers'); money(W, buyer, -o.fee, 'transfers');
   recordTransferSale(u, o.fee); recordTransferSpend(buyer, o.fee);
   removeFromClub(W, p); join(W, buyer, p, { wage: o.wage, years: o.contractEnd - W.year + 1 }); autoStarters(W, buyer);
+  recordTransfer(W, p, u.id, buyer.id, o.fee, 'transfer');
   newsTransfer(W, p, u, buyer, o.fee);
   o.status = 'accepted';
   return null;
@@ -375,23 +384,161 @@ export function expireOffers(W) {
 }
 
 // ---------------- Staff, facilities, sponsors ----------------
-export function staffMarket(W) {
-  if (!W.staffPool || W.staffPool.day !== Math.floor(W.day / 7)) W.staffPool = { day: Math.floor(W.day / 7), list: Array.from({ length: 6 }, () => makeStaff(W, randInt(25, 95))) };
-  const former = (W.formerPlayerCoaches ?? []).filter(c => (W.year - (c.joinedYear ?? W.year)) <= 2);
-  const seen = new Set(W.staffPool.list.map(c => c.id));
-  return [...former.filter(c => !seen.has(c.id)), ...W.staffPool.list];
+export function buyoutOf(W, c) {
+  if (!c) return 0;
+  const yrsLeft = Math.max(1, (c.contractEnd ?? W.year) - W.year + 1);
+  return Math.max(10000, Math.round((c.wage ?? 50000) * yrsLeft * 0.75 / 1000) * 1000);
 }
-export function hireStaff(W, role, sid) {
-  const u = userTeam(W), c = staffMarket(W).find(x => x.id === sid);
+
+export function staffMarket(W, role = null) {
+  W.coaches ??= {};
+  if (!W.staffPool || W.staffPool.day !== Math.floor(W.day / 7)) {
+    W.staffPool = { day: Math.floor(W.day / 7), list: Array.from({ length: 6 }, () => makeStaff(W, randInt(25, 95))) };
+  }
+  const seen = new Set();
+  const out = [];
+  const add = c => {
+    if (!c || c.retired || c.teamId || seen.has(c.id)) return;
+    ensureCoach(c, W.year);
+    seen.add(c.id);
+    out.push(c);
+  };
+  for (const c of Object.values(W.coaches)) add(c);
+  for (const c of (W.formerPlayerCoaches ?? [])) if ((W.year - (c.joinedYear ?? W.year)) <= 2) add(c);
+  for (const c of (W.staffPool.list ?? [])) add(c);
+  const keyRole = c => role ?? c.preferredRole ?? 'head';
+  out.sort((a, b) => roleRating(b, keyRole(b)) - roleRating(a, keyRole(a)) || (b.reputation ?? 0) - (a.reputation ?? 0));
+  return out;
+}
+
+export function employedCoaches(W, role = null) {
+  W.coaches ??= {};
+  // Ensure every club's staff is registered in W.coaches.
+  for (const t of W.teams ?? []) {
+    for (const [r, c] of Object.entries(t.staff ?? {})) {
+      if (!c) continue;
+      ensureCoach(c, W.year);
+      c.teamId = t.id;
+      c.role = r;
+      W.coaches[c.id] = c;
+    }
+  }
+  const out = [];
+  for (const c of Object.values(W.coaches)) {
+    if (!c || c.retired || !c.teamId || c.teamId === W.userTeamId) continue;
+    ensureCoach(c, W.year);
+    const club = team(W, c.teamId);
+    const fitRating = roleRating(c, role ?? c.role ?? 'head');
+    out.push({
+      ...c,
+      clubName: club?.name ?? c.teamId,
+      clubRep: club?.rep ?? 50,
+      buyout: buyoutOf(W, c),
+      fitRating,
+    });
+  }
+  out.sort((a, b) => b.fitRating - a.fitRating || (b.reputation ?? 0) - (a.reputation ?? 0));
+  return out;
+}
+
+export function poachWillingness(W, c, u, role) {
+  const curClub = c?.teamId ? team(W, c.teamId) : null;
+  const isPromotion = c.role !== 'head' && role === 'head';
+  const repDiff = (u?.rep ?? 50) - (curClub?.rep ?? 50);
+  if (isPromotion) {
+    if (repDiff >= -18) return { willing: true, reason: `${c.name} is eager to step up to Head Coach.` };
+    return { willing: false, reason: `${c.name} prefers to stay at ${curClub?.name ?? 'their club'} rather than drop too far in reputation.` };
+  }
+  if (repDiff >= -5) return { willing: true, reason: `${c.name} is open to joining ${u.name}.` };
+  return { willing: false, reason: `${c.name} won't leave ${curClub?.name ?? 'their club'} for a lower-reputation lateral move.` };
+}
+
+export function hireStaff(W, role, cid, { years = 2 } = {}) {
+  const u = userTeam(W);
+  const c = staffMarket(W, role).find(x => x.id === cid) ?? (W.coaches?.[cid] && !W.coaches[cid].teamId && !W.coaches[cid].retired ? W.coaches[cid] : null);
   if (!c) return 'Candidate not found.';
   if (u.cash < c.wage / 4) return 'Not enough cash.';
-  u.staff[role] = c; if (role === 'head') u.coachSince = W.year * 400 + W.day;
-  if (W.staffPool?.list) W.staffPool.list = W.staffPool.list.filter(x => x.id !== sid);
-  if (W.formerPlayerCoaches) W.formerPlayerCoaches = W.formerPlayerCoaches.filter(x => x.id !== sid);
-  mail(W, `${c.name} joins as ${STAFF_ROLES[role]}`, `Rating ${c.rating}/20, ${fmtMoney(c.wage)} a year.`, 'news');
+  const prev = u.staff[role];
+  if (prev && prev.id !== c.id) {
+    ensureCoach(prev, W.year);
+    recordCoachSpell(prev, u, prev.since ?? W.year, W.year, 'replaced');
+    prev.teamId = null;
+    prev.role = null;
+    (W.coaches ??= {})[prev.id] = prev;
+  }
+  ensureCoach(c, W.year);
+  c.teamId = u.id;
+  c.role = role;
+  c.contractEnd = W.year + years - 1;
+  c.since = W.year;
+  c.rating = roleRating(c, role);
+  c._ratingRef = c.rating;
+  (W.coaches ??= {})[c.id] = c;
+  u.staff[role] = c;
+  if (role === 'head') u.coachSince = W.year * 400 + W.day;
+  if (W.staffPool?.list) W.staffPool.list = W.staffPool.list.filter(x => x.id !== cid);
+  if (W.formerPlayerCoaches) W.formerPlayerCoaches = W.formerPlayerCoaches.filter(x => x.id !== cid);
+  mail(W, `${c.name} joins as ${STAFF_ROLES[role]}`, `Rating ${c.rating}/20, ${fmtMoney(c.wage)} a year until ${c.contractEnd}.`, 'news');
   return null;
 }
-export function fireStaff(W, role) { userTeam(W).staff[role] = null; }
+
+export function poachCoach(W, role, cid, { years = 2 } = {}) {
+  const u = userTeam(W);
+  const c = W.coaches?.[cid];
+  if (!u || !c || c.retired || !c.teamId || c.teamId === u.id) return { ok: false, msg: 'Coach is not available to poach.' };
+  ensureCoach(c, W.year);
+  const check = poachWillingness(W, c, u, role);
+  if (!check.willing) return { ok: false, msg: check.reason };
+  const fee = buyoutOf(W, c);
+  if (u.cash < fee) return { ok: false, msg: `Not enough cash for ${fmtMoney(fee)} buyout.` };
+  const oldClub = team(W, c.teamId);
+  const oldRole = c.role;
+  money(W, u, -fee, 'staff');
+  if (oldClub) money(W, oldClub, fee, 'staff');
+  if (oldClub) {
+    recordCoachSpell(c, oldClub, c.since ?? W.year, W.year, 'poached');
+    if (oldRole && oldClub.staff[oldRole]?.id === c.id) oldClub.staff[oldRole] = null;
+  }
+  const prev = u.staff[role];
+  if (prev && prev.id !== c.id) {
+    ensureCoach(prev, W.year);
+    recordCoachSpell(prev, u, prev.since ?? W.year, W.year, 'replaced');
+    prev.teamId = null;
+    prev.role = null;
+    W.coaches[prev.id] = prev;
+  }
+  c.teamId = u.id;
+  c.role = role;
+  c.contractEnd = W.year + years - 1;
+  c.since = W.year;
+  c.rating = roleRating(c, role);
+  c._ratingRef = c.rating;
+  u.staff[role] = c;
+  if (role === 'head') u.coachSince = W.year * 400 + W.day;
+  if (oldClub && oldRole === 'head') replaceCoach(W, oldClub, 'poached');
+  mail(W, `Poached ${c.name} as ${STAFF_ROLES[role]}`, `Paid ${fmtMoney(fee)} buyout to ${oldClub?.name ?? 'their former club'}. Signed until ${c.contractEnd}.`, 'news');
+  return { ok: true, fee, msg: `${c.name} joins as ${STAFF_ROLES[role]} (${fmtMoney(fee)} buyout).` };
+}
+
+export function renewCoach(W, role, years = 2) {
+  const u = userTeam(W), c = u?.staff?.[role];
+  if (!c) return { ok: false, msg: `No ${STAFF_ROLES[role]?.toLowerCase() ?? role} to renew.` };
+  ensureCoach(c, W.year);
+  c.contractEnd = Math.max(W.year, c.contractEnd ?? W.year) + years;
+  mail(W, `${c.name} renews`, `${STAFF_ROLES[role]} ${c.name} extended until the end of ${c.contractEnd}.`, 'news');
+  return { ok: true, contractEnd: c.contractEnd, msg: `${c.name} extended until ${c.contractEnd}.` };
+}
+
+export function fireStaff(W, role) {
+  const u = userTeam(W), c = u?.staff?.[role];
+  if (!c) return;
+  ensureCoach(c, W.year);
+  recordCoachSpell(c, u, c.since ?? W.year, W.year, 'released');
+  c.teamId = null;
+  c.role = null;
+  (W.coaches ??= {})[c.id] = c;
+  u.staff[role] = null;
+}
 export function upgradeFacility(W, key) {
   const u = userTeam(W), lvl = u.facilities[key];
   if (u.build) return 'One build at a time.';

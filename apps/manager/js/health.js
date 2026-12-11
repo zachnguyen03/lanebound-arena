@@ -2,6 +2,7 @@
 // and streaming/sponsor obligations. Additive on p.health; no breaking save changes.
 import { clamp, overall } from './data.js';
 import { team, userTeam, teamPlayers, allPlayers, autoStarters, mail, randInt } from './world.js';
+import { coachInjuryMult, coachMentalMult } from './coach.js';
 
 export const HEALTH_EVENTS = {
   wrist_strain: {
@@ -141,6 +142,8 @@ export function healthWeekly(W, rng = Math.random) {
     // Count heavy mechanics/aim drills in the current training plan.
     const plan = t.training?.plan ?? [];
     const heavyDrills = plan.filter(d => d === 'mechanics' || d === 'aim' || d === 'aggression').length;
+    const injMult = coachInjuryMult(t);
+    const mentMult = coachMentalMult(t);
 
     for (const p of roster) {
       if (p.retired || p.health) continue;
@@ -148,11 +151,11 @@ export function healthWeekly(W, rng = Math.random) {
       const morale = p.morale ?? 60;
       const profFactor = 1.15 - (p.professionalism ?? 10) / 40;
 
-      // 1. Wrist RSI (low condition + heavy mechanics drills; SoloQ policy scales user club risk)
+      // 1. Wrist RSI (low condition + heavy mechanics drills; SoloQ policy & Performance/Head coach discipline scale risk)
       const soloqMult = isUser
         ? (W.soloq?.policy === 'grind' ? 1.35 : W.soloq?.policy === 'light' ? 0.75 : 1)
         : 1;
-      const wristChance = (cond < 62 ? (0.015 + Math.max(0, heavyDrills - 2) * 0.012 + (62 - cond) * 0.0012) * profFactor : 0.002 * profFactor) * soloqMult;
+      const wristChance = (cond < 62 ? (0.015 + Math.max(0, heavyDrills - 2) * 0.012 + (62 - cond) * 0.0012) * profFactor : 0.002 * profFactor) * soloqMult * injMult;
       if (rng() < wristChance) {
         const h = applyHealthStatus(W, p, 'wrist_strain');
         if (isUser) {
@@ -161,8 +164,8 @@ export function healthWeekly(W, rng = Math.random) {
         break;
       }
 
-      // 2. Burnout (very low condition or active dev lab strain)
-      const burnoutChance = cond < 52 ? (0.03 + (52 - cond) * 0.0025 + (p.devLab ? 0.03 : 0)) * profFactor : 0;
+      // 2. Burnout (very low condition or active dev lab strain; Performance/Head coach discipline scales risk)
+      const burnoutChance = cond < 52 ? (0.03 + (52 - cond) * 0.0025 + (p.devLab ? 0.03 : 0)) * profFactor * injMult : 0;
       if (burnoutChance > 0 && rng() < burnoutChance) {
         const h = applyHealthStatus(W, p, 'burnout');
         if (isUser) {
@@ -180,8 +183,8 @@ export function healthWeekly(W, rng = Math.random) {
         break;
       }
 
-      // 4. Mental-health break request (low morale -> interactive choice for user, auto-rest for AI)
-      if (morale < 36 && rng() < 0.09) {
+      // 4. Mental-health break request (low morale -> interactive choice for user, auto-rest for AI; Head/Performance management scales risk)
+      if (morale < 36 && rng() < 0.09 * mentMult) {
         if (isUser) {
           mail(
             W,

@@ -3,9 +3,9 @@
 // and Node tests can run inline.
 import { ROLES, ATTRS, REGIONS, REGION_INFO, EVENTS, clamp } from './data.js';
 import { autoDraft, effProf } from './draft.js';
-import { draftPrefs, headOf, moraleRules, passiveCards, sackCheck } from './coach.js';
+import { draftPrefs, headOf, moraleRules, passiveCards, sackCheck, offseasonCoaches } from './coach.js';
 import {
-  START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE,
+  START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE, coachAttr,
 } from './world.js';
 import { newPatch } from './meta.js';
 import { poolOf, bestLoadout, cardSpec, grantSignature, CARDS, RARITY } from './cards.js';
@@ -138,6 +138,12 @@ function finishCup(W, c, final) {
   const champ = team(W, final.winner);
   champ.trophies.push(`${c.name} ${W.year}`);
   historyTrophy(W, champ, c, [...champ.starters]);
+  if (c.kind !== 'promo') {
+    for (const [role, st] of Object.entries(champ.staff ?? {})) {
+      if (!st) continue;
+      (st.trophies ??= []).push({ comp: c.name, year: W.year, teamId: champ.id, teamName: champ.name, role });
+    }
+  }
   champ.rep = clamp(champ.rep + (c.kind === 'playoffs' ? 3 : c.kind === 'promo' ? 0 : c.event === 'convergence' ? 10 : 6), 1, 100);
   if (c.kind !== 'promo') W.champions.push({ year: W.year, comp: c.name, team: champ.name, teamId: champ.id });
   const loser = final.winner === final.a ? final.b : final.a;
@@ -252,9 +258,14 @@ export function enginePlayer(p, slot, champ, t) {
   }
   return out;
 }
-export const coachRating = t => Math.round(((t.staff.head?.rating ?? 6) * 2 + (t.staff.strategy?.rating ?? 6)) / 3);
-export function engineTeam(W, t, picks, plan = t.plan, cards = []) {
-  return { name: t.name, color: t.color, ai: t.id !== W.userTeamId, plan, coach: coachRating(t), lineup: starterPlayers(W, t).map((p, i) => enginePlayer(p, i, picks[i], t)), cards: [...cards.map(cardSpec), ...passiveCards(t, plan)] };
+export const coachRating = t => {
+  const h = t.staff?.head, s = t.staff?.strategy;
+  const hTact = h ? coachAttr(h, 'tactics') : 6;
+  const sScore = s ? Math.round(coachAttr(s, 'tactics') * 0.5 + coachAttr(s, 'drafting') * 0.5) : 6;
+  return Math.round((hTact * 2 + sScore) / 3);
+};
+export function engineTeam(W, t, picks, plan = t.plan, cards = [], opts = {}) {
+  return { name: t.name, color: t.color, ai: t.id !== W.userTeamId, plan, coach: coachRating(t), lineup: starterPlayers(W, t).map((p, i) => enginePlayer(p, i, picks[i], t)), cards: [...cards.map(cardSpec), ...passiveCards(t, plan, opts)] };
 }
 // ---------- Tactic Cards (js/cards.js): pool of the starters, Fearless within a series, rest after a match, AI loadouts ----------
 export const cardPool = (W, t) => poolOf(starterPlayers(W, t));
@@ -287,7 +298,8 @@ export function gameJob(W, s) {
   const full = involvesUser(W, s) || CFG.simDetail === 'all' || (CFG.simDetail === 'top' && (c.tier === 0 || c.kind === 'intl'));
   const [cb, cr] = [blue, red].map(t => loadCards(s, t, aiLoadout(W, s, t)));
   const cards = [cb, cr].flatMap((loadout, side) => loadout.map(c => ({ side, id: c.id, pid: c.pid, rarity: c.rarity })));
-  return { s, blue: blue.id, red: red.id, draft: { picks: d.picks, bans: d.bans }, cards, payload: { teamA: engineTeam(W, blue, d.picks[0], blue.plan, cb), teamB: engineTeam(W, red, d.picks[1], red.plan, cr), seed: Math.floor(Math.random() * 2 ** 31), fast: !full, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods } } };
+  const playoffs = c.kind === 'playoffs' || c.kind === 'intl';
+  return { s, blue: blue.id, red: red.id, draft: { picks: d.picks, bans: d.bans }, cards, payload: { teamA: engineTeam(W, blue, d.picks[0], blue.plan, cb, { playoffs }), teamB: engineTeam(W, red, d.picks[1], red.plan, cr, { playoffs }), seed: Math.floor(Math.random() * 2 ** 31), fast: !full, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods } } };
 }
 
 // obj = seconds on capture points.
@@ -559,6 +571,7 @@ function rollover(W) {
   for (const t of W.teams) pruneChem(t);
   const moves = applyPromotion(W);
   const people = offseasonPlayers(W);
+  offseasonCoaches(W);
   offseasonSoloQ(W);
   resetSeasonBudgets(W);
   aiMarket(W, true);

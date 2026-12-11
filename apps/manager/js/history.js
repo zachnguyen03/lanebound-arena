@@ -1,7 +1,7 @@
 // Club history: trophy cabinet, all-time club records, legends, retired jerseys,
 // and retired players returning to the coaching market. Additive, lazily initialized.
 import { clamp, overall } from './data.js';
-import { team, userTeam, mail, randInt } from './world.js';
+import { team, userTeam, mail, randInt, roleRating, STAFF_ROLES } from './world.js';
 import { coachStyle } from './coach.js';
 
 export const MAX_RETIRED_JERSEYS = 8;
@@ -278,14 +278,42 @@ export function maybeReturnAsCoach(W, p, formerTeamId = null, rng = Math.random)
   const mentalAvg = ((p.decision ?? 50) + (p.teamwork ?? 50) + (p.resilience ?? 50)) / 3;
   const rating = clamp(Math.round(6 + (mentalAvg - 40) / 4.2 + Math.min(3, awards)), 6, 19);
   const wage = Math.round((30 + rating * rating * 0.9) * 1000);
-  const id = `c${W.nextId++}`;
+  const id = `c${W.nextPid++}`;
   const formerTeam = formerTeamId ? team(W, formerTeamId) : null;
+  const champBreadth = Object.keys(p.champStats ?? {}).length;
+  const hasPersona = k => Array.isArray(p.persona) && p.persona.includes(k);
+  const toAttr = v => clamp(Math.round(4 + (v - 35) / 3.8 + Math.min(2, awards * 0.6)), 4, 19);
+  const attrs = {
+    tactics: toAttr(((p.decision ?? 55) + (p.positioning ?? 55)) / 2),
+    drafting: toAttr((p.decision ?? 55) + Math.min(10, champBreadth)),
+    management: toAttr(((p.teamwork ?? 55) + (p.resilience ?? 55)) / 2 + (hasPersona('leader') ? 8 : 0)),
+    development: toAttr(((p.teamwork ?? 55) + (p.professionalism ?? 10) * 3.5) / 2 + (hasPersona('mentor') ? 8 : 0)),
+    analytics: toAttr(((p.decision ?? 55) + (p.positioning ?? 55)) / 2 + (p.role === 'Support' || p.role === 'Jungle' ? 4 : 0)),
+    discipline: toAttr(((p.resilience ?? 55) + (p.professionalism ?? 10) * 3.5) / 2),
+  };
+  const preferredRole = Object.keys(STAFF_ROLES).sort((a, b) => roleRating({ attrs }, b) - roleRating({ attrs }, a))[0] ?? 'head';
+  const traits = [];
+  if (hasPersona('mentor') || attrs.development >= 16) traits.push('Youth Whisperer');
+  if (awards >= 2 || (p.clutch ?? 50) >= 80) traits.push('Playoff Closer');
+  if (attrs.analytics >= 16 && traits.length < 2) traits.push('SoloQ Scout');
+  const reputation = clamp(Math.round(rating * 4.5 + awards * 4), 20, 90);
   const coach = {
     id,
     name: p.name,
     rating,
+    _ratingRef: rating,
+    attrs,
     wage,
+    age: p.age ?? 30,
     region: p.region,
+    preferredRole,
+    traits,
+    reputation,
+    contractEnd: W.year,
+    history: [],
+    trophies: [],
+    teamId: null,
+    role: null,
     style: coachStyle(id),
     formerPlayerId: p.id,
     formerRole: p.role,
@@ -293,6 +321,7 @@ export function maybeReturnAsCoach(W, p, formerTeamId = null, rng = Math.random)
     formerClubName: formerTeam?.name ?? null,
     joinedYear: W.year,
   };
+  (W.coaches ??= {})[coach.id] = coach;
   W.formerPlayerCoaches.unshift(coach);
   // Keep pool bounded to most recent 16 former-pro coaches.
   if (W.formerPlayerCoaches.length > 16) W.formerPlayerCoaches.length = 16;

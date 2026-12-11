@@ -297,6 +297,12 @@ a.bx-wrap:hover .bx{border-color:var(--c-text)}
 .pp-val-low{color:var(--c-warn)}
 .pp-val-poor{color:var(--c-bad)}
 .pp-key{color:var(--c-text);font-weight:600}
+.pp-tabs{display:inline-flex;align-items:center;gap:4px}
+.pp-tab{background:transparent;border:1px solid transparent;color:var(--c-dim);font:inherit;font-size:12px;font-weight:600;padding:2px 8px;cursor:pointer;text-transform:uppercase;letter-spacing:.04em}
+.pp-tab:hover{color:var(--c-text)}
+.pp-tab.on{color:var(--c-text);background:var(--c-panel-2);border-color:var(--c-line-2)}
+.cp-trait{display:flex;align-items:baseline;gap:8px;padding:4px 0;border-bottom:1px solid var(--c-line)}
+.sm-table-wrap{max-height:62vh;overflow:auto}
 .ch-hist h4{margin:0 0 6px}
 .ch-trophies{display:flex;flex-wrap:wrap;gap:6px}
 .ch-trophy{display:inline-flex;align-items:center;gap:4px;padding:4px 9px;background:var(--c-panel-2);border:1px solid var(--c-line-2);font-size:12px;color:var(--c-action)}
