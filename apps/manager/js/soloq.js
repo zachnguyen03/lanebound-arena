@@ -174,6 +174,30 @@ export function ensureSoloQ(W) {
   return sq;
 }
 
+/** Move a player's SoloQ ladder presence when they sign for a club in a new region (prevents ghost entries). */
+export function migrateSoloqPlayer(W, p, newRegion) {
+  if (!W?.soloq?.ladders || !p || !REGIONS.includes(newRegion)) return;
+  const sq = W.soloq;
+  let prevEntry = null;
+  for (const r of REGIONS) {
+    if (r === newRegion) continue;
+    if (sq.ladders[r]?.[p.id]) {
+      if (!prevEntry || (sq.ladders[r][p.id].gp ?? 0) > (prevEntry.gp ?? 0)) {
+        prevEntry = sq.ladders[r][p.id];
+      }
+      delete sq.ladders[r][p.id];
+    }
+  }
+  if (!sq.ladders[newRegion][p.id]) {
+    const fresh = makeEntry(p, 0);
+    if (prevEntry) {
+      fresh.champStats = { ...(prevEntry.champStats ?? {}) };
+      fresh.prodigy = !!prevEntry.prodigy;
+    }
+    sq.ladders[newRegion][p.id] = fresh;
+  }
+}
+
 /** Update user club's SoloQ policy ('light' | 'standard' | 'grind'). */
 export function setSoloqPolicy(W, policy) {
   const sq = ensureSoloQ(W);
@@ -341,18 +365,21 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
       const totalActive = activeByRole.reduce((n, l) => n + l.length, 0);
       if (totalActive < 10) break;
 
-      // Autofill fallback: if a role is short (<2) while >=10 players are queued, borrow from the largest surplus role.
-      for (let ri = 0; ri < 5; ri++) {
-        while (activeByRole[ri].length < 2) {
-          let donor = -1, bestLen = 2;
-          for (let j = 0; j < 5; j++) {
-            if (j !== ri && activeByRole[j].length > bestLen) { bestLen = activeByRole[j].length; donor = j; }
+      // Balance surplus roles into shorter roles before computing minPairs so 0-LP newcomers in surplus roles are never starved.
+      const totalPairs = Math.floor(totalActive / 10);
+      if (totalPairs > 0) {
+        const targetPerRole = totalPairs * 2;
+        for (let ri = 0; ri < 5; ri++) {
+          while (activeByRole[ri].length < targetPerRole) {
+            let donor = -1, bestLen = targetPerRole;
+            for (let j = 0; j < 5; j++) {
+              if (j !== ri && activeByRole[j].length > bestLen) { bestLen = activeByRole[j].length; donor = j; }
+            }
+            if (donor < 0) break;
+            const prefIdx = activeByRole[donor].findIndex(x => x.p.role2 === ROLES[ri]);
+            const moved = activeByRole[donor].splice(prefIdx >= 0 ? prefIdx : activeByRole[donor].length - 1, 1)[0];
+            activeByRole[ri].push(moved);
           }
-          if (donor < 0) break;
-          // Prefer a player whose secondary role matches the needed role.
-          const prefIdx = activeByRole[donor].findIndex(x => x.p.role2 === ROLES[ri]);
-          const moved = activeByRole[donor].splice(prefIdx >= 0 ? prefIdx : activeByRole[donor].length - 1, 1)[0];
-          activeByRole[ri].push(moved);
         }
       }
 
@@ -704,28 +731,30 @@ export function soloqPlayerEntry(W, pid) {
   if (!p || p.retired) return null;
 
   const preferred = homeRegionOf(W, p);
-  const regions = [preferred, ...REGIONS.filter(r => r !== preferred)];
-  for (const r of regions) {
-    const ladder = sq.ladders[r];
-    const entry = ladder?.[pid];
-    if (!entry) continue;
-    // Compute rank in this region
-    let rank = 1;
-    for (const other of Object.values(ladder)) {
-      if (other.pid === pid) continue;
-      const op = W.players[other.pid];
-      if (!op || op.retired) continue;
-      if (other.lp > entry.lp || (other.lp === entry.lp && other.w > entry.w)) rank++;
-    }
-    return {
-      ...entry,
-      region: r,
-      rank,
-      tier: soloqTier(entry.lp, rank),
-      wr: entry.gp ? entry.w / entry.gp : 0,
-    };
+  const candidates = [];
+  for (const r of REGIONS) {
+    const entry = sq.ladders[r]?.[pid];
+    if (entry) candidates.push({ r, entry });
   }
-  return null;
+  if (!candidates.length) return null;
+  // Prefer the ladder with the most recent games played (handles active international bootcamps), tie-breaking by home region.
+  candidates.sort((a, b) => (b.entry.lastDay ?? -1) - (a.entry.lastDay ?? -1) || (a.r === preferred ? -1 : b.r === preferred ? 1 : 0));
+  const { r, entry } = candidates[0];
+  const ladder = sq.ladders[r];
+  let rank = 1;
+  for (const other of Object.values(ladder)) {
+    if (other.pid === pid) continue;
+    const op = W.players[other.pid];
+    if (!op || op.retired) continue;
+    if (other.lp > entry.lp || (other.lp === entry.lp && other.w > entry.w)) rank++;
+  }
+  return {
+    ...entry,
+    region: r,
+    rank,
+    tier: soloqTier(entry.lp, rank),
+    wr: entry.gp ? entry.w / entry.gp : 0,
+  };
 }
 
 /** Last `limit` compact match summaries for a region (newest first). */

@@ -20,6 +20,7 @@ import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from
 import { agentLikelihoodBonus, agentFeeFactor, recordAgentDeal, agentHeadsUpWeekly, removeAgentClient } from './agents.js';
 import { maybeReturnAsCoach } from './history.js';
 import { isUnavailable, healthWeekly } from './health.js';
+import { migrateSoloqPlayer } from './soloq.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
   allPlayers, autoStarters, mail, payroll, wageCap, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, FACILITIES, STAFF_ROLES, sponsorName, sponsorBase, TRAITS, fmtDate,
@@ -181,6 +182,7 @@ function join(W, t, p, { wage = wageFor(p), years = 2, squad } = {}) {
     ? 'academy'
     : (t.players.length < FIRST_TEAM_MAX ? 'first' : 'academy'));
   (p.squad === 'first' ? t.players : t.academy).push(p.id);
+  migrateSoloqPlayer(W, p, t.region);
   ensurePeople(W, p); chemJoin(W, t, p);
 }
 // Top up a short first team from free agents, then pick starters.

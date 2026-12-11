@@ -1268,7 +1268,7 @@ export function soloqScreen(el, args = []) {
 
   const roleChips = SOLOQ_ROLE_LABELS.map(([k, l]) => `<button class="chip ${sqState.role === k ? 'on' : ''}" data-sqrole="${k}">${l}</button>`).join('');
 
-  const lbRows = filtered.slice(0, 200).map(r => {
+  const lbRows = filtered.slice(0, 400).map(r => {
     const p = W.players[r.pid];
     if (!p) return '';
     const t = r.teamId ? team(W, r.teamId) : null;
