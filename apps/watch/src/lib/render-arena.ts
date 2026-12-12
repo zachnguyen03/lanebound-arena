@@ -9,6 +9,7 @@ import { sortDrawItems } from "./draw-order";
 import { ARENA_INTRINSIC } from "./hud-layout";
 import { renderVfx, renderWave1StripPass, ultShakeAt } from "./render-vfx";
 import { drawHdUnitAttackVfx, hdTraumaShakeAt, renderHdVfxGround, vfxProfile } from "./vfx-hd";
+import { computeUnitRigPose, weaponMuzzlePx } from "./champ-rig";
 import { padGroundPx } from "./spawn";
 import { renderUltPass, type SanctuaryRect } from "./ult-vfx";
 import type { MatchViewState, UnitView } from "./types";
@@ -991,7 +992,7 @@ function drawUnitHd(
   const dir = unit.facing === "left" ? -1 : 1;
   const phase = unit.id.charCodeAt(unit.id.length - 1) * 1.7;
 
-  const { name: anim, startedAt } = pickBodyAnim(unit, state.t, 0.42, 0.22);
+  const { name: anim, startedAt } = pickBodyAnim(unit, state.t, 0.34, 0.20);
   const age = Math.max(0, state.t - startedAt);
 
   // Death fade-out
@@ -1004,86 +1005,19 @@ function drawUnitHd(
     if (deathAlpha <= 0.02) return;
   }
 
-  // Procedural motion parameters (asymmetric snappy attack timing + peak hitstop plateau)
-  let offX = 0;
-  let offY = deathSink;
-  let rot = 0;
-  let scaleX = 1;
-  let scaleY = 1;
-  let hitFlash = 0;
-  let atkSlash = 0;
-  let castCharge = 0;
-
-  if (unit.alive) {
-    if (anim === "walk") {
-      const cyc = state.t * 11 + phase;
-      offY = -Math.abs(Math.sin(cyc)) * 4.5;
-      rot = Math.sin(cyc) * 0.075;
-      scaleY = 1 + Math.abs(Math.sin(cyc)) * 0.03;
-      scaleX = 1 / scaleY;
-    } else if (anim === "attack") {
-      const u = Math.min(1, age / 0.44);
-      if (u < 0.28) {
-        // Exaggerated anticipation coil (readable wind-up tell)
-        const p = u / 0.28;
-        const ease = p * p;
-        offX = -dir * 5.2 * ease;
-        rot = -dir * 0.12 * ease;
-        scaleX = 1 - 0.07 * ease;
-        scaleY = 1 + 0.06 * ease;
-      } else if (u < 0.42) {
-        // Snappy explosive strike snap
-        const p = (u - 0.28) / 0.14;
-        offX = -dir * 5.2 + dir * 16.2 * p;
-        offY = -3 * p;
-        rot = -dir * 0.12 + dir * 0.30 * p;
-        scaleX = 1 + 0.12 * p;
-        scaleY = 1 - 0.08 * p;
-        atkSlash = p;
-      } else if (u < 0.52) {
-        // Micro-hitstop plateau holding peak lunge (~45ms weight freeze)
-        offX = dir * 11;
-        offY = -3;
-        rot = dir * 0.18;
-        scaleX = 1.11;
-        scaleY = 0.92;
-        atkSlash = 1;
-      } else {
-        // Lingering smooth recovery settle
-        const p = 1 - (u - 0.52) / 0.48;
-        const ease = p * p;
-        offX = dir * 11 * ease;
-        offY = -3 * ease;
-        rot = dir * 0.18 * ease;
-        scaleX = 1 + 0.11 * ease;
-        scaleY = 1 - 0.08 * ease;
-        atkSlash = Math.max(0, 1 - (u - 0.52) / 0.18);
-      }
-    } else if (anim === "cast") {
-      const cu = Math.min(1, age / 0.45);
-      const p = Math.sin(cu * Math.PI);
-      offY = -4.5 * p;
-      scaleX = 1 + 0.05 * p;
-      scaleY = 1 + 0.07 * p;
-      castCharge = cu < 0.7 ? cu / 0.7 : 1 - (cu - 0.7) / 0.3;
-    } else if (anim === "dash") {
-      rot = dir * 0.22;
-      scaleX = 1.14;
-      scaleY = 0.90;
-      offY = -3;
-    } else if (anim === "hit") {
-      const u = Math.min(1, age / 0.22);
-      const p = 1 - u;
-      offX = -dir * 5 * p;
-      rot = -dir * 0.12 * p;
-      // Crisp brief impact flash (never blinding whitewash)
-      hitFlash = u < 0.38 ? 0.65 : 0.65 * (1 - (u - 0.38) / 0.62);
-    } else {
-      const breath = Math.sin(state.t * 3.4 + phase);
-      scaleY = 1 + breath * 0.025;
-      scaleX = 1 / scaleY;
-    }
-  }
+  // Per-champion 2.5D procedural rig pose (synced to exact anticipation, release, hitstop & recoil!)
+  const rigPose = computeUnitRigPose(unit, state.t, anim, startedAt, dir, phase);
+  const offX = rigPose.offX;
+  const offY = rigPose.offY + deathSink;
+  const rot = rigPose.rot;
+  const skewX = rigPose.skewX;
+  const scaleX = rigPose.scaleX;
+  const scaleY = rigPose.scaleY;
+  const hitFlash = rigPose.hitFlash;
+  const atkSlash = rigPose.atkSlash;
+  const castCharge = rigPose.castCharge;
+  const smearAlpha = rigPose.smearAlpha;
+  const slamDust = rigPose.slamDust;
 
   ctx.save();
   ctx.globalAlpha = deathAlpha;
@@ -1132,19 +1066,35 @@ function drawUnitHd(
   );
   ctx.stroke();
 
-  // Expanding casting rune circle when casting
+  // Expanding casting rune circle when casting (synced strictly to unit.castDur)
   if (unit.alive && anim === "cast") {
-    const cu = Math.min(1, age / 0.55);
+    const cu = Math.min(1, age / Math.max(0.16, unit.castDur || 0.4));
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = (1 - cu * 0.7) * 0.85;
+    ctx.globalAlpha = (1 - cu * 0.65) * 0.85;
     ctx.strokeStyle = accent;
     ctx.lineWidth = 2;
     ctx.setLineDash([5, 4]);
+    ctx.lineDashOffset = -state.t * 50;
     ctx.beginPath();
     ctx.ellipse(px, py + 1, 20 + cu * 16, 9 + cu * 7, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Heavy overhead slam ground impact dust ring (Brannoch, Garrow, Ostra, Hobb, Torun, Teodric)
+  if (unit.alive && slamDust > 0.05) {
+    const du = 1 - slamDust;
+    const rx = 18 + du * 24;
+    const ry = 7 + du * 10;
+    ctx.save();
+    ctx.globalAlpha = slamDust * 0.62;
+    ctx.strokeStyle = "rgba(218, 198, 168, 0.75)";
+    ctx.lineWidth = 2.4 * slamDust;
+    ctx.beginPath();
+    ctx.ellipse(px + dir * 10, py + 2, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -1159,10 +1109,13 @@ function drawUnitHd(
     r: number,
     sx: number,
     sy: number,
+    sk = skewX,
   ) => {
     ctx.save();
     ctx.globalAlpha *= a;
     ctx.translate(dx, dy);
+    // Foot-anchored horizontal shear bends upper torso/weapon forward while boots stay planted!
+    if (sk) ctx.transform(1, 0, -sk, 1, 0, 0);
     ctx.rotate(r);
     ctx.scale(dir * sx, sy);
     ctx.imageSmoothingEnabled = true;
@@ -1172,13 +1125,21 @@ function drawUnitHd(
   };
 
   if (mini) {
-    // Dash trailing afterimages
+    // Dash trailing afterimages OR 1-frame heavy swing/slash motion-smear echo
     if (unit.alive && anim === "dash") {
       const ghost = getTintedSilhouette(mini, teamColor);
       if (ghost) {
         for (let i = 3; i >= 1; i--) {
           drawMiniAt(ghost, px - dir * i * 9, py + offY, 0.16 * (4 - i), rot, scaleX, scaleY);
         }
+      }
+    } else if (unit.alive && smearAlpha > 0.05) {
+      const ghost = getTintedSilhouette(mini, accent);
+      if (ghost) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        drawMiniAt(ghost, px + offX - dir * 8.5, py + offY, smearAlpha * 0.48, rot * 0.7, scaleX * 1.04, scaleY, skewX * 1.2);
+        ctx.restore();
       }
     }
     // Crisp dark ground-separation back-outline + team-colored Fresnel Rim Light
@@ -1287,10 +1248,15 @@ function drawUnitHd(
     ctx.restore();
   }
 
-  // 3b. Cast Anticipation "Tell" Charge Glint at weapon/hand before ability lands
+  // 3b. Cast Anticipation "Tell" Charge Glint anchored at exact champion weapon muzzle/hand
   if (unit.alive && castCharge > 0.15) {
-    const gx = px + offX + dir * 13;
-    const gy = py - 26 + offY;
+    const castAng =
+      unit.castAimX != null && unit.castAimY != null && (Math.abs(unit.castAimX - unit.x) > 0.05 || Math.abs(unit.castAimY - unit.y) > 0.05)
+        ? Math.atan2((unit.castAimY - unit.y) * TILE_H, (unit.castAimX - unit.x) * TILE_W)
+        : dir > 0
+          ? 0
+          : Math.PI;
+    const { mx: gx, my: gy } = weaponMuzzlePx(unit.champ, px + offX, py + offY, castAng);
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = castCharge * 0.85;
@@ -1316,11 +1282,16 @@ function drawUnitHd(
     ctx.restore();
   }
 
-  // 4. Target-aligned Weapon Attack VFX (slam / blade / twin / claw / chain / ink / muzzle glint)
+  // 4. Target-aligned Weapon Attack VFX anchored to exact attackAimX/Y & weapon muzzle
   if (unit.alive && atkSlash > 0.12) {
     const tgt = unit.targetId ? state.units[unit.targetId as keyof typeof state.units] : null;
-    const aimAng =
-      tgt && tgt.alive
+    const hasAim =
+      unit.attackAimX != null &&
+      unit.attackAimY != null &&
+      (Math.abs(unit.attackAimX - unit.x) > 0.05 || Math.abs(unit.attackAimY - unit.y) > 0.05);
+    const aimAng = hasAim
+      ? Math.atan2((unit.attackAimY! - unit.y) * TILE_H, (unit.attackAimX! - unit.x) * TILE_W)
+      : tgt && tgt.alive
         ? Math.atan2((tgt.y - unit.y) * TILE_H, (tgt.x - unit.x) * TILE_W)
         : dir > 0
           ? 0

@@ -8,6 +8,7 @@
  *  - Subtle arena vignette emphasis on Ultimate casts & crisp status overlays
  */
 import type { WatchAssets } from "./assets";
+import { weaponMuzzlePx } from "./champ-rig";
 import type {
   KillBurstFx,
   MatchViewState,
@@ -190,17 +191,16 @@ export function drawHdUnitAttackVfx(
   if (atkSlash <= 0.12) return;
   const prof = vfxProfile(unit.champ);
   const teamHex = TEAM_HEX[unit.team];
-  // Anchor slash along actual caster -> target vector
-  const sx = px + Math.cos(aimAng) * 19;
-  const sy = py - 24 + Math.sin(aimAng) * 12;
+  // Anchor weapon slash & muzzle glint at exact per-champion weapon offset
+  const { mx: sx, my: sy } = weaponMuzzlePx(unit.champ, px, py, aimAng);
 
   ctx.save();
   ctx.lineCap = "round";
 
   if (prof.attack === "arrow" || prof.attack === "shard" || prof.attack === "musket" || prof.attack === "shell" || prof.attack === "orb") {
-    // Quiet, crisp ranged muzzle glint (keeps auto-attacks unobtrusive in 5v5)
-    const mx = px + Math.cos(aimAng) * 15;
-    const my = py - 24 + Math.sin(aimAng) * 8;
+    // Quiet, crisp ranged muzzle glint anchored directly at exact barrel/bow/staff tip
+    const mx = sx;
+    const my = sy;
     const r = (prof.attack === "musket" || prof.attack === "shell" ? 11 : 7.5) * atkSlash;
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = atkSlash * 0.68;
@@ -1692,10 +1692,13 @@ function drawHdMuzzleFlashes(
     const prof = vfxProfile(p.champ);
     const ramp = BLACKBODY[prof.theme];
     const from = world(p.fromX, p.fromY);
-    const to = world(p.toX, p.toY);
+    const liveTgt = p.targetId ? state.units[p.targetId] : null;
+    const to = world(
+      liveTgt && liveTgt.alive ? liveTgt.x : p.toX,
+      liveTgt && liveTgt.alive ? liveTgt.y : p.toY,
+    );
     const ang = Math.atan2(to.py - from.py, to.px - from.px);
-    const mx = from.px + Math.cos(ang) * 14;
-    const my = from.py - 20 + Math.sin(ang) * 9;
+    const { mx, my } = weaponMuzzlePx(p.champ, from.px, from.py, ang);
     const baseR = p.isAuto ? 10 : 18;
 
     ctx.save();
@@ -1780,13 +1783,24 @@ function drawHdProjectiles(
     const lobbed = (!p.isAuto && p.landT - p.spawnT >= 0.4) || prof.attack === "shell";
     const lift = (t: number) => (lobbed ? Math.sin(t * Math.PI) * 36 : 0);
 
-    const head = world(lerp(p.fromX, p.toX, u), lerp(p.fromY, p.toY, u));
-    const hy = head.py - 20 - lift(u);
+    // Live homing target resolution + exact weapon-muzzle launch origin!
+    const liveTgt = p.targetId ? state.units[p.targetId] : null;
+    const destTileX = liveTgt && liveTgt.alive ? liveTgt.x : p.toX;
+    const destTileY = liveTgt && liveTgt.alive ? liveTgt.y : p.toY;
+    const fromTile = world(p.fromX, p.fromY);
+    const destTile = world(destTileX, destTileY);
+    const launchAng = Math.atan2(destTile.py - fromTile.py, destTile.px - fromTile.px);
+    const startPt = weaponMuzzlePx(p.champ, fromTile.px, fromTile.py, launchAng);
+    const endPx = destTile.px;
+    const endPy = destTile.py - 22;
+
+    const head = { px: lerp(startPt.mx, endPx, u), py: lerp(startPt.my, endPy, u) };
+    const hy = head.py - lift(u);
 
     const trailSpan = prof.attack === "musket" ? 0.5 : p.isAuto ? 0.24 : 0.38;
     const uTail = clamp01(u - trailSpan);
-    const tail = world(lerp(p.fromX, p.toX, uTail), lerp(p.fromY, p.toY, uTail));
-    const ty = tail.py - 20 - lift(uTail);
+    const tail = { px: lerp(startPt.mx, endPx, uTail), py: lerp(startPt.my, endPy, uTail) };
+    const ty = tail.py - lift(uTail);
 
     const dx = head.px - tail.px;
     const dy = hy - ty;

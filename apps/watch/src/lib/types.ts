@@ -50,6 +50,15 @@ export interface UnitView {
   /** HP before the current burst of hits and when the last one landed (HP bar damage chunk). */
   chipHp?: number;
   chipAt?: number;
+  /** View-only animation sync: exact aim target for current/upcoming attack or cast. */
+  attackAimX?: number;
+  attackAimY?: number;
+  /** View-only lookahead: exact sim t of an imminent projectile_spawn or melee hit (<= 0.16s away). */
+  upcomingAttackAt?: number | null;
+  castAimX?: number;
+  castAimY?: number;
+  /** Sim t when the last spell cast released (cast_end) for snappy release follow-through. */
+  castReleasedAt?: number | null;
 }
 
 export interface OrbView {
@@ -170,6 +179,8 @@ export interface ProjectileFx {
   toY: number;
   /** Cleared early if a matching hit lands before land_t. */
   endedAt: number;
+  /** Pre-resolved target unit for live homing flight (auto-attacks & targeted spells). */
+  targetId?: UnitId | null;
 }
 
 /** Brief skill-hit flash + impact burst on a target. */
