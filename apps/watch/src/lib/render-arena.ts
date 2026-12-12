@@ -8,7 +8,7 @@ import {
 import { sortDrawItems } from "./draw-order";
 import { ARENA_INTRINSIC } from "./hud-layout";
 import { renderVfx, renderWave1StripPass, ultShakeAt } from "./render-vfx";
-import { drawHdUnitAttackVfx, renderHdVfxGround, vfxProfile } from "./vfx-hd";
+import { drawHdUnitAttackVfx, hdTraumaShakeAt, renderHdVfxGround, vfxProfile } from "./vfx-hd";
 import { padGroundPx } from "./spawn";
 import { renderUltPass, type SanctuaryRect } from "./ult-vfx";
 import type { MatchViewState, UnitView } from "./types";
@@ -494,7 +494,11 @@ export function renderArena(
   if (isHd) ctx.imageSmoothingQuality = "high";
   ctx.clearRect(0, 0, W, H);
 
-  const shake = showVfx ? ultShakeAt(state) : { shakeX: 0, shakeY: 0 };
+  const shake = showVfx
+    ? isHd
+      ? hdTraumaShakeAt(state)
+      : ultShakeAt(state)
+    : { shakeX: 0, shakeY: 0 };
 
   ctx.save();
   if (shake.shakeX || shake.shakeY) {
@@ -558,7 +562,7 @@ export function renderArena(
   const sanctuaries = sanctuaryRects(assets);
   if (showVfx) {
     if (isHd) {
-      renderHdVfxGround(ctx, state);
+      renderHdVfxGround(ctx, state, assets);
     } else {
       renderUltPass(ctx, assets.ults, state, "ground", sanctuaries);
       // Wave-1 skill ground strips under bodies.

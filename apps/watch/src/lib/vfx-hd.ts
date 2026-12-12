@@ -7,6 +7,7 @@
  *  - Bespoke signature Ultimate (R) set-pieces (ground + air) & Kill Bursts
  *  - Subtle arena vignette emphasis on Ultimate casts & crisp status overlays
  */
+import type { WatchAssets } from "./assets";
 import type {
   KillBurstFx,
   MatchViewState,
@@ -111,6 +112,67 @@ function clamp01(t: number): number {
 }
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+/** Inverse timing: explodes to ~87% in the first 2-3 frames, then decays slowly. */
+function snapOut(u: number): number {
+  const x = clamp01(u);
+  return 1 - Math.pow(1 - x, 4);
+}
+function easeOutCubic(u: number): number {
+  const x = clamp01(u);
+  return 1 - Math.pow(1 - x, 3);
+}
+
+/**
+ * 3-stop Blackbody / Color Temperature Ramp per elemental theme:
+ * White-hot core -> saturated midtone -> deep dark outer edge + dark smoke backing.
+ */
+interface BlackbodyRamp {
+  core: string;
+  mid: string;
+  outer: string;
+  outerRgb: string;
+  smoke: string;
+}
+
+const BLACKBODY: Record<VfxTheme, BlackbodyRamp> = {
+  kiln:  { core: "#FFFDF2", mid: "#FFA43B", outer: "#9E1F14", outerRgb: "158,31,20", smoke: "rgba(22, 12, 12, 0.54)" },
+  stone: { core: "#FFF9E8", mid: "#E8B86A", outer: "#6E481A", outerRgb: "110,72,26", smoke: "rgba(18, 16, 14, 0.56)" },
+  tide:  { core: "#F2FFFF", mid: "#4CD4FF", outer: "#0E4C8A", outerRgb: "14,76,138", smoke: "rgba(8, 18, 30, 0.48)" },
+  prism: { core: "#FFF5FF", mid: "#D874FF", outer: "#541484", outerRgb: "84,20,132", smoke: "rgba(18, 10, 28, 0.50)" },
+  time:  { core: "#F6FFF8", mid: "#9CF0AE", outer: "#1E6648", outerRgb: "30,102,72", smoke: "rgba(12, 20, 22, 0.46)" },
+  marsh: { core: "#FFFBE6", mid: "#E8C65A", outer: "#345C2E", outerRgb: "52,92,46",  smoke: "rgba(14, 22, 16, 0.50)" },
+};
+
+/** Damped camera trauma shake strictly reserved for Ultimates & Shutdown kills (never basic attacks). */
+export function hdTraumaShakeAt(state: MatchViewState): { shakeX: number; shakeY: number } {
+  let trauma = 0;
+  for (const u of state.effects.ults) {
+    const impactT = u.hitT ?? u.startedAt + 0.12;
+    const age = state.t - impactT;
+    if (age >= 0 && age < 0.28) {
+      trauma = Math.max(trauma, (1 - age / 0.28) * 1.0);
+    }
+  }
+  for (const p of state.effects.ultPulses) {
+    const age = state.t - p.startedAt;
+    if (age >= 0 && age < 0.24) {
+      trauma = Math.max(trauma, (1 - age / 0.24) * 0.85);
+    }
+  }
+  for (const b of state.effects.killBursts) {
+    if (!b.shutdown) continue;
+    const age = state.t - b.startedAt;
+    if (age >= 0 && age < 0.24) {
+      trauma = Math.max(trauma, (1 - age / 0.24) * 0.9);
+    }
+  }
+  if (trauma <= 0.02) return { shakeX: 0, shakeY: 0 };
+  const amp = trauma * trauma * 3.6; // subtle 2-3.6px damped punch
+  return {
+    shakeX: Math.sin(state.t * 145.3) * amp,
+    shakeY: Math.cos(state.t * 173.7) * amp * 0.72,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -491,6 +553,247 @@ function drawThemedAoERing(
   ctx.restore();
 }
 
+/**
+ * Stage 5 — Dissipation / Aftermath (Lingering Ground Decals):
+ * Low-opacity scorch marks, basalt fissures, damp tidal rings, and cooling embers
+ * that settle into the arena floor for 1.8-2.4s after AoEs, projectiles, and Ults end,
+ * strictly rendered UNDER active telegraphs & champions so readability is never blocked.
+ */
+function drawHdAftermathGround(
+  ctx: CanvasRenderingContext2D,
+  state: MatchViewState,
+): void {
+  const AFTERMATH_DUR = 2.4;
+
+  const drawScorch = (
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    age: number,
+    prof: ChampVfxProfile,
+    seed: number,
+    heavy: boolean,
+  ) => {
+    const fade = 1 - clamp01(age / AFTERMATH_DUR);
+    if (fade <= 0.02) return;
+    const ramp = BLACKBODY[prof.theme];
+
+    ctx.save();
+    ctx.globalCompositeOperation = "source-over";
+    // Subtle dark ground imprint (scorch / damp puddle / stone crater)
+    const g = ctx.createRadialGradient(cx, cy, rx * 0.1, cx, cy, rx);
+    g.addColorStop(0, prof.theme === "kiln"
+      ? `rgba(14, 9, 10, ${fade * (heavy ? 0.42 : 0.28)})`
+      : prof.theme === "tide"
+        ? `rgba(10, 26, 40, ${fade * (heavy ? 0.36 : 0.24)})`
+        : `rgba(10, 12, 18, ${fade * (heavy ? 0.36 : 0.24)})`);
+    g.addColorStop(0.7, `rgba(${ramp.outerRgb}, ${fade * (heavy ? 0.16 : 0.10)})`);
+    g.addColorStop(1, "rgba(10, 12, 18, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (prof.theme === "stone" || heavy) {
+      // Hairline fractured basalt cracks fading back into the stone floor
+      ctx.strokeStyle = `rgba(6, 8, 12, ${fade * 0.55})`;
+      ctx.lineWidth = heavy ? 2.0 : 1.3;
+      const nCracks = heavy ? 6 : 4;
+      for (let i = 0; i < nCracks; i++) {
+        const a = (i / nCracks) * Math.PI * 2 + seed * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * rx * 0.12, cy + Math.sin(a) * ry * 0.12);
+        ctx.lineTo(cx + Math.cos(a + 0.18) * rx * 0.48, cy + Math.sin(a + 0.18) * ry * 0.48);
+        ctx.lineTo(cx + Math.cos(a - 0.10) * rx * 0.85, cy + Math.sin(a - 0.10) * ry * 0.85);
+        ctx.stroke();
+      }
+    } else if (prof.theme === "tide") {
+      // Thin drying tidal foam perimeter
+      ctx.strokeStyle = `rgba(155, 225, 255, ${fade * 0.22})`;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([7, 9]);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx * 0.86, ry * 0.86, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Faint cooling embers / drifting wisps (only while fresh)
+    if (fade > 0.22) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = ramp.mid;
+      const nEmbers = heavy ? 6 : 3;
+      for (let i = 0; i < nEmbers; i++) {
+        const a = (i / nEmbers) * Math.PI * 2 + seed * 2.3;
+        const rr = 0.25 + ((i * 29) % 10) * 0.06;
+        const driftY = age * (7 + (i % 3) * 3);
+        ctx.globalAlpha = (fade - 0.22) * 0.58;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * rx * rr, cy + Math.sin(a) * ry * rr - driftY, heavy ? 1.8 : 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  };
+
+  // Recently finished AoE/self telegraphs
+  for (const tele of state.effects.telegraphs) {
+    if (tele.kind !== "aoe" && tele.kind !== "double-ring" && tele.kind !== "self") continue;
+    const age = state.t - tele.endsAt;
+    if (age < 0 || age > AFTERMATH_DUR) continue;
+    const target = tele.targetId ? state.units[tele.targetId as keyof typeof state.units] : null;
+    const pos = world(target?.x ?? tele.aimX, target?.y ?? tele.aimY);
+    const r = Math.max(tele.radius, 1.0);
+    drawScorch(pos.px, pos.py, r * TILE_W * 0.88, r * TILE_H * 0.88, age, vfxProfile(tele.champ), tele.endsAt, tele.isUlt);
+  }
+  // Recently finished Ultimates
+  for (const u of state.effects.ults) {
+    const age = state.t - u.endsAt;
+    if (age < 0 || age > AFTERMATH_DUR + 0.6) continue;
+    const pos = world(u.anchorX, u.anchorY);
+    drawScorch(pos.px, pos.py, 78, 50, age * 0.85, vfxProfile(u.champ), u.startedAt, true);
+  }
+  // Recently landed non-auto skill projectiles (small crisp scorch / puddle where they hit)
+  for (const p of state.effects.projectiles) {
+    if (p.isAuto) continue;
+    const age = state.t - p.endedAt;
+    if (age < 0 || age > 1.6) continue;
+    const pos = world(p.toX, p.toY);
+    drawScorch(pos.px, pos.py, 28, 18, age * 1.5, vfxProfile(p.champ), p.spawnT, false);
+  }
+}
+
+/**
+ * Dash / Blink Mobility Afterimages (Ghosting), Speed Lines & Displacement Rings:
+ * Tracks fast-moving champions along dash telegraphs or high-velocity movement bursts.
+ */
+function drawHdDashAfterimages(
+  ctx: CanvasRenderingContext2D,
+  state: MatchViewState,
+  assets?: WatchAssets,
+): void {
+  const renderedUnits = new Set<string>();
+
+  const drawGhostBurst = (
+    u: UnitView,
+    fromPx: number,
+    fromPy: number,
+    toPx: number,
+    toPy: number,
+    fade: number,
+  ) => {
+    const dist = Math.hypot(toPx - fromPx, toPy - fromPy);
+    if (dist < 14 || fade <= 0.04) return;
+    const prof = vfxProfile(u.champ);
+    const teamHex = TEAM_HEX[u.team];
+    const teamRgb = TEAM_RGB[u.team];
+    const mini = assets?.mini25d?.[u.champ] ?? null;
+
+    ctx.save();
+    // 1. Departure displacement ring at origin
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = `rgba(8, 10, 16, ${fade * 0.65})`;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.ellipse(fromPx, fromPy, 22 + (1 - fade) * 14, 10 + (1 - fade) * 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = teamHex;
+    ctx.globalAlpha = fade * 0.72;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(fromPx, fromPy, 22 + (1 - fade) * 14, 10 + (1 - fade) * 6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 2. Directional speed lines along dash vector
+    const ang = Math.atan2(toPy - fromPy, toPx - fromPx);
+    const perp = ang + Math.PI / 2;
+    for (let i = -1; i <= 1; i++) {
+      const off = i * 9;
+      const sx = fromPx + Math.cos(perp) * off;
+      const sy = fromPy - 20 + Math.sin(perp) * off;
+      const ex = toPx + Math.cos(perp) * off * 0.45;
+      const ey = toPy - 20 + Math.sin(perp) * off * 0.45;
+      const g = ctx.createLinearGradient(sx, sy, ex, ey);
+      g.addColorStop(0, `rgba(${teamRgb}, 0)`);
+      g.addColorStop(0.6, `rgba(${prof.rgb}, ${fade * 0.52})`);
+      g.addColorStop(1, `rgba(255,255,255,${fade * 0.7})`);
+      ctx.strokeStyle = g;
+      ctx.lineWidth = i === 0 ? 2.4 : 1.3;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+    }
+
+    // 3. 3 translucent ghost afterimages trailing behind the champion
+    const ghosts = 3;
+    for (let k = 0; k < ghosts; k++) {
+      const frac = 0.22 + k * 0.26; // 0.22, 0.48, 0.74 from origin -> current
+      const gx = lerp(fromPx, toPx, frac);
+      const gy = lerp(fromPy, toPy, frac);
+      const gAlpha = fade * (0.14 + k * 0.12);
+      ctx.save();
+      ctx.globalAlpha = gAlpha;
+      if (mini && (mini.naturalWidth || mini.width)) {
+        const w = 52;
+        const h = Math.round(w * ((mini.naturalHeight || mini.height) / (mini.naturalWidth || mini.width)));
+        ctx.translate(gx, gy + 4);
+        if (u.facing === "left") ctx.scale(-1, 1);
+        ctx.drawImage(mini, -w / 2, -h + 4, w, h);
+      } else {
+        // Stylized spectral standee ghost silhouette
+        const grad = ctx.createRadialGradient(gx, gy - 22, 2, gx, gy - 22, 19);
+        grad.addColorStop(0, `rgba(255,255,255,${0.55})`);
+        grad.addColorStop(0.5, `rgba(${teamRgb}, 0.75)`);
+        grad.addColorStop(1, `rgba(${teamRgb}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(gx, gy - 22, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = teamHex;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(gx, gy - 22, 15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  };
+
+  // Explicit dash telegraphs (active + 0.35s lingering arrival trail)
+  for (const tele of state.effects.telegraphs) {
+    if (tele.kind !== "dash") continue;
+    if (state.t < tele.startedAt || state.t > tele.endsAt + 0.35) continue;
+    const u = state.units[tele.unitId];
+    if (!u || !u.alive) continue;
+    renderedUnits.add(u.id);
+    const cur = world(u.x, u.y);
+    const aim = world(tele.aimX, tele.aimY);
+    const post = Math.max(0, state.t - tele.endsAt);
+    const fade = 1 - clamp01(post / 0.35);
+    // Trail behind unit toward aim/origin
+    const backX = cur.px - (aim.px - cur.px) * 0.45;
+    const backY = cur.py - (aim.py - cur.py) * 0.45;
+    drawGhostBurst(u, backX, backY, cur.px, cur.py, fade);
+  }
+
+  // High-speed dash/lunge bursts from unit velocity (e.g., Recoil Step, Pounce, Feint Step)
+  for (const u of Object.values(state.units)) {
+    if (!u.alive || renderedUnits.has(u.id)) continue;
+    const spd = Math.hypot(u.vx, u.vy);
+    if (spd < 5.2) continue;
+    const cur = world(u.x, u.y);
+    const trailSec = 0.22;
+    const prev = world(u.x - u.vx * trailSec, u.y - u.vy * trailSec);
+    const intensity = clamp01((spd - 5.0) / 4.5);
+    drawGhostBurst(u, prev.px, prev.py, cur.px, cur.py, 0.55 + 0.45 * intensity);
+  }
+}
+
 function drawHdTelegraphsGround(
   ctx: CanvasRenderingContext2D,
   state: MatchViewState,
@@ -505,6 +808,7 @@ function drawHdTelegraphsGround(
       : null;
     const aim = world(target?.x ?? tele.aimX, target?.y ?? tele.aimY);
     const prof = vfxProfile(tele.champ);
+    const ramp = BLACKBODY[prof.theme];
     const teamHex = TEAM_HEX[tele.team];
     const teamRgb = TEAM_RGB[tele.team];
     const progress = clamp01(
@@ -515,10 +819,11 @@ function drawHdTelegraphsGround(
     ctx.save();
     if (tele.kind === "line" || tele.kind === "dotted-leash" || tele.kind === "dash") {
       ctx.lineCap = "round";
+      const beamPulse = 0.85 + 0.15 * Math.sin(state.t * 28);
       // Alpha dark contrast backing + UV-scrolling flowing energy stream
       ctx.globalCompositeOperation = "source-over";
-      ctx.strokeStyle = "rgba(8, 10, 16, 0.75)";
-      ctx.lineWidth = strong ? 11 : 7;
+      ctx.strokeStyle = ramp.smoke;
+      ctx.lineWidth = (strong ? 12 : 8) * beamPulse;
       ctx.beginPath();
       ctx.moveTo(a.px, a.py - 8);
       ctx.lineTo(aim.px, aim.py - 8);
@@ -526,25 +831,40 @@ function drawHdTelegraphsGround(
 
       ctx.globalCompositeOperation = "lighter";
       const grad = ctx.createLinearGradient(a.px, a.py - 8, aim.px, aim.py - 8);
-      grad.addColorStop(0, `rgba(${teamRgb}, 0.25)`);
-      grad.addColorStop(1, `rgba(${prof.rgb}, 0.78)`);
+      grad.addColorStop(0, ramp.outer);
+      grad.addColorStop(0.55, ramp.mid);
+      grad.addColorStop(1, ramp.core);
       ctx.strokeStyle = grad;
-      ctx.lineWidth = strong ? 8 : 5;
+      ctx.lineWidth = (strong ? 7.5 : 4.8) * beamPulse;
       ctx.beginPath();
       ctx.moveTo(a.px, a.py - 8);
       ctx.lineTo(aim.px, aim.py - 8);
       ctx.stroke();
 
-      ctx.strokeStyle = strong ? "#FFE38A" : prof.primary;
-      ctx.lineWidth = strong ? 2.6 : 1.8;
-      ctx.setLineDash([10, 6]);
-      ctx.lineDashOffset = -state.t * 110;
+      // UV-scrolling multi-frequency inner plasma core
+      ctx.strokeStyle = strong ? "#FFE38A" : ramp.core;
+      ctx.lineWidth = strong ? 2.6 : 1.7;
+      ctx.setLineDash([12, 6]);
+      ctx.lineDashOffset = -state.t * 135;
       ctx.beginPath();
       ctx.moveTo(a.px, a.py - 8);
       ctx.lineTo(aim.px, aim.py - 8);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.lineDashOffset = 0;
+
+      // Continuous pulsing anchor bursts at caster origin & beam tip
+      for (const [bx, by, rad] of [[a.px, a.py - 8, strong ? 14 : 9.5], [aim.px, aim.py - 8, strong ? 16 : 11]] as const) {
+        const ar = rad * beamPulse;
+        const ag = ctx.createRadialGradient(bx, by, 1, bx, by, ar);
+        ag.addColorStop(0, ramp.core);
+        ag.addColorStop(0.45, ramp.mid);
+        ag.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = ag;
+        ctx.beginPath();
+        ctx.arc(bx, by, ar, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (tele.kind === "cone") {
       const ang = Math.atan2(aim.py - a.py, aim.px - a.px);
       const len = Math.hypot(aim.px - a.px, aim.py - a.py) || tele.radius * TILE_W || 92;
@@ -828,15 +1148,114 @@ function drawHdUltsGround(ctx: CanvasRenderingContext2D, state: MatchViewState, 
 export function renderHdVfxGround(
   ctx: CanvasRenderingContext2D,
   state: MatchViewState,
+  assets?: WatchAssets,
 ): void {
   const active = activeEffectsAt(state.effects, state.t);
+  drawHdAftermathGround(ctx, state);
   drawHdTelegraphsGround(ctx, state, active.telegraphs);
   drawHdWalls(ctx, state, active.skillStrips);
   drawHdUltsGround(ctx, state, active.ults);
+  drawHdDashAfterimages(ctx, state, assets);
 }
 
 // ---------------------------------------------------------------------------
 // 3. Air Pass (OVER champions): Projectiles, Ult Centerpieces, Impacts, Kill Bursts, Status Rings
+
+/**
+ * Stage 2 — Muzzle Flash / Release Burst:
+ * Snappy directional starburst + recoil ring anchored at the caster's weapon/hand
+ * on the exact frame a skillshot launches or a spell releases (Inverse Timing).
+ */
+function drawHdMuzzleFlashes(
+  ctx: CanvasRenderingContext2D,
+  state: MatchViewState,
+  active: ReturnType<typeof activeEffectsAt>,
+): void {
+  // 1. Directional muzzle release flash on newly launched projectiles
+  for (const p of state.effects.projectiles) {
+    const dur = p.isAuto ? 0.11 : 0.18;
+    const age = state.t - p.spawnT;
+    if (age < 0 || age > dur) continue;
+    const u = age / dur;
+    const snap = snapOut(u);
+    const fade = 1 - easeOutCubic(u);
+    const prof = vfxProfile(p.champ);
+    const ramp = BLACKBODY[prof.theme];
+    const from = world(p.fromX, p.fromY);
+    const to = world(p.toX, p.toY);
+    const ang = Math.atan2(to.py - from.py, to.px - from.px);
+    const mx = from.px + Math.cos(ang) * 14;
+    const my = from.py - 20 + Math.sin(ang) * 9;
+    const baseR = p.isAuto ? 10 : 18;
+
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.rotate(ang);
+    ctx.globalAlpha = fade * (p.isAuto ? 0.72 : 0.96);
+
+    // Recoil ring perpendicular to firing vector
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = ramp.mid;
+    ctx.lineWidth = (p.isAuto ? 1.4 : 2.4) * (1 - u * 0.5);
+    ctx.beginPath();
+    ctx.ellipse(-2, 0, 3.5 + snap * 3, (p.isAuto ? 7 : 13) * (0.45 + 0.55 * snap), 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Forward directional blackbody flash flare
+    const flareLen = baseR * (0.6 + 0.85 * snap);
+    const fg = ctx.createRadialGradient(2, 0, 1, 2, 0, flareLen);
+    fg.addColorStop(0, ramp.core);
+    fg.addColorStop(0.4, ramp.mid);
+    fg.addColorStop(0.75, ramp.outer);
+    fg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.moveTo(flareLen * 1.15, 0);
+    ctx.lineTo(0, -baseR * 0.48 * fade);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(0, baseR * 0.48 * fade);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crisp cross-star rays on non-auto skill launches
+    if (!p.isAuto) {
+      ctx.strokeStyle = ramp.core;
+      ctx.lineWidth = 1.6 * fade;
+      for (const a of [-0.55, 0, 0.55, Math.PI / 2, -Math.PI / 2]) {
+        const l = a === 0 ? flareLen * 1.2 : flareLen * 0.65;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * l, Math.sin(a) * l);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 2. Crisp caster release pulse on instant spell casts (casterFlashes)
+  for (const cf of active.casterFlashes) {
+    const unit = state.units[cf.unitId];
+    if (!unit || !unit.alive) continue;
+    const dur = Math.max(0.08, cf.endsAt - cf.startedAt);
+    const u = clamp01((state.t - cf.startedAt) / dur);
+    const snap = snapOut(u);
+    const fade = 1 - u;
+    const { px, py } = world(unit.x, unit.y);
+    const prof = vfxProfile(unit.champ);
+    const ramp = BLACKBODY[prof.theme];
+    const r = (cf.isUlt ? 24 : 14) + snap * (cf.isUlt ? 28 : 16);
+
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = fade * (cf.isUlt ? 0.85 : 0.62);
+    ctx.strokeStyle = cf.isUlt ? "#FFE38A" : ramp.mid;
+    ctx.lineWidth = (cf.isUlt ? 2.6 : 1.7) * (1 - u * 0.4);
+    ctx.beginPath();
+    ctx.ellipse(px, py - 2, r, r * 0.46, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
 
 function drawHdProjectiles(
   ctx: CanvasRenderingContext2D,
@@ -847,21 +1266,25 @@ function drawHdProjectiles(
     const dur = Math.max(1e-6, p.endedAt - p.spawnT);
     const u = clamp01((state.t - p.spawnT) / dur);
     const prof = vfxProfile(p.champ);
+    const ramp = BLACKBODY[prof.theme];
     const lobbed = (!p.isAuto && p.landT - p.spawnT >= 0.4) || prof.attack === "shell";
     const lift = (t: number) => (lobbed ? Math.sin(t * Math.PI) * 36 : 0);
 
     const head = world(lerp(p.fromX, p.toX, u), lerp(p.fromY, p.toY, u));
     const hy = head.py - 20 - lift(u);
 
-    const trailSpan = prof.attack === "musket" ? 0.5 : p.isAuto ? 0.24 : 0.36;
+    const trailSpan = prof.attack === "musket" ? 0.5 : p.isAuto ? 0.24 : 0.38;
     const uTail = clamp01(u - trailSpan);
     const tail = world(lerp(p.fromX, p.toX, uTail), lerp(p.fromY, p.toY, uTail));
     const ty = tail.py - 20 - lift(uTail);
 
-    const ang = Math.atan2(hy - ty, head.px - tail.px);
+    const dx = head.px - tail.px;
+    const dy = hy - ty;
+    const segLen = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx);
+    const perp = ang + Math.PI / 2;
     const teamHex = TEAM_HEX[p.team];
     const teamRgb = TEAM_RGB[p.team];
-    const accent = p.isAuto ? prof.primary : prof.primary;
 
     // Delayed AoE mortar/artillery landing rune reticle
     if (!p.isAuto && p.landT - p.spawnT >= 0.4 && Math.hypot(p.toX - p.fromX, p.toY - p.fromY) > 0.05) {
@@ -892,103 +1315,202 @@ function drawHdProjectiles(
 
     // Strict visual hierarchy: quiet slim autos vs bold distinct Q/W/R skillshots
     ctx.save();
-    ctx.globalAlpha = p.isAuto ? 0.68 : 0.96;
+    ctx.globalAlpha = p.isAuto ? 0.66 : 0.98;
     ctx.lineCap = "round";
 
-    // Alpha dark contrast trail under skill projectiles so color stays saturated (never washes white)
-    if (!p.isAuto) {
-      ctx.globalCompositeOperation = "source-over";
-      ctx.strokeStyle = "rgba(8, 10, 16, 0.55)";
-      ctx.lineWidth = prof.attack === "shell" ? 13 : 11;
+    const halfW =
+      prof.attack === "arrow" || prof.attack === "musket"
+        ? (p.isAuto ? 1.4 : 3.8)
+        : prof.attack === "shell"
+          ? (p.isAuto ? 3.8 : 7.0)
+          : p.isAuto
+            ? 2.2
+            : 5.5;
+
+    // 1. Tapered Wedge Ribbon Trail (Alpha dark smoke silhouette -> Blackbody outer -> mid -> hot core)
+    if (segLen > 2) {
+      const drawTaperedWedge = (hw: number) => {
+        ctx.beginPath();
+        ctx.moveTo(head.px + Math.cos(perp) * hw, hy + Math.sin(perp) * hw);
+        ctx.lineTo(tail.px, ty);
+        ctx.lineTo(head.px - Math.cos(perp) * hw, hy - Math.sin(perp) * hw);
+        ctx.closePath();
+      };
+
+      if (!p.isAuto) {
+        // Dark Alpha outer smoke/contrast sheath (makes Blackbody gradient pop on any tile)
+        ctx.globalCompositeOperation = "source-over";
+        const sGrad = ctx.createLinearGradient(tail.px, ty, head.px, hy);
+        sGrad.addColorStop(0, "rgba(8, 10, 16, 0)");
+        sGrad.addColorStop(0.4, ramp.smoke);
+        sGrad.addColorStop(1, `rgba(${ramp.outerRgb}, 0.72)`);
+        ctx.fillStyle = sGrad;
+        drawTaperedWedge(halfW * 1.65);
+        ctx.fill();
+      }
+
+      // Blackbody saturated midtone tapered ribbon
+      ctx.globalCompositeOperation = "lighter";
+      const rGrad = ctx.createLinearGradient(tail.px, ty, head.px, hy);
+      rGrad.addColorStop(0, `rgba(${ramp.outerRgb}, 0)`);
+      rGrad.addColorStop(0.42, `rgba(${ramp.outerRgb}, ${p.isAuto ? 0.35 : 0.68})`);
+      rGrad.addColorStop(0.78, ramp.mid);
+      rGrad.addColorStop(1, ramp.core);
+      ctx.fillStyle = rGrad;
+      drawTaperedWedge(halfW * 1.1);
+      ctx.fill();
+
+      // White-hot narrow inner streak
+      const cGrad = ctx.createLinearGradient(tail.px, ty, head.px, hy);
+      cGrad.addColorStop(0, "rgba(255,255,255,0)");
+      cGrad.addColorStop(0.65, `rgba(255,255,255,${p.isAuto ? 0.45 : 0.78})`);
+      cGrad.addColorStop(1, "#FFFFFF");
+      ctx.strokeStyle = cGrad;
+      ctx.lineWidth = p.isAuto ? 1.2 : 2.6;
       ctx.beginPath();
-      ctx.moveTo(tail.px, ty);
+      ctx.moveTo(lerp(tail.px, head.px, 0.25), lerp(ty, hy, 0.25));
       ctx.lineTo(head.px, hy);
       ctx.stroke();
+
+      // 2. Sub-Emitter Secondary Sparks (embers, droplets, stone chips, prism flecks)
+      const nSparks = p.isAuto ? 2 : 7;
+      for (let i = 0; i < nSparks; i++) {
+        const phase = ((i / nSparks) + u * 2.2) % 1;
+        const px = lerp(head.px, tail.px, phase);
+        const py = lerp(hy, ty, phase);
+        const spread = Math.sin(i * 4.7 + p.spawnT * 11) * (p.isAuto ? 3.5 : 8.5) * phase;
+        const sx = px + Math.cos(perp) * spread;
+        const sy = py + Math.sin(perp) * spread - (prof.theme === "kiln" ? phase * 6 : 0);
+        const sz = Math.max(0.7, (p.isAuto ? 1.4 : 2.5) * (1 - phase));
+        ctx.globalAlpha = (1 - phase) * (p.isAuto ? 0.55 : 0.88);
+        ctx.fillStyle = i % 2 === 0 ? ramp.core : ramp.mid;
+        if (prof.theme === "prism" || prof.theme === "stone") {
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(ang + i);
+          ctx.fillRect(-sz, -sz * 0.6, sz * 2, sz * 1.2);
+          ctx.restore();
+        } else {
+          ctx.beginPath();
+          ctx.arc(sx, sy, sz, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = p.isAuto ? 0.66 : 0.98;
     }
 
-    ctx.globalCompositeOperation = "lighter";
-    // Luminous tapered energy ribbon
-    const rGrad = ctx.createLinearGradient(tail.px, ty, head.px, hy);
-    rGrad.addColorStop(0, `rgba(${teamRgb}, 0)`);
-    rGrad.addColorStop(0.55, `rgba(${prof.rgb}, ${p.isAuto ? 0.50 : 0.72})`);
-    rGrad.addColorStop(1, accent);
-    ctx.strokeStyle = rGrad;
-    ctx.lineWidth =
-      prof.attack === "arrow" || prof.attack === "musket"
-        ? (p.isAuto ? 2.6 : 6.5)
-        : prof.attack === "shell"
-          ? (p.isAuto ? 7 : 11)
-          : p.isAuto
-            ? 4.2
-            : 9.5;
-    ctx.beginPath();
-    ctx.moveTo(tail.px, ty);
-    ctx.lineTo(head.px, hy);
-    ctx.stroke();
-
-    // Crisp white core streak
-    const cGrad = ctx.createLinearGradient(tail.px, ty, head.px, hy);
-    cGrad.addColorStop(0, "rgba(255,255,255,0)");
-    cGrad.addColorStop(0.65, `rgba(255,255,255,${p.isAuto ? 0.48 : 0.75})`);
-    cGrad.addColorStop(1, "#FFFFFF");
-    ctx.strokeStyle = cGrad;
-    ctx.lineWidth = p.isAuto ? 1.4 : 3.0;
-    ctx.beginPath();
-    ctx.moveTo(tail.px, ty);
-    ctx.lineTo(head.px, hy);
-    ctx.stroke();
-
-    // Distinct projectile head geometry
+    // 3. Velocity-Stretched Teardrop Leading Head (clear front hitbox silhouette!)
     ctx.save();
     ctx.translate(head.px, hy);
     ctx.rotate(ang);
     if (prof.attack === "arrow") {
-      // Sleek luminous spearhead arrow
-      ctx.fillStyle = "#FFFFFF";
+      // Razor-sharp spearhead with crisp dark Alpha border
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = "#0B0E14";
       ctx.beginPath();
-      ctx.moveTo(9, 0);
-      ctx.lineTo(-4, -3.5);
+      ctx.moveTo(11.5, 0);
+      ctx.lineTo(-5, -4.8);
+      ctx.lineTo(-1.5, 0);
+      ctx.lineTo(-5, 4.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = ramp.core;
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(-4, -3.2);
       ctx.lineTo(-1, 0);
-      ctx.lineTo(-4, 3.5);
+      ctx.lineTo(-4, 3.2);
       ctx.closePath();
       ctx.fill();
     } else if (prof.attack === "shard") {
-      // Faceted diamond crystal prism
-      ctx.fillStyle = "#FFFFFF";
-      ctx.strokeStyle = accent;
+      // Velocity-stretched diamond crystal prism
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = ramp.outer;
+      ctx.beginPath();
+      ctx.moveTo(13, 0);
+      ctx.lineTo(0, -5.5);
+      ctx.lineTo(-9, 0);
+      ctx.lineTo(0, 5.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = ramp.core;
+      ctx.strokeStyle = ramp.mid;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(10, 0);
-      ctx.lineTo(0, -4.5);
-      ctx.lineTo(-8, 0);
-      ctx.lineTo(0, 4.5);
+      ctx.moveTo(11, 0);
+      ctx.lineTo(0, -4);
+      ctx.lineTo(-7, 0);
+      ctx.lineTo(0, 4);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     } else if (prof.attack === "shell") {
-      // Fiery blazing mortar orb
-      const rad = p.isAuto ? 12 : 18;
-      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, rad);
-      g.addColorStop(0, "#FFFFFF");
-      g.addColorStop(0.35, "#FFE078");
-      g.addColorStop(0.7, accent);
-      g.addColorStop(1, `rgba(${prof.rgb}, 0)`);
+      // Teardrop velocity-stretched Blackbody fireball (charcoal/crimson rim -> amber -> white-hot nose!)
+      const rad = p.isAuto ? 10 : 15;
+      ctx.save();
+      ctx.scale(1.55, 0.78);
+      // Dark Alpha crimson-charcoal sheath so fire stays deep & punchy
+      ctx.globalCompositeOperation = "source-over";
+      const dg = ctx.createRadialGradient(2, 0, 2, 0, 0, rad * 1.15);
+      dg.addColorStop(0, ramp.mid);
+      dg.addColorStop(0.55, ramp.outer);
+      dg.addColorStop(0.85, ramp.smoke);
+      dg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = dg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // White-hot leading nose core (offset forward toward hitbox tip!)
+      ctx.globalCompositeOperation = "lighter";
+      const g = ctx.createRadialGradient(rad * 0.28, 0, 1, 0, 0, rad * 0.92);
+      g.addColorStop(0, ramp.core);
+      g.addColorStop(0.42, ramp.mid);
+      g.addColorStop(0.78, `rgba(${ramp.outerRgb}, 0.55)`);
+      g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.arc(0, 0, rad * 0.92, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     } else {
-      // Glowing elemental orb / spell bolt
-      const rad = p.isAuto ? 10 : 16;
-      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, rad);
-      g.addColorStop(0, "#FFFFFF");
-      g.addColorStop(0.35, accent);
-      g.addColorStop(0.72, `rgba(${teamRgb}, 0.28)`);
-      g.addColorStop(1, `rgba(${teamRgb}, 0)`);
+      // Velocity-stretched teardrop elemental bolt with Blackbody thermal ramp + crisp front crescent
+      const rad = p.isAuto ? 8.5 : 13.5;
+      ctx.save();
+      ctx.scale(1.48, 0.76);
+      ctx.globalCompositeOperation = "source-over";
+      const dg = ctx.createRadialGradient(1, 0, 1, 0, 0, rad * 1.1);
+      dg.addColorStop(0, ramp.mid);
+      dg.addColorStop(0.58, ramp.outer);
+      dg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = dg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad * 1.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalCompositeOperation = "lighter";
+      const g = ctx.createRadialGradient(rad * 0.28, 0, 1, 0, 0, rad * 0.9);
+      g.addColorStop(0, ramp.core);
+      g.addColorStop(0.4, ramp.mid);
+      g.addColorStop(0.76, `rgba(${teamRgb}, 0.36)`);
+      g.addColorStop(1, "rgba(0,0,0,0)");
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.arc(0, 0, rad * 0.9, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+
+      // Sharp leading hitbox crescent tip
+      if (!p.isAuto) {
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(4, 0, rad * 0.65, -0.75, 0.75);
+        ctx.stroke();
+      }
       if (prof.theme === "time") {
         ctx.strokeStyle = teamHex;
         ctx.lineWidth = 1.4;
@@ -1095,7 +1617,8 @@ function drawHdUltsAir(
       ctx.lineWidth = 2.2;
       ctx.stroke();
     } else if (u.champ === "isra" || u.champ === "calder") {
-      // Starfall Mortar / Ash Panic: 3 plunging fireballs + blast flash
+      // Starfall Mortar / Ash Panic: 3 Blackbody teardrop plunging meteors + trailing smoke & ember sparks
+      const ramp = BLACKBODY.kiln;
       for (let k = 0; k < 3; k++) {
         const drop = clamp01(p * 2.1 - k * 0.25);
         if (drop <= 0 || drop >= 1) continue;
@@ -1103,16 +1626,64 @@ function drawHdUltsAir(
         const oy = (k % 2 === 0 ? -12 : 14);
         const bx = px + ox;
         const by = py + oy - (1 - drop) * 140;
-        const g = ctx.createLinearGradient(bx - 16, by - 40, bx, by);
-        g.addColorStop(0, "rgba(255,110,40,0)");
-        g.addColorStop(0.7, "#FF7830");
-        g.addColorStop(1, "#FFFFFF");
-        ctx.strokeStyle = g;
-        ctx.lineWidth = 7;
+        const tx = bx - 22;
+        const ty = by - 58;
+        const ang = Math.atan2(by - ty, bx - tx);
+
+        // Dark charcoal smoke wake (Alpha)
+        ctx.globalCompositeOperation = "source-over";
+        const sg = ctx.createLinearGradient(tx, ty, bx, by);
+        sg.addColorStop(0, "rgba(18, 10, 10, 0)");
+        sg.addColorStop(0.55, "rgba(22, 12, 12, 0.58)");
+        sg.addColorStop(1, "rgba(158, 31, 20, 0.80)");
+        ctx.strokeStyle = sg;
+        ctx.lineWidth = 13;
+        ctx.lineCap = "round";
         ctx.beginPath();
-        ctx.moveTo(bx - 16, by - 40);
+        ctx.moveTo(tx, ty);
         ctx.lineTo(bx, by);
         ctx.stroke();
+
+        // Blackbody fire core trail (Additive)
+        ctx.globalCompositeOperation = "lighter";
+        const g = ctx.createLinearGradient(tx, ty, bx, by);
+        g.addColorStop(0, "rgba(158,31,20,0)");
+        g.addColorStop(0.45, ramp.outer);
+        g.addColorStop(0.78, ramp.mid);
+        g.addColorStop(1, ramp.core);
+        ctx.strokeStyle = g;
+        ctx.lineWidth = 7.5;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+
+        // Velocity-stretched teardrop meteor nose
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.rotate(ang);
+        ctx.scale(1.6, 0.8);
+        const mg = ctx.createRadialGradient(2, 0, 1, 0, 0, 12);
+        mg.addColorStop(0, ramp.core);
+        mg.addColorStop(0.45, ramp.mid);
+        mg.addColorStop(0.8, ramp.outer);
+        mg.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Trailing ember sub-emitters peeling off each meteor
+        ctx.fillStyle = ramp.mid;
+        for (let s = 0; s < 4; s++) {
+          const f = 0.2 + s * 0.22;
+          const ex = lerp(bx, tx, f) + Math.sin(s * 3.1 + k * 2 + state.t * 8) * 6;
+          const ey = lerp(by, ty, f) + Math.cos(s * 2.4 + k) * 4;
+          ctx.beginPath();
+          ctx.arc(ex, ey, 2.2 * (1 - f * 0.5), 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     } else if (u.champ === "maelis") {
       // Duskburst: 8 faceted prism shards exploding radially outward
@@ -1180,6 +1751,24 @@ function drawHdUltsAir(
       ctx.arc(px, py - 12, 56, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Subtle 2-frame RGB Chromatic Split shock ring strictly on Ultimate impact!
+    const impactAge = state.t - (u.hitT ?? u.startedAt + 0.1);
+    if (impactAge >= 0 && impactAge < 0.14) {
+      const cu = impactAge / 0.14;
+      const cr = 30 + snapOut(cu) * 76;
+      const cAlpha = (1 - cu) * 0.65;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.lineWidth = 2.4 * (1 - cu * 0.4);
+      ctx.globalAlpha = cAlpha;
+      ctx.strokeStyle = "#22F0FF";
+      ctx.beginPath();
+      ctx.ellipse(px - 2.5, py - 4, cr, cr * 0.52, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#FF3366";
+      ctx.beginPath();
+      ctx.ellipse(px + 2.5, py - 4, cr, cr * 0.52, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 }
@@ -1195,50 +1784,56 @@ function drawHdHitFlashes(
     const { px, py } = world(unit.x, unit.y);
     const cy = py - 22;
     const u = clamp01((state.t - flash.startedAt) / HIT_FLASH_DUR);
+    // Inverse timing: explosive 2-3 frame snap, slow clean decay!
+    const snap = snapOut(u);
     const prof = vfxProfile(flash.champ);
+    const ramp = BLACKBODY[prof.theme];
 
     ctx.save();
-    // Controlled alpha: crisp & punchy without blowing out into a white blob!
-    const alpha = (1 - u) * 0.82;
+    const alpha = (1 - u * 0.92) * 0.86;
 
-    // 1. Alpha dark contrast outer shock ring
+    // 1. Alpha dark contrast outer shock ring + lingering dark smoke wisp
     ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = alpha * 0.7;
-    const r = 8 + u * 20;
-    ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
-    ctx.lineWidth = 4 * (1 - u * 0.5);
+    ctx.globalAlpha = alpha * 0.72;
+    const r = 7 + snap * 21;
+    ctx.strokeStyle = ramp.smoke;
+    ctx.lineWidth = 4.2 * (1 - u * 0.55);
     ctx.beginPath();
     ctx.ellipse(px, cy, r, r * 0.62, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // 2. Additive sharp damage spikes (shape language: crisp triangles, NOT giant white circle)
+    // 2. Additive Blackbody shock ring + pinpoint flash (never washes out unit silhouette)
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = alpha;
-    ctx.strokeStyle = prof.primary;
-    ctx.lineWidth = 2.2 * (1 - u * 0.5);
+    ctx.strokeStyle = u < 0.28 ? ramp.core : ramp.mid;
+    ctx.lineWidth = 2.2 * (1 - u * 0.55);
     ctx.beginPath();
     ctx.ellipse(px, cy, r, r * 0.62, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Compact pinpoint impact glint (radius 7px max, preserves unit visibility underneath!)
-    const coreR = Math.max(2, 7.5 * (1 - u * 0.6));
-    const g = ctx.createRadialGradient(px, cy, 0.5, px, cy, coreR);
-    g.addColorStop(0, "rgba(255,255,255,0.72)");
-    g.addColorStop(0.5, `rgba(${prof.rgb}, 0.55)`);
-    g.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(px, cy, coreR, 0, Math.PI * 2);
-    ctx.fill();
+    // Compact Blackbody pinpoint impact glint (peaks in first 2 frames then decays fast)
+    if (u < 0.55) {
+      const coreFade = 1 - u / 0.55;
+      const coreR = Math.max(2, 8 * (0.45 + 0.55 * snap) * coreFade);
+      const g = ctx.createRadialGradient(px, cy, 0.5, px, cy, coreR);
+      g.addColorStop(0, ramp.core);
+      g.addColorStop(0.45, ramp.mid);
+      g.addColorStop(0.8, `rgba(${ramp.outerRgb}, 0.4)`);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(px, cy, coreR, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    // 5 sharp triangular spark spikes bursting radially
-    ctx.fillStyle = prof.secondary;
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + flash.startedAt * 4;
-      const d0 = 5 + u * 14;
-      const d1 = d0 + 7.5 * (1 - u * 0.45);
+    // 6 sharp eroding triangular spark spikes with directional snap-out
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + flash.startedAt * 4;
+      const d0 = 4 + snap * 16;
+      const d1 = d0 + 8.5 * (1 - u * 0.55);
       const perp = a + Math.PI / 2;
-      const hw = 1.8 * (1 - u * 0.5);
+      const hw = 1.9 * (1 - u * 0.6);
+      ctx.fillStyle = i % 2 === 0 ? ramp.core : ramp.mid;
       ctx.beginPath();
       ctx.moveTo(px + Math.cos(a) * d1, cy + Math.sin(a) * d1 * 0.65);
       ctx.lineTo(px + Math.cos(a) * d0 + Math.cos(perp) * hw, cy + Math.sin(a) * d0 * 0.65 + Math.sin(perp) * hw);
@@ -1265,21 +1860,39 @@ function drawHdUltPulses(
     const u = clamp01(
       (state.t - pulse.startedAt) / Math.max(1e-6, pulse.endsAt - pulse.startedAt),
     );
+    const snap = snapOut(u);
     const teamHex = TEAM_HEX[pulse.team];
     const teamRgb = TEAM_RGB[pulse.team];
-    const r = 24 + u * 72;
+    const r = 22 + snap * 76;
 
     ctx.save();
     // Dual-pass: Alpha dark contrast outline + saturated team/gold rim (prevents white blow-out!)
     ctx.globalAlpha = (1 - u * 0.85) * 0.9;
     ctx.globalCompositeOperation = "source-over";
     ctx.strokeStyle = "rgba(8, 10, 16, 0.78)";
-    ctx.lineWidth = 5.5 * (1 - u * 0.4);
+    ctx.lineWidth = 5.5 * (1 - u * 0.45);
     ctx.beginPath();
     ctx.ellipse(px, py, r, r * 0.48, 0, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.globalCompositeOperation = "lighter";
+    // Brief 2-frame RGB chromatic split on Ultimate detonation!
+    if (u < 0.22) {
+      const ca = (1 - u / 0.22) * 0.65;
+      ctx.save();
+      ctx.globalAlpha = ca;
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = "#22F0FF";
+      ctx.beginPath();
+      ctx.ellipse(px - 2.6, py, r, r * 0.48, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#FF3366";
+      ctx.beginPath();
+      ctx.ellipse(px + 2.6, py, r, r * 0.48, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const grad = ctx.createRadialGradient(px, py, r * 0.45, px, py, r);
     grad.addColorStop(0, "rgba(255, 224, 130, 0)");
     grad.addColorStop(0.78, `rgba(${teamRgb}, 0.24)`);
@@ -1322,42 +1935,43 @@ function drawHdKillBursts(
     const u = clamp01(
       (state.t - b.startedAt) / Math.max(0.25, b.endsAt - b.startedAt),
     );
+    const snap = snapOut(u);
     const { px, py } = world(b.x, b.y);
     const teamHex = TEAM_HEX[b.team];
     const teamRgb = TEAM_RGB[b.team];
-    const r = (b.shutdown ? 26 : 18) + u * (b.shutdown ? 68 : 48);
+    const r = (b.shutdown ? 26 : 18) + snap * (b.shutdown ? 72 : 50);
 
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = 1 - u;
+    ctx.globalAlpha = 1 - u * 0.9;
 
-    // Rising vertical flare on kill
-    const bh = (b.shutdown ? 110 : 75) * (1 - u * 0.4);
+    // Rising vertical flare on kill (snaps tall in 2 frames, then drifts upward)
+    const bh = (b.shutdown ? 116 : 78) * (0.55 + 0.45 * snap) * (1 - u * 0.35);
     const fg = ctx.createLinearGradient(px, py, px, py - bh);
-    fg.addColorStop(0, b.shutdown ? "rgba(255, 224, 118, 0.75)" : `rgba(${teamRgb}, 0.65)`);
+    fg.addColorStop(0, b.shutdown ? "rgba(255, 224, 118, 0.80)" : `rgba(${teamRgb}, 0.68)`);
     fg.addColorStop(1, `rgba(${teamRgb}, 0)`);
     ctx.fillStyle = fg;
     ctx.fillRect(px - (b.shutdown ? 14 : 9), py - bh, b.shutdown ? 28 : 18, bh);
 
-    // Expanding ground shockwave ring
+    // Expanding ground shockwave ring (inverse timing!)
     ctx.strokeStyle = b.shutdown ? "#FFE38A" : teamHex;
-    ctx.lineWidth = (b.shutdown ? 4.5 : 3) * (1 - u * 0.5);
+    ctx.lineWidth = (b.shutdown ? 4.5 : 3) * (1 - u * 0.55);
     ctx.beginPath();
     ctx.ellipse(px, py, r, r * 0.46, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Bursting radial sparks
-    const nSparks = b.shutdown ? 12 : 8;
+    // Bursting radial sparks lingering slowly upward
+    const nSparks = b.shutdown ? 14 : 9;
     ctx.strokeStyle = b.shutdown ? "#FFF2B2" : "#FFFFFF";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2 * (1 - u * 0.4);
     ctx.lineCap = "round";
     for (let i = 0; i < nSparks; i++) {
       const a = (i / nSparks) * Math.PI * 2 + b.startedAt;
-      const dist = 10 + u * (b.shutdown ? 54 : 38);
-      const liftY = u * 26;
+      const dist = 10 + snap * (b.shutdown ? 56 : 40);
+      const liftY = easeOutCubic(u) * 32;
       ctx.beginPath();
-      ctx.moveTo(px + Math.cos(a) * dist * 0.75, py - 16 - liftY + Math.sin(a) * dist * 0.35);
-      ctx.lineTo(px + Math.cos(a) * dist, py - 20 - liftY + Math.sin(a) * dist * 0.45);
+      ctx.moveTo(px + Math.cos(a) * dist * 0.72, py - 16 - liftY + Math.sin(a) * dist * 0.35);
+      ctx.lineTo(px + Math.cos(a) * dist, py - 21 - liftY + Math.sin(a) * dist * 0.45);
       ctx.stroke();
     }
     ctx.restore();
@@ -1369,6 +1983,27 @@ function drawHdStatusAuras(
   state: MatchViewState,
   active: ReturnType<typeof activeEffectsAt>,
 ): void {
+  // Upward-drifting luminous motes on buffed champions (Buff/Heal Archetype!)
+  for (const u of Object.values(state.units)) {
+    if (!u.alive || (u.buffUntil ?? 0) <= state.t) continue;
+    const { px, py } = world(u.x, u.y);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 4; i++) {
+      const rise = (state.t * 28 + i * 11) % 38;
+      const a = state.t * 2.2 + i * 1.57;
+      const mx = px + Math.cos(a) * 16;
+      const my = py - 4 - rise;
+      const fade = Math.sin((rise / 38) * Math.PI);
+      ctx.globalAlpha = fade * 0.78;
+      ctx.fillStyle = i % 2 === 0 ? "#FFF4C2" : "#74E8A8";
+      ctx.beginPath();
+      ctx.arc(mx, my, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   const seen = new Set<string>();
   for (const st of active.statuses) {
     const unit = state.units[st.targetId];
@@ -1381,18 +2016,64 @@ function drawHdStatusAuras(
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     if (st.kind === "shield") {
-      // Soft rounded protective barrier dome (shape language: smooth curves = shields/heals)
+      // Protective Dome Mesh + Hexagonal Energy Facets + Rotating Orbital Ring!
+      const cy = py - 24;
+      const R = 26;
       ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = "rgba(110, 200, 255, 0.12)";
+      const sg = ctx.createRadialGradient(px, cy, R * 0.45, px, cy, R);
+      sg.addColorStop(0, "rgba(100, 195, 255, 0.04)");
+      sg.addColorStop(0.75, "rgba(110, 205, 255, 0.14)");
+      sg.addColorStop(1, "rgba(175, 235, 255, 0.28)");
+      ctx.fillStyle = sg;
       ctx.beginPath();
-      ctx.arc(px, py - 24, 26, 0, Math.PI * 2);
+      ctx.arc(px, cy, R, 0, Math.PI * 2);
       ctx.fill();
+
       ctx.globalCompositeOperation = "lighter";
-      ctx.strokeStyle = "rgba(175, 230, 255, 0.78)";
+      // Inner hexagonal barrier lattice
+      ctx.strokeStyle = "rgba(150, 225, 255, 0.36)";
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + state.t * 0.55;
+        const hx = px + Math.cos(a) * (R * 0.72);
+        const hy = cy + Math.sin(a) * (R * 0.72);
+        if (i === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.stroke();
+
+      // Tilted orbital energy ring
+      ctx.save();
+      ctx.translate(px, cy);
+      ctx.rotate(Math.sin(state.t * 1.6) * 0.18 - 0.22);
+      ctx.strokeStyle = "rgba(190, 240, 255, 0.65)";
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = -state.t * 36;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, R + 2, R * 0.42, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Crisp smooth dome outer rim
+      ctx.strokeStyle = "rgba(175, 230, 255, 0.80)";
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(px, py - 24, 26, 0, Math.PI * 2);
+      ctx.arc(px, cy, R, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (st.kind === "heal" || st.kind === "regen" || st.kind === "haste") {
+      // Upward-drifting healing/buff particles + soft rising ring
+      for (let i = 0; i < 4; i++) {
+        const rise = (state.t * 32 + i * 10) % 36;
+        const fade = Math.sin((rise / 36) * Math.PI);
+        ctx.globalAlpha = fade * 0.85;
+        ctx.fillStyle = st.kind === "haste" ? "#FFE38A" : "#6EE89E";
+        ctx.beginPath();
+        ctx.arc(px + (i - 1.5) * 9, py - 6 - rise, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (st.kind === "root") {
       // Jagged interlocking snare teeth at feet (shape language: jagged = CC)
       ctx.globalCompositeOperation = "source-over";
@@ -1519,6 +2200,7 @@ export function renderHdVfxAir(
 ): void {
   const active = activeEffectsAt(state.effects, state.t);
   drawHdUltPulses(ctx, state, active, H);
+  drawHdMuzzleFlashes(ctx, state, active);
   drawHdProjectiles(ctx, state, active.projectiles);
   drawHdUltsAir(ctx, state, active.ults, W, H);
   drawHdHitFlashes(ctx, state, active);
