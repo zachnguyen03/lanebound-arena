@@ -139,11 +139,30 @@ const EXTRA_SLUGS = [
 ] as const;
 
 const MINI_25D_SLUGS = new Set([
+  // Core 10 (complete)
   "brannoch",
   "rhedan",
   "tolle",
   "sedge",
   "ysol",
+  "kerrig",
+  "helvar",
+  "huntress",
+  "maelis",
+  "saelo",
+  // Wave 1 & 2 (12 ready)
+  "calder",
+  "corvan",
+  "fenwick",
+  "garrow",
+  "hobb",
+  "isra",
+  "ivo",
+  "mirren",
+  "mott",
+  "ostra",
+  "pell",
+  "quill",
 ]);
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
@@ -338,6 +357,17 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
     vfxAtlases[slug] = loaded.vfx;
     if (Object.keys(loaded.wave1).length) wave1Strips[slug] = loaded.wave1;
   });
+
+  // Ensure every registered 2.5D miniature loads even if a Wave-2 champ lacks a pixel atlas.json
+  const missingMinis = [...MINI_25D_SLUGS].filter((s) => !mini25d[s]);
+  if (missingMinis.length) {
+    const imgs = await Promise.all(
+      missingMinis.map((s) => loadImageOptional(publicUrl(`/champions/${s}/mini-25d.png`))),
+    );
+    imgs.forEach((img, i) => {
+      if (img) mini25d[missingMinis[i]!] = img;
+    });
+  }
 
   // Hobb Straw Double decoy body (champ id "decoy" in the view tape).
   try {
