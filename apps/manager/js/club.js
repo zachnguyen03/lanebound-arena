@@ -19,6 +19,7 @@ import { fansWeekly } from './fans.js';
 import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from './people.js';
 import { agentLikelihoodBonus, agentFeeFactor, recordAgentDeal, agentHeadsUpWeekly, removeAgentClient } from './agents.js';
 import { maybeReturnAsCoach } from './history.js';
+import { snapshotOnRetire } from './records.js';
 import { isUnavailable, healthWeekly } from './health.js';
 import { migrateSoloqPlayer } from './soloq.js';
 import {
@@ -735,6 +736,7 @@ export function retirePlayer(W, p) {
   removeAgentClient(W, p);
   W.freeAgents = W.freeAgents.filter(id => id !== p.id);
   p.retired = true;
+  snapshotOnRetire(W, p, formerTeamId);
   maybeReturnAsCoach(W, p, formerTeamId);
   // Keep retired players only while someone may look them up (history); drop heavy fields.
   p.history = p.history.slice(0, 5); p.prof = {}; p.champStats = {};

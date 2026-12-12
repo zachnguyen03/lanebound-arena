@@ -3,12 +3,13 @@
 import {
   createWorld, newSeason, setUserTeam, userTeam, team, unread, fmtDate, playDay, endDay, simTo, userSeriesToday, nextUserSeries, currentSplit,
   REGIONS, REGION_INFO, TIERS, WAGE_CAP, leagueTeams, strength, D, overall, teamPlayers, tierName, acceptOffer, rejectOffer, acceptSponsor, ordinal, money as addMoney,
+  QUOTA_SWISS, intlFormatOf,
   takeJob, confLabel, applyChoice, gameSummary,
   primaryContinueState, nextMilestones, calendarStripDays, simBaseline, simStopCheck, collectDayTicker,
 } from '../career.js';
 import { state, go, run, save, autosave, applySettings } from './state.js';
 import { listSaves, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
-import { esc, $, on, money, crest, sprite, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody } from './dom.js';
+import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody } from './dom.js';
 import * as S from './screens.js';
 import * as C from './comps.js';
 import * as M from './matchday.js';
@@ -22,9 +23,9 @@ const TABS = [
 ];
 const SUBS = {
   squad: [['players', 'Players'], ['lineup', 'Lineup'], ['contracts', 'Contracts'], ['academy', 'Academy']],
-  transfers: [['market', 'Market'], ['shortlist', 'Shortlist'], ['offers', 'Offers']],
+  transfers: [['market', 'Market'], ['shortlist', 'Shortlist'], ['offers', 'Offers'], ['world', 'World Transfers']],
   competitions: [['league', 'League'], ['world', 'World'], ['bracket', 'Bracket'], ['international', 'International'], ['worldcup', 'World Cup'], ['schedule', 'Schedule'], ['awards', 'Awards'], ['meta', 'Meta']],
-  stats: [['overview', 'Overview'], ['datahub', 'Data Hub'], ['players', 'Players'], ['champions', 'Champions'], ['cards', 'Cards'], ['teams', 'Teams'], ['games', 'Games'], ['replays', 'Replays'], ['economy', 'Economy']],
+  stats: [['overview', 'Overview'], ['datahub', 'Data Hub'], ['players', 'Players'], ['champions', 'Champions'], ['cards', 'Cards'], ['teams', 'Teams'], ['games', 'Games'], ['replays', 'Replays'], ['economy', 'Economy'], ['records', 'Records'], ['hof', 'Hall of Fame']],
   club: [['finance', 'Finance'], ['board', 'Board & Governance'], ['history', 'Club History']],
 };
 const VIEWS = {
@@ -402,13 +403,13 @@ function newCareer(region) {
   const W = pending;
   if (!region) {
     app.innerHTML = `<main class="focus"><div class="focus-head"><span class="caps">New career · step 1 of 2</span><h1 class="disp">Choose a league</h1><p class="dim">Each region has a top league plus Challengers and Academy tiers. Finish high to qualify for the Vernal Invitational (May) and the Grand Convergence (October).</p></div>
-      <div class="region-grid">${REGIONS.map(r => { const info = REGION_INFO[r], top = leagueTeams(W, r, 0); return `<a class="card region" href="#/new/${encodeURIComponent(r)}"><div class="ch"><h3>${esc(info.league)}</h3><span class="pill">${top.length} clubs</span></div><div class="pad-s"><p class="dim">${esc(info.blurb)}</p><div class="kv"><span>Sponsor market</span><b>${'●'.repeat(Math.round(info.sponsor * 3))}</b></div><div class="kv"><span>Talent</span><b>${'●'.repeat(Math.round(info.talent * 3))}</b></div><div class="kv"><span>Grand Convergence spots</span><b>${{ 'Eastern Crown': 4, 'Jade Delta': 4, Westmark: 3, Frontier: 2, Sunward: 2 }[r]}</b></div></div></a>`; }).join('')}</div>
+      <div class="region-grid">${REGIONS.map(r => { const info = REGION_INFO[r], top = leagueTeams(W, r, 0); return `<a class="card region" href="#/new/${encodeURIComponent(r)}"><div class="ch"><h3>${esc(info.league)}</h3><span class="pill">${top.length} clubs</span></div><div class="pad-s"><p class="dim">${esc(info.blurb)}</p><div class="kv"><span>Sponsor market</span><b>${'●'.repeat(Math.round(info.sponsor * 3))}</b></div><div class="kv"><span>Talent</span><b>${'●'.repeat(Math.round(info.talent * 3))}</b></div><div class="kv"><span>Vernal / Convergence spots</span><b>${QUOTA_SWISS.vernal[r]} / ${QUOTA_SWISS.convergence[r]}</b></div></div></a>`; }).join('')}</div>
       <div class="focus-foot"><a class="btn btn-ghost" href="#/menu">◂ Back</a></div></main>`;
     return;
   }
   region = decodeURIComponent(region);
   const tiers = [0, 1, 2].map(t => leagueTeams(W, region, t).sort((a, b) => strength(W, b) - strength(W, a)));
-  let sel = tiers[0].at(-1).id, tierSel = 0, classic = false;
+  let sel = tiers[0].at(-1).id, tierSel = 0, classic = false, intlFormat = 'swiss';
   const draw = () => {
     const t = team(W, sel);
     app.innerHTML = `<main class="focus"><div class="focus-head"><span class="caps">New career · step 2 of 2 · ${esc(REGION_INFO[region].league)}</span><h1 class="disp">Choose your club</h1></div>
@@ -423,13 +424,21 @@ function newCareer(region) {
             <h4 class="caps mt">Starting five</h4>
             ${t.starters.map(id => W.players[id]).map(p => `<div class="kv"><span>${p.role} · ${esc(p.name)}</span><b>${overall(p)}</b></div>`).join('')}
           </div>
-          <div class="mfoot"><label class="small">Tactic Cards ${seg('classic', [[false, 'On'], [true, 'Classic (off) · coach and training bonuses stay']], classic)}</label><button class="btn btn-primary btn-lg" id="start">Start career ▸</button></div></section>
+          <div class="mfoot" style="flex-wrap:wrap;gap:10px">
+            <div class="stack" style="gap:6px;flex:1;min-width:260px">
+              <label class="small">Intl Format ${seg('intlfmt', [['swiss', 'Swiss + Double Elim (16 / 32)'], ['groups', 'Classic Groups (10 / 15)']], intlFormat)}</label>
+              <label class="small">Tactic Cards ${seg('classic', [[false, 'On'], [true, 'Classic (off)']], classic)}</label>
+            </div>
+            <button class="btn btn-primary btn-lg" id="start">Start career ▸</button>
+          </div></section>
       </div><div class="focus-foot"><a class="btn btn-ghost" href="#/new">◂ Regions</a></div></main>`;
     on(app, '[data-club]', 'click', r => { sel = r.dataset.club; draw(); });
     on(app, '[data-tier]', 'click', b => { tierSel = +b.dataset.tier; sel = tiers[tierSel].at(-1).id; draw(); });
     on(app, '[data-classic]', 'click', b => { classic = b.dataset.classic === 'true'; draw(); });
+    on(app, '[data-intlfmt]', 'click', b => { intlFormat = b.dataset.intlfmt; draw(); });
     $('#start', app).onclick = async () => {
       if (classic) W.classic = true; // fixed for the career
+      W.intlFormat = intlFormat; // fixed for the career
       setUserTeam(W, sel);
       state.W = W; pending = null;
       const saves = await listSaves();
@@ -455,6 +464,7 @@ function settings(el) {
       <label>Confirm before Continue ${seg('confirmContinue', [[true, 'On'], [false, 'Off']], s.confirmContinue)}</label>
       <label>Autosave ${seg('autosave', [['weekly', 'Weekly'], ['daily', 'Daily']], s.autosave)}</label>
       ${state.W ? `<div class="kv"><span>Tactic Cards</span><b>${state.W.classic ? 'Off (Classic mode); coach and training bonuses stay' : 'On'}</b></div>` : ''}
+      ${state.W ? `<div class="kv"><span>Intl Format</span><b>${intlFormatOf(state.W) === 'swiss' ? 'Swiss + Double Elim (Vernal 16 / Convergence 32)' : 'Classic Groups (Vernal 10 / Convergence 15)'}</b></div>` : ''}
       ${state.W ? `<div class="row">Save to ${SLOTS.slice(0, 3).map(sl => `<button class="btn btn-secondary" data-save="${sl}">${SLOT_LABEL[sl]}${sl === state.slot ? ' (current)' : ''}</button>`).join('')}</div>
       <div class="row"><button class="btn btn-ghost" id="export">Download save (.json)</button><a class="btn btn-ghost" href="#/menu" id="quit">Main menu</a></div>` : '<a class="btn btn-ghost" href="#/menu">◂ Main menu</a>'}
     </div>`)}</div>`;
@@ -687,9 +697,11 @@ function rollover() {
   app.innerHTML = `<main class="focus"><div class="focus-head"><span class="caps">Season review</span><h1 class="disp">${r.year} in review</h1>
     ${r.review ? `<p class="${r.review.met ? 'good' : 'warn'}">Board target: ${esc(r.review.target)} · ${r.review.met ? 'met' : 'missed'} · best finish ${r.review.best < 99 ? ordinal(r.review.best) : '—'}${u ? ` · reputation ${u.rep}` : ''}${r.review.conf != null ? ` · board confidence ${Math.round(r.review.conf)} (${confLabel(r.review.conf)})` : ''}</p>${(r.review.goals ?? []).map(g => `<p class="${g.startsWith('Met') ? 'good' : 'bad'}">${esc(g)}</p>`).join('')}${r.review.sacked ? '<p class="bad"><b>The board has dismissed you.</b> Continue to look for a new club.</p>' : ''}` : ''}</div>
     <div class="g3">
-      ${card('Champions', '', `<table><tbody>${r.champions.map(c => `<tr class="${c.teamId === u.id ? 'me' : ''}"><td>${esc(c.comp)}</td><td><span class="tm">${crest(team(W, c.teamId), 18)} ${esc(c.team)}</span></td></tr>`).join('')}${r.worldCup?.champion ? `<tr class="wc-roll-row"><td>🏆 Lanebound World Cup</td><td><b>${esc(r.worldCup.championFlag ?? '')} ${esc(r.worldCup.champion)}</b>${r.worldCup.mvpName ? ` <span class="dim small">· MVP: ${esc(r.worldCup.mvpName)}</span>` : ''}</td></tr>` : ''}</tbody></table>`)}
+      ${card('Champions', '', `<table><tbody>${r.champions.map(c => `<tr class="${c.teamId === u.id ? 'me' : ''}"><td>${esc(c.comp)}</td><td><span class="tm">${crest(team(W, c.teamId), 18)} ${esc(c.team)}</span></td></tr>`).join('')}${r.worldCup?.champion ? `<tr class="wc-roll-row"><td>🏆 Lanebound World Cup</td><td><b>${flagIcon(r.worldCup.champion, 18)} ${esc(r.worldCup.champion)}</b>${r.worldCup.mvpName ? ` <span class="dim small">· MVP: ${esc(r.worldCup.mvpName)}</span>` : ''}</td></tr>` : ''}</tbody></table>`)}
       ${card('Promotion and relegation', '', `<table><tbody>${r.moves.map(m => `<tr class="${m.id === u.id ? 'me' : ''}"><td>${esc(m.name)}</td><td class="dim">${esc(REGION_INFO[m.region]?.tag ?? m.region)}</td><td>→ ${esc(tierName(m.region, m.to))}</td></tr>`).join('') || '<tr><td class="dim">None</td></tr>'}</tbody></table>`)}
       ${card('Your club', '', `<div class="pad-s"><div class="kv"><span>Rookies of the Year</span><b>${Object.entries(r.roy).map(([reg, pid]) => `${esc(W.players[pid]?.name ?? '?')} <span class="dim">(${esc(reg)})</span>`).join(', ') || '—'}</b></div>
+        ${r.soloqRank1?.length ? `<div class="kv"><span>SoloQ Rank 1</span><b>${r.soloqRank1.map(a => `${esc(a.name)} <span class="dim">(${esc(REGION_INFO[a.region]?.tag ?? a.region)} · ${a.lp} LP)</span>`).join(', ')}</b></div>` : ''}
+        ${r.hofClass?.length ? `<div class="kv"><span>Hall of Fame ${r.year}</span><b class="gold">${r.hofClass.map(h => `★ ${esc(h.name)} <span class="dim">(${esc(h.tier)})</span>`).join(', ')}</b></div>` : ''}
         <div class="kv"><span>Contracts expired</span><b>${r.left.map(esc).join(', ') || 'none'}</b></div><div class="kv"><span>Retired</span><b>${r.retired.map(esc).join(', ') || 'none'}</b></div>
         <div class="kv"><span>Newgens in the pool</span><b>${r.newgens}</b></div><div class="kv"><span>Next season</span><b>${esc(tierName(u.region, u.tier))}</b></div><div class="kv"><span>Board target</span><b>${esc(u.target)}</b></div></div>`)}
     </div><div class="focus-foot"><a class="btn btn-secondary" href="#/transfers/market">Transfer market</a><button class="btn btn-primary btn-lg" id="ok">Continue to ${r.year + 1} ▸</button></div></main>`;

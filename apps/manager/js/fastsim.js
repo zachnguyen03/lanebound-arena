@@ -4,7 +4,7 @@
 // on the full engine, with the career config (milestones on). Calibrate with `npm run manager:refit` (test/refit.mjs) and
 // paste the constants block it prints over the one below.
 import { ROLES, ROLE_WEIGHTS, CHAMPS, clamp } from './data.js';
-import { CARD_STATS } from './cards.js';
+import { CARD_STATS, winGain } from './cards.js';
 import { PASSIVE_STATS } from './coach.js';
 import { compFit, counterState, doctrineOfPlan } from './strategy.js';
 import { runFull, rngFrom, formRoll, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM, classMeans } from './engine.ts';
@@ -50,7 +50,7 @@ export function strength(t, stakes = 0) {
 const draftMet = (c, theirs) => (c.trigger.on === 'enemy_class' ? theirs.lineup.filter(p => CHAMPS[p.champ]?.cls === c.trigger.cls).length >= c.trigger.n : null);
 function cardGain(c, mine, theirs) {
   if (c.passive) return { p: 0, gain: c.upfront.reduce((n, e) => n + (PASSIVE_STATS[e.stat] ?? 0) * e.v, 0) };
-  const [fire, lo, hi] = CARD_STATS[c.id] ?? [0, 0, 0], g = c.rarity === 'epic' ? hi : c.rarity === 'rare' ? (lo + hi) / 2 : lo, met = draftMet(c, theirs);
+  const [fire] = CARD_STATS[c.id] ?? [0, 0, 0], g = winGain(c), met = draftMet(c, theirs);
   return { p: met === null ? fire : met ? 1 : 0, gain: met === null ? g : met ? g / Math.max(0.05, fire) : 0 };
 }
 // Win-chance gain -> strength gap: dp ≈ p(1-p)·k·dd, so dd = 4·dp / k at even odds.

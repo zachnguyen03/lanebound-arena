@@ -681,6 +681,9 @@ export function offseasonSoloQ(W, rng = Math.random) {
   }
 
   sq.bootcampRegion = null;
+  if (awards.length) {
+    (sq.history ??= []).unshift({ year: W.year, awards });
+  }
   return { awards, retiredAmateurs, newAmateurs };
 }
 

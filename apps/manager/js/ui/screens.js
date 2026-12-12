@@ -2,7 +2,7 @@
 import { ROLES, ROLE_WEIGHTS, CHAMPS, CHAMP_IDS, ATTRS, ATTR_LABEL, ATTR_SHORT, REGIONS, PLAN_PRESETS, clonePlan } from '../data.js';
 import { DOCTRINES, DOCTRINE_IDS, ROLE_DUTIES, RULE_TEMPLATES, compFit, doctrineOfPlan } from '../strategy.js';
 import {
-  userTeam, team, teamPlayers, academyPlayers, allPlayers, overall, strength, payroll, wageCap, capRoom, valueOf, wageFor, MASTERY, potentialStars, fmtDate, weekday, nationalityOf, flagOf,
+  userTeam, team, teamPlayers, academyPlayers, allPlayers, overall, strength, payroll, wageCap, capRoom, valueOf, wageFor, MASTERY, potentialStars, fmtDate, weekday, nationalityOf,
   nextUserSeries, involvesUser, userLeague, sortedTable, currentSplit, autoStarters, setStarter, promote, demote, transferList, releaseCompensation, releasePlayer,
   termsLikelihood, playerAsk, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
   staffMarket, employedCoaches, hireStaff, poachCoach, poachWillingness, renewCoach, fireStaff, buyoutOf, upgradeFacility, FACILITIES, STAFF_ROLES, COACH_ATTRS, COACH_ATTR_LABEL, COACH_TRAITS, COACH_ROLE_WEIGHTS, coachAttr, roleRating, ensureCoach, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
@@ -18,11 +18,12 @@ import {
   ensureClubHistory, clubLegends, clubRecords, retireJersey, LEGEND_MIN_GAMES,
   healthBadge, activeHealthIssues,
   SOLOQ_POLICIES, ensureSoloQ, setSoloqPolicy, soloqLeaderboard, soloqPlayerEntry, soloqRecentMatches, pocketPicksOf,
+  iso3Of,
 } from '../career.js';
 import { state, go } from './state.js';
-import { playerCards, cardView } from '../cards.js';
+import { playerCards, cardView, sigLevel } from '../cards.js';
 import { cardMini, cardHTML } from './cards.js';
-import { esc, $, on, money, pct, num, crest, sprite, rankCrest, bar, condColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT, newsMeta, fmtNewsBody } from './dom.js';
+import { esc, $, on, money, pct, num, crest, sprite, rankCrest, flagIcon, bar, condColor, ratingColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT, newsMeta, fmtNewsBody } from './dom.js';
 
 const rr = () => state.rerender();
 // Champion portrait: the Watch app's painted 64 px art (apps/watch/public).
@@ -207,7 +208,7 @@ function squadPlayers(el) {
     const hb = healthBadge(q);
     return `<tr class="link ${q === p ? 'me' : ''}" data-sel="${q.id}">
       <td class="dim">${role}</td>
-      <td><span class="tm">${sprite(q.id, u.color, 24)} <span title="${esc(nationalityOf(q))}">${flagOf(nationalityOf(q))}</span> <b>${esc(q.name)}</b>${hb ? ` <span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : ''}</span></td>
+      <td><span class="tm">${sprite(q.id, u.color, 24)} ${flagIcon(nationalityOf(q), 18)} <b>${esc(q.name)}</b>${hb ? ` <span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : ''}</span></td>
       <td class="n">${q.age}</td>
       <td class="n"><b>${overall(q)}</b></td>
       <td><span class="tm">${bar(q.condition, condColor(q.condition), '54px')} <span class="num">${Math.round(q.condition)}</span></span></td>
@@ -552,9 +553,12 @@ function transferHeader(W, u) {
   </section>`;
 }
 
+const wtf = { q: '', region: '', year: '', kind: '', paid: false, cross: false, mine: false };
+
 export function transfers(el, args, sub) {
   const W = state.W, u = userTeam(W);
   if (sub === 'offers') return offersView(el, W, u);
+  if (sub === 'world') return worldTransfersView(el, W, u);
   const weakest = u.starters
     .map((id, i) => ({ role: ROLES[i], ov: overall(W.players[id], ROLES[i]) }))
     .sort((a, b) => a.ov - b.ov)[0];
@@ -578,7 +582,7 @@ export function transfers(el, args, sub) {
       <button class="chip ${mf.bosman ? 'on' : ''}" id="fbosman">Bosman ($0)</button>
       ${weakest ? `<button class="chip ${mf.role === weakest.role ? 'on' : ''}" id="fneed">Need: ${ROLE_SHORT[weakest.role]}</button>` : ''}</div>` : '<div class="mt"></div>'}
     ${card(sub === 'shortlist' ? 'Shortlist' : 'Transfer market', `${rows.length} players · scouting ${money(SCOUT_COST)} (${scoutDays(u)}d)`, rows.length ? `<div class="scroll">${table(`mkt-${sub}`, [
-      { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, r.seller?.color ?? '#556', 24)} ${pLink(r.p)} ${r.p.listed ? '<span class="pill">Listed</span>' : ''}${r.p.sig ? '<span class="pill hi">Sig</span>' : ''}${canPreContract(W, r.p, u) ? '<span class="pill">Bosman</span>' : ''}${r.seller && r.seller.cash < 0 ? '<span class="tag good">Sale</span>' : ''}${r.seller && isRivalry(W, u.id, r.seller.id) ? '<span class="tag bad">Rival</span>' : ''}</span>` },
+      { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, r.seller?.color ?? '#556', 24)} ${flagIcon(nationalityOf(r.p), 18)} ${pLink(r.p)} ${r.p.listed ? '<span class="pill">Listed</span>' : ''}${r.p.sig ? `<span class="pill hi">Sig${sigLevel(r.p) > 1 ? ` ${['', 'I', 'II', 'III'][sigLevel(r.p)]}` : ''}</span>` : ''}${canPreContract(W, r.p, u) ? '<span class="pill">Bosman</span>' : ''}${r.seller && r.seller.cash < 0 ? '<span class="tag good">Sale</span>' : ''}${r.seller && isRivalry(W, u.id, r.seller.id) ? '<span class="tag bad">Rival</span>' : ''}</span>` },
       { key: 'team', label: 'Club' }, { key: 'role', label: 'Role' }, { key: 'age', label: 'Age', n: 1 },
       { key: 'ab', label: 'Ability', n: 1, fmt: r => `${r.abTxt}${r.k.scouting ? ' <span class="dim small">scouting</span>' : ''}` },
       { key: 'pot', label: 'Potential', n: 1, fmt: r => r.potTxt },
@@ -627,6 +631,119 @@ function offersView(el, W, u) {
   });
   on(el, '[data-unlist]', 'click', b => { transferList(W, b.dataset.unlist, false); rr(); });
   on(el, '[data-recall]', 'click', b => { const r = recallLoan(W, b.dataset.recall); toast(r.msg, !r.ok); rr(); });
+}
+
+function worldTransfersView(el, W, u) {
+  const allRows = [];
+  for (const p of Object.values(W.players ?? {})) {
+    if (!p?.transfers?.length) continue;
+    for (let i = 0; i < p.transfers.length; i++) {
+      const tr = p.transfers[i];
+      const fromT = tr.fromId ? team(W, tr.fromId) : null;
+      const toT = tr.toId ? team(W, tr.toId) : null;
+      const fromReg = fromT?.region ?? null;
+      const toReg = toT?.region ?? null;
+      const primaryReg = toReg ?? fromReg ?? p.region ?? '';
+      const cross = !!(fromReg && toReg && fromReg !== toReg);
+      const fromRegTag = fromReg ? (REGION_INFO[fromReg]?.tag ?? fromReg) : null;
+      const toRegTag = toReg ? (REGION_INFO[toReg]?.tag ?? toReg) : null;
+      const regTag = cross ? `${fromRegTag} → ${toRegTag}` : (REGION_INFO[primaryReg]?.tag ?? primaryReg ?? '—');
+      allRows.push({
+        p,
+        pid: p.id,
+        name: p.name,
+        role: p.role,
+        age: p.age,
+        year: tr.year ?? W.year,
+        day: tr.day ?? 0,
+        dateKey: (tr.year ?? 0) * 400 + (tr.day ?? 0),
+        fromId: tr.fromId ?? null,
+        toId: tr.toId ?? null,
+        fromT,
+        toT,
+        from: tr.from ?? (fromT?.name ?? 'Free Agent'),
+        to: tr.to ?? (toT?.name ?? 'Free Agent'),
+        fromReg,
+        toReg,
+        region: primaryReg,
+        regTag,
+        cross,
+        kind: tr.kind ?? (tr.fee ? 'transfer' : 'free'),
+        fee: tr.fee ?? 0,
+        wage: tr.wage ?? 0,
+      });
+    }
+  }
+
+  const years = [...new Set(allRows.map(r => r.year))].sort((a, b) => b - a);
+  const q = wtf.q.trim().toLowerCase();
+  const rows = allRows.filter(r => {
+    if (wtf.region && r.toReg !== wtf.region && r.fromReg !== wtf.region && r.region !== wtf.region) return false;
+    if (wtf.year && String(r.year) !== String(wtf.year)) return false;
+    if (wtf.kind && r.kind !== wtf.kind) return false;
+    if (wtf.paid && !(r.fee > 0)) return false;
+    if (wtf.cross && !r.cross) return false;
+    if (wtf.mine && r.fromId !== u.id && r.toId !== u.id) return false;
+    if (q && !`${r.name} ${r.from} ${r.to} ${r.regTag}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const totalFees = rows.reduce((n, r) => n + (r.fee || 0), 0);
+  const paidCount = rows.filter(r => r.fee > 0).length;
+  const biggest = rows.reduce((best, r) => (r.fee > (best?.fee ?? 0) ? r : best), null);
+
+  const kindMeta = [
+    ['', 'All types'],
+    ['transfer', 'Transfer'],
+    ['free', 'Free'],
+    ['pre-contract', 'Bosman'],
+    ['loan', 'Loan'],
+    ['swap', 'Swap'],
+    ['release', 'Released'],
+    ['expired', 'Expired'],
+  ];
+  const clubCell = (tObj, fallback) => (tObj
+    ? `<a class="tm" href="#/team/${tObj.id}">${crest(tObj, 16)} <span>${esc(tObj.name)}</span></a>`
+    : `<span class="dim">${esc(fallback)}</span>`);
+  const kindCls = k => (k === 'transfer' ? 'hi' : k === 'pre-contract' || k === 'loan' ? 'blue' : k === 'release' || k === 'expired' ? 'dim' : '');
+
+  const metaLine = [
+    `${rows.length} move${rows.length === 1 ? '' : 's'}`,
+    paidCount ? `${paidCount} paid · ${money(totalFees)} total` : null,
+    biggest ? `Top deal: ${esc(biggest.name)} (${money(biggest.fee)})` : null,
+  ].filter(Boolean).join(' · ');
+
+  el.innerHTML = `<div class="pad">
+    ${transferHeader(W, u)}
+    <div class="filters mt">
+      <input type="search" id="wtq" placeholder="Search player or club" value="${esc(wtf.q)}" aria-label="Search world transfers">
+      ${select('wtreg', [['', 'All regions'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], wtf.region)}
+      ${select('wtyr', [['', 'All years'], ...years.map(y => [y, y])], wtf.year)}
+      ${select('wtkind', kindMeta, wtf.kind)}
+      <button class="chip ${wtf.paid ? 'on' : ''}" id="wtpaid">Paid fees</button>
+      <button class="chip ${wtf.cross ? 'on' : ''}" id="wtcross">Cross-region</button>
+      <button class="chip ${wtf.mine ? 'on' : ''}" id="wtmine">My club</button>
+    </div>
+    ${card('World transfers', metaLine, rows.length ? `<div class="scroll">${table('world-tx', [
+      { key: 'dateKey', label: 'Date', fmt: r => `<span class="num small dim" style="white-space:nowrap">${fmtDate(r.year, r.day, { day: 'numeric', month: 'short' })} ${r.year}</span>` },
+      { key: 'regTag', label: 'Region', fmt: r => `<span class="${r.cross ? 'pill hi' : 'tag'}" style="white-space:nowrap">${esc(r.regTag)}</span>` },
+      { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.pid, r.toT?.color ?? r.fromT?.color ?? '#556', 22)} ${flagIcon(nationalityOf(r.p), 16)} ${pLink(r.p)} <span class="dim small">${ROLE_SHORT[r.role] ?? r.role} · ${r.age}</span></span>` },
+      { key: 'from', label: 'From', fmt: r => clubCell(r.fromT, r.from) },
+      { key: 'to', label: 'To', fmt: r => clubCell(r.toT, r.to) },
+      { key: 'kind', label: 'Type', fmt: r => `<span class="pill ${kindCls(r.kind)}">${esc(TRANSFER_KIND_LABEL[r.kind] ?? r.kind)}</span>` },
+      { key: 'fee', label: 'Fee', n: 1, fmt: r => (r.fee > 0 ? `<b class="num gold">${money(r.fee)}</b>` : '<span class="dim small">Free</span>') },
+      { key: 'wage', label: 'Wage', n: 1, fmt: r => (r.wage > 0 ? `<span class="num">${money(r.wage)}</span>` : '<span class="dim">—</span>') },
+    ], rows, { me: r => r.fromId === u.id || r.toId === u.id, defaultSort: { key: 'dateKey', dir: -1 }, limit: 350 })}</div>` : `<div class="pad-s">${empty('No transfers recorded yet', allRows.length ? 'Loosen the filters to see more moves.' : 'Completed club transfers, free-agent signings, loans, and expiries across all regions will appear here.')}</div>`)}
+  </div>`;
+
+  wireTables(el, rr);
+  $('#wtq', el).onchange = e => { wtf.q = e.target.value; rr(); };
+  $('select[data-wtreg]', el).onchange = e => { wtf.region = e.target.value; rr(); };
+  $('select[data-wtyr]', el).onchange = e => { wtf.year = e.target.value; rr(); };
+  $('select[data-wtkind]', el).onchange = e => { wtf.kind = e.target.value; rr(); };
+  $('#wtpaid', el).onclick = () => { wtf.paid = !wtf.paid; rr(); };
+  $('#wtcross', el).onclick = () => { wtf.cross = !wtf.cross; rr(); };
+  $('#wtmine', el).onclick = () => { wtf.mine = !wtf.mine; rr(); };
 }
 
 // Negotiation: fee with the club (counter-offers, 3 attempts, optional part-exchange), then the player's terms.
@@ -1035,42 +1152,6 @@ function clubHistoryTab(el) {
   wireRetireJersey(el, W, u);
 }
 
-function clubHistoryCard(W, t, canRetire = false) {
-  const h = ensureClubHistory(t);
-  const rec = clubRecords(W, t);
-  const legends = clubLegends(W, t, 6);
-  const trophies = h.trophies ?? [];
-  const jerseys = h.retiredJerseys ?? [];
-  return card('Club history & legends', `${trophies.length} trophies · ${rec.games} GP`, `<div class="pad-s stack ch-hist">
-    <div>
-      <h4 class="caps dim">Trophy cabinet</h4>
-      <div class="ch-trophies">${trophies.length ? trophies.map(tr => `<span class="ch-trophy">🏆 ${esc(tr.label ?? `${tr.comp} ${tr.year}`)}</span>`).join('') : '<span class="dim small">No trophies yet</span>'}</div>
-    </div>
-    ${jerseys.length ? `<div>
-      <h4 class="caps dim">Retired jerseys</h4>
-      <div class="ch-jerseys">${jerseys.map(j => `<div class="ch-jersey"><b class="disp">#${j.number}</b><span>${esc(j.name)}</span><span class="dim small">${esc(j.role)} · ${j.year}</span></div>`).join('')}</div>
-    </div>` : ''}
-    <div>
-      <h4 class="caps dim">All-time records</h4>
-      <div class="kv small"><span>All-time record</span><b class="num">${rec.wins}-${rec.games - rec.wins} (${rec.winPct}%) · best streak ${rec.bestStreak}W</b></div>
-      ${rec.biggestWin ? `<div class="kv small"><span>Biggest win</span><b>${esc(rec.biggestWin.score)} vs ${esc(rec.biggestWin.oppTag)} <span class="dim">(${rec.biggestWin.year})</span></b></div>` : ''}
-      ${rec.mostKillsGame ? `<div class="kv small"><span>Most kills (game)</span><b>${esc(rec.mostKillsGame.name)} (${rec.mostKillsGame.kda}) <span class="dim">${rec.mostKillsGame.year}</span></b></div>` : ''}
-      ${rec.bestRatingGame ? `<div class="kv small"><span>Best match rating</span><b>${esc(rec.bestRatingGame.name)} (${rec.bestRatingGame.rating}) <span class="dim">${rec.bestRatingGame.year}</span></b></div>` : ''}
-      ${rec.mostGames ? `<div class="kv small"><span>Most appearances</span><b>${esc(rec.mostGames.name)} <span class="dim">(${rec.mostGames.gp} GP)</span></b></div>` : ''}
-      ${rec.mostKills ? `<div class="kv small"><span>All-time kills</span><b>${esc(rec.mostKills.name)} <span class="dim">(${rec.mostKills.k})</span></b></div>` : ''}
-      ${rec.mostMvps ? `<div class="kv small"><span>All-time MVPs</span><b>${esc(rec.mostMvps.name)} <span class="dim">(${rec.mostMvps.mvp})</span></b></div>` : ''}
-    </div>
-    <div>
-      <h4 class="caps dim">Club legends</h4>
-      ${legends.length ? `<table><thead><tr><th>Player</th><th>Tier</th><th class="n">GP</th><th class="n">W%</th><th class="n">MVP</th>${canRetire ? '<th></th>' : ''}</tr></thead><tbody>${legends.map(l => {
-        const eligible = canRetire && !l.hasRetiredJersey && (l.gp >= LEGEND_MIN_GAMES || l.trophies >= 1);
-        const nameCell = W.players[l.pid] ? `<a href="#/player/${l.pid}">${esc(l.name)}</a>` : esc(l.name);
-        return `<tr><td>${nameCell}${l.jersey != null ? ` <span class="pill hi">#${l.jersey}</span>` : ''}</td><td><span class="${l.tier === 'Legend' ? 'gold' : l.tier === 'Icon' ? 'good' : 'dim'} small">${l.tier}</span></td><td class="n">${l.gp}</td><td class="n">${l.winPct}%</td><td class="n">${l.mvp}</td>${canRetire ? `<td>${eligible ? `<button class="btn btn-ghost btn-xs" data-retire-jersey="${l.pid}" data-rname="${esc(l.name)}">Retire #</button>` : ''}</td>` : ''}</tr>`;
-      }).join('')}</tbody></table>` : '<span class="dim small">Play matches to build club legends.</span>'}
-    </div>
-  </div>`);
-}
-
 function wireRetireJersey(el, W, u) {
   on(el, '[data-retire-jersey]', 'click', b => {
     const pid = b.dataset.retireJersey, nm = b.dataset.rname ?? 'Player';
@@ -1098,13 +1179,41 @@ const ATTR_GROUPS = [
   ['Mentality', ['aggression', 'resilience', 'clutch']],
 ];
 
-let playerHistTab = 'games', playerHistPid = null;
+let playerHistTab = 'games', playerHistPid = null, playerCompScope = 'all', playerCompYear = '';
 const TRANSFER_KIND_LABEL = { transfer: 'Transfer', free: 'Free', loan: 'Loan', 'pre-contract': 'Bosman', release: 'Released', expired: 'Expired', swap: 'Swap' };
+
+function describePlayerComp(W, key) {
+  const year = parseInt(key.slice(0, 4), 10) || 0;
+  const cObj = W.comps?.[key];
+  if (key.endsWith('-wc')) return { year, order: 9, name: 'World Cup', scope: 'intl', stage: 'wc', isWC: true };
+  if (key.endsWith('-wc-pi')) return { year, order: 8, name: 'World Cup Play-In', scope: 'intl', stage: 'wc', isWC: true };
+  if (key.endsWith('-convergence') || cObj?.event === 'convergence') return { year, order: 7, name: 'Grand Convergence', scope: 'intl', stage: 'intl', isWC: false };
+  if (key.endsWith('-vernal') || cObj?.event === 'vernal') return { year, order: 3, name: 'Vernal Invitational', scope: 'intl', stage: 'intl', isWC: false };
+  const poM = /^\d{4}-(spring|summer)-po-(\d+)$/.exec(key);
+  if (poM || cObj?.kind === 'playoffs') {
+    const sp = poM ? poM[1] : (cObj?.split ?? 'spring');
+    const reg = poM ? REGIONS[+poM[2]] : cObj?.region;
+    const lgTag = REGION_INFO[reg]?.league ?? (cObj?.name ?? key);
+    return { year, order: sp === 'summer' ? 6 : 2, name: `${lgTag} ${sp === 'summer' ? 'Summer' : 'Spring'} PO`, scope: 'domestic', stage: 'po', isWC: false };
+  }
+  const prM = /^\d{4}-promo-(\d+)$/.exec(key);
+  if (prM || cObj?.kind === 'promo') {
+    const reg = prM ? REGIONS[+prM[1]] : cObj?.region;
+    return { year, order: 5, name: `${REGION_INFO[reg]?.league ?? ''} Promo`.trim(), scope: 'domestic', stage: 'po', isWC: false };
+  }
+  const lgM = /^\d{4}-(spring|summer)-(\d+)-(\d+)$/.exec(key);
+  if (lgM) {
+    const sp = lgM[1], reg = REGIONS[+lgM[2]], tier = +lgM[3];
+    const base = tierName(reg, tier);
+    return { year, order: sp === 'summer' ? 4 : 1, name: `${base} ${sp === 'summer' ? 'Summer' : 'Spring'}`, scope: 'domestic', stage: 'reg', isWC: false };
+  }
+  return { year, order: 0, name: cObj?.name ?? key, scope: cObj?.kind === 'intl' ? 'intl' : 'domestic', stage: 'reg', isWC: false };
+}
 
 export function player(el, [pid]) {
   const W = state.W, p = W.players[pid];
   if (!p) { el.innerHTML = `<div class="pad">${empty('Player not found', 'They may have retired and left the records.')}</div>`; return; }
-  if (playerHistPid !== pid) { playerHistPid = pid; playerHistTab = 'games'; }
+  if (playerHistPid !== pid) { playerHistPid = pid; playerHistTab = 'games'; playerCompScope = 'all'; playerCompYear = ''; }
   const u = userTeam(W), t = team(W, p.teamId), k = knowledge(W, p), own = t?.id === W.userTeamId;
   const loanedMine = p.loan?.from === W.userTeamId;
   ensurePeople(W, p);
@@ -1118,7 +1227,13 @@ export function player(el, [pid]) {
   const growthSum = (p.growth ?? []).reduce((n, g) => n + g.delta, 0);
   const known = own || personaKnown(W, p);
   const keyAttrs = new Set(Object.entries(ROLE_WEIGHTS[p.role] ?? {}).filter(([, w]) => w >= 0.14).map(([a]) => a));
-  const comps = Object.entries(p.stats).map(([key, a]) => ({ key, name: W.comps[key]?.name ?? key, year: +key.slice(0, 4), ...a })).sort((a, b) => b.year - a.year);
+  const comps = Object.entries(p.stats ?? {})
+    .filter(([, a]) => a && a.gp > 0)
+    .map(([key, a]) => ({ key, ...describePlayerComp(W, key), ...a }))
+    .sort((a, b) => b.year - a.year || b.order - a.order);
+  const compYears = [...new Set(comps.map(c => c.year).filter(Boolean))].sort((a, b) => b - a);
+  if (playerCompYear && !compYears.includes(+playerCompYear)) playerCompYear = '';
+  const filtComps = comps.filter(c => (playerCompScope === 'all' || c.scope === playerCompScope) && (!playerCompYear || c.year === +playerCompYear));
   const topChamps = CHAMP_IDS.slice().sort((a, b) => (p.prof[b] ?? 0) - (p.prof[a] ?? 0)).slice(0, 6);
   const heldCards = !W.classic && !p.retired ? playerCards(p).map(c => cardView(c)).filter(Boolean) : [];
   const ag = agentOf(W, p), agRel = ag ? agentRel(W, u, ag.id) : 0;
@@ -1156,12 +1271,13 @@ export function player(el, [pid]) {
   const interest = !p.retired ? interestedClubs(W, p, 5) : [];
   const pills = [
     `<span class="pill">${roleTag}</span>`,
+    p.hofYear ? `<span class="pill hi">★ ${esc(p.hofTier ?? 'Hall of Fame')} · Class of ${p.hofYear}</span>` : '',
     p.amateur && !t ? '<span class="pill hi">SoloQ Amateur</span>' : '',
     sqEntry?.prodigy ? '<span class="tag sqq-prodigy">🔥 Prodigy</span>' : '',
     interest.length ? `<span class="pill">${interest.length} club${interest.length > 1 ? 's' : ''} interested</span>` : '',
     hb ? `<span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : '',
     p.listed ? '<span class="pill">Listed</span>' : '',
-    p.sig ? '<span class="pill hi">Signature</span>' : '',
+    p.sig ? `<span class="pill hi">Signature${sigLevel(p) > 1 ? ` ${['', 'I', 'II', 'III'][sigLevel(p)]}` : ''}</span>` : '',
     p.wantsOut ? '<span class="tag bad">Wants out</span>' : '',
     p.loan ? `<span class="pill">On loan from ${esc(team(W, p.loan.from)?.tag ?? '?')}</span>` : '',
     p.preContract ? `<span class="pill hi">Pre-contract → ${esc(team(W, p.preContract.to)?.tag ?? '?')} (${p.preContract.year})</span>` : '',
@@ -1215,8 +1331,8 @@ export function player(el, [pid]) {
     ${mates.length ? `<div class="kv"><span>Chem (${Math.round(teamChem(u))})</span><span class="dim">${mates.map(id => { const c = Math.round(pairChem(u, p.id, id)); return `${esc(W.players[id].name)} <b class="${c >= 60 ? 'good' : c < 40 ? 'bad' : ''}">${c}</b>`; }).join(' · ')}</span></div>` : ''}
     ${ag ? `<div class="kv"><span>Agent</span><b>${esc(ag.name)} <span class="dim small">(${agentLabel(agRel)}${agentClosed(W, u, ag.id) ? ' · closed' : ''})</span></b></div>` : ''}
     ${own && canAgentMediate(W, u, p) ? `<div class="mt"><button class="btn btn-secondary btn-xs" id="mediate-agent">Ask agent to mediate</button></div>` : ''}
-    ${p.wcCaps > 0 ? `<div class="kv"><span>World Cup caps</span><b>${flagOf(nationalityOf(p))} ${p.wcCaps} caps</b></div>` : ''}
-    ${p.awards.length ? `<div class="kv"><span>Awards</span><b class="gold">${p.awards.slice(0, 3).map(a => `🏆 ${esc(a)}`).join(' · ')}</b></div>` : ''}
+    ${p.wcCaps > 0 ? `<div class="kv"><span>World Cup caps</span><b>${flagIcon(nationalityOf(p), 16)} ${p.wcCaps} caps</b></div>` : ''}
+    ${p.awards.length ? `<div class="kv pp-awards-kv"><span>Awards (${p.awards.length})</span><span class="pp-awards-list">${p.awards.slice().reverse().map(a => `<span class="pp-award gold">🏆 ${esc(a)}</span>`).join('')}</span></div>` : ''}
   </div>`);
 
   el.innerHTML = `<div class="pp-dash">
@@ -1225,7 +1341,7 @@ export function player(el, [pid]) {
         <div class="row" style="gap:14px;align-items:center">
           ${sprite(p.id, t?.color ?? '#556', 68)}
           <div>
-            <div class="row wrap small" style="gap:8px;align-items:baseline"><h1 class="disp xxl">${esc(p.name)}</h1> ${tLink(t)} <span class="caps dim">${p.role} (${p.role2}) · Age ${p.age} · <span title="${esc(p.region)}">${flagOf(nationalityOf(p))} ${esc(nationalityOf(p))}</span></span></div>
+            <div class="row wrap small" style="gap:8px;align-items:baseline"><h1 class="disp xxl">${esc(p.name)}</h1> ${tLink(t)} <span class="caps dim">${p.role} (${p.role2}) · Age ${p.age} · <span title="${esc(p.region)}">${flagIcon(nationalityOf(p), 18)} ${esc(nationalityOf(p))}</span></span></div>
             <div class="row wrap small" style="gap:6px;margin-top:4px">${pills}</div>
           </div>
         </div>
@@ -1273,7 +1389,84 @@ export function player(el, [pid]) {
         ${champCard}
       </div>
       <div class="pp-col">
-        ${card('Stats by competition', `${comps.length}`, comps.length ? `<div class="pp-scroll"><table><thead><tr><th>Comp</th><th class="n">GP</th><th class="n">W</th><th class="n">KDA</th><th class="n">DMG/m</th><th class="n">Rtg</th><th class="n">MVP</th></tr></thead><tbody>${comps.map(c => `<tr><td>${esc(c.name)}</td><td class="n">${c.gp}</td><td class="n">${c.w}</td><td class="n">${num((c.k + c.a) / Math.max(1, c.d), 1)}</td><td class="n">${Math.round(c.dmg / c.mins)}</td><td class="n"><b>${num(c.rating / c.gp, 1)}</b></td><td class="n">${c.mvp}</td></tr>`).join('')}</tbody></table></div>` : `<div class="pp-pad dim small">No games yet</div>`)}
+        ${(() => {
+          const tot = filtComps.reduce((s, c) => {
+            s.gp += c.gp; s.w += c.w ?? 0; s.k += c.k ?? 0; s.d += c.d ?? 0; s.a += c.a ?? 0;
+            s.dmg += c.dmg ?? 0; s.mins += c.mins ?? 0; s.rating += c.rating ?? 0; s.mvp += c.mvp ?? 0;
+            return s;
+          }, { gp: 0, w: 0, k: 0, d: 0, a: 0, dmg: 0, mins: 0, rating: 0, mvp: 0 });
+          const totL = tot.gp - tot.w;
+          const totWr = tot.gp ? Math.round((tot.w / tot.gp) * 100) : 0;
+          const totRtg = tot.gp ? tot.rating / tot.gp : 0;
+          const totRow = tot.gp ? `<tr class="pp-comp-tot">
+            <td colspan="2"><b>${playerCompYear ? `${playerCompYear} Total` : playerCompScope === 'all' ? 'Career Total' : playerCompScope === 'intl' ? 'Intl / WC Total' : 'Domestic Total'}</b> <span class="dim small">(${tot.gp}g)</span></td>
+            <td class="n num" title="${totWr}% win rate"><b>${tot.w}-${totL}</b> <span class="dim small">${totWr}%</span></td>
+            <td class="n num"><b>${num((tot.k + tot.a) / Math.max(1, tot.d), 1)}</b></td>
+            <td class="n num dim">${tot.mins > 0 ? Math.round(tot.dmg / tot.mins) : '—'}</td>
+            <td class="n num"><b style="color:${ratingColor(totRtg)}">${num(totRtg, 1)}</b></td>
+            <td class="n num gold"><b>${tot.mvp || '–'}</b></td>
+          </tr>` : '';
+
+          const showYrGroups = !playerCompYear && compYears.length >= 1;
+          let lastYr = null;
+          const rowsHtml = filtComps.map(c => {
+            const yrHdr = showYrGroups && c.year !== lastYr ? `<tr class="group"><td colspan="7">${c.year}</td></tr>` : '';
+            lastYr = c.year;
+            const losses = c.gp - (c.w ?? 0);
+            const wr = Math.round(((c.w ?? 0) / c.gp) * 100);
+            const avgR = (c.rating ?? 0) / c.gp;
+            const tm = !c.isWC && c.team ? team(W, c.team) : null;
+            const teamCell = c.isWC
+              ? `<span class="tx-tm" title="${esc(nationalityOf(p))}">${flagIcon(nationalityOf(p), 14)}<span class="small">${esc(iso3Of(nationalityOf(p)))}</span></span>`
+              : tm
+                ? `<a class="tx-tm" href="#/team/${tm.id}" title="${esc(tm.name)}">${crest(tm, 14)}<b>${esc(tm.tag)}</b></a>`
+                : '<span class="dim">—</span>';
+            const cObj = W.comps?.[c.key];
+            const wcEd = c.isWC && !c.key.endsWith('-pi') ? W.worldcup?.editions?.[c.year] : null;
+            const wonComp = c.isWC
+              ? !!(wcEd?.phase === 'done' && (wcEd.champion === nationalityOf(p) || (p.awards ?? []).includes(`World Cup ${c.year} Champion`)))
+              : !!(cObj?.done && (
+                  cObj.kind === 'playoffs' || cObj.kind === 'intl'
+                    ? (cObj.final?.roster?.includes(p.id) || (cObj.champion && cObj.champion === c.team))
+                    : (cObj.kind === 'league' && cObj.tier > 0 && cObj.placements?.[0] === c.team)
+                ));
+            const mvpKind = c.isWC
+              ? ((wcEd?.mvp === p.id || (p.awards ?? []).includes(`World Cup ${c.year} MVP`)) ? 'World Cup MVP' : '')
+              : cObj?.finalsMvp === p.id
+                ? 'Finals MVP'
+                : cObj?.awards?.mvp === p.id
+                  ? (cObj.kind === 'intl' ? 'Tournament MVP' : 'Split MVP')
+                  : '';
+            const trophyIco = wonComp ? `<span class="pp-cbadge pp-ctrophy" title="Champion · ${esc(c.name)} ${c.year}"><svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-label="Champion"><path d="M4 2h8v2h2.5a.5.5 0 0 1 .5.5v1.5A3.5 3.5 0 0 1 11.7 9.4 4.2 4.2 0 0 1 9 11.2V13h2.5v1.5h-7V13H7v-1.8a4.2 4.2 0 0 1-2.7-1.8A3.5 3.5 0 0 1 1 6V4.5a.5.5 0 0 1 .5-.5H4V2Zm-1.5 3.5V6a2 2 0 0 0 1.5 1.94V5.5H2.5Zm11 0H12v2.44A2 2 0 0 0 13.5 6v-.5Z"/></svg></span>` : '';
+            const mvpIco = mvpKind ? `<span class="pp-cbadge pp-cmvp" title="${esc(mvpKind)} · ${esc(c.name)} ${c.year}"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1.2l2.05 4.15 4.58.67-3.32 3.23.78 4.57L8 11.66 3.91 13.82l.78-4.57L1.37 6.02l4.58-.67L8 1.2z"/></svg>MVP</span>` : '';
+            const stageTag = c.stage === 'wc' ? ' <span class="tag gold">WC</span>' : c.stage === 'intl' ? ' <span class="tag hi">Intl</span>' : c.stage === 'po' ? ' <span class="tag blue">PO</span>' : '';
+            const cleanName = c.stage === 'po' ? c.name.replace(/ PO$/, '') : c.name;
+            return `${yrHdr}<tr class="${c.stage === 'wc' || c.stage === 'intl' ? 'pp-comp-hi' : ''}">
+              <td class="small"><span class="pp-cname"><span>${esc(cleanName)}</span>${stageTag}${trophyIco}${mvpIco}</span></td>
+              <td>${teamCell}</td>
+              <td class="n num small" title="${c.gp} GP · ${wr}% WR"><b>${c.w ?? 0}-${losses}</b></td>
+              <td class="n num small">${num(((c.k ?? 0) + (c.a ?? 0)) / Math.max(1, c.d ?? 0), 1)}</td>
+              <td class="n num small dim">${c.mins > 0 ? Math.round((c.dmg ?? 0) / c.mins) : '—'}</td>
+              <td class="n num small"><b style="color:${ratingColor(avgR)}">${num(avgR, 1)}</b></td>
+              <td class="n num small gold">${c.mvp || '–'}</td>
+            </tr>`;
+          }).join('');
+
+          return `<section class="card">
+            <div class="ch">
+              <div class="row wrap" style="gap:8px;align-items:center">
+                <h3>Stats by competition</h3>
+                <div class="pp-tabs">
+                  ${[['all', 'All'], ['domestic', 'Dom'], ['intl', 'Intl']].map(([k, l]) => `<button class="pp-tab ${playerCompScope === k ? 'on' : ''}" data-pcscope="${k}">${l}</button>`).join('')}
+                </div>
+              </div>
+              <div class="row" style="gap:6px;align-items:center">
+                ${compYears.length > 1 ? select('pcyear', [['', 'All yrs'], ...compYears.map(y => [y, y])], playerCompYear) : `<span class="meta">${filtComps.length}</span>`}
+              </div>
+            </div>
+            ${filtComps.length ? `<div class="pp-scroll"><table class="pp-comp-tbl"><thead><tr><th>Competition</th><th>Team</th><th class="n">W-L</th><th class="n">KDA</th><th class="n">DPM</th><th class="n">Rtg</th><th class="n">MVP</th></tr></thead><tbody>${totRow}${rowsHtml}</tbody></table></div>` : `<div class="pp-pad dim small">${comps.length ? 'No games in this filter.' : 'No games yet'}</div>`}
+          </section>`;
+        })()}
         <section class="card">
           <div class="ch">
             <div class="pp-tabs">
@@ -1340,6 +1533,8 @@ export function player(el, [pid]) {
   });
   $('#mediate-agent', el)?.addEventListener('click', () => { const err = agentMediate(W, u, p.id); toast(err ?? `${p.name}'s agent has spoken with them.`, !!err); rr(); });
   on(el, '[data-phtab]', 'click', b => { playerHistTab = b.dataset.phtab; rr(); });
+  on(el, '[data-pcscope]', 'click', b => { playerCompScope = b.dataset.pcscope; rr(); });
+  $('select[data-pcyear]', el)?.addEventListener('change', e => { playerCompYear = e.target.value; rr(); });
 }
 
 export function coachView(el, [cid]) {
@@ -1478,16 +1673,289 @@ export function coachView(el, [cid]) {
   $('#cPoach', el)?.addEventListener('click', () => { const role = $('#cRole', el).value; const r = poachCoach(W, role, c.id); toast(r.msg, !r.ok); rr(); });
 }
 
+let teamViewTab = 'overview', teamViewTid = null, teamRosterTab = 'first';
+
 export function teamView(el, [tid]) {
-  const W = state.W, t = team(W, tid);
+  const W = state.W, t = team(W, tid), u = userTeam(W);
   if (!t) { el.innerHTML = `<div class="pad">${empty('Club not found')}</div>`; return; }
+  if (teamViewTid !== t.id) { teamViewTid = t.id; teamViewTab = 'overview'; teamRosterTab = 'first'; }
+
+  const own = t.id === W.userTeamId;
+  const rival = !own && u && isRivalry(W, u.id, t.id);
   const head = headOf(t);
-  el.innerHTML = `<div class="pad split-wide">
-    <section class="card"><div class="pp-head">${crest(t, 72)}<div><span class="caps">${esc(tierName(t.region, t.tier))} · rep ${t.rep}</span><h1 class="disp xxl">${esc(t.name)}</h1><span class="dim">Strength ${strength(W, t)} · ${money(t.cash)} · coach ${coachRating(t)}/20</span>${head?.style ? `<br><span class="dim small">${cLink(head)} · ${esc(styleLine(head.style))}</span>` : ''}</div></div>
-      <table><thead><tr><th>Role</th><th>Player</th><th class="n">Age</th><th class="n">OVR</th><th>Contract</th></tr></thead><tbody>${t.starters.map((id, i) => { const p = W.players[id]; return `<tr><td class="dim">${ROLES[i]}</td><td><span class="tm">${sprite(p.id, t.color, 24)} ${pLink(p)}</span></td><td class="n">${p.age}</td><td class="n">${t.id === W.userTeamId || knowledge(W, p).exact ? overall(p) : '?'}</td><td>${p.contractEnd}</td></tr>`; }).join('')}
-      ${teamPlayers(W, t).filter(p => !t.starters.includes(p.id)).map(p => `<tr><td class="dim">Sub</td><td>${pLink(p)}</td><td class="n">${p.age}</td><td class="n">${knowledge(W, p).exact ? overall(p) : '?'}</td><td>${p.contractEnd}</td></tr>`).join('')}</tbody></table></section>
-    ${clubHistoryCard(W, t, t.id === W.userTeamId)}</div>`;
-  if (t.id === W.userTeamId) wireRetireJersey(el, W, t);
+  const starters = (t.starters ?? []).map(id => W.players[id]).filter(Boolean);
+  const first = teamPlayers(W, t);
+  const subs = first.filter(p => !(t.starters ?? []).includes(p.id));
+  const acad = academyPlayers(W, t);
+  const allSquad = [...first, ...acad];
+
+  // League standing for this club's region & tier
+  const regIdx = REGIONS.indexOf(t.region);
+  const sp = currentSplit(W);
+  const compKey = `${W.year}-${sp}-${regIdx}-${t.tier}`;
+  const lg = W.comps?.[compKey];
+  const lgRows = lg ? sortedTable(lg.table) : [];
+  const rank = lgRows.findIndex(r => r.id === t.id) + 1;
+  const lgRow = rank ? lgRows[rank - 1] : null;
+
+  // Season stats & form
+  const rec5 = recent(W, t.id, 5);
+  const agg = seasonAgg(W, t);
+  const scoreDiff = agg.gp ? (agg.score - agg.sa) / agg.gp : 0;
+  const fbRate = agg.gp ? agg.fb / agg.gp : 0;
+  const avgMins = agg.gp ? agg.mins / agg.gp : 0;
+  const fmtMins = v => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')}`;
+
+  // Strength, chemistry, age, and wage bill (AI clubs NEVER expose cash, sponsors, debt, or wage cap)
+  const str = strength(W, t);
+  const chem = Math.round(teamChem(t));
+  const avgAge = starters.length ? (starters.reduce((s, p) => s + p.age, 0) / starters.length) : 0;
+  const pay = payroll(W, t);
+  const avgStarterWage = starters.length ? Math.round(starters.reduce((s, p) => s + (p.wage ?? 0), 0) / starters.length) : 0;
+  const expiring = first.filter(p => p.contractEnd <= W.year).length;
+
+  // Doctrine & history
+  const docId = doctrineOfPlan(t.plan);
+  const doc = DOCTRINES[docId];
+  const hist = ensureClubHistory(t);
+  const trophies = hist.trophies ?? [];
+  const jerseys = hist.retiredJerseys ?? [];
+  const rec = clubRecords(W, t);
+  const legends = clubLegends(W, t, 12);
+  const seasons = (t.history ?? []).slice().reverse();
+
+  // Pills in hero (strictly public info for AI clubs)
+  const pills = [
+    `<span class="pill">${esc(t.tag)}</span>`,
+    `<span class="pill">${esc(REGION_INFO[t.region]?.tag ?? t.region)}</span>`,
+    own ? '<span class="pill hi">Your Club</span>' : '',
+    rival ? '<span class="tag bad">Rival</span>' : '',
+    doc ? `<span class="pill" title="${esc(doc.summary)}">${esc(doc.name)}</span>` : '',
+    trophies.length ? `<span class="pill hi">🏆 ${trophies.length}</span>` : '',
+  ].filter(Boolean).join(' ');
+
+  const actions = `<div class="row wrap" style="gap:8px;align-items:center">
+    <div class="pp-tabs" role="tablist">
+      <button class="pp-tab ${teamViewTab === 'overview' ? 'on' : ''}" data-tptab="overview">Overview</button>
+      <button class="pp-tab ${teamViewTab === 'history' ? 'on' : ''}" data-tptab="history">History (${trophies.length})</button>
+    </div>
+    ${own
+      ? '<a class="btn btn-primary btn-xs" href="#/squad">Manage Squad</a><a class="btn btn-secondary btn-xs" href="#/club">Club Hub</a>'
+      : '<a class="btn btn-secondary btn-xs" href="#/competitions/world">World Pyramid</a>'}
+  </div>`;
+
+  // KPI #4: Own club shows Finances & Payroll; AI club shows ONLY public Player Wage Bill
+  const wageKpi = own
+    ? (() => {
+        const cap = wageCap(t);
+        const capPct = Math.min(100, Math.round((pay / Math.max(1, cap)) * 100));
+        return `<div class="card pp-kpi">
+          <span class="caps dim">Cash &amp; Payroll</span>
+          <b class="disp xl num ${t.cash < 0 ? 'bad' : ''}">${money(t.cash)}</b>
+          ${bar(capPct, pay > cap ? 'var(--c-bad)' : capPct > 85 ? 'var(--c-warn)' : 'var(--c-blue)', '100%')}
+          <span class="pp-sub ${pay > cap ? 'bad' : 'dim'}">${money(pay)} / ${money(cap)} cap</span>
+        </div>`;
+      })()
+    : `<div class="card pp-kpi">
+        <span class="caps dim">Player Wage Bill</span>
+        <b class="disp xl num">${money(pay)}<span class="dim small">/yr</span></b>
+        <span class="pp-sub dim">Avg starter ${money(avgStarterWage)} · ${expiring} expiring</span>
+      </div>`;
+
+  const kpisHtml = `<section class="tp-kpis">
+    <div class="card pp-kpi">
+      <span class="caps dim">${esc(sp === 'spring' ? 'Spring' : 'Summer')} Standing</span>
+      <b class="disp xl num">${rank ? `#${rank}` : '—'}${lgRows.length ? ` <span class="dim small">/ ${lgRows.length}</span>` : ''}</b>
+      <span class="pp-sub dim">${lgRow ? `${lgRow.w}-${lgRow.l} · diff ${lgRow.k - lgRow.d >= 0 ? '+' : ''}${lgRow.k - lgRow.d}` : 'No league games yet'}</span>
+    </div>
+    <div class="card pp-kpi">
+      <span class="caps dim">Strength &amp; Chem</span>
+      <b class="disp xl num">${str} <span class="dim small">· chem <span class="${chem >= 60 ? 'good' : chem < 40 ? 'bad' : ''}">${chem}</span></span></b>
+      <span class="pp-sub dim">Avg starter age ${avgAge ? avgAge.toFixed(1) : '—'} · ${first.length} first / ${acad.length} acad</span>
+    </div>
+    <div class="card pp-kpi">
+      <span class="caps dim">Season Metrics</span>
+      <b class="disp xl num ${scoreDiff > 0 ? 'good' : scoreDiff < 0 ? 'bad' : ''}">${agg.gp ? `${scoreDiff >= 0 ? '+' : ''}${scoreDiff.toFixed(1)}` : '—'} <span class="dim small">diff/g</span></b>
+      <span class="pp-sub dim">${agg.gp ? `FB ${pct(fbRate)} · Avg ${fmtMins(avgMins)} · ${agg.gp} GP` : 'No games played this year'}</span>
+    </div>
+    ${wageKpi}
+    <div class="card pp-kpi">
+      <span class="caps dim">Club Prestige</span>
+      <b class="disp xl num">Rep ${t.rep}</b>
+      <span class="pp-sub dim">Coach ${coachRating(t)}/20 · All-time ${rec.wins}-${rec.games - rec.wins} (${rec.winPct}%)</span>
+    </div>
+  </section>`;
+
+  let mainHtml = '';
+  if (teamViewTab === 'history') {
+    mainHtml = `<div class="cb-hist-top">
+      ${card('Trophy cabinet', `${trophies.length} honours`, `<div class="cb-body ch-trophies">${trophies.length ? trophies.map(tr => `<span class="ch-trophy">🏆 ${esc(tr.label ?? `${tr.comp} ${tr.year}`)}</span>`).join('') : '<span class="dim small">No trophies won yet.</span>'}</div>`)}
+      ${card('Retired jerseys', `${jerseys.length} in the rafters`, `<div class="cb-body ch-jerseys">${jerseys.length ? jerseys.map(j => `<div class="ch-jersey"><b class="disp">#${j.number}</b><span>${esc(j.name)}</span><span class="dim small">${esc(j.role)} · ${j.year}</span></div>`).join('') : '<span class="dim small">No retired jerseys yet.</span>'}</div>`)}
+    </div>
+    <div class="cb-grid cb-grid-hist">
+      ${card('Club legends', `${legends.length} tracked`, `<div class="cb-body">${legends.length ? `<table><thead><tr><th>Player</th><th>Tier</th><th class="n">GP</th><th class="n">W%</th><th class="n">KDA</th><th class="n">MVP</th><th class="n">🏆</th>${own ? '<th></th>' : ''}</tr></thead><tbody>${legends.map(l => {
+        const eligible = own && !l.hasRetiredJersey && (l.gp >= LEGEND_MIN_GAMES || l.trophies >= 1);
+        const nameCell = W.players[l.pid] ? `<a href="#/player/${l.pid}">${esc(l.name)}</a>` : esc(l.name);
+        return `<tr><td>${nameCell}${l.jersey != null ? ` <span class="pill hi">#${l.jersey}</span>` : ''}</td><td><span class="${l.tier === 'Legend' ? 'gold' : l.tier === 'Icon' ? 'good' : 'dim'} small">${l.tier}</span></td><td class="n">${l.gp}</td><td class="n">${l.winPct}%</td><td class="n">${l.kda}</td><td class="n">${l.mvp}</td><td class="n">${l.trophies || '—'}</td>${own ? `<td class="n">${eligible ? `<button class="btn btn-ghost btn-xs" data-retire-jersey="${l.pid}" data-rname="${esc(l.name)}">Retire #</button>` : ''}</td>` : ''}</tr>`;
+      }).join('')}</tbody></table>` : '<span class="dim small">Play matches to build club legends.</span>'}</div>`)}
+      ${card('All-time club records', `${rec.games} games played`, `<div class="cb-body">
+        <div class="kv small"><span>All-time record</span><b class="num">${rec.wins}-${rec.games - rec.wins} (${rec.winPct}%)</b></div>
+        <div class="kv small"><span>Best win streak</span><b class="num">${rec.bestStreak}W <span class="dim">(cur ${rec.curStreak}W)</span></b></div>
+        <div class="kv small"><span>Biggest win</span><b>${rec.biggestWin ? `${esc(rec.biggestWin.score)} vs ${esc(rec.biggestWin.oppTag)} <span class="dim">(${rec.biggestWin.year})</span>` : '<span class="dim">—</span>'}</b></div>
+        <div class="kv small"><span>Most kills (game)</span><b>${rec.mostKillsGame ? `${esc(rec.mostKillsGame.name)} (${rec.mostKillsGame.kda}) <span class="dim">${rec.mostKillsGame.year}</span>` : '<span class="dim">—</span>'}</b></div>
+        <div class="kv small"><span>Best match rating</span><b>${rec.bestRatingGame ? `${esc(rec.bestRatingGame.name)} (${rec.bestRatingGame.rating}) <span class="dim">${rec.bestRatingGame.year}</span>` : '<span class="dim">—</span>'}</b></div>
+        <div class="kv small"><span>Most appearances</span><b>${rec.mostGames ? `${esc(rec.mostGames.name)} <span class="dim">(${rec.mostGames.gp} GP)</span>` : '<span class="dim">—</span>'}</b></div>
+        <div class="kv small"><span>All-time kills</span><b>${rec.mostKills ? `${esc(rec.mostKills.name)} <span class="dim">(${rec.mostKills.k})</span>` : '<span class="dim">—</span>'}</b></div>
+        <div class="kv small"><span>All-time MVPs</span><b>${rec.mostMvps ? `${esc(rec.mostMvps.name)} <span class="dim">(${rec.mostMvps.mvp})</span>` : '<span class="dim">—</span>'}</b></div>
+      </div>`)}
+      ${card('Season-by-season', `${seasons.length} completed`, `<div class="cb-body">${seasons.length ? `<table><thead><tr><th>Year</th><th>League</th><th>Target</th><th class="n">Best</th><th>Result</th></tr></thead><tbody>${seasons.map(s => `<tr><td class="num"><b>${s.year}</b></td><td class="dim small">${esc(tierName(t.region, s.tier))}</td><td class="small">${esc(s.target ?? '—')}</td><td class="n num">${s.best && s.best < 99 ? ordinal(s.best) : '—'}</td><td class="${s.met ? 'good' : s.met === false ? 'bad' : 'dim'} small">${s.met ? 'Met ✓' : s.met === false ? 'Missed' : '—'}</td></tr>`).join('')}</tbody></table>` : '<span class="dim small">Completed seasons will be archived here after each rollover.</span>'}</div>`)}
+    </div>`;
+  } else {
+    // Roster table helper
+    const rosterRow = (p, roleLabel) => {
+      const k = knowledge(W, p);
+      const hb = healthBadge(p);
+      const bosman = !own && u && canPreContract(W, p, u);
+      const starred = (W.shortlist ?? []).includes(p.id);
+      const ovCell = own || k.exact
+        ? `<b>${overall(p, ROLES.includes(roleLabel) ? roleLabel : p.role)}</b>`
+        : `<span class="dim">${k.ability[0]}–${k.ability[1]}</span>`;
+      const actCell = own ? '' : `<td class="n"><div class="row" style="justify-content:flex-end;gap:4px">
+        <button class="btn btn-ghost btn-xs ${starred ? 'gold' : ''}" data-tpstar="${p.id}" title="${starred ? 'Remove from shortlist' : 'Add to shortlist'}">${starred ? '★' : '☆'}</button>
+        ${k.exact ? '' : k.scouting ? `<span class="dim small">${Math.round(k.progress * 100)}%</span>` : `<button class="btn btn-ghost btn-xs" data-tpscout="${p.id}" title="Scout (${money(SCOUT_COST)})">Scout</button>`}
+        <a class="btn btn-secondary btn-xs" href="#/negotiate/${p.id}">${bosman ? 'Approach' : 'Bid'}</a>
+      </div></td>`;
+      return `<tr>
+        <td class="dim small">${esc(ROLE_SHORT[roleLabel] ?? roleLabel)}</td>
+        <td><span class="tm">${sprite(p.id, t.color, 24)} ${flagIcon(nationalityOf(p), 18)} ${pLink(p)}${p.listed ? ' <span class="pill">Listed</span>' : ''}${bosman ? ' <span class="pill">Bosman</span>' : ''}${hb ? ` <span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : ''}</span></td>
+        <td class="n num">${p.age}</td>
+        <td class="n num">${ovCell}</td>
+        <td><span class="tm">${spark(p.form)}</span></td>
+        <td class="num ${p.contractEnd <= W.year ? 'warn' : 'dim'}">${p.contractEnd}</td>
+        <td class="n num">${money(p.wage)}</td>
+        ${actCell}
+      </tr>`;
+    };
+
+    const showAcad = teamRosterTab === 'academy';
+    const rosterRowsHtml = showAcad
+      ? (acad.length ? acad.map(p => rosterRow(p, p.role)).join('') : `<tr><td colspan="${own ? 7 : 8}" class="dim small">No academy players at this club.</td></tr>`)
+      : [
+          ...starters.map((p, i) => rosterRow(p, ROLES[i] ?? p.role)),
+          ...(subs.length ? [`<tr class="group"><td colspan="${own ? 7 : 8}">Substitutes (${subs.length})</td></tr>`, ...subs.map(p => rosterRow(p, p.role))] : []),
+        ].join('');
+
+    const rosterCard = `<section class="card">
+      <div class="ch">
+        <div class="row" style="gap:10px;align-items:center">
+          <h3>Squad</h3>
+          <div class="pp-tabs">
+            <button class="pp-tab ${!showAcad ? 'on' : ''}" data-tproster="first">First Team (${first.length})</button>
+            <button class="pp-tab ${showAcad ? 'on' : ''}" data-tproster="academy">Academy (${acad.length})</button>
+          </div>
+        </div>
+        <span class="meta">${own ? `${allSquad.length} players` : `Player wages public · Scout ${money(SCOUT_COST)}`}</span>
+      </div>
+      <div class="pp-scroll">
+        <table>
+          <thead><tr><th>Role</th><th>Player</th><th class="n">Age</th><th class="n">OVR</th><th>Form</th><th>Ends</th><th class="n">Wage</th>${own ? '' : '<th></th>'}</tr></thead>
+          <tbody>${rosterRowsHtml}</tbody>
+        </table>
+      </div>
+    </section>`;
+
+    // Coaching staff card (all 5 roles; no hidden AI financial data)
+    const staffEntries = Object.entries(STAFF_ROLES).map(([k, label]) => {
+      const c = t.staff?.[k] ?? null;
+      if (c) ensureCoach(c, W.year);
+      const fit = c ? roleRating(c, k) : null;
+      return `<div class="tp-staff-row">
+        <span class="tp-staff-left"><span class="dim small tp-srole">${esc(label)}</span>${c ? `<b>${cLink(c)}</b>${(c.traits ?? []).length ? ` <span class="pill hi">${esc(c.traits[0])}</span>` : ''}` : '<span class="dim small">Vacant</span>'}</span>
+        <span class="num">${c ? `<b class="${coachValCls(fit)}">${fit}</b><span class="dim small">/20</span>` : '<span class="dim">—</span>'}</span>
+      </div>`;
+    }).join('');
+    const staffCard = card('Coaching staff', `${Object.values(t.staff ?? {}).filter(Boolean).length}/5 filled`, `<div class="tp-body">${staffEntries}</div>`, 'tp-compact');
+
+    // Tactical identity & facilities
+    const facKeys = ['training', 'analytics', 'academy', 'media'];
+    const tactCard = card('Identity & facilities', doc ? esc(doc.name) : 'Standard', `<div class="tp-body">
+      ${doc ? `<div class="small"><b>${esc(doc.name)}</b> <span class="dim">· ${esc(doc.summary)}</span></div>` : ''}
+      ${head?.style ? `<div class="small dim" style="margin-top:4px">${esc(styleLine(head.style))}</div>` : ''}
+      <div class="tp-fac-grid">${facKeys.map(fk => `<div class="tp-fac"><span class="caps dim" style="font-size:10px">${esc(FACILITIES[fk]?.name ?? fk)}</span><b class="num">Lv ${t.facilities?.[fk] ?? 1}</b></div>`).join('')}</div>
+    </div>`, 'tp-compact');
+
+    // Matches & H2H card
+    const clubSeries = Object.values(W.series ?? {}).filter(s => s && (s.a === t.id || s.b === t.id));
+    const recentSer = clubSeries.filter(s => s.winner).sort((a, b) => b.day - a.day).slice(0, 5);
+    const nextSer = clubSeries.filter(s => !s.winner).sort((a, b) => a.day - b.day).slice(0, 3);
+    let h2hHtml = '';
+    if (!own && u) {
+      const h2hGames = (W.games ?? []).filter(g => (g.blue === u.id && g.red === t.id) || (g.red === u.id && g.blue === t.id));
+      const uWins = h2hGames.filter(g => g.winner === u.id).length;
+      const tWins = h2hGames.length - uWins;
+      const wc = winChance(W, u, t);
+      h2hHtml = `<div class="tp-h2h">
+        <span>vs <b>${esc(u.tag)}</b>: ${h2hGames.length ? `<b class="${uWins > tWins ? 'good' : uWins < tWins ? 'bad' : ''}">${uWins}–${tWins}</b> <span class="dim small">(${h2hGames.length}g)</span>` : '<span class="dim">No meetings yet</span>'}</span>
+        <span class="dim small">Projected win: <b class="num">${pct(wc)}</b></span>
+      </div>`;
+    }
+    const matchRows = [
+      ...nextSer.map(s => {
+        const opp = team(W, s.a === t.id ? s.b : s.a);
+        return `<div class="tp-match-row">
+          <span><span class="pill">Next</span> <span class="dim small">${fmtDate(W.year, s.day, { day: 'numeric', month: 'short' })}</span> vs ${opp ? tLink(opp) : 'TBD'}</span>
+          <span class="dim small">Bo${s.bestOf}</span>
+        </div>`;
+      }),
+      ...recentSer.map(s => {
+        const opp = team(W, s.a === t.id ? s.b : s.a);
+        const won = s.winner === t.id;
+        const sc = `${s.wins?.[t.id] ?? 0}–${s.wins?.[opp?.id] ?? 0}`;
+        const lastG = s.games?.at(-1);
+        return `<div class="tp-match-row">
+          <span><span class="f ${won ? 'w' : 'l'}">${won ? 'W' : 'L'}</span> <span class="dim small">${fmtDate(W.year, s.day, { day: 'numeric', month: 'short' })}</span> vs ${opp ? tLink(opp) : '—'}</span>
+          <span>${lastG ? `<a href="#/report/${lastG}" class="num"><b>${sc}</b></a>` : `<b class="num">${sc}</b>`}</span>
+        </div>`;
+      }),
+    ].join('');
+    const matchesCard = card('Fixtures & results', `${recentSer.length} played · ${nextSer.length} upcoming`, `<div class="tp-body">${h2hHtml}${matchRows || '<span class="dim small">No fixtures scheduled yet.</span>'}</div>`);
+
+    mainHtml = `<div class="tp-grid">
+      <div class="tp-col">${rosterCard}</div>
+      <div class="tp-col">${staffCard}${tactCard}${matchesCard}</div>
+    </div>`;
+  }
+
+  el.innerHTML = `<div class="pp-dash">
+    <section class="card pp-hero">
+      <div class="row between wrap" style="gap:12px">
+        <div class="row" style="gap:14px;align-items:center">
+          ${crest(t, 64)}
+          <div>
+            <div class="row wrap small" style="gap:8px;align-items:baseline">
+              <h1 class="disp xxl">${esc(t.name)}</h1>
+              <span class="caps dim">${esc(tierName(t.region, t.tier))} · Rep ${t.rep}</span>
+              ${rec5.length ? `<span>${wl(rec5)}</span>` : ''}
+            </div>
+            <div class="row wrap small" style="gap:6px;margin-top:4px">${pills}</div>
+          </div>
+        </div>
+        ${actions}
+      </div>
+    </section>
+    ${kpisHtml}
+    ${mainHtml}
+  </div>`;
+
+  on(el, '[data-tptab]', 'click', b => { teamViewTab = b.dataset.tptab; rr(); });
+  on(el, '[data-tproster]', 'click', b => { teamRosterTab = b.dataset.tproster; rr(); });
+  on(el, '[data-tpstar]', 'click', b => { toggleShortlist(W, b.dataset.tpstar); rr(); });
+  on(el, '[data-tpscout]', 'click', b => {
+    const err = scout(W, b.dataset.tpscout);
+    toast(err ?? `Scouting started. Report in ${scoutDays(u)} days.`, !!err);
+    rr();
+  });
+  if (own) wireRetireJersey(el, W, t);
 }
 
 // ================= Solo Queue =================
@@ -1581,7 +2049,7 @@ export function soloqScreen(el, args = []) {
     }
     return `<tr class="${isMine ? 'me' : ''}">
       <td class="n num ${r.rank === 1 ? 'gold' : r.rank <= 3 ? 'good' : 'dim'}"><b>${r.rank}</b></td>
-      <td><div class="tm">${sprite(p.id, t?.color ?? '#556', 22)} <span title="${esc(nationalityOf(p))}">${flagOf(nationalityOf(p))}</span> ${pLink(p)} ${t ? `<span class="tag">${esc(t.tag)}</span>` : isUnsignAm ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'}${r.prodigy ? ' <span class="tag sqq-prodigy">🔥 Prodigy</span>' : ''}</div></td>
+      <td><div class="tm">${sprite(p.id, t?.color ?? '#556', 22)} ${flagIcon(nationalityOf(p), 18)} ${pLink(p)} ${t ? `<span class="tag">${esc(t.tag)}</span>` : isUnsignAm ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'}${r.prodigy ? ' <span class="tag sqq-prodigy">🔥 Prodigy</span>' : ''}</div></td>
       <td class="dim small">${ROLE_SHORT[r.role] ?? r.role}</td>
       <td><span class="sqq-tier-wrap">${rankCrest(r.tier, 22)}<span class="sqq-tier ${sqTierCls(r.tier)}">${esc(r.tier)}</span> <b class="num">${r.lp.toLocaleString()}</b> <span class="dim small">LP</span></span></td>
       <td class="n num">${r.gp ? `${r.w}-${r.l} <span class="${wrCls}">(${wrPct}%)</span>` : '<span class="dim">0-0</span>'}</td>
@@ -1644,6 +2112,31 @@ export function soloqScreen(el, args = []) {
       </table>
     </div>` : '';
 
+  // Past SoloQ Rank 1 winners for this server (merges sq.history + existing player awards for legacy saves)
+  const pastRank1Map = new Map();
+  for (const h of sq.history ?? []) {
+    const a = (h.awards ?? []).find(x => x.region === region);
+    if (a) pastRank1Map.set(h.year, { year: h.year, pid: a.pid, name: a.name, lp: a.lp });
+  }
+  const leagueTag = REGION_INFO[region]?.league ?? '';
+  const sqPrefix = `${leagueTag} SoloQ Rank 1 `;
+  for (const p of Object.values(W.players ?? {})) {
+    for (const aw of p?.awards ?? []) {
+      if (aw.startsWith(sqPrefix)) {
+        const yr = parseInt(aw.slice(sqPrefix.length), 10);
+        if (yr && !pastRank1Map.has(yr)) pastRank1Map.set(yr, { year: yr, pid: p.id, name: p.name, lp: null });
+      }
+    }
+  }
+  const pastRank1 = [...pastRank1Map.values()].sort((a, b) => b.year - a.year);
+  const pastRank1Html = pastRank1.length ? `<div class="sqq-hof row wrap small" style="gap:6px;margin-top:6px;padding-top:6px;border-top:1px solid var(--c-line)">
+    <span class="caps dim">Past Rank 1</span>
+    ${pastRank1.map(x => {
+      const p = W.players[x.pid];
+      return `<span class="pill">🏆 <b class="num">${x.year}</b> ${p ? pLink(p) : esc(x.name)}${x.lp != null ? ` <span class="dim num">(${x.lp} LP)</span>` : ''}</span>`;
+    }).join('')}
+  </div>` : '';
+
   el.innerHTML = `<div class="sqq-dash">
     <section class="card sqq-head">
       <div class="sqq-top row between wrap">
@@ -1669,6 +2162,7 @@ export function soloqScreen(el, args = []) {
           <span class="dim small num">${filtered.length} shown · ${challCount} Chall · ${prodigyCount} Prodigies</span>
         </div>
       </div>
+      ${pastRank1Html}
     </section>
 
     <div class="sqq-grid">

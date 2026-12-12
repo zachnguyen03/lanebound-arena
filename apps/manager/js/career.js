@@ -24,4 +24,5 @@ export * from './history.js';
 export * from './health.js';
 export * from './soloq.js';
 export * from './worldcup.js';
+export * from './records.js';
 export * from './sim-control.js';

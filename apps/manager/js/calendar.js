@@ -8,7 +8,7 @@ import {
   START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE, coachAttr,
 } from './world.js';
 import { newPatch } from './meta.js';
-import { poolOf, bestLoadout, cardSpec, grantSignature, CARDS, RARITY } from './cards.js';
+import { poolOf, bestLoadout, cardSpec, grantSignature, sigLevel, SIG_MULT, CARDS, RARITY } from './cards.js';
 import { cardGameRecord } from './card-stats.js';
 import { newsSeries, newsChampion, newsIntlStart, newsAward } from './news.js';
 import { chemBonus, chemAfterGame, has, isRivalry, addRivalry, coolRivalries, pruneChem } from './people.js';
@@ -22,6 +22,7 @@ import { historyAfterGame, historyTrophy, hasRetiredJersey } from './history.js'
 import { healthDaily, healthAttrPenalty } from './health.js';
 import { soloqDaily, offseasonSoloQ } from './soloq.js';
 import { worldcupAppointCoaches, worldcupAssembleSquads, worldcupStartGroups, worldcupCheckAdvance, worldcupSummary } from './worldcup.js';
+import { recordsAfterGame, hofInductClass, hofScore, HOF_KEEP_MIN } from './records.js';
 
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
@@ -30,14 +31,31 @@ export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league an
 const scalePrize = k => Math.round(k * ECONOMY_SCALE);
 const PRIZES = {
   playoffs: [200, 100, 60, 60, 30, 30].map(scalePrize),
-  vernal: [500, 250, 120, 120, 50, 50, 25, 25, 25, 25].map(scalePrize),
-  convergence: [1500, 700, 300, 300, 150, 150, 150, 150, 60, 60, 60, 60, 60, 60, 60].map(scalePrize),
+  vernal: [500, 250, 150, 110, 75, 75, 50, 50, 30, 30, 30, 25, 25, 25, 20, 20].map(scalePrize),
+  convergence: [
+    1500, 750, 450, 320, 200, 200, 140, 140,
+    90, 90, 90, 90, 65, 65, 65, 65,
+    40, 40, 40, 40, 40, 40, 30, 30, 30, 30, 30, 30, 25, 25, 25, 25,
+  ].map(scalePrize),
 }; // $k by placement
 const LEAGUE_WEEKS = 9;
 const daysInYear = y => dayOfDate(y, 12, 1); // month 12 = Jan 1 of next year
 export const D = (W, m, d) => dayOfDate(W.year, m, d);
 export const SPLIT_START = { spring: [0, 5], summer: [6, 6] };
 export const QUOTA = { 'Eastern Crown': 4, 'Jade Delta': 4, Westmark: 3, Frontier: 2, Sunward: 2 };
+export const QUOTA_SWISS = {
+  vernal: { 'Eastern Crown': 4, 'Jade Delta': 4, Westmark: 3, Frontier: 3, Sunward: 2 },
+  convergence: { 'Eastern Crown': 7, 'Jade Delta': 9, Westmark: 6, Frontier: 5, Sunward: 5 },
+};
+export const intlFormatOf = W => (W?.intlFormat === 'groups' ? 'groups' : 'swiss');
+export function intlQuota(W, event) {
+  if (intlFormatOf(W) === 'groups') {
+    return event === 'vernal'
+      ? Object.fromEntries(REGIONS.map(r => [r, 2]))
+      : QUOTA;
+  }
+  return QUOTA_SWISS[event] ?? QUOTA_SWISS.vernal;
+}
 
 // ---------------- Round robins ----------------
 export function roundRobin(ids, double = true) {
@@ -75,8 +93,8 @@ export function newSeason(W) {
   ev(D(W, 4, 6), 'vernal', `${EVENTS.vernal} begins`);
   ev(D(W, 6, 6), 'summer', 'Summer Split begins');
   ev(D(W, 6, 6), 'patch', 'Mid-season patch');
-  ev(D(W, 8, 24), 'patch', 'Worlds patch');
-  ev(D(W, 6, 6) + 85, 'promo', 'Promotion play-ins');
+  ev(D(W, 8, 27), 'patch', 'Worlds patch');
+  ev(D(W, 6, 6) + 75, 'promo', 'Promotion play-ins');
   ev(D(W, 9, 1), 'convergence', `${EVENTS.convergence} begins`);
   ev(D(W, 10, 22), 'wc_coaches', 'World Cup federations appoint coaches');
   ev(D(W, 10, 25), 'wc_squads', 'World Cup squads & Play-In announced');
@@ -108,6 +126,30 @@ const DOUBLE_ELIM = [
   ['M3', 'S1', 'W:M2', 3, 1, 'Upper semifinal'], ['M4', 'S2', 'W:M1', 3, 1, 'Upper semifinal'], ['M5', 'L:M1', 'L:M2', 3, 1, 'Lower round 1'],
   ['M6', 'W:M3', 'W:M4', 5, 2, 'Upper final'], ['M7', 'L:M3', 'W:M5', 3, 2, 'Lower round 2'],
   ['M8', 'W:M7', 'L:M4', 3, 3, 'Lower round 3'], ['M9', 'W:M8', 'L:M6', 5, 4, 'Lower final'], ['GF', 'W:M6', 'W:M9', 5, 5, 'Grand final'],
+];
+// 8-team Double Elimination (Vernal Swiss Playoffs: Top 8 from 16-team Swiss).
+const DOUBLE_ELIM_8 = [
+  ['UQ1', 'S1', 'S8', 5, 0, 'Upper QF'], ['UQ2', 'S4', 'S5', 5, 0, 'Upper QF'],
+  ['UQ3', 'S2', 'S7', 5, 0, 'Upper QF'], ['UQ4', 'S3', 'S6', 5, 0, 'Upper QF'],
+  ['LR1', 'L:UQ1', 'L:UQ2', 5, 1, 'Lower R1'], ['LR2', 'L:UQ3', 'L:UQ4', 5, 1, 'Lower R1'],
+  ['US1', 'W:UQ1', 'W:UQ2', 5, 1, 'Upper SF'], ['US2', 'W:UQ3', 'W:UQ4', 5, 1, 'Upper SF'],
+  ['LQ1', 'L:US2', 'W:LR1', 5, 2, 'Lower QF'], ['LQ2', 'L:US1', 'W:LR2', 5, 2, 'Lower QF'],
+  ['LS1', 'W:LQ1', 'W:LQ2', 5, 3, 'Lower SF'], ['UF', 'W:US1', 'W:US2', 5, 3, 'Upper Final'],
+  ['LF', 'L:UF', 'W:LS1', 5, 4, 'Lower Final'], ['GF', 'W:UF', 'W:LF', 5, 5, 'Grand Final'],
+];
+// 16-team Double Elimination (Grand Convergence Swiss Playoffs: Seeds 1-8 Upper, Seeds 9-16 Lower R1).
+const DOUBLE_ELIM_16 = [
+  ['L1A', 'S9', 'S16', 3, 0, 'Lower R1'], ['L1B', 'S12', 'S13', 3, 0, 'Lower R1'],
+  ['L1C', 'S10', 'S15', 3, 0, 'Lower R1'], ['L1D', 'S11', 'S14', 3, 0, 'Lower R1'],
+  ['UQ1', 'S1', 'S8', 5, 0, 'Upper QF'], ['UQ2', 'S4', 'S5', 5, 0, 'Upper QF'],
+  ['UQ3', 'S2', 'S7', 5, 0, 'Upper QF'], ['UQ4', 'S3', 'S6', 5, 0, 'Upper QF'],
+  ['L2A', 'L:UQ1', 'W:L1A', 5, 1, 'Lower R2'], ['L2B', 'L:UQ2', 'W:L1B', 5, 1, 'Lower R2'],
+  ['L2C', 'L:UQ3', 'W:L1C', 5, 1, 'Lower R2'], ['L2D', 'L:UQ4', 'W:L1D', 5, 1, 'Lower R2'],
+  ['L3A', 'W:L2A', 'W:L2B', 5, 2, 'Lower R3'], ['L3B', 'W:L2C', 'W:L2D', 5, 2, 'Lower R3'],
+  ['US1', 'W:UQ1', 'W:UQ2', 5, 2, 'Upper SF'], ['US2', 'W:UQ3', 'W:UQ4', 5, 2, 'Upper SF'],
+  ['LQ1', 'L:US2', 'W:L3A', 5, 3, 'Lower QF'], ['LQ2', 'L:US1', 'W:L3B', 5, 3, 'Lower QF'],
+  ['LS1', 'W:LQ1', 'W:LQ2', 5, 4, 'Lower SF'], ['UF', 'W:US1', 'W:US2', 5, 4, 'Upper Final'],
+  ['LF', 'L:UF', 'W:LS1', 5, 5, 'Lower Final'], ['GF', 'W:UF', 'W:LF', 5, 6, 'Grand Final'],
 ];
 const defs = (rows, days) => rows.map(([id, a, b, bo, r, label]) => ({ id, a, b, bo, day: days[r], label, sid: null }));
 
@@ -167,7 +209,7 @@ function finishCup(W, c, final) {
 
 function startPlayoffs(W, league) {
   const r = REGIONS.indexOf(league.region), key = `${W.year}-${league.split}-po-${r}`;
-  const base = D(W, ...SPLIT_START[league.split]) + 7 * (LEAGUE_WEEKS + 1) + 4; // Saturday of week 10
+  const base = D(W, ...SPLIT_START[league.split]) + 7 * LEAGUE_WEEKS + 4; // Saturday of week 10 (6 days after week 9 ends)
   const c = W.comps[key] = {
     key, name: `${REGION_INFO[league.region].league} ${league.split === 'spring' ? 'Spring' : 'Summer'} Playoffs`, kind: 'playoffs', region: league.region, tier: 0, year: W.year, split: league.split,
     seeds: sortedTable(league.table).slice(0, 6).map(x => x.id), done: false,
@@ -179,29 +221,329 @@ function startPlayoffs(W, league) {
 }
 
 // ---------------- Internationals ----------------
-function startInternational(W, event) {
+function shuffleRng(arr, rng = Math.random) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const PERMS3 = [
+  [0, 1, 2], [0, 2, 1], [1, 0, 2],
+  [1, 2, 0], [2, 0, 1], [2, 1, 0],
+];
+
+/**
+ * Region-protected seeded pot draw for Vernal Invitational (2×5) and Grand Convergence (3×5).
+ * Maximizes inter-region matchups while keeping pot seeding balanced and randomized each year.
+ */
+export function drawIntlGroups(W, qualified, event, rng = Math.random) {
+  const nGroups = event === 'vernal' ? 2 : 3;
+  const groups = Array.from({ length: nGroups }, (_, g) => ({ name: `Group ${'ABC'[g]}`, teams: [] }));
+  const regOf = id => team(W, id)?.region ?? '';
+
+  if (event === 'vernal') {
+    // 10 clubs (2 per region): strictly 1 club per region in each group (0 domestic civil wars).
+    const byReg = new Map();
+    for (const q of qualified) {
+      const r = regOf(q.id);
+      if (!byReg.has(r)) byReg.set(r, []);
+      byReg.get(r).push(q);
+    }
+    const regs = [...byReg.entries()]
+      .map(([r, list]) => {
+        list.sort((a, b) => a.seed - b.seed || (team(W, b.id)?.rep ?? 0) - (team(W, a.id)?.rep ?? 0));
+        return { r, list, topRep: team(W, list[0].id)?.rep ?? 0 };
+      })
+      .sort((a, b) => b.topRep - a.topRep);
+
+    // Separate top 2 #1 seeds into opposite groups; randomly distribute remaining #1 seeds (2 vs 3 split).
+    const topGroup = rng() < 0.5 ? 0 : 1;
+    const assigned = new Map();
+    if (regs[0]) assigned.set(regs[0].r, topGroup);
+    if (regs[1]) assigned.set(regs[1].r, 1 - topGroup);
+    const rest = shuffleRng(regs.slice(2), rng);
+    rest.forEach((x, idx) => assigned.set(x.r, idx === 0 ? topGroup : 1 - topGroup));
+
+    for (const { r, list } of regs) {
+      const g0 = assigned.get(r) ?? 0;
+      if (list[0]) groups[g0].teams.push(list[0].id);
+      if (list[1]) groups[1 - g0].teams.push(list[1].id);
+    }
+    groups.forEach(g => { g.teams = shuffleRng(g.teams, rng); });
+    return groups;
+  }
+
+  // Grand Convergence (15 clubs -> 3 groups of 5): 5 seeded pots of 3 with backtracking region protection.
+  // Guarantees 0 civil wars for regions with <= 3 seeds, strict 2/1/1 for 4-seed regions, and no double-stacked group.
+  const regTotal = {};
+  for (const q of qualified) { const r = regOf(q.id); regTotal[r] = (regTotal[r] ?? 0) + 1; }
+  const maxForReg = r => Math.ceil((regTotal[r] ?? 1) / nGroups);
+
+  const pots = [];
+  for (let i = 0; i < qualified.length; i += nGroups) {
+    pots.push(qualified.slice(i, i + nGroups).map(q => ({ id: q.id, r: regOf(q.id) })));
+  }
+
+  const gCounts = Array.from({ length: nGroups }, () => ({}));
+  const gDoubles = [0, 0, 0];
+  const picks = new Array(pots.length);
+
+  const solve = pIdx => {
+    if (pIdx === pots.length) return true;
+    const pot = pots[pIdx];
+    const perms = shuffleRng(PERMS3, rng);
+    for (const perm of perms) {
+      let ok = true;
+      for (let i = 0; i < pot.length; i++) {
+        const g = perm[i], r = pot[i].r;
+        const nextC = (gCounts[g][r] ?? 0) + 1;
+        if (nextC > maxForReg(r)) { ok = false; break; }
+        if (nextC === 2 && gDoubles[g] >= 1) { ok = false; break; }
+      }
+      if (!ok) continue;
+      for (let i = 0; i < pot.length; i++) {
+        const g = perm[i], r = pot[i].r;
+        gCounts[g][r] = (gCounts[g][r] ?? 0) + 1;
+        if (gCounts[g][r] === 2) gDoubles[g]++;
+      }
+      picks[pIdx] = perm;
+      if (solve(pIdx + 1)) return true;
+      for (let i = 0; i < pot.length; i++) {
+        const g = perm[i], r = pot[i].r;
+        if (gCounts[g][r] === 2) gDoubles[g]--;
+        gCounts[g][r]--;
+      }
+    }
+    return false;
+  };
+
+  if (solve(0)) {
+    pots.forEach((pot, pIdx) => {
+      const perm = picks[pIdx];
+      pot.forEach((item, i) => groups[perm[i]].teams.push(item.id));
+    });
+  } else {
+    // Fallback: greedy minimum same-region collision across pots.
+    const counts = Array.from({ length: nGroups }, () => ({}));
+    for (const pot of pots) {
+      let bestPerm = PERMS3[0], bestPen = Infinity;
+      for (const perm of shuffleRng(PERMS3, rng)) {
+        let pen = 0;
+        for (let i = 0; i < pot.length; i++) {
+          const c = counts[perm[i]][pot[i].r] ?? 0;
+          pen += c * c * 10 + c;
+        }
+        if (pen < bestPen) { bestPen = pen; bestPerm = perm; }
+      }
+      pot.forEach((item, i) => {
+        const g = bestPerm[i];
+        groups[g].teams.push(item.id);
+        counts[g][item.r] = (counts[g][item.r] ?? 0) + 1;
+      });
+    }
+  }
+  return groups;
+}
+
+// ---------------- Swiss Stage engine (16-team Vernal & 32-team Convergence) ----------------
+export function swissBuchholz(c, id) {
+  const sw = c?.swiss;
+  if (!sw) return 0;
+  return (sw.played[id] ?? []).reduce((n, opp) => {
+    const r = sw.table[opp];
+    return n + (r ? (r.w - r.l) : 0);
+  }, 0);
+}
+
+export function sortedSwiss(c) {
+  const sw = c?.swiss;
+  if (!sw) return [];
+  const winReq = sw.winsToAdv ?? 3, lossReq = sw.lossesToElim ?? 3;
+  const statusRank = r => (r.w >= winReq ? 2 : r.l >= lossReq ? 0 : 1);
+  return Object.entries(sw.table)
+    .map(([id, r]) => ({
+      id, ...r,
+      buchholz: swissBuchholz(c, id),
+      status: r.w >= winReq ? 'adv' : r.l >= lossReq ? 'elim' : 'active',
+    }))
+    .sort((a, b) =>
+      statusRank(b) - statusRank(a) ||
+      (b.w - b.l) - (a.w - a.l) ||
+      b.w - a.w ||
+      b.buchholz - a.buchholz ||
+      (b.gw - b.gl) - (a.gw - a.gl) ||
+      (b.k - b.d) - (a.k - a.d)
+    );
+}
+
+/**
+ * Pair an even list of team IDs inside a Swiss bucket.
+ * Round 1: top half vs bottom half with inter-region swaps.
+ * Later rounds: avoids rematches strictly and prefers inter-region matchups via 2-opt swaps.
+ */
+function pairSwissBucket(W, ids, played, isRound1, rng = Math.random) {
+  const n = ids.length;
+  if (n < 2) return [];
+  const regOf = id => team(W, id)?.region ?? '';
+  const hasPlayed = (a, b) => (played[a] ?? []).includes(b);
+  const pairCost = (a, b) => (hasPlayed(a, b) ? 1000 : 0) + (regOf(a) && regOf(a) === regOf(b) ? 25 : 0);
+
+  let pairs = [];
+  if (isRound1) {
+    const half = Math.floor(n / 2);
+    const top = shuffleRng(ids.slice(0, half), rng);
+    const bot = shuffleRng(ids.slice(half), rng);
+    for (let i = 0; i < half; i++) pairs.push([top[i], bot[i]]);
+  } else {
+    const pool = shuffleRng(ids, rng);
+    for (let i = 0; i < n; i += 2) pairs.push([pool[i], pool[i + 1]]);
+  }
+
+  // Improve pairings via 2-opt swaps to eliminate rematches and minimize same-region clashes.
+  for (let pass = 0; pass < 6; pass++) {
+    let improved = false;
+    for (let i = 0; i < pairs.length; i++) {
+      for (let j = i + 1; j < pairs.length; j++) {
+        const [a, b] = pairs[i], [c, d] = pairs[j];
+        const cur = pairCost(a, b) + pairCost(c, d);
+        if (cur === 0) continue;
+        const sw1 = pairCost(a, d) + pairCost(c, b);
+        const sw2 = isRound1 ? Infinity : (pairCost(a, c) + pairCost(b, d));
+        if (sw1 < cur && sw1 <= sw2) {
+          pairs[i] = [a, d]; pairs[j] = [c, b]; improved = true;
+        } else if (sw2 < cur) {
+          pairs[i] = [a, c]; pairs[j] = [b, d]; improved = true;
+        }
+      }
+    }
+    if (!improved) break;
+  }
+  return pairs;
+}
+
+function scheduleSwissRound(W, c, rng = Math.random) {
+  const sw = c.swiss;
+  sw.round++;
+  const winReq = sw.winsToAdv ?? 3, lossReq = sw.lossesToElim ?? 3;
+  const active = Object.entries(sw.table)
+    .filter(([, r]) => r.w < winReq && r.l < lossReq)
+    .map(([id, r]) => ({ id, w: r.w, l: r.l }));
+  if (!active.length) return false;
+
+  // Group active teams by exact W-L record (highest wins first).
+  const byRec = new Map();
+  for (const x of active) {
+    const key = `${x.w}-${x.l}`;
+    if (!byRec.has(key)) byRec.set(key, []);
+    byRec.get(key).push(x.id);
+  }
+  const bucketKeys = [...byRec.keys()].sort((a, b) => {
+    const [aw, al] = a.split('-').map(Number);
+    const [bw, bl] = b.split('-').map(Number);
+    return (bw - bl) - (aw - al) || bw - aw;
+  });
+
+  // Preserve initial seed order for Round 1 top-half vs bottom-half split.
+  const seedIdx = new Map(c.teams.map((id, i) => [id, i]));
+  const day = Math.max(W.day + 1, c.startDay + (sw.round <= 3 ? sw.round : sw.round === 4 ? 5 : 7));
+  const roundEntry = { round: sw.round, day, buckets: [] };
+
+  for (const key of bucketKeys) {
+    const [w, l] = key.split('-').map(Number);
+    const list = byRec.get(key);
+    if (sw.round === 1) list.sort((a, b) => (seedIdx.get(a) ?? 0) - (seedIdx.get(b) ?? 0));
+    const bo = (w === winReq - 1 || l === lossReq - 1) ? 3 : 1;
+    const pairs = pairSwissBucket(W, list, sw.played, sw.round === 1, rng);
+    const sids = [];
+    const tag = w === winReq - 1 && l === lossReq - 1 ? 'Decider' : w === winReq - 1 ? 'Advancement' : l === lossReq - 1 ? 'Elimination' : `Round ${sw.round}`;
+    for (const [a, b] of pairs) {
+      (sw.played[a] ??= []).push(b);
+      (sw.played[b] ??= []).push(a);
+      const s = newSeries(W, c, a, b, bo, day, `Swiss R${sw.round} (${key}) · ${tag}`);
+      sids.push(s.id);
+    }
+    roundEntry.buckets.push({ record: key, bo, tag, sids });
+  }
+  sw.rounds.push(roundEntry);
+  return true;
+}
+
+function advanceSwiss(W, c) {
+  const sw = c.swiss;
+  if (!sw || c.matches) return;
+  const winReq = sw.winsToAdv ?? 3, lossReq = sw.lossesToElim ?? 3;
+  const remaining = Object.values(sw.table).filter(r => r.w < winReq && r.l < lossReq).length;
+  if (remaining > 0) {
+    scheduleSwissRound(W, c);
+  } else {
+    startIntlKnockouts(W, c);
+  }
+}
+
+export function startInternational(W, event) {
   const split = event === 'vernal' ? 'spring' : 'summer';
+  const format = intlFormatOf(W);
+  const quotaMap = intlQuota(W, event);
   const qualified = [];
   REGIONS.forEach((region, r) => {
     const po = W.comps[`${W.year}-${split}-po-${r}`], lg = W.comps[`${W.year}-${split}-${r}-0`];
-    const order = [...(po?.placements ?? []), ...sortedTable(lg.table).map(x => x.id)].filter((id, i, a) => a.indexOf(id) === i);
-    order.slice(0, event === 'vernal' ? 2 : QUOTA[region]).forEach((id, seed) => qualified.push({ id, seed }));
+    const order = [...(po?.placements ?? []), ...(lg ? sortedTable(lg.table).map(x => x.id) : [])].filter((id, i, a) => a.indexOf(id) === i);
+    order.slice(0, quotaMap[region] ?? 2).forEach((id, seed) => qualified.push({ id, seed }));
   });
-  qualified.sort((a, b) => a.seed - b.seed || team(W, b.id).rep - team(W, a.id).rep);
-  const nGroups = event === 'vernal' ? 2 : 3;
-  const groups = Array.from({ length: nGroups }, (_, g) => ({ name: `Group ${'ABC'[g]}`, teams: [] }));
-  qualified.forEach((q, i) => { const row = Math.floor(i / nGroups), g = row % 2 ? nGroups - 1 - (i % nGroups) : i % nGroups; groups[g].teams.push(q.id); }); // snake
+  qualified.sort((a, b) => a.seed - b.seed || (team(W, b.id)?.rep ?? 0) - (team(W, a.id)?.rep ?? 0));
+
   const key = `${W.year}-${event}`, start = W.day;
-  const c = W.comps[key] = { key, name: EVENTS[event], kind: 'intl', event, year: W.year, teams: qualified.map(q => q.id), groups, matches: null, seeds: null, done: false };
+  const teamIds = qualified.map(q => q.id);
+
+  if (format === 'swiss') {
+    const c = W.comps[key] = {
+      key, name: EVENTS[event], kind: 'intl', event, format: 'swiss', year: W.year, startDay: start,
+      teams: teamIds, groups: null,
+      swiss: { winsToAdv: 3, lossesToElim: 3, round: 0, table: tableFor(teamIds), played: Object.fromEntries(teamIds.map(id => [id, []])), rounds: [] },
+      matches: null, seeds: null, done: false, left: 0,
+    };
+    scheduleSwissRound(W, c);
+    if (c.teams.includes(W.userTeamId)) {
+      mail(W, `Qualified for the ${c.name}!`, `You are among the ${c.teams.length} clubs entering the Swiss Stage (3 wins to advance, 3 losses eliminated), followed by Double Elimination playoffs.`, 'news');
+    }
+    if (qualified[0]) newsIntlStart(W, c, team(W, qualified[0].id));
+    return c;
+  }
+
+  // Classic Groups format (10 clubs for Vernal, 15 for Convergence)
+  const groups = drawIntlGroups(W, qualified, event);
+  const c = W.comps[key] = { key, name: EVENTS[event], kind: 'intl', event, format: 'groups', year: W.year, startDay: start, teams: teamIds, groups, swiss: null, matches: null, seeds: null, done: false, left: 0 };
   for (const g of groups) {
     g.table = tableFor(g.teams);
     roundRobin(g.teams, false).forEach((pairs, i) => { for (const [a, b] of pairs) newSeries(W, c, a, b, 1, start + 1 + i, `Group stage day ${i + 1}`); });
   }
   c.koStart = start + 9;
   if (c.teams.includes(W.userTeamId)) mail(W, `Qualified for the ${c.name}!`, `${groups.find(g => g.teams.includes(W.userTeamId)).name}. The group stage starts tomorrow; the top teams reach the Bo5 knockouts.`, 'news');
-  newsIntlStart(W, c, team(W, qualified[0].id));
+  if (qualified[0]) newsIntlStart(W, c, team(W, qualified[0].id));
+  return c;
 }
+
 function startIntlKnockouts(W, c) {
+  if (c.swiss) {
+    const ordered = sortedSwiss(c);
+    c.seeds = ordered.map(x => x.id);
+    const b = Math.max(W.day + 2, (c.startDay ?? W.day) + 9);
+    if (c.event === 'vernal') {
+      // 8-team Double Elimination (all 8 Swiss qualifiers)
+      c.bracketKind = 'de8';
+      c.matches = defs(DOUBLE_ELIM_8, [b, b + 2, b + 5, b + 7, b + 9, b + 12]);
+    } else {
+      // 16-team Double Elimination (Seeds 1-8 Upper Bracket, Seeds 9-16 Lower R1)
+      c.bracketKind = 'de16';
+      c.matches = defs(DOUBLE_ELIM_16, [b, b + 2, b + 4, b + 7, b + 9, b + 12, b + 15]);
+    }
+    advanceBracket(W, c);
+    return;
+  }
+
   const ranked = c.groups.map(g => sortedTable(g.table));
   const cmp = (x, y) => y.w - x.w || (y.k - y.d) - (x.k - x.d);
   const byPos = pos => ranked.map(r => r[pos]).filter(Boolean).sort(cmp).map(x => x.id);
@@ -355,6 +697,7 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
   }
   matchFatigue(W, sum.players.map(p => p.pid));
   moraleAfterGame(W, sum, blue, red);
+  recordsAfterGame(W, g, sum, c);
   if (!isWC) {
     historyAfterGame(W, sum, blue, red);
     g.viewers = fansAfterGame(W, sum, blue, red, stakesOf(W, s));
@@ -375,7 +718,10 @@ export function seriesDone(W, s, winner) {
   s.winner = winner;
   const loser = winner === s.a ? s.b : s.a, c = W.comps[s.comp];
   c.left--;
-  const table = c.kind === 'league' ? c.table : c.groups && !c.matches ? c.groups.find(g => g.teams.includes(s.a))?.table : null;
+  const table = c.kind === 'league' ? c.table
+    : c.swiss && !c.matches ? c.swiss.table
+    : c.groups && !c.matches ? c.groups.find(g => g.teams.includes(s.a))?.table
+    : null;
   if (table) {
     table[winner].w++; table[loser].l++;
     for (const gid of s.games) {
@@ -411,6 +757,8 @@ export function seriesDone(W, s, winner) {
       if (c.tier === 0) { splitAwards(W, c); startPlayoffs(W, c); }
       boardSplit(W, c);
     }
+  } else if (c.swiss && !c.matches) {
+    if (c.left === 0) advanceSwiss(W, c);
   } else if (c.groups && !c.matches) {
     if (c.left === 0) startIntlKnockouts(W, c);
   } else advanceBracket(W, c);
@@ -466,10 +814,21 @@ function splitAwards(W, c) {
 }
 function signature(W, pid, id, c) {
   const p = W.players[pid];
-  if (!p || W.classic || p.sig === id) return;
-  const old = p.sig && CARDS[p.sig].name;
-  grantSignature(p, id);
-  if (team(W, W.userTeamId)?.players.includes(pid)) mail(W, `Signature card: ${CARDS[id].name}`, `${p.name} earned ${CARDS[id].name} (${CARDS[id].award}, ${c.name} ${W.year}).${old ? ` It replaces ${old}: a player holds one Signature card.` : ''}`, 'news');
+  if (!p || W.classic) return;
+  const res = grantSignature(p, id);
+  if (!res || res.capped) return;
+  if (team(W, W.userTeamId)?.players.includes(pid)) {
+    const rom = ['', 'I', 'II', 'III'][res.newLv] ?? res.newLv;
+    const eqName = CARDS[res.equipped]?.name ?? res.equipped;
+    const eqNote = res.equipped === id
+      ? (res.prevEquipped && res.prevEquipped !== id ? ` Auto-equipped over ${CARDS[res.prevEquipped].name}.` : '')
+      : ` Keeping higher-tier ${eqName} Lv ${res.equippedLv} equipped.`;
+    if (res.upgraded) {
+      mail(W, `Signature upgraded: ${CARDS[id].name} ${rom}`, `${p.name} upgraded ${CARDS[id].name} to Tier ${rom} (${SIG_MULT[res.newLv]}× effect · ${CARDS[id].award}, ${c.name} ${W.year}).${eqNote}`, 'news');
+    } else {
+      mail(W, `Signature card: ${CARDS[id].name}`, `${p.name} earned ${CARDS[id].name} (${CARDS[id].award}, ${c.name} ${W.year}).${eqNote}`, 'news');
+    }
+  }
 }
 function finalsMvp(W, c, final) {
   const games = final.games.map(id => W.games.find(g => g.id === id)).filter(g => g?.winner === final.winner);
@@ -528,11 +887,35 @@ export function endDay(W) {
   recruitmentFocusTick(W);
   for (const e of W.events.filter(x => x.day === W.day)) runEvent(W, e);
 }
+function domesticDoneForIntl(W, event) {
+  const split = event === 'vernal' ? 'spring' : 'summer';
+  const leaguesOk = REGIONS.every((_, r) => {
+    const lg = W.comps[`${W.year}-${split}-${r}-0`];
+    if (!lg) return true;
+    const po = W.comps[`${W.year}-${split}-po-${r}`];
+    return !!(lg.done && po?.done);
+  });
+  if (!leaguesOk) return false;
+  if (event === 'convergence') {
+    const promosOk = REGIONS.every((_, r) => {
+      const pr = W.comps[`${W.year}-promo-${r}`];
+      return !pr || !!pr.done;
+    });
+    if (!promosOk) return false;
+  }
+  return true;
+}
 function runEvent(W, e) {
   switch (e.kind) {
     case 'summer': startLeagues(W, 'summer'); break;
-    case 'vernal': startInternational(W, 'vernal'); break;
-    case 'convergence': startInternational(W, 'convergence'); break;
+    case 'vernal':
+      if (!domesticDoneForIntl(W, 'vernal')) { W.events.push({ ...e, day: W.day + 1 }); break; }
+      startInternational(W, 'vernal');
+      break;
+    case 'convergence':
+      if (!domesticDoneForIntl(W, 'convergence')) { W.events.push({ ...e, day: W.day + 1 }); break; }
+      startInternational(W, 'convergence');
+      break;
     case 'promo': startPromotion(W); break;
     case 'patch': newPatch(W); break;
     case 'wc_coaches': worldcupAppointCoaches(W); break;
@@ -589,18 +972,23 @@ function rollover(W) {
   const moves = applyPromotion(W);
   const people = offseasonPlayers(W);
   offseasonCoaches(W);
-  offseasonSoloQ(W);
+  const sqRes = offseasonSoloQ(W);
+  const hofClass = hofInductClass(W);
   resetSeasonBudgets(W);
   aiMarket(W, true);
   for (const t of W.teams) fillAndStart(W, t);
   for (const t of W.teams) if (t.id !== W.userTeamId) t.history.push({ year: W.year, tier: t.tier });
-  // Prune for save size: games and series detail of earlier years (results stay on the comps), retired players without awards.
+  // Prune for save size: games and series detail of earlier years (results stay on the comps), retired players without awards/HoF eligibility.
   W.games = W.games.filter(g => g.year >= W.year);
   for (const [id, s] of Object.entries(W.series)) if (+s.comp.slice(0, 4) < W.year) delete W.series[id];
-  for (const p of Object.values(W.players)) if (p.retired && !p.awards.length && !hasRetiredJersey(W, p.id)) delete W.players[p.id];
+  for (const p of Object.values(W.players)) {
+    if (p.retired && !p.hofYear && !p.awards.length && !hasRetiredJersey(W, p.id) && hofScore(W, p).score < HOF_KEEP_MIN) delete W.players[p.id];
+  }
   W.rollover = {
     year: W.year, seen: false, review, moves: moves.map(m => ({ ...m, name: team(W, m.id).name, region: team(W, m.id).region })), roy,
     champions: W.champions.filter(c => c.year === W.year), worldCup: worldcupSummary(W, W.year),
+    soloqRank1: sqRes?.awards ?? [],
+    hofClass: hofClass.map(x => ({ pid: x.pid, name: x.name, tier: x.tier, score: x.score })),
     retired: people.retired, left: people.left, newgens: people.newgens.length,
   };
   mail(W, `${W.year} season review`, `The season is over. Contracts that ended have expired, ${people.newgens.length} newgens entered the free-agent pool, and the ${W.year + 1} schedule starts on ${fmtDate(W.year + 1, dayOfDate(W.year + 1, 0, 5))}.`, 'board');

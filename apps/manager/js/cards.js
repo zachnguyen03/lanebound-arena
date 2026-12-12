@@ -9,6 +9,10 @@ export const RARITY = {
   epic: { label: 'Epic', mult: 1.6, pips: 3, cost: 1, rest: 3 },
   signature: { label: 'Signature', mult: 1, pips: 3, cost: 0, rest: 3 },
 };
+export const SIG_MAX_LV = 3;
+export const SIG_MULT = [1, 1, 1.3, 1.6]; // Lv 1 = 1.0x, Lv 2 = 1.3x, Lv 3 = 1.6x
+export const SIG_PRESTIGE = { 'convergence-crown': 4, 'finals-poise': 3, 'pillar-of-the-split': 2, 'crown-of-the-split': 1 };
+export const sigLevel = (p, id = p?.sig) => (id ? Math.min(SIG_MAX_LV, Math.max(1, p?.sigLevels?.[id] ?? (p?.sig === id ? 1 : 0))) : 0);
 export const SLOTS = ['top', 'jungle', 'mid', 'adc', 'support'];
 export const LOADOUT = { size: 3, budget: 6, perPlayer: 2 };
 
@@ -164,11 +168,34 @@ export function playerCards(p) {
   const out = [{ id: first, rarity: rar(false) }];
   if (second) out.push({ id: second, rarity: rar(true) });
   if (ov >= 70 && third && !p.sig) out.push({ id: third, rarity: rar(false) });
-  if (p.sig) out.push({ id: p.sig, rarity: 'signature' });
+  if (p.sig) out.push({ id: p.sig, rarity: 'signature', lv: sigLevel(p, p.sig) });
   return out;
 }
-/** Award a Signature card: a player holds one, the newest award replaces the old. */
-export const grantSignature = (p, id) => { p.sig = id; };
+/**
+ * Award or upgrade a Signature card (Lv 1 -> 2 -> 3 at 1.0x / 1.3x / 1.6x).
+ * Tracks every earned Signature card on p.sigLevels and auto-equips the highest tier (prestige tiebreak).
+ */
+export function grantSignature(p, id) {
+  if (!p || !CARDS[id]?.signature) return null;
+  const prevEquipped = p.sig ?? null;
+  p.sigLevels ??= {};
+  if (prevEquipped && !p.sigLevels[prevEquipped]) p.sigLevels[prevEquipped] = 1;
+  const prevLv = p.sigLevels[id] ?? 0;
+  const newLv = Math.min(SIG_MAX_LV, prevLv + 1);
+  p.sigLevels[id] = newLv;
+
+  // Auto-equip highest tier (ties broken by prestige, then newly earned card).
+  let bestId = id, bestLv = newLv, bestPr = SIG_PRESTIGE[id] ?? 0;
+  for (const [cid, lv] of Object.entries(p.sigLevels)) {
+    if (!CARDS[cid]?.signature) continue;
+    const pr = SIG_PRESTIGE[cid] ?? 0;
+    if (lv > bestLv || (lv === bestLv && pr > bestPr)) {
+      bestId = cid; bestLv = lv; bestPr = pr;
+    }
+  }
+  p.sig = bestId;
+  return { id, prevLv, newLv, upgraded: prevLv > 0 && newLv > prevLv, capped: prevLv >= SIG_MAX_LV, equipped: p.sig, equippedLv: bestLv, prevEquipped };
+}
 
 /** Every card a lineup brings: [{ key, pid, slot, ...held }]. key = pid:id, unique in a squad. */
 export const poolOf = players => players.flatMap((p, slot) => playerCards(p).map(c => ({ ...c, key: `${p.id}:${c.id}`, pid: p.id, slot })));
@@ -227,19 +254,24 @@ export function winGain(c) {
   const row = CARD_STATS[c.id];
   if (!row) return 0;
   const [, lo, hi] = row;
+  if (CARDS[c.id]?.signature || c.rarity === 'signature') {
+    const lv = Math.min(SIG_MAX_LV, Math.max(1, c.lv ?? 1));
+    return lo * SIG_MULT[lv];
+  }
   return c.rarity === 'epic' ? hi : c.rarity === 'rare' ? lo + (hi - lo) * 0.5 : lo;
 }
 
 // ---------- Sim spec ----------
 // Score ticks stay unscaled (Anh).
 const scaleV = (e, m) => (e.v == null || e.stat === 'score' ? e : { ...e, v: +(e.v * m).toFixed(3) });
-/** Held card -> rarity-scaled effects. Gamble rewards are fixed. */
+/** Held card -> rarity/level-scaled effects. Gamble rewards are fixed. */
 function scaled(c) {
-  const d = CARDS[c.id], m = d.gamble ? 1 : RARITY[d.signature ? 'signature' : c.rarity].mult;
+  const d = CARDS[c.id];
+  const m = d.gamble ? 1 : d.signature ? SIG_MULT[Math.min(SIG_MAX_LV, Math.max(1, c.lv ?? 1))] : RARITY[c.rarity].mult;
   return { trigger: d.trigger, effects: d.effects.map(e => scaleV(e, m)) };
 }
-/** Pool entry -> sim CardSpec (sim/cards.ts) plus the career fields the fast engine reads (rarity, pid). */
-export const cardSpec = c => ({ id: c.id, owner: SLOTS[c.slot], ...scaled(c), ...(CARDS[c.id].repeat ? { repeat: true } : {}), ...(CARDS[c.id].fail ? { fail: CARDS[c.id].fail } : {}), ...(CARDS[c.id].upfront ? { upfront: CARDS[c.id].upfront } : {}), rarity: c.rarity, pid: c.pid });
+/** Pool entry -> sim CardSpec (sim/cards.ts) plus the career fields the fast engine reads (rarity, pid, lv). */
+export const cardSpec = c => ({ id: c.id, owner: SLOTS[c.slot], ...scaled(c), ...(CARDS[c.id].repeat ? { repeat: true } : {}), ...(CARDS[c.id].fail ? { fail: CARDS[c.id].fail } : {}), ...(CARDS[c.id].upfront ? { upfront: CARDS[c.id].upfront } : {}), rarity: c.rarity, lv: c.lv ?? 1, pid: c.pid });
 
 /** Draft-time hint for a loaded card: Live (draft trigger met), Dead (can't fire), or Likely with the measured fire rate. */
 export function triggerStatus(c, d, side) {

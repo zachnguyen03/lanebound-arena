@@ -72,9 +72,11 @@ export function cardHTML(held, size = 'full', opts = {}) {
   const art = `<div class="tc-art"><img class="px" src="${cardArt(v.id, v.sky, v.art)}" alt=""><span class="tc-cost" title="Focus cost">${v.cost}</span><span class="tc-pips" aria-hidden="true">${pips(v.R.pips)}</span></div>`;
   const lv = `<span class="tc-lv">Lv ${v.lv} <span aria-hidden="true">${pips(v.lv, 3, '●', '○')}</span></span>`;
   const tags = v.targets.map(t => `<span class="tc-tag">${TAG_ICON[t]}${size === 'full' ? TAG_LABEL[t] : `<span class="sr">${TAG_LABEL[t]}</span>`}</span>`).join('');
-  const label = `${v.name}, ${v.R.label}${v.award ? ` (${v.award})` : ''}, ${v.cost} Focus. When ${v.when.replace(/\[\[|\]\]/g, '')}. Then ${v.then.replace(/\[\[|\]\]/g, '')}.${v.fail ? ` ${v.fail.replace(/\[\[|\]\]/g, '')}.` : ''}`;
-  return `<article class="tc tc-${v.rarity} tc-${size} ${opts.foil ? 'foil-on' : ''} ${v.name.length + (v.award?.length ?? 0) + v.when.length + v.then.length + v.fail.length > 120 ? 'tc-dense' : ''}" ${opts.inert ? 'aria-hidden="true"' : `tabindex="0" aria-label="${esc(label)}"`}>${art}
-    <div class="tc-body"><h4 class="tc-name">${esc(v.name)}</h4><span class="tc-rar">${v.R.label}${v.gamble ? ' · Gamble' : ''}${v.award && size === 'full' ? ` · ${esc(v.award)}` : ''}</span>
+  const sigRoman = v.rarity === 'signature' && v.lv > 1 ? ` ${['', 'I', 'II', 'III'][v.lv] ?? v.lv}` : '';
+  const rarLabel = `${v.R.label}${sigRoman}`;
+  const label = `${v.name}, ${rarLabel}${v.award ? ` (${v.award})` : ''}, ${v.cost} Focus. When ${v.when.replace(/\[\[|\]\]/g, '')}. Then ${v.then.replace(/\[\[|\]\]/g, '')}.${v.fail ? ` ${v.fail.replace(/\[\[|\]\]/g, '')}.` : ''}`;
+  return `<article class="tc tc-${v.rarity} tc-${size} ${opts.foil || (v.rarity === 'signature' && v.lv >= 3) ? 'foil-on' : ''} ${v.name.length + (v.award?.length ?? 0) + v.when.length + v.then.length + v.fail.length > 120 ? 'tc-dense' : ''}" ${opts.inert ? 'aria-hidden="true"' : `tabindex="0" aria-label="${esc(label)}"`}>${art}
+    <div class="tc-body"><h4 class="tc-name">${esc(v.name)}</h4><span class="tc-rar">${rarLabel}${v.gamble ? ' · Gamble' : ''}${v.award && size === 'full' ? ` · ${esc(v.award)}` : ''}</span>
       ${size === 'full' ? `<p class="tc-rule"><b>When</b> ${rules(v.when)}</p><p class="tc-rule"><b>Then</b> ${rules(v.then)}</p>${v.fail ? `<p class="tc-rule tc-fail">${rules(v.fail)}</p>` : ''}` : ''}</div>
     <footer class="tc-foot"><span class="tc-tags">${tags}</span>${lv}</footer></article>`;
 }

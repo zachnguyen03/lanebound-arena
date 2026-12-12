@@ -1,5 +1,5 @@
 // Patches and the meta: three balance patches a year (season start, summer split, before the Grand Convergence).
-// Each nerfs the most dominant champions of the previous patch and buffs the weakest, 2-4 champions in all.
+// Each nerfs the most dominant champions of the previous patch and buffs the weakest, 8-10 champions across roles.
 // The mods reach the sim as a KitPatch (engine.ts kitPatch): HP, attack and power, Q/W/R cooldowns.
 // W.patch = { id, year, day, mods: { champ: { hp, atk, cd } } (cumulative, ±25% cap), meta: { champ: draft value }, notes }
 import { CHAMPS, CHAMP_IDS } from './data.js';
@@ -12,9 +12,64 @@ const r2 = v => Math.round(v * 1000) / 1000;
 // Draft value of a champion's patch state: + for stronger (more HP/attack, shorter cooldowns).
 export const metaValue = m => r2(((m?.hp ?? 0) + (m?.atk ?? 0) - (m?.cd ?? 0) * 0.6) * 0.5);
 
-// Champion performance on a patch from top-league and international games: presence, win rate.
+// Class-weighted stat selection so patches hit stats that match each champion's identity.
+export const CLASS_STAT_WEIGHTS = {
+  Marksman:  { atk: 0.60, cd: 0.25, hp: 0.15 },
+  Assassin:  { atk: 0.50, cd: 0.40, hp: 0.10 },
+  Mage:      { cd: 0.50, atk: 0.40, hp: 0.10 },
+  Fighter:   { hp: 0.40, atk: 0.40, cd: 0.20 },
+  Tank:      { hp: 0.60, cd: 0.30, atk: 0.10 },
+  Enchanter: { cd: 0.65, hp: 0.25, atk: 0.10 },
+};
+
+function pickStatForChamp(id, dir, curMod, rng) {
+  const cls = CHAMPS[id]?.cls;
+  const weights = CLASS_STAT_WEIGHTS[cls] ?? { hp: 0.34, atk: 0.33, cd: 0.33 };
+  // Prefer stats not already sitting at the ±25% cap in the same direction.
+  const entries = Object.entries(weights);
+  const avail = entries.filter(([st]) => {
+    const cur = curMod?.[st] ?? 0;
+    const sign = st === 'cd' ? -dir : dir;
+    return sign > 0 ? cur < 0.22 : cur > -0.22;
+  });
+  const pool = avail.length ? avail : entries;
+  const total = pool.reduce((n, [, w]) => n + w, 0);
+  let roll = rng() * total;
+  for (const [st, w] of pool) {
+    roll -= w;
+    if (roll <= 0) return st;
+  }
+  return pool[0][0];
+}
+
+// Pick `count` targets from an ordered champion list with at most `maxPerRole` from the same primary role.
+function pickTargets(ordered, count, exclude, maxPerRole = 2) {
+  const chosen = [];
+  const roleCount = {};
+  for (const id of ordered) {
+    if (chosen.length >= count) break;
+    if (exclude.has(id)) continue;
+    const role = CHAMPS[id]?.roles?.[0] ?? 'Flex';
+    if ((roleCount[role] ?? 0) >= maxPerRole) continue;
+    chosen.push(id);
+    exclude.add(id);
+    roleCount[role] = (roleCount[role] ?? 0) + 1;
+  }
+  // Fallback if role cap prevented filling all slots
+  if (chosen.length < count) {
+    for (const id of ordered) {
+      if (chosen.length >= count) break;
+      if (exclude.has(id)) continue;
+      chosen.push(id);
+      exclude.add(id);
+    }
+  }
+  return chosen;
+}
+
+// Champion performance on a patch from top-league, international, and World Cup games: presence, win rate.
 export function patchStats(W, pt = W.patch?.id) {
-  const games = W.games.filter(g => g.pt === pt && (W.comps[g.comp]?.tier === 0 || W.comps[g.comp]?.kind === 'intl'));
+  const games = W.games.filter(g => g.pt === pt && (W.comps[g.comp]?.tier === 0 || W.comps[g.comp]?.kind === 'intl' || W.comps[g.comp]?.kind === 'worldcup'));
   const s = Object.fromEntries(CHAMP_IDS.map(id => [id, { picks: 0, bans: 0, wins: 0 }]));
   for (const g of games) {
     g.picks.forEach((side, i) => side.forEach(id => { if (!s[id]) return; s[id].picks++; if ((i ? g.red : g.blue) === g.winner) s[id].wins++; }));
@@ -32,17 +87,21 @@ export function newPatch(W, rng = Math.random) {
   const mods = JSON.parse(JSON.stringify(prev?.mods ?? {}));
   const { n: games, rows } = patchStats(W, prev?.id);
   const ranked = CHAMP_IDS.slice().sort((a, b) => (games ? power(rows[b]) - power(rows[a]) : rng() - 0.5));
-  const k = 1 + Math.floor(rng() * 2); // 1-2 nerfs and 1-2 buffs (14 champions)
+  const k = 4 + Math.floor(rng() * 2); // 4-5 nerfs and 4-5 buffs (8-10 champions out of 30)
   const notes = [];
   const change = (id, dir) => {
-    const stat = ['hp', 'atk', 'cd'][Math.floor(rng() * 3)], size = r2(0.05 + rng() * 0.07);
-    const delta = stat === 'cd' ? -dir * size : dir * size; // a buff shortens cooldowns
     const m = mods[id] ??= {};
+    const stat = pickStatForChamp(id, dir, m, rng);
+    const size = r2(0.05 + rng() * 0.07);
+    const delta = stat === 'cd' ? -dir * size : dir * size; // a buff shortens cooldowns
     m[stat] = r2(clamp((m[stat] ?? 0) + delta, -0.25, 0.25));
     notes.push({ id, dir, stat, pct: Math.round(size * 100), text: `${CHAMPS[id].name}: ${STATS[stat]} ${delta > 0 ? '+' : '−'}${Math.round(size * 100)}%` });
   };
-  ranked.slice(0, k).forEach(id => change(id, -1));
-  ranked.slice(-k).forEach(id => change(id, 1));
+  const used = new Set();
+  const nerfIds = pickTargets(ranked, k, used, 2);
+  const buffIds = pickTargets(ranked.slice().reverse(), k, used, 2);
+  nerfIds.forEach(id => change(id, -1));
+  buffIds.forEach(id => change(id, 1));
   // Old changes drift back a little each patch so the meta keeps moving instead of stacking forever.
   for (const [id, m] of Object.entries(mods)) for (const st of Object.keys(m)) { if (!notes.some(x => x.id === id && x.stat === st)) m[st] = r2(m[st] * 0.7); if (Math.abs(m[st]) < 0.01) delete m[st]; }
   for (const id of Object.keys(mods)) if (!Object.keys(mods[id]).length) delete mods[id];

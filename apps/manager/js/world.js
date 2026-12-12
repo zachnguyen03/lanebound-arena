@@ -1,5 +1,5 @@
 // World state: generation, clubs, players and shared helpers. Pure data logic (no DOM).
-import { ROLES, CHAMP_IDS, CHAMPS, REGIONS, REGION_INFO, TIERS, TIER_SIZE, CLUB_PARTS, TEAM_COLORS, REAL_TEAM_COLORS, NAME_A, NAME_B, ATTRS, ROLE_WEIGHTS, overall, clamp, PLAN_PRESETS, clonePlan, regionOfNationality } from './data.js';
+import { ROLES, CHAMP_IDS, CHAMPS, REGIONS, REGION_INFO, TIERS, TIER_SIZE, ESPORTS_CLUBS, CLUB_PARTS, TEAM_COLORS, REAL_TEAM_COLORS, NAME_A, NAME_B, ATTRS, ROLE_WEIGHTS, overall, clamp, PLAN_PRESETS, clonePlan, regionOfNationality } from './data.js';
 import { coachStyle } from './coach.js';
 import { assignAgents } from './agents.js';
 import TEAMS_DATA from '../data/lol-2026/teams.json';
@@ -194,13 +194,23 @@ export function makeRealPlayer(W, row, fallbackRegion) {
 }
 
 // ---------------- Clubs ----------------
-function clubName(W, used) {
-  for (let i = 0; i < 500; i++) {
-    const n = `${pick(CLUB_PARTS[0])} ${pick(CLUB_PARTS[1])}`;
-    const [a, b] = n.split(' ');
-    if (!used.has(n) && !used.has(a) && !used.has(b) && a.slice(0, 4) !== b.slice(0, 4)) { used.add(n); used.add(a); used.add(b); return n; } // words unique within a region
+function pickEsportsClub(W, used, region) {
+  const taken = new Set([...used, ...(W.teams ?? []).map(t => t.name)]);
+  const regPool = shuffle((ESPORTS_CLUBS[region] ?? []).filter(([n]) => !taken.has(n)));
+  if (regPool.length) {
+    const [name, tag, color] = regPool[0];
+    used.add(name);
+    return { name, tag, color };
   }
-  return `Club ${used.size}`;
+  const globalPool = shuffle(Object.values(ESPORTS_CLUBS).flat().filter(([n]) => !taken.has(n)));
+  if (globalPool.length) {
+    const [name, tag, color] = globalPool[0];
+    used.add(name);
+    return { name, tag, color };
+  }
+  const fallback = `Esports Club ${W.teams.length + 1}`;
+  used.add(fallback);
+  return { name: fallback, tag: tagOf(fallback), color: null };
 }
 export const tagOf = name => { const w = name.split(/\s+/).filter(Boolean); return (w.length > 1 ? w[0].slice(0, 2) + w.at(-1)[0] : name.slice(0, 3)).toUpperCase(); };
 
@@ -354,10 +364,10 @@ function emptyClub(W, { id, name, tag, region, tier, color, rep }) {
 }
 
 function makeClub(W, region, tier, rep, idx, used) {
-  const name = clubName(W, used);
+  const picked = pickEsportsClub(W, used, region);
   const t = emptyClub(W, {
-    id: `t${W.teams.length}`, name, tag: tagOf(name), region, tier,
-    color: TEAM_COLORS[idx % TEAM_COLORS.length], rep,
+    id: `t${W.teams.length}`, name: picked.name, tag: picked.tag || tagOf(picked.name), region, tier,
+    color: picked.color ?? TEAM_COLORS[idx % TEAM_COLORS.length], rep,
   });
   const level = tier === 0 ? 46 + rep * 0.28 : tier === 1 ? 33 + rep * 0.3 : 28 + rep * 0.25;
   const size = tier === 0 ? 8 : 7;
@@ -434,7 +444,7 @@ export const sponsorBase = t => Math.round(t.rep * 185 * REGION_INFO[t.region].s
 // ---------------- World ----------------
 export function createWorld() {
   const W = {
-    v: SAVE_VERSION, year: START_YEAR, day: 0, userTeamId: null, players: {}, coaches: {}, teams: [], freeAgents: [], names: {},
+    v: SAVE_VERSION, year: START_YEAR, day: 0, userTeamId: null, intlFormat: 'swiss', players: {}, coaches: {}, teams: [], freeAgents: [], names: {},
     nextPid: 1, comps: {}, series: {}, fixtures: {}, brackets: [], inbox: [], offers: [], scouting: {}, shortlist: [], negotiations: {}, agents: {},
     champions: [], games: [], reports: {}, nextGame: 1, nextMsg: 1, pendingUserSeries: null, rollover: null, news: [],
   };

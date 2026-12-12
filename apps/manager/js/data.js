@@ -90,6 +90,48 @@ export const REAL_TEAM_COLORS = {
   'Fukuoka SoftBank HAWKS gaming': '#FFD700',
 };
 
+// Real esports organizations database (LoL, CS, Valorant, Dota 2, etc.) used whenever a club slot needs a name/tag/color.
+export const ESPORTS_CLUBS = {
+  'Jade Delta': [
+    ['FunPlus Phoenix', 'FPX', '#FF3333'], ['Royal Never Give Up', 'RNG', '#D4AF37'], ['Rare Atom', 'RA', '#7C3AED'],
+    ['Vici Gaming', 'VG', '#2563EB'], ['Rogue Warriors', 'RW', '#DC2626'], ['Victory Five', 'V5', '#9333EA'],
+    ['All Gamers', 'AG', '#E11D48'], ['TYLOO', 'TYL', '#EF4444'], ['Wolves Esports', 'WOL', '#F59E0B'],
+    ['Trace Esports', 'TE', '#06B6D4'], ['Nova Esports', 'NV', '#8B5CF6'], ['Xtreme Gaming', 'XG', '#38BDF8'],
+    ['Azure Ray', 'AR', '#0EA5E9'], ['Suning', 'SN', '#FACC15'], ['Newbee', 'NB', '#3B82F6'],
+    ['Titan Esports Club', 'TEC', '#F97316'], ['eStar Gaming', 'ES', '#00B4D8'], ['Snake Esports', 'SS', '#22C55E'],
+    ['Dragon Ranger Gaming', 'DRG', '#DC2626'], ['Bilibili Gaming Junior', 'BLGJ', '#00A1E0'],
+  ],
+  'Eastern Crown': [
+    ['ROX Tigers', 'ROX', '#F97316'], ['Griffin', 'GRF', '#E11D48'], ['Jin Air Green Wings', 'JAG', '#84CC16'],
+    ['CJ Entus', 'CJ', '#EF4444'], ['Afreeca Freecs', 'AF', '#2563EB'], ['MVP', 'MVP', '#0EA5E9'],
+    ['Kongdoo Monster', 'KDM', '#F59E0B'], ['SANDBOX Gaming', 'SB', '#FACC15'], ['Team Dynamics', 'DYN', '#14B8A6'],
+    ['bbq Olivers', 'BBQ', '#DC2626'], ['Crazy Raccoon', 'CR', '#EF4444'], ['Vision Strikers', 'VS', '#6366F1'],
+  ],
+  'Westmark': [
+    ['Astralis', 'AST', '#EF4444'], ['Team Spirit', 'TS', '#CBD5E1'], ['MOUZ', 'MOUZ', '#E11D48'],
+    ['Heroic', 'HERO', '#DC2626'], ['Virtus.pro', 'VP', '#F97316'], ['OG', 'OG', '#38BDF8'],
+    ['ENCE', 'ENCE', '#3B82F6'], ['Team BDS', 'BDS', '#EC4899'], ['Rogue', 'RGE', '#38BDF8'],
+    ['Misfits Gaming', 'MSF', '#E11D48'], ['Tundra Esports', 'TUN', '#06B6D4'], ['Gaimin Gladiators', 'GG', '#F59E0B'],
+    ['Alliance', 'ALL', '#10B981'], ['BIG', 'BIG', '#64748B'], ['Eternal Fire', 'EF', '#F97316'],
+    ['Unicorns of Love', 'UOL', '#F472B6'], ['Origen', 'OGN', '#0EA5E9'], ['Team Falcons', 'FLC', '#22C55E'],
+  ],
+  'Frontier': [
+    ['FaZe Clan', 'FAZE', '#EF4444'], ['100 Thieves', '100T', '#DC2626'], ['NRG', 'NRG', '#CBD5E1'],
+    ['Evil Geniuses', 'EG', '#2563EB'], ['TSM', 'TSM', '#94A3B8'], ['OpTic Gaming', 'OPT', '#22C55E'],
+    ['Complexity', 'COL', '#38BDF8'], ['Immortals', 'IMT', '#10B981'], ['LOUD', 'LOUD', '#22C55E'],
+    ['FURIA', 'FUR', '#CBD5E1'], ['MIBR', 'MIBR', '#38BDF8'], ['paiN Gaming', 'PNG', '#E11D48'],
+    ['KRÜ Esports', 'KRU', '#EC4899'], ['Leviatán', 'LEV', '#0EA5E9'], ['RED Canids', 'RED', '#DC2626'],
+    ['Counter Logic Gaming', 'CLG', '#3B82F6'],
+  ],
+  'Sunward': [
+    ['Paper Rex', 'PRX', '#EC4899'], ['Talon Esports', 'TLN', '#EF4444'], ['ZETA DIVISION', 'ZETA', '#CBD5E1'],
+    ['BOOM Esports', 'BOOM', '#DC2626'], ['TNC Predator', 'TNC', '#F97316'], ['BLEED Esports', 'BLD', '#E11D48'],
+    ['Flash Wolves', 'FW', '#3B82F6'], ['ahq e-Sports Club', 'AHQ', '#DC2626'], ['J Team', 'JT', '#FACC15'],
+    ['Saigon Buffalo', 'SGB', '#EF4444'], ['Team Flash', 'FL', '#F97316'], ['Chiefs Esports Club', 'CHF', '#38BDF8'],
+    ['Pentanet.GG', 'PGG', '#F59E0B'], ['Sengoku Gaming', 'SG', '#DC2626'],
+  ],
+};
+
 const CLUB_A = ['Hanok', 'Neon', 'Iron', 'Coral Bay', 'Vanta', 'Sable', 'Northgate', 'Juniper', 'Plum', 'Velum', 'Gilded', 'Harbor', 'Ashen', 'Cobalt', 'Saffron', 'Granite', 'Willow', 'Ember', 'Quartz', 'Lumen', 'Cinder', 'Mistral', 'Onyx', 'Tidal', 'Copper', 'Verdant', 'Basalt', 'Indigo', 'Marble', 'Thistle', 'Cedar', 'Hollow', 'Brass', 'Pale', 'Scarlet', 'Silver', 'Kestrel', 'Lantern', 'Moss', 'Rune'];
 const CLUB_B = ['Wolves', 'Tide', 'Lotus', 'Ravens', 'Owls', 'Comets', 'Foxes', 'Rush', 'Ward', 'Knights', 'Tern', 'Nine', 'Union', 'Herons', 'Lynx', 'Pilots', 'Vipers', 'Guard', 'Monarchs', 'Drift', 'Spark', 'Bastion', 'Hounds', 'Crows', 'Rangers', 'Order', 'Stags', 'Harriers', 'Lancers', 'Wardens', 'Sharks', 'Echo', 'Collective', 'Gale', 'Sentinels', 'Embers', 'Orbit', 'Crowns', 'Falcons', 'Saints'];
 export const CLUB_PARTS = [CLUB_A, CLUB_B];

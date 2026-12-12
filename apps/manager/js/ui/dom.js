@@ -1,6 +1,9 @@
 // Small DOM helpers shared by every screen: escaping, formatting, crests, portraits, tables, modals, toasts.
 import { ROLES } from '../data.js';
 import { crestMarkup, avatarURL, avatarMarkup } from './art.js';
+import { flagIcon } from './flags.js';
+
+export { flagIcon };
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 export const $ = (sel, el = document) => el.querySelector(sel);

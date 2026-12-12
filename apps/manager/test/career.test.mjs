@@ -46,11 +46,22 @@ for (let y = 0; y < YEARS; y++) {
   assert.equal(res, 'rollover', `year ${year} reached the review`);
   const comps = Object.values(W.comps).filter(c => c.year === year);
   const vernal = comps.find(c => c.event === 'vernal'), conv = comps.find(c => c.event === 'convergence');
-  assert.equal(vernal.teams.length, 10); assert.equal(conv.teams.length, 15);
+  assert.equal(vernal.teams.length, 16); assert.equal(conv.teams.length, 32);
   assert.ok(vernal.done && conv.done && vernal.champion && conv.champion);
-  assert.equal(conv.placements.length, 15);
+  assert.equal(conv.placements.length, 32);
   const po = comps.filter(c => c.kind === 'playoffs');
   assert.equal(po.length, 10); assert.ok(po.every(c => c.done && c.placements.length === 6 && c.finalsMvp));
+  // Chronological guarantee: domestic playoffs & promotions finish strictly before Vernal / Grand Convergence start.
+  const lastDayOf = comp => Math.max(...Object.values(W.series).filter(s => s.comp === comp.key).map(s => s.day));
+  for (const p of po.filter(c => c.split === 'spring')) {
+    assert.ok(lastDayOf(p) < vernal.startDay, `${p.name} finished day ${lastDayOf(p)} >= Vernal start ${vernal.startDay}`);
+  }
+  for (const p of po.filter(c => c.split === 'summer')) {
+    assert.ok(lastDayOf(p) < conv.startDay, `${p.name} finished day ${lastDayOf(p)} >= Convergence start ${conv.startDay}`);
+  }
+  for (const pr of comps.filter(c => c.kind === 'promo')) {
+    assert.ok(lastDayOf(pr) < conv.startDay, `${pr.name} finished day ${lastDayOf(pr)} >= Convergence start ${conv.startDay}`);
+  }
   const leagues = comps.filter(c => c.kind === 'league');
   assert.equal(leagues.length, 30); assert.ok(leagues.every(c => c.done));
   assert.ok(comps.filter(c => c.kind === 'league' && c.tier === 0).every(c => c.awards?.mvp && c.awards.allPro1.length === 5));

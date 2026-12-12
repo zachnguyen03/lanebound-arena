@@ -685,11 +685,11 @@ export function worldcupFinish(W, ed, finalSeries) {
     p.morale = clamp((p.morale ?? 60) + 10, 20, 100);
   }
 
-  // Award Finals MVP + finals-poise signature card
+  // Award Finals MVP + finals-poise signature card (upgrades on repeat wins)
   if (mvpPid && W.players[mvpPid]) {
     const mp = W.players[mvpPid];
     (mp.awards ??= []).push(`World Cup ${W.year} MVP`);
-    if (!W.classic && mp.sig !== 'finals-poise') {
+    if (!W.classic) {
       grantSignature(mp, 'finals-poise');
     }
   }

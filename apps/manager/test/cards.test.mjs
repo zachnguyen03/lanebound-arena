@@ -83,12 +83,24 @@ for (let seed = 1; seed <= 12; seed++) {
 assert.equal(fired.length, 1);
 assert.deepEqual([fired[0].id, fired[0].pid, fired[0].side], ['first-claim', a.lineup[3].id, 0]);
 
-// Award Signatures: one per player, the newest replaces the old; each one fires in some full-engine games.
+// Award Signatures: upgrades Lv 1 -> 2 -> 3 (1.0x / 1.3x / 1.6x), auto-equips highest tier; each one fires in some full-engine games.
 const sp = W.players[W.teams[0].starters[0]], n0 = playerCards(sp).length;
 grantSignature(sp, 'pillar-of-the-split'); grantSignature(sp, 'finals-poise');
-assert.deepEqual(playerCards(sp).filter(c => c.rarity === 'signature'), [{ id: 'finals-poise', rarity: 'signature' }]);
+assert.deepEqual(playerCards(sp).filter(c => c.rarity === 'signature'), [{ id: 'finals-poise', rarity: 'signature', lv: 1 }]);
 assert.equal(playerCards(sp).length, Math.min(3, n0 + 1)); // the Signature takes the 70+ third slot
-delete sp.sig;
+// Repeat MVP upgrades pillar-of-the-split to Lv 2 (1.3x) and auto-equips over Lv 1 finals-poise
+grantSignature(sp, 'pillar-of-the-split');
+assert.deepEqual(playerCards(sp).filter(c => c.rarity === 'signature'), [{ id: 'pillar-of-the-split', rarity: 'signature', lv: 2 }]);
+assert.equal(cardSpec({ id: 'pillar-of-the-split', rarity: 'signature', lv: 2, slot: 0, pid: sp.id }).effects[0].v, +(0.4 * 1.3).toFixed(3));
+// Earning a different Lv 1 signature keeps Lv 2 equipped; 3rd MVP reaches Lv 3 (1.6x), 4th stays capped at 3
+grantSignature(sp, 'crown-of-the-split');
+assert.equal(sp.sig, 'pillar-of-the-split');
+grantSignature(sp, 'pillar-of-the-split');
+assert.deepEqual(playerCards(sp).filter(c => c.rarity === 'signature'), [{ id: 'pillar-of-the-split', rarity: 'signature', lv: 3 }]);
+assert.equal(cardSpec({ id: 'pillar-of-the-split', rarity: 'signature', lv: 3, slot: 0, pid: sp.id }).effects[0].v, +(0.4 * 1.6).toFixed(3));
+grantSignature(sp, 'pillar-of-the-split');
+assert.equal(sp.sigLevels['pillar-of-the-split'], 3, 'capped at Lv 3');
+delete sp.sig; delete sp.sigLevels;
 for (const id of CARD_IDS.filter(id => CARDS[id].award)) {
   let n = 0;
   // Wave-2 roster growth thins early-seed fires for Convergence Crown; search farther.
