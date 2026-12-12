@@ -4,6 +4,8 @@
  */
 import type { WatchAssets } from "./assets";
 import { activeEffectsAt } from "./replay";
+import { ARENA_INTRINSIC } from "./hud-layout";
+import { renderHdVfxAir, drawHdStatusPills } from "./vfx-hd";
 import { tuneFor } from "./vfx-tuning";
 import { skillMetaByName } from "./skill-meta";
 import { hasUltArt } from "./ult-vfx";
@@ -1495,6 +1497,15 @@ export function renderVfx(
   opts: RenderVfxOpts,
 ): void {
   const active = activeEffectsAt(state.effects, state.t);
+  const isHd = !!assets.hdTerrain;
+  if (isHd) {
+    // Option-B Signature Procedural Volumetric VFX air pass
+    renderHdVfxAir(ctx, state, ARENA_INTRINSIC.w, opts.height);
+    drawHdStatusPills(ctx, state, active);
+    drawSkillTags(ctx, state, active);
+    drawDamageNums(ctx, state, active);
+    return;
+  }
   // Signature ult art replaces the generic R telegraph / smear / projectile.
   const isNewUlt = (champ: string, skillId: string) =>
     hasUltArt(assets.ults, champ) && skillMetaByName(skillId)?.key === "R";

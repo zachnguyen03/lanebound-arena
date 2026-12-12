@@ -8,6 +8,7 @@ import {
 import { sortDrawItems } from "./draw-order";
 import { ARENA_INTRINSIC } from "./hud-layout";
 import { renderVfx, renderWave1StripPass, ultShakeAt } from "./render-vfx";
+import { drawHdUnitAttackVfx, renderHdVfxGround, vfxProfile } from "./vfx-hd";
 import { padGroundPx } from "./spawn";
 import { renderUltPass, type SanctuaryRect } from "./ult-vfx";
 import type { MatchViewState, UnitView } from "./types";
@@ -18,6 +19,389 @@ const ANCHOR_Y = 46;
 const MOVE_EPS = 1e-4;
 /** Terrain is 2×. Authored 18×24 cells blit at 36×48, an integer factor. */
 const PLAY_SCALE = 2;
+
+const CHAMP_ACCENT: Record<string, string> = {
+  brannoch: "#E8B86A",
+  rhedan: "#F08C4A",
+  sedge: "#F5C85B",
+  tolle: "#6FD4FF",
+  kerrig: "#C678FF",
+  helvar: "#72CCFF",
+  huntress: "#5CE0C0",
+  maelis: "#E480FF",
+  ysol: "#FF9648",
+  saelo: "#A4F0A8",
+  calder: "#FF6B35",
+  isra: "#FFB454",
+  mirren: "#B87BFF",
+  ves: "#7CC4FF",
+  mott: "#D4B878",
+};
+
+const silhouetteCache = new WeakMap<HTMLImageElement, Map<string, HTMLCanvasElement>>();
+function getTintedSilhouette(img: HTMLImageElement, color: string): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  let byCol = silhouetteCache.get(img);
+  if (!byCol) silhouetteCache.set(img, (byCol = new Map()));
+  let c = byCol.get(color);
+  if (c) return c;
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!w || !h) return null;
+  c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const t = c.getContext("2d");
+  if (!t) return null;
+  t.drawImage(img, 0, 0, w, h);
+  t.globalCompositeOperation = "source-in";
+  t.fillStyle = color;
+  t.fillRect(0, 0, w, h);
+  byCol.set(color, c);
+  return c;
+}
+
+const groundedCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+/** Top-to-bottom value gradient: brighter head/shoulders/weapon, darker grounded boots. */
+function getGroundedMini(img: HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
+  if (typeof document === "undefined") return img;
+  let c = groundedCache.get(img);
+  if (c) return c;
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
+  if (!w || !h) return img;
+  c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const t = c.getContext("2d");
+  if (!t) return img;
+  t.drawImage(img, 0, 0, w, h);
+  t.globalCompositeOperation = "source-atop";
+  // Subtle warm top highlight on head/shoulders + darker grounding gradient at boots
+  const grad = t.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "rgba(255, 246, 224, 0.14)");
+  grad.addColorStop(0.38, "rgba(255, 246, 224, 0.03)");
+  grad.addColorStop(0.72, "rgba(8, 10, 18, 0)");
+  grad.addColorStop(1, "rgba(6, 8, 14, 0.34)");
+  t.fillStyle = grad;
+  t.fillRect(0, 0, w, h);
+  groundedCache.set(img, c);
+  return c;
+}
+
+function drawHdFloorOverlays(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+  W: number,
+  H: number,
+): void {
+  const pulse = 0.5 + 0.5 * Math.sin(state.t * 3.2);
+  // Subtle sanctuary atmospheric glows along left (blue) and right (red) edges
+  ctx.save();
+  const blueGrad = ctx.createLinearGradient(0, 0, 118, 0);
+  blueGrad.addColorStop(0, "rgba(77, 163, 255, 0.22)");
+  blueGrad.addColorStop(0.75, "rgba(77, 163, 255, 0.06)");
+  blueGrad.addColorStop(1, "rgba(77, 163, 255, 0)");
+  ctx.fillStyle = blueGrad;
+  ctx.fillRect(0, 0, 118, Math.min(512, H));
+
+  const redGrad = ctx.createLinearGradient(W, 0, W - 118, 0);
+  redGrad.addColorStop(0, "rgba(245, 71, 122, 0.22)");
+  redGrad.addColorStop(0.75, "rgba(245, 71, 122, 0.06)");
+  redGrad.addColorStop(1, "rgba(245, 71, 122, 0)");
+  ctx.fillStyle = redGrad;
+  ctx.fillRect(W - 118, 0, 118, Math.min(512, H));
+
+  // Center objective pit glowing runic outline (cross-stepped perimeter around (528, 256))
+  const [zcx, zcy] = assets.worldProps.placements.zone.centre_px;
+  const zoneCol =
+    state.zoneOwner === "blue"
+      ? "#4DA3FF"
+      : state.zoneOwner === "red"
+        ? "#F5477A"
+        : "#F2C14E";
+  const zoneRgb =
+    state.zoneOwner === "blue"
+      ? "77,163,255"
+      : state.zoneOwner === "red"
+        ? "245,71,122"
+        : "242,193,78";
+
+  // Stepped pit rim matching the 3-tile radius cross pit
+  const pitPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(440, 160);
+    ctx.lineTo(616, 160);
+    ctx.lineTo(616, 192);
+    ctx.lineTo(660, 192);
+    ctx.lineTo(660, 320);
+    ctx.lineTo(616, 320);
+    ctx.lineTo(616, 352);
+    ctx.lineTo(440, 352);
+    ctx.lineTo(440, 320);
+    ctx.lineTo(396, 320);
+    ctx.lineTo(396, 192);
+    ctx.lineTo(440, 192);
+    ctx.closePath();
+  };
+  ctx.save();
+  pitPath();
+  ctx.fillStyle = `rgba(${zoneRgb}, ${state.zoneOwner ? 0.11 : 0.04 + 0.02 * pulse})`;
+  ctx.fill();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = `rgba(${zoneRgb}, ${0.32 + 0.16 * pulse})`;
+  ctx.lineWidth = 5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+  ctx.strokeStyle = zoneCol;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // Center golden/team rune seal in the pit
+  const sealGrad = ctx.createRadialGradient(zcx, zcy, 2, zcx, zcy, 28);
+  sealGrad.addColorStop(0, `rgba(${zoneRgb}, ${0.38 + 0.18 * pulse})`);
+  sealGrad.addColorStop(0.55, `rgba(${zoneRgb}, 0.10)`);
+  sealGrad.addColorStop(1, `rgba(${zoneRgb}, 0)`);
+  ctx.fillStyle = sealGrad;
+  ctx.beginPath();
+  ctx.arc(zcx, zcy, 28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${zoneRgb}, 0.55)`;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(zcx, zcy, 15, 10, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Subtle carved floor sockets for orb pads & flank buff shrines
+  for (const pad of assets.worldProps.placements.orb_pads) {
+    const g = pad.ground_px
+      ? { px: pad.ground_px[0], py: pad.ground_px[1] }
+      : padGroundPx(pad.tile[0], pad.tile[1]);
+    if (g.py >= H) continue;
+    ctx.fillStyle = "rgba(8, 12, 18, 0.55)";
+    ctx.beginPath();
+    ctx.ellipse(g.px, g.py, 13, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(130, 165, 200, 0.30)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+  for (const pad of assets.worldProps.placements.buff_pads) {
+    const g = pad.ground_px
+      ? { px: pad.ground_px[0], py: pad.ground_px[1] }
+      : padGroundPx(pad.tile[0], pad.tile[1]);
+    if (g.py >= H) continue;
+    ctx.fillStyle = "rgba(14, 14, 22, 0.65)";
+    ctx.beginPath();
+    ctx.ellipse(g.px, g.py + 2, 22, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(242, 193, 78, 0.42)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // Capture point tactical zones drawn UNDER champions (alpha base + exact hitbox rim + scrolling dashed ring when unowned/contested)
+  for (const p of state.points) {
+    const px = p.x * TILE_W;
+    const py = p.y * TILE_H;
+    const rx = p.r * TILE_W;
+    const ry = p.r * TILE_H;
+    const rgb = p.owner === "blue" ? "77,163,255" : p.owner === "red" ? "245,71,122" : "235,228,200";
+    const hex = p.owner === "blue" ? "#4DA3FF" : p.owner === "red" ? "#F5477A" : "#EBE4C8";
+
+    // Soft radial floor tint
+    const pg = ctx.createRadialGradient(px, py, rx * 0.15, px, py, rx);
+    pg.addColorStop(0, `rgba(${rgb}, ${p.owner ? 0.14 : 0.06})`);
+    pg.addColorStop(0.85, `rgba(${rgb}, ${p.owner ? 0.08 : 0.03})`);
+    pg.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.fillStyle = pg;
+    ctx.beginPath();
+    ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dark alpha contrast under-rim for crisp hitbox separation on stone floor
+    ctx.strokeStyle = "rgba(8, 11, 18, 0.72)";
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crisp exact-hitbox outer perimeter (scrolling dash when unowned or contested)
+    ctx.strokeStyle = hex;
+    ctx.lineWidth = 1.6;
+    if (!p.owner || p.contested) {
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -state.t * 28;
+    }
+    ctx.beginPath();
+    ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+
+    // Live capture progress arc when actively being captured
+    if (p.by && (p.progress ?? 0) > 0.02) {
+      const capHex = p.by === "blue" ? "#7AC4FF" : "#FF7CA4";
+      ctx.strokeStyle = capHex;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(
+        px,
+        py,
+        rx - 3,
+        ry - 2.2,
+        0,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * Math.min(1, p.progress ?? 0),
+      );
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawHdPillar(
+  ctx: CanvasRenderingContext2D,
+  pillarImg: HTMLImageElement,
+  dx: number,
+  dy: number,
+  sw: number,
+  sh: number,
+): void {
+  const cx = dx + sw / 2;
+  const footY = dy + sh;
+  ctx.save();
+  // Grounded ambient drop shadow
+  const shGrad = ctx.createRadialGradient(cx + 3, footY - 4, 8, cx + 3, footY - 4, 52);
+  shGrad.addColorStop(0, "rgba(4, 6, 12, 0.72)");
+  shGrad.addColorStop(0.65, "rgba(4, 6, 12, 0.32)");
+  shGrad.addColorStop(1, "rgba(4, 6, 12, 0)");
+  ctx.fillStyle = shGrad;
+  ctx.beginPath();
+  ctx.ellipse(cx + 3, footY - 4, 50, 20, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Draw sculpted basalt monolith centered cleanly on its 88×75 stone plinth footprint
+  const drawW = 84;
+  const drawH = 90;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(
+    pillarImg,
+    Math.round(cx - drawW / 2),
+    Math.round(footY - drawH - 3),
+    drawW,
+    drawH,
+  );
+  ctx.restore();
+}
+
+function drawHdOrbsAndBuffs(
+  ctx: CanvasRenderingContext2D,
+  state: MatchViewState,
+  H: number,
+): void {
+  const t = state.t;
+  ctx.save();
+  for (const orb of state.orbs) {
+    if (!orb.up) continue;
+    const px = orb.x * TILE_W;
+    const py = orb.y * TILE_H;
+    if (py >= H) continue;
+    const bob = Math.sin(t * 4.2 + px * 0.05) * 2.5;
+    const cy = py - 5 + bob;
+    // Luminous additive aura
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const g = ctx.createRadialGradient(px, cy, 1, px, cy, 18);
+    g.addColorStop(0, "rgba(255, 250, 225, 0.95)");
+    g.addColorStop(0.32, "rgba(170, 225, 255, 0.65)");
+    g.addColorStop(0.7, "rgba(77, 163, 255, 0.18)");
+    g.addColorStop(1, "rgba(77, 163, 255, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, cy, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // Solid pearlescent core
+    ctx.fillStyle = "#F4FAFF";
+    ctx.beginPath();
+    ctx.arc(px, cy, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(160, 215, 255, 0.9)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  for (const b of state.buffs) {
+    const px = b.x * TILE_W;
+    const py = b.y * TILE_H;
+    if (py >= H) continue;
+    if (b.up) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 4.8);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      // Golden shrine ground bloom
+      const fg = ctx.createRadialGradient(px, py, 2, px, py, 30);
+      fg.addColorStop(0, `rgba(255, 226, 130, ${0.55 + 0.2 * pulse})`);
+      fg.addColorStop(0.55, `rgba(242, 193, 78, ${0.22 + 0.1 * pulse})`);
+      fg.addColorStop(1, "rgba(242, 193, 78, 0)");
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.ellipse(px, py + 1, 30, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Volumetric golden light beam rising from the flank shrine
+      const beamH = 92;
+      const beamW = 24;
+      const bg = ctx.createLinearGradient(px, py, px, py - beamH);
+      bg.addColorStop(0, `rgba(255, 220, 115, ${0.42 + 0.12 * pulse})`);
+      bg.addColorStop(0.45, `rgba(242, 193, 78, ${0.16 + 0.06 * pulse})`);
+      bg.addColorStop(1, "rgba(242, 193, 78, 0)");
+      ctx.fillStyle = bg;
+      ctx.fillRect(px - beamW / 2, py - beamH, beamW, beamH);
+      ctx.restore();
+
+      // Golden cross-sigil emblem hovering in the beam
+      const sy = py - 14 + Math.sin(t * 3.6) * 2.5;
+      ctx.save();
+      ctx.strokeStyle = "#1A140A";
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(px, sy - 9);
+      ctx.lineTo(px, sy + 9);
+      ctx.moveTo(px - 6, sy - 2);
+      ctx.lineTo(px + 6, sy - 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#FFE38A";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    } else if (b.nextSpawnAt != null && b.nextSpawnAt > t) {
+      const left = Math.ceil(b.nextSpawnAt - t);
+      const soon = left <= 10;
+      const label = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+      ctx.font = `700 ${soon ? 14 : 11}px Tomorrow, Inter, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(11, 14, 20, 0.92)";
+      ctx.strokeText(label, px, py - 16);
+      ctx.fillStyle = soon ? "#FFE38A" : "rgba(242, 193, 78, 0.72)";
+      ctx.fillText(label, px, py - 16);
+      if (soon) {
+        ctx.strokeStyle = "rgba(255, 226, 130, 0.75)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(px, py + 1, 10 + ((t * 14) % 14), 5 + ((t * 7) % 7), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
 
 /** Integer nearest-neighbour blit. */
 export function blitNearest(
@@ -105,7 +489,9 @@ export function renderArena(
   const W = ARENA_INTRINSIC.w;
   const H = opts.height ?? ARENA_INTRINSIC.h;
   const showVfx = opts.vfx !== false;
-  ctx.imageSmoothingEnabled = false;
+  const isHd = !!assets.hdTerrain;
+  ctx.imageSmoothingEnabled = isHd;
+  if (isHd) ctx.imageSmoothingQuality = "high";
   ctx.clearRect(0, 0, W, H);
 
   const shake = showVfx ? ultShakeAt(state) : { shakeX: 0, shakeY: 0 };
@@ -116,58 +502,68 @@ export function renderArena(
   }
 
   // Terrain (source may be taller than crop height — blit top H rows only)
-  blitNearest(ctx, assets.terrain, 0, 0, W, H, 0, 0, W, H);
+  if (isHd && assets.hdTerrain) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(assets.hdTerrain, 0, 0, W, H, 0, 0, W, H);
+    drawHdFloorOverlays(ctx, assets, state, W, H);
+  } else {
+    blitNearest(ctx, assets.terrain, 0, 0, W, H, 0, 0, W, H);
 
-  const sprites = assets.worldProps.sprites;
-  const sheet = assets.propsSheet;
+    const sprites = assets.worldProps.sprites;
+    const sheet = assets.propsSheet;
 
-  for (const key of [
-    "sanctuary-wash-blue",
-    "sanctuary-wash-red",
-    "sanctuary-threshold-blue",
-    "sanctuary-threshold-red",
-  ] as const) {
-    const s = sprites[key];
-    if (s) blitPlaced(ctx, sheet, s);
-  }
+    for (const key of [
+      "sanctuary-wash-blue",
+      "sanctuary-wash-red",
+      "sanctuary-threshold-blue",
+      "sanctuary-threshold-red",
+    ] as const) {
+      const s = sprites[key];
+      if (s) blitPlaced(ctx, sheet, s);
+    }
 
-  const zoneNeutral = sprites["zone-neutral"];
-  if (zoneNeutral) blitPlaced(ctx, sheet, zoneNeutral);
-  const zoneMark = sprites["zone-centre-mark"];
-  if (zoneMark?.place_terrain_px) {
-    blitPlaced(ctx, sheet, zoneMark);
-  } else if (zoneMark) {
-    // Zone centre is geometric (12.0, 8.0), not a tile-index pad.
-    const [cx, cy] = assets.worldProps.placements.zone.centre_px;
-    blitSprite(ctx, sheet, zoneMark.rect, zoneMark.anchor, cx, cy);
-  }
+    const zoneNeutral = sprites["zone-neutral"];
+    if (zoneNeutral) blitPlaced(ctx, sheet, zoneNeutral);
+    const zoneMark = sprites["zone-centre-mark"];
+    if (zoneMark?.place_terrain_px) {
+      blitPlaced(ctx, sheet, zoneMark);
+    } else if (zoneMark) {
+      // Zone centre is geometric (12.0, 8.0), not a tile-index pad.
+      const [cx, cy] = assets.worldProps.placements.zone.centre_px;
+      blitSprite(ctx, sheet, zoneMark.rect, zoneMark.anchor, cx, cy);
+    }
 
-  const orbDown = assets.worldProps.animations.orb?.down?.frames?.[0];
-  if (orbDown) {
-    for (const pad of assets.worldProps.placements.orb_pads) {
-      // Prefer atlas ground_px (already tile-centre); fall back to tileCentre.
-      const g = pad.ground_px
-        ? { px: pad.ground_px[0], py: pad.ground_px[1] }
-        : padGroundPx(pad.tile[0], pad.tile[1]);
-      blitSprite(ctx, sheet, orbDown.rect, orbDown.anchor, g.px, g.py);
+    const orbDown = assets.worldProps.animations.orb?.down?.frames?.[0];
+    if (orbDown) {
+      for (const pad of assets.worldProps.placements.orb_pads) {
+        const g = pad.ground_px
+          ? { px: pad.ground_px[0], py: pad.ground_px[1] }
+          : padGroundPx(pad.tile[0], pad.tile[1]);
+        blitSprite(ctx, sheet, orbDown.rect, orbDown.anchor, g.px, g.py);
+      }
+    }
+    const buffDown = assets.worldProps.animations.buff?.down?.frames?.[0];
+    if (buffDown) {
+      for (const pad of assets.worldProps.placements.buff_pads) {
+        const g = pad.ground_px
+          ? { px: pad.ground_px[0], py: pad.ground_px[1] }
+          : padGroundPx(pad.tile[0], pad.tile[1]);
+        blitSprite(ctx, sheet, buffDown.rect, buffDown.anchor, g.px, g.py);
+      }
     }
   }
-  const buffDown = assets.worldProps.animations.buff?.down?.frames?.[0];
-  if (buffDown) {
-    for (const pad of assets.worldProps.placements.buff_pads) {
-      const g = pad.ground_px
-        ? { px: pad.ground_px[0], py: pad.ground_px[1] }
-        : padGroundPx(pad.tile[0], pad.tile[1]);
-      blitSprite(ctx, sheet, buffDown.rect, buffDown.anchor, g.px, g.py);
-    }
-  }
 
-  // Signature ult ground layers (and Helvar air-back) sit under the bodies.
+  // Signature ult ground layers (and Helvar air-back) sit under the bodies (HD uses volumetric ground VFX).
   const sanctuaries = sanctuaryRects(assets);
   if (showVfx) {
-    renderUltPass(ctx, assets.ults, state, "ground", sanctuaries);
-    // Wave-1 skill ground strips under bodies.
-    renderWave1StripPass(ctx, assets, state, "ground");
+    if (isHd) {
+      renderHdVfxGround(ctx, state);
+    } else {
+      renderUltPass(ctx, assets.ults, state, "ground", sanctuaries);
+      // Wave-1 skill ground strips under bodies.
+      renderWave1StripPass(ctx, assets, state, "ground");
+    }
   }
 
   const units = Object.values(state.units);
@@ -193,85 +589,101 @@ export function renderArena(
       const [dx, dy] = p.blit_at_terrain_px;
       // Skip pillars whose blit is entirely below the crop.
       if (dy >= H) continue;
-      blitNearest(ctx, assets.pillarsSheet, sx, sy, sw, sh, dx, dy);
+      if (isHd && assets.hdPillar) {
+        drawHdPillar(ctx, assets.hdPillar, dx, dy, sw, sh);
+      } else {
+        blitNearest(ctx, assets.pillarsSheet, sx, sy, sw, sh, dx, dy);
+      }
     } else {
       const u = item.unit;
       if (u.alive && (u.buffUntil ?? 0) > state.t) {
-        // exp cadence: buffed-unit aura under the feet.
-        ctx.fillStyle = "rgba(178, 107, 255, 0.35)";
-        ctx.strokeStyle = "rgba(214, 180, 255, 0.95)";
+        ctx.save();
+        if (isHd) ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = "rgba(242, 193, 78, 0.24)";
+        ctx.strokeStyle = "rgba(255, 224, 130, 0.9)";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.ellipse(u.x * TILE_W, u.y * TILE_H + 2, 22, 9, 0, 0, Math.PI * 2);
+        ctx.ellipse(u.x * TILE_W, u.y * TILE_H + 2, 24, 10, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        ctx.restore();
       }
-      drawUnit(ctx, assets, state, u);
+      if (isHd) {
+        drawUnitHd(ctx, assets, state, u);
+      } else {
+        drawUnit(ctx, assets, state, u);
+      }
     }
   }
 
-  ctx.imageSmoothingEnabled = false;
-  for (const orb of state.orbs) {
-    if (!orb.up) continue;
-    const px = orb.x * TILE_W;
-    const py = orb.y * TILE_H;
-    if (py >= H) continue;
-    ctx.fillStyle = "#F2C14E";
-    ctx.beginPath();
-    ctx.arc(px, py, 5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // exp cadence: live buff glow, spawn countdown on the pad.
-  for (const b of state.buffs) {
-    const px = b.x * TILE_W;
-    const py = b.y * TILE_H;
-    if (py >= H) continue;
-    if (b.up) {
-      const pulse = 0.5 + 0.5 * Math.sin(state.t * 6);
-      ctx.fillStyle = `rgba(178, 107, 255, ${0.25 + 0.25 * pulse})`;
+  if (isHd) {
+    drawHdOrbsAndBuffs(ctx, state, H);
+  } else {
+    ctx.imageSmoothingEnabled = false;
+    for (const orb of state.orbs) {
+      if (!orb.up) continue;
+      const px = orb.x * TILE_W;
+      const py = orb.y * TILE_H;
+      if (py >= H) continue;
+      ctx.fillStyle = "#F2C14E";
       ctx.beginPath();
-      ctx.arc(px, py, 14, 0, Math.PI * 2);
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#C79BFF";
-      ctx.beginPath();
-      ctx.moveTo(px, py - 8);
-      ctx.lineTo(px + 6, py);
-      ctx.lineTo(px, py + 8);
-      ctx.lineTo(px - 6, py);
-      ctx.closePath();
-      ctx.fill();
-    } else if (b.nextSpawnAt != null && b.nextSpawnAt > state.t) {
-      const left = Math.ceil(b.nextSpawnAt - state.t);
-      const soon = left <= 10;
-      const label = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-      ctx.font = `bold ${soon ? 16 : 12}px Tomorrow, sans-serif`;
-      ctx.textAlign = "center";
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(11, 14, 20, 0.9)";
-      ctx.strokeText(label, px, py - 22);
-      ctx.fillStyle = soon ? "#E7D2FF" : "rgba(199, 155, 255, 0.7)";
-      ctx.fillText(label, px, py - 22);
-      if (soon) {
-        ctx.strokeStyle = "rgba(199, 155, 255, 0.8)";
-        ctx.lineWidth = 1;
+    }
+    // exp cadence: live buff glow, spawn countdown on the pad.
+    for (const b of state.buffs) {
+      const px = b.x * TILE_W;
+      const py = b.y * TILE_H;
+      if (py >= H) continue;
+      if (b.up) {
+        const pulse = 0.5 + 0.5 * Math.sin(state.t * 6);
+        ctx.fillStyle = `rgba(178, 107, 255, ${0.25 + 0.25 * pulse})`;
         ctx.beginPath();
-        ctx.arc(px, py, 6 + (state.t * 8) % 10, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.arc(px, py, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#C79BFF";
+        ctx.beginPath();
+        ctx.moveTo(px, py - 8);
+        ctx.lineTo(px + 6, py);
+        ctx.lineTo(px, py + 8);
+        ctx.lineTo(px - 6, py);
+        ctx.closePath();
+        ctx.fill();
+      } else if (b.nextSpawnAt != null && b.nextSpawnAt > state.t) {
+        const left = Math.ceil(b.nextSpawnAt - state.t);
+        const soon = left <= 10;
+        const label = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+        ctx.font = `bold ${soon ? 16 : 12}px Tomorrow, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(11, 14, 20, 0.9)";
+        ctx.strokeText(label, px, py - 22);
+        ctx.fillStyle = soon ? "#E7D2FF" : "rgba(199, 155, 255, 0.7)";
+        ctx.fillText(label, px, py - 22);
+        if (soon) {
+          ctx.strokeStyle = "rgba(199, 155, 255, 0.8)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(px, py, 6 + (state.t * 8) % 10, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
     }
   }
-  // exp/objectives: capture points (owner fill + rim); the pit does not score there.
-  for (const p of state.points) {
-    const col = p.owner === "blue" ? "77,163,255" : p.owner === "red" ? "245,71,122" : "235,235,220";
-    ctx.fillStyle = `rgba(${col},${p.owner ? 0.18 : 0.08})`;
-    ctx.strokeStyle = `rgba(${col},0.85)`;
-    ctx.lineWidth = 2;
-    ctx.setLineDash(p.owner ? [] : [6, 4]);
-    ctx.beginPath();
-    ctx.ellipse(p.x * TILE_W, p.y * TILE_H, p.r * TILE_W, p.r * TILE_H, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.setLineDash([]);
+  // exp/objectives: capture points (legacy pixel mode; HD draws them under champions in drawHdFloorOverlays).
+  if (!isHd) {
+    for (const p of state.points) {
+      const col = p.owner === "blue" ? "77,163,255" : p.owner === "red" ? "245,71,122" : "235,235,220";
+      ctx.fillStyle = `rgba(${col},${p.owner ? 0.18 : 0.08})`;
+      ctx.strokeStyle = `rgba(${col},0.85)`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash(p.owner ? [] : [6, 4]);
+      ctx.beginPath();
+      ctx.ellipse(p.x * TILE_W, p.y * TILE_H, p.r * TILE_W, p.r * TILE_H, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
   }
   if (state.zoneOwner && state.points.length === 0) {
     const c = assets.worldProps.placements.zone.centre_px;
@@ -298,7 +710,7 @@ export function renderArena(
   // Ult air layers + kill bursts over bodies, then the rest of the VFX
   // (status plates last, so ult CC plates stay on top).
   if (showVfx) {
-    renderUltPass(ctx, assets.ults, state, "air", sanctuaries);
+    if (!isHd) renderUltPass(ctx, assets.ults, state, "air", sanctuaries);
     renderVfx(ctx, assets, state, { height: H, artScale: opts.artScale });
   }
 
@@ -553,6 +965,403 @@ function drawUnit(
       ctx.restore();
     }
   }
+}
+
+/**
+ * Option-B 2.5D stylized unit renderer with procedural motion (breathing,
+ * walk stride bob/tilt, directional attack lunge + weapon crescent slash,
+ * cast rune pulse, dash afterimages, white silhouette hit-flash, death fade).
+ */
+function drawUnitHd(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+  unit: UnitView,
+): void {
+  const px = unit.x * TILE_W;
+  const py = unit.y * TILE_H;
+  const teamColor = unit.team === "blue" ? "#4DA3FF" : "#F5477A";
+  const teamLight = unit.team === "blue" ? "#A6D6FF" : "#FF9EB8";
+  const teamRgb = unit.team === "blue" ? "77,163,255" : "245,71,122";
+  const accent = vfxProfile(unit.champ).primary ?? CHAMP_ACCENT[unit.champ] ?? teamColor;
+  const dir = unit.facing === "left" ? -1 : 1;
+  const phase = unit.id.charCodeAt(unit.id.length - 1) * 1.7;
+
+  const { name: anim, startedAt } = pickBodyAnim(unit, state.t, 0.42, 0.22);
+  const age = Math.max(0, state.t - startedAt);
+
+  // Death fade-out
+  let deathAlpha = 1;
+  let deathSink = 0;
+  if (!unit.alive) {
+    const du = Math.min(1, age / 0.5);
+    deathAlpha = Math.max(0, 1 - du);
+    deathSink = du * 10;
+    if (deathAlpha <= 0.02) return;
+  }
+
+  // Procedural motion parameters (asymmetric snappy attack timing + peak hitstop plateau)
+  let offX = 0;
+  let offY = deathSink;
+  let rot = 0;
+  let scaleX = 1;
+  let scaleY = 1;
+  let hitFlash = 0;
+  let atkSlash = 0;
+  let castCharge = 0;
+
+  if (unit.alive) {
+    if (anim === "walk") {
+      const cyc = state.t * 11 + phase;
+      offY = -Math.abs(Math.sin(cyc)) * 4.5;
+      rot = Math.sin(cyc) * 0.075;
+      scaleY = 1 + Math.abs(Math.sin(cyc)) * 0.03;
+      scaleX = 1 / scaleY;
+    } else if (anim === "attack") {
+      const u = Math.min(1, age / 0.44);
+      if (u < 0.28) {
+        // Exaggerated anticipation coil (readable wind-up tell)
+        const p = u / 0.28;
+        const ease = p * p;
+        offX = -dir * 5.2 * ease;
+        rot = -dir * 0.12 * ease;
+        scaleX = 1 - 0.07 * ease;
+        scaleY = 1 + 0.06 * ease;
+      } else if (u < 0.42) {
+        // Snappy explosive strike snap
+        const p = (u - 0.28) / 0.14;
+        offX = -dir * 5.2 + dir * 16.2 * p;
+        offY = -3 * p;
+        rot = -dir * 0.12 + dir * 0.30 * p;
+        scaleX = 1 + 0.12 * p;
+        scaleY = 1 - 0.08 * p;
+        atkSlash = p;
+      } else if (u < 0.52) {
+        // Micro-hitstop plateau holding peak lunge (~45ms weight freeze)
+        offX = dir * 11;
+        offY = -3;
+        rot = dir * 0.18;
+        scaleX = 1.11;
+        scaleY = 0.92;
+        atkSlash = 1;
+      } else {
+        // Lingering smooth recovery settle
+        const p = 1 - (u - 0.52) / 0.48;
+        const ease = p * p;
+        offX = dir * 11 * ease;
+        offY = -3 * ease;
+        rot = dir * 0.18 * ease;
+        scaleX = 1 + 0.11 * ease;
+        scaleY = 1 - 0.08 * ease;
+        atkSlash = Math.max(0, 1 - (u - 0.52) / 0.18);
+      }
+    } else if (anim === "cast") {
+      const cu = Math.min(1, age / 0.45);
+      const p = Math.sin(cu * Math.PI);
+      offY = -4.5 * p;
+      scaleX = 1 + 0.05 * p;
+      scaleY = 1 + 0.07 * p;
+      castCharge = cu < 0.7 ? cu / 0.7 : 1 - (cu - 0.7) / 0.3;
+    } else if (anim === "dash") {
+      rot = dir * 0.22;
+      scaleX = 1.14;
+      scaleY = 0.90;
+      offY = -3;
+    } else if (anim === "hit") {
+      const u = Math.min(1, age / 0.22);
+      const p = 1 - u;
+      offX = -dir * 5 * p;
+      rot = -dir * 0.12 * p;
+      // Crisp brief impact flash (never blinding whitewash)
+      hitFlash = u < 0.38 ? 0.65 : 0.65 * (1 - (u - 0.38) / 0.62);
+    } else {
+      const breath = Math.sin(state.t * 3.4 + phase);
+      scaleY = 1 + breath * 0.025;
+      scaleX = 1 / scaleY;
+    }
+  }
+
+  ctx.save();
+  ctx.globalAlpha = deathAlpha;
+
+  // 1. Soft radial contact shadow
+  const shGrad = ctx.createRadialGradient(px, py + 1, 2, px, py + 1, 22);
+  shGrad.addColorStop(0, "rgba(4, 6, 12, 0.72)");
+  shGrad.addColorStop(0.65, "rgba(4, 6, 12, 0.32)");
+  shGrad.addColorStop(1, "rgba(4, 6, 12, 0)");
+  ctx.fillStyle = shGrad;
+  ctx.beginPath();
+  ctx.ellipse(px, py + 1, 22, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 2. Luminous 2.5D team ring under feet
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  const ringGrad = ctx.createRadialGradient(px, py + 1, 8, px, py + 1, 24);
+  ringGrad.addColorStop(0, `rgba(${teamRgb}, 0.06)`);
+  ringGrad.addColorStop(0.68, `rgba(${teamRgb}, 0.34)`);
+  ringGrad.addColorStop(1, `rgba(${teamRgb}, 0)`);
+  ctx.fillStyle = ringGrad;
+  ctx.beginPath();
+  ctx.ellipse(px, py + 1, 24, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = teamColor;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(px, py + 1, 18, 8, 0, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Subtle facing highlight arc on the front edge of the ring
+  ctx.strokeStyle = teamLight;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.ellipse(
+    px,
+    py + 1,
+    18,
+    8,
+    0,
+    dir > 0 ? -0.55 : Math.PI - 0.55,
+    dir > 0 ? 0.55 : Math.PI + 0.55,
+  );
+  ctx.stroke();
+
+  // Expanding casting rune circle when casting
+  if (unit.alive && anim === "cast") {
+    const cu = Math.min(1, age / 0.55);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = (1 - cu * 0.7) * 0.85;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.ellipse(px, py + 1, 20 + cu * 16, 9 + cu * 7, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // 3. Unit body: 2.5D miniature cutout if available, else cohesive Option-B framed painted standee
+  const mini = assets.mini25d?.[unit.champ];
+  const drawSize = 62;
+  const drawMiniAt = (
+    src: CanvasImageSource,
+    dx: number,
+    dy: number,
+    a: number,
+    r: number,
+    sx: number,
+    sy: number,
+  ) => {
+    ctx.save();
+    ctx.globalAlpha *= a;
+    ctx.translate(dx, dy);
+    ctx.rotate(r);
+    ctx.scale(dir * sx, sy);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(src, -drawSize / 2, -drawSize + 4, drawSize, drawSize);
+    ctx.restore();
+  };
+
+  if (mini) {
+    // Dash trailing afterimages
+    if (unit.alive && anim === "dash") {
+      const ghost = getTintedSilhouette(mini, teamColor);
+      if (ghost) {
+        for (let i = 3; i >= 1; i--) {
+          drawMiniAt(ghost, px - dir * i * 9, py + offY, 0.16 * (4 - i), rot, scaleX, scaleY);
+        }
+      }
+    }
+    // Crisp dark ground-separation back-outline + team-colored Fresnel Rim Light
+    const darkBack = getTintedSilhouette(mini, "#07090F");
+    if (darkBack) {
+      drawMiniAt(darkBack, px + offX, py + offY + 1.5, 0.55, rot, scaleX * 1.03, scaleY * 1.02);
+    }
+    const rimSil = getTintedSilhouette(mini, teamLight);
+    if (rimSil) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      drawMiniAt(rimSil, px + offX - 1.4, py + offY - 1.2, 0.42, rot, scaleX, scaleY);
+      drawMiniAt(rimSil, px + offX + 1.4, py + offY - 1.2, 0.42, rot, scaleX, scaleY);
+      drawMiniAt(rimSil, px + offX, py + offY - 1.8, 0.36, rot, scaleX, scaleY);
+      ctx.restore();
+    }
+    // Value-graded 2.5D miniature (brighter upper focal zone, darker grounded boots)
+    const graded = getGroundedMini(mini);
+    drawMiniAt(graded, px + offX, py + offY, 1, rot, scaleX, scaleY);
+    if (hitFlash > 0.02) {
+      const white = getTintedSilhouette(mini, "#FFFFFF");
+      if (white) {
+        drawMiniAt(white, px + offX, py + offY, hitFlash, rot, scaleX, scaleY);
+      }
+    }
+  } else {
+    // Cohesive Option-B 2.5D Framed Painted Miniature Standee for champions not yet converted to mini-25d.png
+    const portrait = assets.portraits[unit.champ]?.blue ?? assets.portraits[unit.champ]?.red;
+    const rad = 18;
+    const cx = px + offX;
+    const cy = py - 24 + offY;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.scale(scaleX, scaleY);
+
+    // Subtle pedestal stem connecting token to base ring
+    ctx.strokeStyle = `rgba(${teamRgb}, 0.50)`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, rad - 2);
+    ctx.lineTo(0, 22);
+    ctx.stroke();
+
+    // Subtle team Fresnel halo behind bezel
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const fGrad = ctx.createRadialGradient(0, -1, rad - 1, 0, -1, rad + 6);
+    fGrad.addColorStop(0, `rgba(${teamRgb}, 0.45)`);
+    fGrad.addColorStop(1, `rgba(${teamRgb}, 0)`);
+    ctx.fillStyle = fGrad;
+    ctx.beginPath();
+    ctx.arc(0, -1, rad + 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Outer dark metallic rim
+    ctx.fillStyle = "#0B0E16";
+    ctx.beginPath();
+    ctx.arc(0, 0, rad + 2.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (portrait) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(portrait, -rad, -rad, rad * 2, rad * 2);
+      // Top-to-bottom subtle value grounding inside bezel
+      const vg = ctx.createLinearGradient(0, -rad, 0, rad);
+      vg.addColorStop(0, "rgba(255,248,230,0.08)");
+      vg.addColorStop(0.65, "rgba(0,0,0,0)");
+      vg.addColorStop(1, "rgba(6,8,14,0.32)");
+      ctx.fillStyle = vg;
+      ctx.fillRect(-rad, -rad, rad * 2, rad * 2);
+      if (hitFlash > 0.02) {
+        ctx.fillStyle = `rgba(255,255,255,${hitFlash * 0.65})`;
+        ctx.fillRect(-rad, -rad, rad * 2, rad * 2);
+      }
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#1E2534";
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#EEF2F8";
+      ctx.font = "700 10px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(unit.champ.slice(0, 3).toUpperCase(), 0, 1);
+    }
+
+    // Crisp team ring + bright top-arc Fresnel highlight
+    ctx.strokeStyle = teamColor;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad + 0.8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = teamLight;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad + 0.8, -Math.PI * 0.82, -Math.PI * 0.18);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 3b. Cast Anticipation "Tell" Charge Glint at weapon/hand before ability lands
+  if (unit.alive && castCharge > 0.15) {
+    const gx = px + offX + dir * 13;
+    const gy = py - 26 + offY;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = castCharge * 0.85;
+    const r = 6 + castCharge * 7;
+    const cg = ctx.createRadialGradient(gx, gy, 1, gx, gy, r);
+    cg.addColorStop(0, "#FFFFFF");
+    cg.addColorStop(0.45, accent);
+    cg.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.arc(gx, gy, r, 0, Math.PI * 2);
+    ctx.fill();
+    // 4-point sharp cast-tell star
+    ctx.strokeStyle = "#FFF4D6";
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + state.t * 3;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + Math.cos(a) * (r * 1.15), gy + Math.sin(a) * (r * 1.15));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 4. Target-aligned Weapon Attack VFX (slam / blade / twin / claw / chain / ink / muzzle glint)
+  if (unit.alive && atkSlash > 0.12) {
+    const tgt = unit.targetId ? state.units[unit.targetId as keyof typeof state.units] : null;
+    const aimAng =
+      tgt && tgt.alive
+        ? Math.atan2((tgt.y - unit.y) * TILE_H, (tgt.x - unit.x) * TILE_W)
+        : dir > 0
+          ? 0
+          : Math.PI;
+    drawHdUnitAttackVfx(ctx, unit, px + offX * 0.4, py + offY * 0.4, dir, atkSlash, aimAng);
+  }
+
+  // 5. Sleek stylized 2.5D health bar
+  if (unit.alive) {
+    const barW = 42;
+    const barH = 6;
+    const bx = Math.round(px - barW / 2);
+    const by = Math.round(py - (mini ? 63 : 50));
+    ctx.fillStyle = "rgba(9, 12, 18, 0.92)";
+    ctx.fillRect(bx - 1.5, by - 1.5, barW + 3, barH + 3);
+    ctx.fillStyle = "#19202E";
+    ctx.fillRect(bx, by, barW, barH);
+    const frac = Math.max(0, Math.min(1, unit.hp / unit.maxHp));
+    const fillW = Math.round(barW * frac);
+    if (fillW > 0) {
+      const hpGrad = ctx.createLinearGradient(bx, by, bx, by + barH);
+      hpGrad.addColorStop(0, teamLight);
+      hpGrad.addColorStop(0.35, teamColor);
+      hpGrad.addColorStop(1, unit.team === "blue" ? "#2566B8" : "#B02350");
+      ctx.fillStyle = hpGrad;
+      ctx.fillRect(bx, by, fillW, barH);
+    }
+    // White damage-chip tail
+    const since = state.t - (unit.chipAt ?? -9);
+    if (unit.chipHp !== undefined && unit.chipHp > unit.hp && since >= 0 && since < 0.9) {
+      const chip = Math.max(0, Math.min(1, unit.chipHp / unit.maxHp));
+      ctx.save();
+      ctx.globalAlpha = since < 0.5 ? 0.92 : 0.92 * (1 - (since - 0.5) / 0.4);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.fillRect(bx + fillW, by, Math.max(1, Math.round(barW * (chip - frac))), barH);
+      ctx.restore();
+    }
+    // Crisp 25% HP notch dividers
+    ctx.fillStyle = "rgba(9, 12, 18, 0.45)";
+    for (let k = 1; k < 4; k++) {
+      ctx.fillRect(bx + Math.round((barW * k) / 4), by, 1, barH);
+    }
+  }
+
+  ctx.restore();
 }
 
 export const ARENA_SIZE = ARENA_INTRINSIC;

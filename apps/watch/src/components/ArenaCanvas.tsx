@@ -55,6 +55,7 @@ export function ArenaCanvas({ assets, state, mode, overlays, vfx, subTick, next 
     return () => cancelAnimationFrame(raf);
   }, [assets, state, next, size.h, overlays, vfx, subTick]);
 
+  const isHd = !!assets?.hdTerrain;
   return (
     <canvas
       ref={ref}
@@ -63,11 +64,11 @@ export function ArenaCanvas({ assets, state, mode, overlays, vfx, subTick, next 
       style={{
         width: size.w,
         height: size.h,
-        imageRendering: "pixelated",
+        imageRendering: isHd ? "auto" : "pixelated",
         display: "block",
         flexShrink: 0,
       }}
-      className="pixelated bg-field"
+      className={`${isHd ? "" : "pixelated "}bg-field`}
       data-testid="arena-canvas"
       data-arena-w={size.w}
       data-arena-h={size.h}
