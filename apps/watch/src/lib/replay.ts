@@ -1090,23 +1090,43 @@ function wave2StripSpawn(
   return strip;
 }
 
+/** Anchor rule for Wave 1/2 champions that use procedural HD 2.5D signature Ults. */
+const HD_ULT_ANCHOR: Record<string, "aim" | "target" | "caster"> = {
+  ostra: "caster",
+  hobb: "caster",
+  vashti: "caster",
+  quill: "caster",
+  yarrow: "caster",
+  pell: "caster",
+  teodric: "caster",
+  ivo: "target",
+  corvan: "target",
+  mott: "aim",
+  garrow: "aim",
+  tarq: "aim",
+  tavi: "aim",
+  ves: "aim",
+  wenna: "aim",
+  fenwick: "aim",
+};
+
 /** Signature ult: open an instance at cast_start (handoff anchor rules). */
 function applyUltCastStart(
   state: MatchViewState,
   u: UnitView,
   ev: SimEvent,
 ): void {
-  const rule = ULT_RULES[u.champ];
-  if (!rule) return;
+  const anchorKind = ULT_RULES[u.champ]?.anchor ?? HD_ULT_ANCHOR[u.champ];
+  if (!anchorKind) return;
   const skillId = typeof ev.skill_id === "string" ? ev.skill_id : "";
   if (skillMetaByName(skillId)?.key !== "R") return;
   const target = getUnit(state, ev.target_id);
   const aimX = typeof ev.x === "number" ? ev.x : (target?.x ?? u.x);
   const aimY = typeof ev.y === "number" ? ev.y : (target?.y ?? u.y);
   const anchor =
-    rule.anchor === "caster"
+    anchorKind === "caster"
       ? { x: u.x, y: u.y }
-      : rule.anchor === "target" && target
+      : anchorKind === "target" && target
         ? { x: target.x, y: target.y }
         : { x: aimX, y: aimY };
   const dirX = aimX - u.x;
@@ -1142,13 +1162,13 @@ function applyUltCastEnd(state: MatchViewState, ev: SimEvent): void {
   if (!fx) return;
   const skillId = typeof ev.skill_id === "string" ? ev.skill_id : "";
   if (skillId && skillMetaByName(skillId)?.key !== "R") return;
-  const rule = ULT_RULES[fx.champ];
+  const anchorKind = ULT_RULES[fx.champ]?.anchor ?? HD_ULT_ANCHOR[fx.champ];
   const caster = getUnit(state, fx.unitId);
   const target = getUnit(state, fx.targetId);
-  if (rule?.anchor === "caster" && caster) {
+  if (anchorKind === "caster" && caster) {
     fx.anchorX = caster.x;
     fx.anchorY = caster.y;
-  } else if (rule?.anchor === "target" && target) {
+  } else if (anchorKind === "target" && target) {
     fx.anchorX = target.x;
     fx.anchorY = target.y;
   }
