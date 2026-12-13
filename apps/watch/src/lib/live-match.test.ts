@@ -71,8 +71,8 @@ describe("S4 live match", () => {
       (e) =>
         e.type === "hit" && melee.has(idChamp.get(String(e.source_id)) ?? ""),
     );
-    // S6 tip exacts (pending Anh approval): melee Approach + casts raised volume.
-    expect(hits).toHaveLength(158);
+    // Updated after Phase 2 kit diversification (Rhedan/Huntress/Maelis R shapes).
+    expect(hits).toHaveLength(196);
     expect(hits.some((e) => idChamp.get(String(e.source_id)) === "kerrig" && e.tick === 42)).toBe(
       true,
     );

@@ -113,6 +113,8 @@ export interface AbilityDef {
   spellward_s?: number;
   /** Line ricochet after first enemy (Pell Q). */
   ricochet?: { range: number; damage_pct: number };
+  /** Multi-target chain bounce after primary hit (Mirren R Kiln Chorus). */
+  chain?: { bounces: number; range: number; damage_pct?: number; apply_cc?: boolean };
   /** Position swap with target (Ivo R). */
   swap?: boolean;
   /** Plant a decoy (Hobb W). */
@@ -322,16 +324,17 @@ export const KITS: Record<string, ChampKit> = {
     R: {
       name: "Horizon Volley",
       unlock: "L5",
-      shape: "circle_point",
-      range: 7.5,
-      radius: 2.6,
+      shape: "cone",
+      range: 8.5,
+      angle_deg: 56,
+      pierce: "all",
       school: "physical",
       damage: { base: 230, atk: 1.05 },
       CD_s: 55,
       cast_s: 0.6,
       mark_bonus: 1.35,
       mark_kind: "huntress",
-      special: ["if target is marked: +35% damage, then consume mark", "aim roll per target in circle"],
+      special: ["sweeping 56° arrow-fan barrage", "if target is marked: +35% damage, then consume mark", "aim roll per target in cone"],
     },
   },
 
@@ -366,15 +369,17 @@ export const KITS: Record<string, ChampKit> = {
     R: {
       name: "Duskburst",
       unlock: "L5",
-      shape: "circle_point",
-      range: 7.6,
-      radius: 2.0,
+      shape: "line",
+      range: 9.5,
+      length: 9.5,
+      width: 1.5,
+      pierce: "all",
       school: "magic",
       damage: { base: 350, pow: 1.7 },
       CD_s: 55,
       cast_s: 0.55,
       finisher: 0.2,
-      special: ["finisher: raw × (1 + 0.20 × missing-HP fraction) per target"],
+      special: ["piercing prismatic laser beam", "finisher: raw × (1 + 0.20 × missing-HP fraction) per target"],
     },
   },
 
@@ -512,14 +517,17 @@ export const KITS: Record<string, ChampKit> = {
     R: {
       name: "Lock-Tide",
       unlock: "L5",
-      shape: "circle_point",
-      range: 6,
-      radius: 3.2,
+      shape: "line",
+      range: 8.2,
+      length: 8.2,
+      width: 2.4,
+      pierce: "all",
       school: "magic",
       damage: { base: 90, atk: 0.15, pow: 0.5 },
       CD_s: 65,
       cast_s: 0.45,
       cc: [{ kind: "stun", category: "Lock", duration_s: 1.25, school: "magic" }],
+      special: ["rolling sluice-gate tidal wave that stuns all enemies in its path"],
     },
   },
 
@@ -651,14 +659,16 @@ export const KITS: Record<string, ChampKit> = {
     R: {
       name: "Ash Panic",
       unlock: "L5",
-      shape: "circle_point",
-      range: 7,
-      radius: 3.0,
+      shape: "cone",
+      range: 7.2,
+      angle_deg: 72,
+      pierce: "all",
       school: "magic",
       damage: { base: 215, pow: 1.1 },
       CD_s: 58,
       cast_s: 0.45,
       cc: [{ kind: "fear", category: "Lock", duration_s: 1.6, school: "magic" }],
+      special: ["sweeping volcanic cinder breath wave that fears all enemies in the cone"],
     },
   },
 
@@ -752,16 +762,16 @@ export const KITS: Record<string, ChampKit> = {
     R: {
       name: "Kiln Chorus",
       unlock: "L5",
-      shape: "circle_point",
+      shape: "target",
       range: 8,
-      radius: 2.8,
       school: "magic",
       damage: { base: 150, pow: 0.75 },
       CD_s: 70,
       cast_s: 0.55,
       cc: [{ kind: "hex", category: "Lock", duration_s: 1.5, school: "magic" }],
       hex_from_caster: true,
-      special: ["Kiln-Cured applies to every enemy hexed by R"],
+      chain: { bounces: 3, range: 4.5, damage_pct: 0.85, apply_cc: true },
+      special: ["bounces to up to 3 additional enemies within 4.5 tiles for 85% damage + hex", "Kiln-Cured applies to every enemy hexed by R"],
     },
   },
 
@@ -798,14 +808,16 @@ export const KITS: Record<string, ChampKit> = {
     R: {
       name: "Keelbreak",
       unlock: "L5",
-      shape: "circle_target",
-      range: 2.8,
-      radius: 2.4,
+      shape: "streak",
+      range: 5.0,
+      dash_tiles: 5.0,
+      knockback: 1.5,
       school: "physical",
       damage: { base: 150, atk: 0.9 },
       CD_s: 50,
       cast_s: 0.4,
       cc: [{ kind: "knockup", category: "Lock", duration_s: 0.9, school: "physical" }],
+      special: ["battering-ram keel charge onto target, knocking them up and back"],
     },
   },
 

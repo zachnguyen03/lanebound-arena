@@ -1135,118 +1135,99 @@ function drawHdUltsGround(ctx: CanvasRenderingContext2D, state: MatchViewState, 
         ctx.stroke();
       }
     } else if (u.champ === "maelis") {
-      // Maelis (Duskburst): shattering 8-point amethyst crystal star rosette
-      const rx = 115 * (0.4 + 0.6 * hitU);
-      const ry = 74 * (0.4 + 0.6 * hitU);
+      // Maelis (Duskburst): 9.5-tile piercing prismatic laser beam floor channel!
+      const caster = state.units[u.unitId];
+      const ox = caster ? world(caster.x, caster.y).px : px;
+      const oy = caster ? world(caster.x, caster.y).py : py;
+      const ang = Math.atan2(u.dirY * TILE_H, u.dirX * TILE_W || (u.facingLeft ? -1 : 1));
+      const lenPx = 9.5 * ((TILE_W + TILE_H) * 0.5);
+      const halfW = 24 * (0.45 + 0.55 * snapOut(hitU));
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.rotate(ang);
       ctx.globalCompositeOperation = "lighter";
-      ctx.strokeStyle = "#E480FF";
-      ctx.lineWidth = 2.4;
+      const bg = ctx.createLinearGradient(0, -halfW, 0, halfW);
+      bg.addColorStop(0, "rgba(228, 128, 255, 0)");
+      bg.addColorStop(0.5, "rgba(228, 128, 255, 0.34)");
+      bg.addColorStop(1, "rgba(228, 128, 255, 0)");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, -halfW, lenPx, halfW * 2);
+      ctx.strokeStyle = "#F5C6FF";
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      for (let i = 0; i <= 16; i++) {
-        const a = (i / 16) * Math.PI * 2 + state.t * 1.1;
-        const mul = i % 2 === 0 ? 1 : 0.48;
-        const x = px + Math.cos(a) * rx * mul;
-        const y = py + Math.sin(a) * ry * mul;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.fillStyle = "rgba(228, 128, 255, 0.16)";
-      ctx.fill();
+      ctx.moveTo(0, -halfW * 0.65);
+      ctx.lineTo(lenPx, -halfW * 0.65);
+      ctx.moveTo(0, halfW * 0.65);
+      ctx.lineTo(lenPx, halfW * 0.65);
       ctx.stroke();
+      ctx.restore();
     } else if (u.champ === "calder") {
-      // Calder (Ash Panic): heavy dark Alpha ash-cloud vortex + cracked ember cinder bed
-      const rx = 122 * (0.45 + 0.55 * snapOut(hitU));
-      const ry = 78 * (0.45 + 0.55 * snapOut(hitU));
+      // Calder (Ash Panic): 72° scorched volcanic cinder cone floor sweep!
+      const caster = state.units[u.unitId];
+      const ox = caster ? world(caster.x, caster.y).px : px;
+      const oy = caster ? world(caster.x, caster.y).py : py;
+      const ang = Math.atan2(u.dirY * TILE_H, u.dirX * TILE_W || (u.facingLeft ? -1 : 1));
+      const coneLen = 7.2 * ((TILE_W + TILE_H) * 0.5) * (0.35 + 0.65 * snapOut(hitU));
+      const halfA = (36 * Math.PI) / 180;
       ctx.globalCompositeOperation = "source-over";
-      const sg = ctx.createRadialGradient(px, py, 8, px, py, rx);
-      sg.addColorStop(0, "rgba(24, 12, 12, 0.55)");
-      sg.addColorStop(0.7, "rgba(18, 12, 14, 0.36)");
-      sg.addColorStop(1, "rgba(18, 12, 14, 0)");
+      const sg = ctx.createRadialGradient(ox, oy, 10, ox, oy, coneLen);
+      sg.addColorStop(0, "rgba(255, 110, 40, 0.42)");
+      sg.addColorStop(0.6, "rgba(42, 16, 14, 0.44)");
+      sg.addColorStop(1, "rgba(18, 10, 12, 0)");
       ctx.fillStyle = sg;
       ctx.beginPath();
-      ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+      ctx.moveTo(ox, oy);
+      ctx.arc(ox, oy, coneLen, ang - halfA, ang + halfA);
+      ctx.closePath();
       ctx.fill();
-      // Outer dark smoke puffs churning around perimeter
-      ctx.fillStyle = "rgba(20, 14, 16, 0.48)";
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + state.t * 1.4;
-        ctx.beginPath();
-        ctx.arc(px + Math.cos(a) * rx * 0.78, py + Math.sin(a) * ry * 0.78, 14 + (i % 3) * 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
       ctx.globalCompositeOperation = "lighter";
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2 + 0.3;
-        ctx.strokeStyle = i % 2 === 0 ? "#FF7030" : "#FFA83B";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(px + Math.cos(a + 0.14) * rx * 0.52, py + Math.sin(a + 0.14) * ry * 0.52);
-        ctx.lineTo(px + Math.cos(a - 0.08) * rx * 0.9, py + Math.sin(a - 0.08) * ry * 0.9);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = teamHex;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = "#FF7030";
+      ctx.lineWidth = 2.6;
       ctx.stroke();
     } else if (u.champ === "mirren") {
-      // Mirren (Kiln Chorus): concentric glazed jade-celadon ceramic rings + glowing kiln-orange eye sigil
-      const rx = 114 * (0.45 + 0.55 * snapOut(hitU));
-      const ry = 74 * (0.45 + 0.55 * snapOut(hitU));
+      // Mirren (Kiln Chorus): glazed jade-orange hex sigil at primary target + chain-hex ground tethers
+      const rx = 54 * (0.55 + 0.45 * snapOut(hitU));
+      const ry = 35 * (0.55 + 0.45 * snapOut(hitU));
       drawThemedAoERing(ctx, px, py, rx, ry, hitU, state.t, u.team, prof, true);
       ctx.globalCompositeOperation = "lighter";
-      ctx.strokeStyle = "#68D8A8";
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.ellipse(px, py, rx * 0.62, ry * 0.62, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      // Glowing kiln-orange eye sigil at center
       ctx.strokeStyle = "#FF9A4A";
       ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.moveTo(px - 26, py);
-      ctx.quadraticCurveTo(px, py - 18, px + 26, py);
-      ctx.quadraticCurveTo(px, py + 18, px - 26, py);
+      ctx.moveTo(px - 22, py);
+      ctx.quadraticCurveTo(px, py - 15, px + 22, py);
+      ctx.quadraticCurveTo(px, py + 15, px - 22, py);
       ctx.stroke();
       ctx.fillStyle = "#FFF0C2";
       ctx.beginPath();
-      ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
       ctx.fill();
     } else if (u.champ === "torun") {
-      // Torun (Lock-Tide): riveted deep tide-teal sluice-gate ring + foaming vortex
-      const rx = 128 * (0.45 + 0.55 * snapOut(hitU));
-      const ry = 82 * (0.45 + 0.55 * snapOut(hitU));
+      // Torun (Lock-Tide): 8.2-tile rolling sluice-gate tidal channel!
+      const caster = state.units[u.unitId];
+      const ox = caster ? world(caster.x, caster.y).px : px;
+      const oy = caster ? world(caster.x, caster.y).py : py;
+      const ang = Math.atan2(u.dirY * TILE_H, u.dirX * TILE_W || (u.facingLeft ? -1 : 1));
+      const fullLen = 8.2 * ((TILE_W + TILE_H) * 0.5);
+      const waveLen = fullLen * (0.28 + 0.72 * snapOut(hitU));
+      const halfW = 42;
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.rotate(ang);
       ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = "rgba(10, 42, 46, 0.36)";
-      ctx.beginPath();
-      ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(8, 12, 16, 0.85)";
-      ctx.lineWidth = 5;
-      ctx.stroke();
+      ctx.fillStyle = "rgba(12, 54, 60, 0.46)";
+      ctx.fillRect(0, -halfW, waveLen, halfW * 2);
       ctx.globalCompositeOperation = "lighter";
-      // Riveted brass-notched tide ring
       ctx.strokeStyle = "#4CD4C8";
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(0, -halfW, waveLen, halfW * 2);
+      // Foaming wave-front crest line
+      ctx.strokeStyle = "#E8FFFF";
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+      ctx.moveTo(waveLen, -halfW);
+      ctx.lineTo(waveLen, halfW);
       ctx.stroke();
-      ctx.fillStyle = "#E8C476";
-      for (let i = 0; i < 12; i++) {
-        const a = (i / 12) * Math.PI * 2 + state.t * 0.6;
-        ctx.beginPath();
-        ctx.arc(px + Math.cos(a) * rx * 0.94, py + Math.sin(a) * ry * 0.94, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      for (let k = 0; k < 2; k++) {
-        const spin = -state.t * 4.2 + k * Math.PI;
-        ctx.strokeStyle = "#A8F0EA";
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.ellipse(px, py, rx * 0.65, ry * 0.65, 0, spin, spin + 2.1);
-        ctx.stroke();
-      }
+      ctx.restore();
     } else if (u.champ === "vashti") {
       // Vashti (Floodgate): brass-rimmed canal lock whirlpool + surging cross-channels
       const rx = 104 * (0.45 + 0.55 * snapOut(hitU));
@@ -2171,21 +2152,25 @@ function drawHdUltsAir(
     ctx.globalAlpha = fade;
 
     if (u.champ === "huntress") {
-      // Horizon Volley: 7 luminous arrows fanning forward
+      // Horizon Volley: 11 luminous golden-teal arrows fanning across her 56° cone from caster!
+      const caster = state.units[u.unitId];
+      const ox = caster ? world(caster.x, caster.y).px : px;
+      const oy = caster ? world(caster.x, caster.y).py - 20 : py - 20;
       const ang = Math.atan2(u.dirY * TILE_H, u.dirX * TILE_W || (u.facingLeft ? -1 : 1));
-      const travel = 35 + hitU * 155;
-      for (let i = -3; i <= 3; i++) {
-        const a = ang + i * 0.13;
-        const x1 = px + Math.cos(a) * travel;
-        const y1 = py - 18 + Math.sin(a) * travel;
-        const x0 = px + Math.cos(a) * Math.max(0, travel - 58);
-        const y0 = py - 18 + Math.sin(a) * Math.max(0, travel - 58);
+      const maxTravel = 8.5 * ((TILE_W + TILE_H) * 0.5);
+      const travel = 42 + snapOut(hitU) * (maxTravel - 42);
+      for (let i = -5; i <= 5; i++) {
+        const a = ang + (i / 5) * ((28 * Math.PI) / 180);
+        const x1 = ox + Math.cos(a) * travel;
+        const y1 = oy + Math.sin(a) * travel;
+        const x0 = ox + Math.cos(a) * Math.max(0, travel - 72);
+        const y0 = oy + Math.sin(a) * Math.max(0, travel - 72);
         const g = ctx.createLinearGradient(x0, y0, x1, y1);
         g.addColorStop(0, "rgba(92,224,192,0)");
-        g.addColorStop(0.7, "#5CE0C0");
+        g.addColorStop(0.55, i % 2 === 0 ? "#5CE0C0" : "#FFE28A");
         g.addColorStop(1, "#FFFFFF");
         ctx.strokeStyle = g;
-        ctx.lineWidth = 3.2;
+        ctx.lineWidth = 3.8;
         ctx.beginPath();
         ctx.moveTo(x0, y0);
         ctx.lineTo(x1, y1);
@@ -2360,28 +2345,42 @@ function drawHdUltsAir(
         }
       }
     } else if (u.champ === "maelis") {
-      // Duskburst: 8 faceted prism shards exploding radially outward
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + 0.3;
-        const d = 14 + hitU * 96;
-        const sx = px + Math.cos(a) * d;
-        const sy = py - 18 + Math.sin(a) * d * 0.65;
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(a);
-        ctx.fillStyle = "#FFFFFF";
-        ctx.strokeStyle = "#E480FF";
-        ctx.lineWidth = 2;
+      // Duskburst: blinding 9.5-tile Lux-style piercing prismatic laser beam + refraction rings!
+      const caster = state.units[u.unitId];
+      const ox = caster ? world(caster.x, caster.y).px : px;
+      const oy = caster ? world(caster.x, caster.y).py - 22 : py - 22;
+      const ang = Math.atan2(u.dirY * TILE_H, u.dirX * TILE_W || (u.facingLeft ? -1 : 1));
+      const lenPx = 9.5 * ((TILE_W + TILE_H) * 0.5);
+      const beamW = (u.hitT != null ? 28 * (1 - hitU * 0.55) : 5 + p * 8);
+      ctx.save();
+      ctx.translate(ox, oy);
+      ctx.rotate(ang);
+      // Outer violet aura
+      ctx.strokeStyle = "rgba(184, 80, 255, 0.52)";
+      ctx.lineWidth = beamW * 1.9;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(lenPx, 0);
+      ctx.stroke();
+      // Mid bright magenta prism beam
+      ctx.strokeStyle = "#E480FF";
+      ctx.lineWidth = beamW;
+      ctx.stroke();
+      // Pure white-hot core
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = Math.max(3, beamW * 0.42);
+      ctx.stroke();
+      // 5 floating crystalline refraction rings pulsing along the beam
+      for (let i = 0; i < 5; i++) {
+        const bx = 36 + i * (lenPx / 5.5) + ((state.t * 95) % 45);
+        const rr = 14 + (i % 2) * 5;
+        ctx.strokeStyle = "#F5C6FF";
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(10, 0);
-        ctx.lineTo(0, -4);
-        ctx.lineTo(-8, 0);
-        ctx.lineTo(0, 4);
-        ctx.closePath();
-        ctx.fill();
+        ctx.ellipse(bx, 0, rr * 0.32, rr, 0, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.restore();
       }
+      ctx.restore();
     } else if (u.champ === "ysol") {
       // Vowbreak: GIANT descending translucent golden bronze kiln-bell + ringing sound-domes!
       const drop = snapOut(clamp01(p * 1.9));
@@ -2444,69 +2443,131 @@ function drawHdUltsAir(
         ctx.fillRect(px + ox - 5, py - ph, 10, ph);
       }
     } else if (u.champ === "rhedan") {
-      // Keelbreak: heavy molten-iron downward slam flash + tidal spray
-      const g = ctx.createRadialGradient(px, py - 12, 4, px, py - 12, 56 * (0.4 + 0.6 * snapOut(hitU)));
+      // Keelbreak: battering-ram keel charge prow-wake + molten-iron impact shockwave!
+      const ang = Math.atan2(u.dirY * TILE_H, u.dirX * TILE_W || (u.facingLeft ? -1 : 1));
+      ctx.save();
+      ctx.translate(px, py - 14);
+      ctx.rotate(ang);
+      // Crashing V-shaped iron-and-foam prow wake behind the ram
+      for (let k = 0; k < 3; k++) {
+        const off = -14 - k * 24;
+        const spread = 24 + k * 14;
+        ctx.strokeStyle = k === 0 ? "#FFF4D6" : k === 1 ? "#F08C4A" : "#68B8E0";
+        ctx.lineWidth = 5 - k;
+        ctx.beginPath();
+        ctx.moveTo(off - 28, -spread);
+        ctx.lineTo(off + 18, 0);
+        ctx.lineTo(off - 28, spread);
+        ctx.stroke();
+      }
+      ctx.restore();
+      const g = ctx.createRadialGradient(px, py - 12, 4, px, py - 12, 58 * (0.4 + 0.6 * snapOut(hitU)));
       g.addColorStop(0, "#FFFFFF");
       g.addColorStop(0.35, prof.primary);
-      g.addColorStop(0.7, "rgba(104,184,224,0.3)");
+      g.addColorStop(0.7, "rgba(104,184,224,0.35)");
       g.addColorStop(1, "rgba(104,184,224,0)");
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(px, py - 12, 56, 0, Math.PI * 2);
+      ctx.arc(px, py - 12, 58, 0, Math.PI * 2);
       ctx.fill();
     } else if (u.champ === "calder") {
-      // Calder (Ash Panic): billowing dark smoke wisps + erupting Blackbody cinder embers
+      // Calder (Ash Panic): roaring 72° billowing volcanic cinder & fire-breath cone surging forward!
+      const caster = state.units[u.unitId];
+      const ox = caster ? world(caster.x, caster.y).px : px;
+      const oy = caster ? world(caster.x, caster.y).py - 18 : py - 18;
+      const ang = Math.atan2(u.dirY * TILE_H, u.dirX * TILE_W || (u.facingLeft ? -1 : 1));
+      const coneLen = 7.2 * ((TILE_W + TILE_H) * 0.5) * (0.3 + 0.7 * snapOut(hitU));
       const ramp = BLACKBODY.kiln;
       ctx.globalCompositeOperation = "source-over";
-      for (let i = 0; i < 6; i++) {
-        const a = i * 1.05 + state.t * 1.8;
-        const dist = 16 + snapOut(hitU) * 58;
-        const rise = 10 + ((state.t * 36 + i * 14) % 48);
-        ctx.fillStyle = "rgba(22, 14, 16, 0.45)";
+      for (let i = 0; i < 10; i++) {
+        const frac = (i + 0.5) / 10;
+        const a = ang + ((i % 5) - 2) * 0.22 + Math.sin(state.t * 4 + i) * 0.06;
+        const d = coneLen * (0.28 + frac * 0.72);
+        ctx.fillStyle = "rgba(26, 14, 16, 0.52)";
         ctx.beginPath();
-        ctx.arc(px + Math.cos(a) * dist, py - rise, 11 + (i % 3) * 4, 0, Math.PI * 2);
+        ctx.arc(ox + Math.cos(a) * d, oy + Math.sin(a) * d - 8, 12 + frac * 14, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalCompositeOperation = "lighter";
-      for (let i = 0; i < 12; i++) {
-        const a = i * 0.53 + state.t * 3.1;
-        const dist = 14 + (i % 4) * 24;
-        const rise = (state.t * 52 + i * 11) % 68;
-        ctx.fillStyle = i % 2 === 0 ? ramp.core : ramp.mid;
+      for (let i = 0; i < 16; i++) {
+        const frac = ((state.t * 1.9 + i * 0.13) % 1);
+        const a = ang + (((i * 7) % 9) - 4) * 0.14;
+        const d = coneLen * (0.15 + frac * 0.85);
+        ctx.fillStyle = frac < 0.35 ? ramp.core : frac < 0.7 ? ramp.mid : "#FF4518";
         ctx.beginPath();
-        ctx.arc(px + Math.cos(a) * dist, py - rise, 2.4, 0, Math.PI * 2);
+        ctx.arc(ox + Math.cos(a) * d, oy + Math.sin(a) * d - frac * 18, 4.5 - frac * 2.2, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (u.champ === "mirren") {
-      // Mirren (Kiln Chorus): 6 swirling celadon-jade & kiln-orange ceramic shards spiraling upward
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + state.t * 3.6;
-        const r = 24 + snapOut(hitU) * 52;
-        const sx = px + Math.cos(a) * r;
-        const sy = py - 14 - ((state.t * 30 + i * 10) % 44) + Math.sin(a) * r * 0.42;
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(a + state.t * 4);
-        ctx.fillStyle = i % 2 === 0 ? "#68D8A8" : "#FF9A4A";
+      // Mirren (Kiln Chorus): bouncing crimson-jade chain-hex arcs hopping across nearby enemies!
+      const enemies = Object.values(state.units)
+        .filter((e) => e.alive && e.team !== u.team)
+        .map((e) => ({ e, d: Math.hypot(e.x - u.anchorX, e.y - u.anchorY) }))
+        .filter((x) => x.d <= 6.2)
+        .sort((a, b) => a.d - b.d)
+        .slice(0, 4);
+      let prevX = px;
+      let prevY = py - 20;
+      for (let idx = 0; idx < enemies.length; idx++) {
+        const pt = world(enemies[idx]!.e.x, enemies[idx]!.e.y);
+        const ex = pt.px;
+        const ey = pt.py - 20;
+        if (idx > 0) {
+          const mx = (prevX + ex) * 0.5 + Math.sin(state.t * 22 + idx) * 10;
+          const my = (prevY + ey) * 0.5 - 16;
+          ctx.strokeStyle = "#FF9A4A";
+          ctx.lineWidth = 4.6;
+          ctx.beginPath();
+          ctx.moveTo(prevX, prevY);
+          ctx.quadraticCurveTo(mx, my, ex, ey);
+          ctx.stroke();
+          ctx.strokeStyle = "#FFF0C2";
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+        }
+        // Ceramic hex orb burst on each chained victim
+        ctx.strokeStyle = "#68D8A8";
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(7, 0);
-        ctx.lineTo(-4, -3.5);
-        ctx.lineTo(-2, 4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        ctx.arc(ex, ey, 14 + snapOut(hitU) * 10, 0, Math.PI * 2);
+        ctx.stroke();
+        prevX = ex;
+        prevY = ey;
       }
     } else if (u.champ === "torun") {
-      // Torun (Lock-Tide): 4 surging sea-green tidal breaker crests + white sea-foam flecks
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + state.t * 2.2;
-        const r = 34 + (1 - snapOut(hitU)) * 58;
-        ctx.strokeStyle = i % 2 === 0 ? "#A8F0EA" : "#4CD4C8";
-        ctx.lineWidth = 4.2;
-        ctx.beginPath();
-        ctx.ellipse(px, py - 12, r, r * 0.56, 0, a, a + 1.0);
-        ctx.stroke();
-      }
+      // Torun (Lock-Tide): towering 3D foaming tidal-wave wall rolling forward down the 8.2-tile lane!
+      const caster = state.units[u.unitId];
+      const ox = caster ? world(caster.x, caster.y).px : px;
+      const oy = caster ? world(caster.x, caster.y).py : py;
+      const ang = Math.atan2(u.dirY * TILE_H, u.dirX * TILE_W || (u.facingLeft ? -1 : 1));
+      const fullLen = 8.2 * ((TILE_W + TILE_H) * 0.5);
+      const frontDist = fullLen * (0.28 + 0.72 * snapOut(hitU));
+      const fx = ox + Math.cos(ang) * frontDist;
+      const fy = oy + Math.sin(ang) * frontDist;
+      const perpX = -Math.sin(ang);
+      const perpY = Math.cos(ang);
+      const halfW = 48;
+      // Tall 3D curling crest wall at the wave front
+      ctx.globalCompositeOperation = "source-over";
+      const wg = ctx.createLinearGradient(fx, fy - 46, fx, fy + 8);
+      wg.addColorStop(0, "rgba(220, 255, 252, 0.92)");
+      wg.addColorStop(0.45, "rgba(76, 212, 200, 0.78)");
+      wg.addColorStop(1, "rgba(18, 84, 94, 0.42)");
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.moveTo(fx - perpX * halfW, fy - perpY * halfW);
+      ctx.quadraticCurveTo(fx, fy - 52, fx + perpX * halfW, fy + perpY * halfW);
+      ctx.lineTo(fx + perpX * halfW - Math.cos(ang) * 26, fy + perpY * halfW - Math.sin(ang) * 26);
+      ctx.quadraticCurveTo(fx - Math.cos(ang) * 26, fy - 18 - Math.sin(ang) * 26, fx - perpX * halfW - Math.cos(ang) * 26, fy - perpY * halfW - Math.sin(ang) * 26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "#E8FFFF";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(fx - perpX * halfW, fy - perpY * halfW);
+      ctx.quadraticCurveTo(fx, fy - 52, fx + perpX * halfW, fy + perpY * halfW);
+      ctx.stroke();
     } else if (u.champ === "vashti") {
       // Vashti (Floodgate): radial brass-and-foam floodwave burst + spinning boathook arc
       const r = 28 + snapOut(hitU) * 76;
