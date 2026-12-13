@@ -150,7 +150,7 @@ const MINI_25D_SLUGS = new Set([
   "huntress",
   "maelis",
   "saelo",
-  // Wave 1 & 2 (19 ready — only tarq remaining)
+  // Wave 1 & 2 (all 20 complete — 30/30 full roster!)
   "calder",
   "corvan",
   "fenwick",
@@ -163,6 +163,7 @@ const MINI_25D_SLUGS = new Set([
   "ostra",
   "pell",
   "quill",
+  "tarq",
   "tavi",
   "teodric",
   "torun",
