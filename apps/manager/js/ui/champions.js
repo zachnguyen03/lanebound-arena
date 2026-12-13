@@ -764,7 +764,7 @@ export function championsView(el, args) {
   const fmtG = (v, suffix = '/L') => (v >= 1 ? `+${v.toFixed(1).replace(/\.0$/, '')}${suffix}` : v > 0 ? `+${v.toFixed(2)}${suffix}` : 'fixed');
 
   const offenseTiles = st ? [
-    { name: 'Attack (ATK)', val: `${st.atk}`, g: fmtG(st.growth.atk), pct: (st.atk / 125) * 100, col: '#f08c4a', rank: rankOf('atk', slug) },
+    { name: 'Attack (ATK)', val: `${st.atk}`, g: fmtG(st.growth.atk), pct: (st.atk / 145) * 100, col: '#f08c4a', rank: rankOf('atk', slug) },
     { name: 'Power (POW)', val: `${st.pow}`, g: fmtG(st.growth.pow), pct: (st.pow / 125) * 100, col: '#c084fc', rank: rankOf('pow', slug) },
     { name: 'Attack Speed', val: `${st.as}/s`, g: fmtG(st.growth.as), pct: (st.as / 1.65) * 100, col: '#fbbf24', rank: rankOf('as', slug) },
     { name: 'Crit Chance', val: `${st.crit}%`, g: st.growth.crit > 0 ? `+${Math.round(st.growth.crit * 100)}%/L` : 'fixed', pct: (st.crit / 25) * 100, col: '#f87171', rank: rankOf('crit', slug) },

@@ -71,8 +71,8 @@ describe("S4 live match", () => {
       (e) =>
         e.type === "hit" && melee.has(idChamp.get(String(e.source_id)) ?? ""),
     );
-    // Updated after 5x AS growth & -30% MS balance pass.
-    expect(hits).toHaveLength(148);
+    // Updated after +50% Tank & Fighter base damage balance pass.
+    expect(hits).toHaveLength(138);
     expect(hits.some((e) => idChamp.get(String(e.source_id)) === "kerrig")).toBe(
       true,
     );

@@ -41,16 +41,16 @@ describe("M2-38 Wave-1 L1/L7/L10 snapshots", () => {
 describe("M2-38 Wave-1 damage formulas L7", () => {
   it("Vashti Q/W/R pulse bases", () => {
     const s = statsAtLevel("vashti", 7);
-    expect(abilityBaseRaw(KITS.vashti!.Q, s.atk, s.pow)).toBeCloseTo(75 + 0.6 * s.atk, 10);
-    expect(abilityBaseRaw(KITS.vashti!.W, s.atk, s.pow)).toBeCloseTo(65 + 0.55 * s.atk, 10);
-    expect(abilityBaseRaw(KITS.vashti!.R, s.atk, s.pow)).toBeCloseTo(30 + 0.25 * s.atk, 10);
+    expect(abilityBaseRaw(KITS.vashti!.Q, s.atk, s.pow)).toBeCloseTo(113 + 0.6 * s.atk, 10);
+    expect(abilityBaseRaw(KITS.vashti!.W, s.atk, s.pow)).toBeCloseTo(98 + 0.55 * s.atk, 10);
+    expect(abilityBaseRaw(KITS.vashti!.R, s.atk, s.pow)).toBeCloseTo(45 + 0.25 * s.atk, 10);
     expect(KITS.vashti!.R.CD_s).toBe(55);
     expect(KITS.vashti!.R.pulse_count).toBe(5);
   });
 
   it("Ivo / Mott / Pell / Hobb / Wenna kit numbers", () => {
     const ivo = statsAtLevel("ivo", 7);
-    expect(kitBase("ivo", "R", ivo.atk, ivo.pow)).toBeCloseTo(125 + 0.7 * ivo.atk, 10);
+    expect(kitBase("ivo", "R", ivo.atk, ivo.pow)).toBeCloseTo(188 + 0.7 * ivo.atk, 10);
     expect(KITS.ivo!.R.cc![0]!.duration_s).toBe(0.9);
     expect(KITS.ivo!.R.CD_s).toBe(55);
     expect(KITS.ivo!.R.range).toBe(6.0);
@@ -67,7 +67,7 @@ describe("M2-38 Wave-1 damage formulas L7", () => {
     expect(KITS.pell!.W.as_buff?.pct).toBe(0.3);
 
     const hobb = statsAtLevel("hobb", 7);
-    expect(kitBase("hobb", "R", hobb.atk, hobb.pow)).toBeCloseTo(110 + 0.4 * hobb.pow, 10);
+    expect(kitBase("hobb", "R", hobb.atk, hobb.pow)).toBeCloseTo(165 + 0.4 * hobb.pow, 10);
     expect(KITS.hobb!.Q.slow?.pct).toBe(0.35);
     expect(KITS.hobb!.R.cc![0]!.duration_s).toBe(0.8);
     expect(KITS.hobb!.W.decoy?.hp).toBe(380);

@@ -64,8 +64,8 @@ describe("Wave-2 L1/L7/L10 snapshots", () => {
 describe("Wave-2 damage formulas + CC/CD at L7", () => {
   it("Ostra kit numbers (Breakwater / Seawall)", () => {
     const s = statsAtLevel("ostra", 7);
-    expect(kitBase("ostra", "Q", s.atk, s.pow)).toBeCloseTo(85 + 0.2 * s.atk + 0.4 * s.pow, 10);
-    expect(kitBase("ostra", "R", s.atk, s.pow)).toBeCloseTo(90 + 0.4 * s.pow, 10);
+    expect(kitBase("ostra", "Q", s.atk, s.pow)).toBeCloseTo(128 + 0.2 * s.atk + 0.4 * s.pow, 10);
+    expect(kitBase("ostra", "R", s.atk, s.pow)).toBeCloseTo(135 + 0.4 * s.pow, 10);
     expect(KITS.ostra!.passive!.breakwater_dr).toBe(0.08);
     expect(KITS.ostra!.passive!.breakwater_far).toBe(4.0);
     expect(KITS.ostra!.R.outside_circle_dr?.pct).toBe(0.2);
@@ -77,9 +77,9 @@ describe("Wave-2 damage formulas + CC/CD at L7", () => {
 
   it("Garrow kit numbers (Breach slow 3.0 s)", () => {
     const s = statsAtLevel("garrow", 7);
-    expect(kitBase("garrow", "Q", s.atk, s.pow)).toBeCloseTo(65 + 0.45 * s.atk, 10);
-    expect(kitBase("garrow", "W", s.atk, s.pow)).toBeCloseTo(70 + 0.3 * s.atk, 10);
-    expect(kitBase("garrow", "R", s.atk, s.pow)).toBeCloseTo(110 + 0.5 * s.atk, 10);
+    expect(kitBase("garrow", "Q", s.atk, s.pow)).toBeCloseTo(98 + 0.45 * s.atk, 10);
+    expect(kitBase("garrow", "W", s.atk, s.pow)).toBeCloseTo(105 + 0.3 * s.atk, 10);
+    expect(kitBase("garrow", "R", s.atk, s.pow)).toBeCloseTo(165 + 0.5 * s.atk, 10);
     expect(KITS.garrow!.R.slow?.duration_s).toBe(3.0);
     expect(KITS.garrow!.R.slow?.pct).toBe(0.3);
     expect(KITS.garrow!.R.CD_s).toBe(60);
@@ -100,9 +100,9 @@ describe("Wave-2 damage formulas + CC/CD at L7", () => {
 
   it("Corvan kit numbers (chain Bind 3.2 / solo root 1.6)", () => {
     const s = statsAtLevel("corvan", 7);
-    expect(kitBase("corvan", "Q", s.atk, s.pow)).toBeCloseTo(95 + 0.75 * s.atk, 10);
-    expect(kitBase("corvan", "W", s.atk, s.pow)).toBeCloseTo(65 + 0.5 * s.atk, 10);
-    expect(kitBase("corvan", "R", s.atk, s.pow)).toBeCloseTo(150 + 0.8 * s.atk, 10);
+    expect(kitBase("corvan", "Q", s.atk, s.pow)).toBeCloseTo(143 + 0.75 * s.atk, 10);
+    expect(kitBase("corvan", "W", s.atk, s.pow)).toBeCloseTo(98 + 0.5 * s.atk, 10);
+    expect(kitBase("corvan", "R", s.atk, s.pow)).toBeCloseTo(225 + 0.8 * s.atk, 10);
     expect(KITS.corvan!.R.pair_chain?.duration_s).toBe(3.2);
     expect(KITS.corvan!.R.pair_chain?.solo_root_s).toBe(1.6);
     expect(KITS.corvan!.R.ballistic_missile?.speed).toBe(18);
@@ -134,8 +134,8 @@ describe("Wave-2 damage formulas + CC/CD at L7", () => {
 
   it("Teodric kit numbers (Corrode disarm 2.4 s)", () => {
     const s = statsAtLevel("teodric", 7);
-    expect(kitBase("teodric", "Q", s.atk, s.pow)).toBeCloseTo(120 + 0.95 * s.atk, 10);
-    expect(kitBase("teodric", "R", s.atk, s.pow)).toBeCloseTo(190 + 1.05 * s.atk, 10);
+    expect(kitBase("teodric", "Q", s.atk, s.pow)).toBeCloseTo(180 + 0.95 * s.atk, 10);
+    expect(kitBase("teodric", "R", s.atk, s.pow)).toBeCloseTo(285 + 1.05 * s.atk, 10);
     expect(KITS.teodric!.R.cc![0]!.kind).toBe("disarm");
     expect(KITS.teodric!.R.cc![0]!.duration_s).toBe(2.4);
     expect(KITS.teodric!.Q.cc![0]!.kind).toBe("disarm");
