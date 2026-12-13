@@ -22,6 +22,7 @@ export interface SkillMeta {
   radius: number;
   width: number;
   cast_s: number;
+  cd_s: number;
   land_delay_s: number;
   /** Fenwick Reed Curtain (and any future wall) — matches sim wall_segment. */
   wallSegment?: { length: number; thickness: number };
@@ -66,6 +67,7 @@ function indexKits(): void {
         radius: ab.radius ?? 0,
         width: ab.width ?? 0.6,
         cast_s: ab.cast_s,
+        cd_s: ab.CD_s,
         land_delay_s: ab.land_delay_s ?? 0,
         wallSegment: ab.wall_segment
           ? {

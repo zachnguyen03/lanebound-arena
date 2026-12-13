@@ -527,6 +527,11 @@ function applyEvent(
         if (u.castAimX != null && Math.abs(u.castAimX - u.x) > 0.05) {
           u.facing = u.castAimX >= u.x ? "right" : "left";
         }
+        const sid = typeof ev.skill_id === "string" ? ev.skill_id : (u.castSkill ?? "");
+        const meta = sid ? skillMetaByName(sid) : undefined;
+        if (meta?.key === "R") {
+          u.rReadyAt = ev.t + meta.cd_s;
+        }
       }
       applyUltCastEnd(state, ev);
       applyCastEndFx(state, ev);

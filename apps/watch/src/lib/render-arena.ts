@@ -1066,6 +1066,50 @@ function drawUnitHd(
   );
   ctx.stroke();
 
+  // 2b. On-sprite Ultimate Ready indicator (level >= 5 & R off cooldown):
+  // pulsing golden outer halo arcs + soft rising gold motes
+  const ultReady =
+    unit.alive &&
+    unit.level >= 5 &&
+    (unit.rReadyAt == null || state.t >= unit.rReadyAt);
+  if (ultReady) {
+    const pulse = 0.55 + 0.45 * Math.sin(state.t * 4.2 + phase);
+    const spin = state.t * 1.35 + phase;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    // Subtle golden outer ring glow
+    const ug = ctx.createRadialGradient(px, py + 1, 14, px, py + 1, 27);
+    ug.addColorStop(0, "rgba(245, 196, 81, 0)");
+    ug.addColorStop(0.65, `rgba(245, 196, 81, ${(0.22 + 0.14 * pulse).toFixed(3)})`);
+    ug.addColorStop(1, "rgba(245, 196, 81, 0)");
+    ctx.fillStyle = ug;
+    ctx.beginPath();
+    ctx.ellipse(px, py + 1, 27, 12.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Two rotating golden crest arcs around feet
+    ctx.strokeStyle = `rgba(255, 224, 122, ${(0.62 + 0.3 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 2.0;
+    for (let k = 0; k < 2; k++) {
+      const a0 = spin + k * Math.PI;
+      ctx.beginPath();
+      ctx.ellipse(px, py + 1, 22.5, 10.2, 0, a0, a0 + 1.15);
+      ctx.stroke();
+    }
+    // 3 soft rising gold motes drifting around the champion
+    ctx.fillStyle = "#FFE89E";
+    for (let m = 0; m < 3; m++) {
+      const cyc = (state.t * 0.75 + m * 0.33 + phase * 0.1) % 1;
+      const ma = spin * 0.8 + m * 2.1;
+      const mx = px + Math.cos(ma) * 16;
+      const my = py - 4 - cyc * 38;
+      ctx.globalAlpha = Math.sin(cyc * Math.PI) * 0.85;
+      ctx.beginPath();
+      ctx.arc(mx, my, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   // Expanding casting rune circle when casting (synced strictly to unit.castDur)
   if (unit.alive && anim === "cast") {
     const cu = Math.min(1, age / Math.max(0.16, unit.castDur || 0.4));
@@ -1324,12 +1368,12 @@ function drawUnitHd(
     drawHdUnitAttackVfx(ctx, unit, px + offX * 0.4, py + offY * 0.4, dir, atkSlash, aimAng);
   }
 
-  // 5. Sleek stylized 2.5D health bar
+  // 5. Sleek stylized 2.5D health bar (clamped >= 4px from top so top-lane units never clip)
   if (unit.alive) {
     const barW = 42;
     const barH = 6;
     const bx = Math.round(px - barW / 2);
-    const by = Math.round(py - (mini ? 63 : 50));
+    const by = Math.max(4, Math.round(py - (mini ? 63 : 50)));
     ctx.fillStyle = "rgba(9, 12, 18, 0.92)";
     ctx.fillRect(bx - 1.5, by - 1.5, barW + 3, barH + 3);
     ctx.fillStyle = "#19202E";
@@ -1343,6 +1387,33 @@ function drawUnitHd(
       hpGrad.addColorStop(1, unit.team === "blue" ? "#2566B8" : "#B02350");
       ctx.fillStyle = hpGrad;
       ctx.fillRect(bx, by, fillW, barH);
+    }
+    // Crisp gold diamond Ult-Ready gem on the left of the HP bar
+    if (ultReady) {
+      const gx = bx - 6;
+      const gy = by + barH / 2;
+      ctx.save();
+      ctx.fillStyle = "#0B0E14";
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 5.5);
+      ctx.lineTo(gx + 5.5, gy);
+      ctx.lineTo(gx, gy + 5.5);
+      ctx.lineTo(gx - 5.5, gy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#F5C451";
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 4);
+      ctx.lineTo(gx + 4, gy);
+      ctx.lineTo(gx, gy + 4);
+      ctx.lineTo(gx - 4, gy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#FFF8D6";
+      ctx.beginPath();
+      ctx.arc(gx, gy, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     // White damage-chip tail
     const since = state.t - (unit.chipAt ?? -9);

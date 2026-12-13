@@ -53,6 +53,8 @@ export interface UnitView {
   /** View-only animation sync: exact aim target for current/upcoming attack or cast. */
   attackAimX?: number;
   attackAimY?: number;
+  /** Sim t when Ultimate (R) comes off cooldown; undefined = ready once level >= 5. */
+  rReadyAt?: number;
   /** View-only lookahead: exact sim t of an imminent projectile_spawn or melee hit (<= 0.16s away). */
   upcomingAttackAt?: number | null;
   castAimX?: number;
