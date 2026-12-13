@@ -69,6 +69,8 @@ export interface WatchAssets {
   hdPillar?: HTMLImageElement | null;
   /** Optional Option-B 2.5D champion miniature sprites (128×128 transparent, facing right). */
   mini25d?: Record<string, HTMLImageElement>;
+  /** Optional 4-pose keyframe strips (512×128: [idle, windup, strike, cast]). */
+  mini25dPoses?: Record<string, HTMLImageElement>;
   pillarsSheet: HTMLImageElement;
   propsSheet: HTMLImageElement;
   pillars: PillarDef[];
@@ -171,6 +173,14 @@ const MINI_25D_SLUGS = new Set([
   "ves",
   "wenna",
   "yarrow",
+]);
+
+/** Champions that ship an articulated 4-pose keyframe strip (`mini-25d-poses.png`). */
+const MINI_25D_POSE_SLUGS = new Set<string>([
+  "brannoch",
+  "pell",
+  "huntress",
+  "saelo",
 ]);
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
@@ -377,6 +387,18 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
     });
   }
 
+  // Load optional 4-pose articulated strips (512×128: [idle, windup, strike, cast])
+  const mini25dPoses: Record<string, HTMLImageElement> = {};
+  if (MINI_25D_POSE_SLUGS.size) {
+    const slugs = [...MINI_25D_POSE_SLUGS];
+    const imgs = await Promise.all(
+      slugs.map((s) => loadImageOptional(publicUrl(`/champions/${s}/mini-25d-poses.png`))),
+    );
+    imgs.forEach((img, i) => {
+      if (img) mini25dPoses[slugs[i]!] = img;
+    });
+  }
+
   // Hobb Straw Double decoy body (champ id "decoy" in the view tape).
   try {
     const decoyAtlasRes = await fetch(publicUrl(`/champions/hobb/decoy/decoy-atlas.json`));
@@ -418,6 +440,7 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
     hdTerrain,
     hdPillar,
     mini25d,
+    mini25dPoses,
     pillarsSheet,
     propsSheet,
     pillars,

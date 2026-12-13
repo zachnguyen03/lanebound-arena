@@ -1098,8 +1098,26 @@ function drawUnitHd(
     ctx.restore();
   }
 
-  // 3. Unit body: 2.5D miniature cutout if available, else cohesive Option-B framed painted standee
-  const mini = assets.mini25d?.[unit.champ];
+  // 3. Unit body: 4-pose articulated strip if available, else 2.5D miniature cutout, else painted standee
+  const poseStrip = assets.mini25dPoses?.[unit.champ] ?? null;
+  const mini = poseStrip ?? assets.mini25d?.[unit.champ];
+  // Pose index for 4-frame strip: 0=idle, 1=windup, 2=strike/release, 3=cast
+  let poseIdx = 0;
+  if (poseStrip && unit.alive) {
+    const releaseAge = unit.castReleasedAt != null ? state.t - unit.castReleasedAt : 99;
+    const upcomingDt = unit.upcomingAttackAt != null ? unit.upcomingAttackAt - state.t : -1;
+    if (anim === "cast") {
+      poseIdx = 3;
+    } else if (anim === "attack" || (releaseAge >= 0 && releaseAge < 0.20)) {
+      poseIdx = 2;
+    } else if (upcomingDt > 0 && upcomingDt <= 0.18) {
+      poseIdx = 1;
+    }
+  }
+  // When using real articulated poses (1/2/3), soften body tilt/shear so sculpted limb motion leads!
+  const poseDamp = poseStrip && poseIdx > 0 ? 0.45 : 1;
+  const effRot = rot * poseDamp;
+  const effSkew = skewX * poseDamp;
   const drawSize = 62;
   const drawMiniAt = (
     src: CanvasImageSource,
@@ -1109,7 +1127,7 @@ function drawUnitHd(
     r: number,
     sx: number,
     sy: number,
-    sk = skewX,
+    sk = effSkew,
   ) => {
     ctx.save();
     ctx.globalAlpha *= a;
@@ -1120,7 +1138,14 @@ function drawUnitHd(
     ctx.scale(dir * sx, sy);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(src, -drawSize / 2, -drawSize + 4, drawSize, drawSize);
+    if (poseStrip) {
+      const fullW = (src as HTMLImageElement).naturalWidth || (src as HTMLCanvasElement).width || 512;
+      const fullH = (src as HTMLImageElement).naturalHeight || (src as HTMLCanvasElement).height || 128;
+      const cellW = Math.floor(fullW / 4);
+      ctx.drawImage(src, poseIdx * cellW, 0, cellW, fullH, -drawSize / 2, -drawSize + 4, drawSize, drawSize);
+    } else {
+      ctx.drawImage(src, -drawSize / 2, -drawSize + 4, drawSize, drawSize);
+    }
     ctx.restore();
   };
 
@@ -1130,7 +1155,7 @@ function drawUnitHd(
       const ghost = getTintedSilhouette(mini, teamColor);
       if (ghost) {
         for (let i = 3; i >= 1; i--) {
-          drawMiniAt(ghost, px - dir * i * 9, py + offY, 0.16 * (4 - i), rot, scaleX, scaleY);
+          drawMiniAt(ghost, px - dir * i * 9, py + offY, 0.16 * (4 - i), effRot, scaleX, scaleY);
         }
       }
     } else if (unit.alive && smearAlpha > 0.05) {
@@ -1138,31 +1163,31 @@ function drawUnitHd(
       if (ghost) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        drawMiniAt(ghost, px + offX - dir * 8.5, py + offY, smearAlpha * 0.48, rot * 0.7, scaleX * 1.04, scaleY, skewX * 1.2);
+        drawMiniAt(ghost, px + offX - dir * 8.5, py + offY, smearAlpha * 0.48, effRot * 0.7, scaleX * 1.04, scaleY, effSkew * 1.2);
         ctx.restore();
       }
     }
     // Crisp dark ground-separation back-outline + team-colored Fresnel Rim Light
     const darkBack = getTintedSilhouette(mini, "#07090F");
     if (darkBack) {
-      drawMiniAt(darkBack, px + offX, py + offY + 1.5, 0.55, rot, scaleX * 1.03, scaleY * 1.02);
+      drawMiniAt(darkBack, px + offX, py + offY + 1.5, 0.55, effRot, scaleX * 1.03, scaleY * 1.02);
     }
     const rimSil = getTintedSilhouette(mini, teamLight);
     if (rimSil) {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      drawMiniAt(rimSil, px + offX - 1.4, py + offY - 1.2, 0.42, rot, scaleX, scaleY);
-      drawMiniAt(rimSil, px + offX + 1.4, py + offY - 1.2, 0.42, rot, scaleX, scaleY);
-      drawMiniAt(rimSil, px + offX, py + offY - 1.8, 0.36, rot, scaleX, scaleY);
+      drawMiniAt(rimSil, px + offX - 1.4, py + offY - 1.2, 0.42, effRot, scaleX, scaleY);
+      drawMiniAt(rimSil, px + offX + 1.4, py + offY - 1.2, 0.42, effRot, scaleX, scaleY);
+      drawMiniAt(rimSil, px + offX, py + offY - 1.8, 0.36, effRot, scaleX, scaleY);
       ctx.restore();
     }
     // Value-graded 2.5D miniature (brighter upper focal zone, darker grounded boots)
     const graded = getGroundedMini(mini);
-    drawMiniAt(graded, px + offX, py + offY, 1, rot, scaleX, scaleY);
+    drawMiniAt(graded, px + offX, py + offY, 1, effRot, scaleX, scaleY);
     if (hitFlash > 0.02) {
       const white = getTintedSilhouette(mini, "#FFFFFF");
       if (white) {
-        drawMiniAt(white, px + offX, py + offY, hitFlash, rot, scaleX, scaleY);
+        drawMiniAt(white, px + offX, py + offY, hitFlash, effRot, scaleX, scaleY);
       }
     }
   } else {
