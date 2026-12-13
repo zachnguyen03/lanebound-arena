@@ -181,6 +181,9 @@ const MINI_25D_POSE_SLUGS = new Set<string>([
   "pell",
   "huntress",
   "saelo",
+  "isra",
+  "ostra",
+  "maelis",
 ]);
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
