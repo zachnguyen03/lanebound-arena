@@ -979,40 +979,75 @@ function drawSkillTags(
     return (ua?.y ?? 0) - (ub?.y ?? 0) || (ua?.x ?? 0) - (ub?.x ?? 0);
   });
   ctx.save();
-  ctx.font = "bold 14px Inter, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
   for (const tag of tags) {
     const unit = state.units[tag.unitId];
     if (!unit || !unit.alive) continue;
     const { px, py } = world(unit.x, unit.y);
+    const isUlt = tag.skillKey === "R";
     const label = `${tag.skillKey} ${tag.skillName}`;
     const age = state.t - tag.startedAt;
-    const alpha = 1 - clamp01(age / 0.8);
-    if (alpha <= 0) continue;
-    const metrics = ctx.measureText(label);
-    const tw = metrics.width;
+    const dur = isUlt ? 1.25 : 0.72;
+    const alpha = isUlt
+      ? (age < 0.75 ? 1 : 1 - clamp01((age - 0.75) / 0.5))
+      : (1 - clamp01(age / dur)) * 0.78;
+    if (alpha <= 0.02) continue;
+    ctx.font = isUlt ? "800 13px Inter, sans-serif" : "600 11.5px Inter, sans-serif";
+    const metrics = ctx.measureText(isUlt ? tag.skillName : label);
+    const tw = isUlt ? metrics.width + 34 : metrics.width;
     // Clear the status-row band (plates top at foot−47 art px @2× = foot−94).
-    let ty = py - 47 * 2 - 10;
+    let ty = py - 47 * 2 - (isUlt ? 14 : 8);
     // Nudge up while overlapping another tag's box.
     for (let guard = 0; guard < 10; guard++) {
       const hit = placed.some(
         (p) =>
-          Math.abs(p.y - ty) < 16 &&
+          Math.abs(p.y - ty) < (isUlt ? 22 : 16) &&
           Math.abs(p.x - px) < (p.w + tw) / 2 + 8,
       );
       if (!hit) break;
-      ty -= 16;
+      ty -= isUlt ? 22 : 16;
     }
     placed.push({ x: px, y: ty, w: tw });
     ctx.globalAlpha = alpha;
     // Stem from caster head to tag so attribution stays obvious in a clump.
-    strokeOutlined(ctx, TEAM_HEX[tag.team], 3, null, () => {
+    strokeOutlined(ctx, isUlt ? "#FFE38A" : TEAM_HEX[tag.team], isUlt ? 2.5 : 2, null, () => {
       ctx.beginPath();
       ctx.moveTo(px, py - ANCHOR_Y + 2);
       ctx.lineTo(px, ty + 2);
     });
-    drawOutlinedText(ctx, label, px, ty, TEAM_HEX[tag.team]);
+    if (isUlt) {
+      // Unmistakable gold-trimmed Ultimate broadcast pill!
+      const ph = 20;
+      const pw = tw;
+      const bx = Math.round(px - pw / 2);
+      const by = Math.round(ty - ph + 2);
+      ctx.save();
+      ctx.fillStyle = "rgba(10, 12, 20, 0.94)";
+      ctx.strokeStyle = "#FFE38A";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, pw, ph, 5);
+      ctx.fill();
+      ctx.stroke();
+      // Gold "R" badge chip on left
+      ctx.fillStyle = "#F2C14E";
+      ctx.beginPath();
+      ctx.roundRect(bx + 2, by + 2, 17, ph - 4, 3);
+      ctx.fill();
+      ctx.fillStyle = "#0B0E16";
+      ctx.font = "900 11px Inter, sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.fillText("R", bx + 10.5, by + ph / 2 + 0.5);
+      // Crisp white skill name
+      ctx.fillStyle = "#FFF9E6";
+      ctx.font = "800 12px Inter, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(tag.skillName, bx + 24, by + ph / 2 + 0.5);
+      ctx.restore();
+    } else {
+      drawOutlinedText(ctx, label, px, ty, TEAM_HEX[tag.team]);
+    }
   }
   ctx.restore();
 }

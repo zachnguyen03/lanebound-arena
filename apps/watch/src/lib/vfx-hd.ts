@@ -398,20 +398,20 @@ function drawThemedAoERing(
 
   // --- ALPHA PASS (source-over): dark grounding contrast & dense matter (smoke/stone/fog) ---
   ctx.globalCompositeOperation = "source-over";
-  // Subtle dark shadow vignette inside AoE so bright elements never wash out to white
-  ctx.fillStyle = `rgba(8, 10, 16, ${strong ? 0.30 : 0.20})`;
+  // Subtle dark shadow vignette inside AoE so bright elements never wash out to white (quieter for Q/W!)
+  ctx.fillStyle = `rgba(8, 10, 16, ${strong ? 0.30 : 0.13})`;
   ctx.beginPath();
   ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Base tinted ground wash
-  ctx.fillStyle = `rgba(${prof.rgb}, ${strong ? 0.16 : 0.11})`;
+  ctx.fillStyle = `rgba(${prof.rgb}, ${strong ? 0.16 : 0.08})`;
   ctx.beginPath();
   ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Inner expanding cast-progress fill sweep (exact detonation timing tell)
-  ctx.fillStyle = `rgba(${teamRgb}, ${strong ? 0.22 : 0.15})`;
+  ctx.fillStyle = `rgba(${teamRgb}, ${strong ? 0.22 : 0.11})`;
   ctx.beginPath();
   ctx.ellipse(cx, cy, rx * progress, ry * progress, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -541,7 +541,7 @@ function drawThemedAoERing(
   // Exact hitbox-locked crisp outer team rim (never blurs past true collision edge!)
   ctx.globalCompositeOperation = "source-over";
   ctx.strokeStyle = strong ? "#FFE38A" : teamHex;
-  ctx.lineWidth = strong ? 2.0 : 1.6;
+  ctx.lineWidth = strong ? 2.2 : 1.3;
   ctx.beginPath();
   ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
   ctx.stroke();
@@ -2210,20 +2210,86 @@ function drawHdUltsAir(
         ctx.stroke();
       }
     } else if (u.champ === "brannoch") {
-      // Stonefast: faceted glowing stone bastion dome
-      const r = 46 + Math.sin(state.t * 6) * 2;
+      // Stonefast: 6 erupting 3D jagged basalt monolith pillars + faceted stone bastion dome
+      const rise = snapOut(hitU);
+      ctx.globalCompositeOperation = "source-over";
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.35;
+        const bx = px + Math.cos(a) * 68;
+        const by = py + Math.sin(a) * 40;
+        const ph = (44 + (i % 2) * 16) * rise;
+        const pw = 11;
+        // Basalt monolith body
+        ctx.fillStyle = "#2E3440";
+        ctx.strokeStyle = "#0B0E14";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(bx - pw, by);
+        ctx.lineTo(bx - pw * 0.7, by - ph * 0.82);
+        ctx.lineTo(bx, by - ph);
+        ctx.lineTo(bx + pw * 0.75, by - ph * 0.78);
+        ctx.lineTo(bx + pw, by);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Glowing golden rune crack down pillar face
+        ctx.strokeStyle = "#FFE38A";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - ph * 0.85);
+        ctx.lineTo(bx - 2, by - ph * 0.45);
+        ctx.lineTo(bx + 2, by - ph * 0.15);
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = "lighter";
+      const r = 56 + Math.sin(state.t * 6) * 2;
       const g = ctx.createRadialGradient(px, py - 24, 6, px, py - 24, r);
       g.addColorStop(0, "rgba(232,184,106,0.06)");
       g.addColorStop(0.78, "rgba(232,184,106,0.28)");
-      g.addColorStop(1, "rgba(255,240,190,0.65)");
+      g.addColorStop(1, "rgba(255,240,190,0.68)");
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(px, py - 24, r, Math.PI, Math.PI * 2);
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = "#FFE38A";
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.4;
       ctx.stroke();
+    } else if (u.champ === "saelo") {
+      // Still Hour: giant frosted crystalline time-dome + swinging overhead pewter/lime pendulum!
+      const r = 112 * (0.6 + 0.4 * snapOut(hitU));
+      ctx.globalCompositeOperation = "source-over";
+      const dg = ctx.createRadialGradient(px, py - 22, r * 0.25, px, py - 22, r);
+      dg.addColorStop(0, "rgba(180, 170, 235, 0.04)");
+      dg.addColorStop(0.78, "rgba(180, 170, 235, 0.16)");
+      dg.addColorStop(1, "rgba(166, 242, 176, 0.36)");
+      ctx.fillStyle = dg;
+      ctx.beginPath();
+      ctx.arc(px, py - 14, r, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "#E4DCFF";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(px, py - 14, r, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      // Overhead swinging luminous pendulum
+      const swing = Math.sin(state.t * 5.5) * 0.45;
+      const topY = py - 122;
+      const len = 72;
+      const bobX = px + Math.sin(swing) * len;
+      const bobY = topY + Math.cos(swing) * len;
+      ctx.strokeStyle = "#D8D0F0";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(px, topY);
+      ctx.lineTo(bobX, bobY);
+      ctx.stroke();
+      ctx.fillStyle = "#A6F2B0";
+      ctx.beginPath();
+      ctx.arc(bobX, bobY, 8.5, 0, Math.PI * 2);
+      ctx.fill();
     } else if (u.champ === "isra") {
       // Isra (Starfall Mortar): 3 Blackbody teardrop plunging meteors + trailing smoke & ember sparks
       const ramp = BLACKBODY.kiln;
@@ -2317,14 +2383,44 @@ function drawHdUltsAir(
         ctx.restore();
       }
     } else if (u.champ === "ysol") {
-      // Vowbreak: warm rising golden kiln light pillar + rising motes
-      const bh = 110;
+      // Vowbreak: GIANT descending translucent golden bronze kiln-bell + ringing sound-domes!
+      const drop = snapOut(clamp01(p * 1.9));
+      const bellY = lerp(py - 165, py - 58, drop);
+      const sway = Math.sin(state.t * 14) * (1 - p) * 0.14;
+      // Rising golden sanctuary beam
+      const bh = 135;
       const g = ctx.createLinearGradient(px, py, px, py - bh);
-      g.addColorStop(0, "rgba(255, 196, 88, 0.48)");
-      g.addColorStop(0.55, "rgba(255, 154, 74, 0.16)");
+      g.addColorStop(0, "rgba(255, 196, 88, 0.45)");
+      g.addColorStop(0.6, "rgba(255, 154, 74, 0.16)");
       g.addColorStop(1, "rgba(255, 154, 74, 0)");
       ctx.fillStyle = g;
-      ctx.fillRect(px - 36, py - bh, 72, bh);
+      ctx.fillRect(px - 40, py - bh, 80, bh);
+      // Giant sculpted bronze-gold bell silhouette descending from sky
+      ctx.save();
+      ctx.translate(px, bellY);
+      ctx.rotate(sway);
+      ctx.globalCompositeOperation = "source-over";
+      const bg = ctx.createLinearGradient(-28, -32, 28, 22);
+      bg.addColorStop(0, "rgba(255, 228, 148, 0.90)");
+      bg.addColorStop(0.55, "rgba(214, 134, 52, 0.85)");
+      bg.addColorStop(1, "rgba(110, 52, 18, 0.88)");
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = "#FFF4D0";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -34);
+      ctx.bezierCurveTo(22, -32, 24, 6, 36, 22);
+      ctx.lineTo(-36, 22);
+      ctx.bezierCurveTo(-24, 6, -22, -32, 0, -34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Glowing clapper orb at bell mouth
+      ctx.fillStyle = "#FFFDF2";
+      ctx.beginPath();
+      ctx.arc(0, 22, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     } else if (u.champ === "sedge") {
       // Mire Drowse: softly rising amber lantern sleep motes
       ctx.fillStyle = "#FFE088";
@@ -2441,23 +2537,47 @@ function drawHdUltsAir(
         ctx.stroke();
       }
     } else if (u.champ === "mott") {
-      // Mott (Lights Out): 4 ferocious diagonal crimson-and-bone claw rakes + extinguished lantern sparks
+      // Mott (Lights Out): ARENA-WIDE DARKNESS BLACKOUT VEIL + glowing crimson predator eyes + giant X-claw tears!
+      const darkAlpha = (1 - p * 0.7) * 0.46;
+      ctx.save();
+      ctx.globalCompositeOperation = "source-over";
+      const vg = ctx.createRadialGradient(px, py - 18, 55, px, py - 18, W * 0.65);
+      vg.addColorStop(0, `rgba(4, 3, 8, ${darkAlpha * 0.25})`);
+      vg.addColorStop(0.4, `rgba(4, 3, 8, ${darkAlpha * 0.85})`);
+      vg.addColorStop(1, `rgba(2, 2, 6, ${darkAlpha})`);
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+
+      // Looming glowing red predator eyes above the shadow strike
+      const eyeY = py - 76 - snapOut(hitU) * 10;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = "#FF3838";
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(px + side * 6, eyeY + 2);
+        ctx.lineTo(px + side * 22, eyeY - 6);
+        ctx.lineTo(px + side * 14, eyeY + 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // 4 ferocious crimson-and-bone claw rakes
       const cy = py - 22;
       for (let i = -1.5; i <= 1.5; i += 1) {
         const su = clamp01(hitU * 1.9 - Math.abs(i) * 0.12);
         if (su <= 0 || su >= 1) continue;
-        const len = 46 * Math.sin(su * Math.PI);
-        const off = i * 9;
+        const len = 56 * Math.sin(su * Math.PI);
+        const off = i * 10;
         ctx.globalCompositeOperation = "source-over";
-        ctx.strokeStyle = "rgba(8, 6, 12, 0.85)";
-        ctx.lineWidth = 6.5;
+        ctx.strokeStyle = "rgba(8, 6, 12, 0.88)";
+        ctx.lineWidth = 7.5;
         ctx.beginPath();
-        ctx.moveTo(px - len * 0.75 + off, cy - len * 0.5 + off * 0.4);
-        ctx.lineTo(px + len * 0.75 + off, cy + len * 0.5 + off * 0.4);
+        ctx.moveTo(px - len * 0.8 + off, cy - len * 0.55 + off * 0.4);
+        ctx.lineTo(px + len * 0.8 + off, cy + len * 0.55 + off * 0.4);
         ctx.stroke();
         ctx.globalCompositeOperation = "lighter";
-        ctx.strokeStyle = i === -0.5 || i === 0.5 ? "#FF6048" : "#E8CFA0";
-        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = i === -0.5 || i === 0.5 ? "#FF5040" : "#F2D8A8";
+        ctx.lineWidth = 3.0;
         ctx.stroke();
       }
     } else if (u.champ === "pell") {
@@ -2485,28 +2605,35 @@ function drawHdUltsAir(
         ctx.stroke();
       }
     } else if (u.champ === "hobb") {
-      // Hobb (Reaping Ring): sweeping golden-iron reaping blade + 5 fluttering dark crow silhouettes
-      const sweep = state.t * 7.2;
-      const r = 84 * (0.55 + 0.45 * snapOut(hitU));
+      // Hobb (Reaping Ring): GIANT sweeping spectral harvest scythe + swirling flock of 9 dark crows!
+      const sweep = state.t * 7.8;
+      const r = 98 * (0.55 + 0.45 * snapOut(hitU));
+      // Glowing curved scythe arc + metallic blade tip
       ctx.strokeStyle = "#FFE088";
-      ctx.lineWidth = 5.5;
+      ctx.lineWidth = 7.5;
       ctx.beginPath();
-      ctx.ellipse(px, py - 18, r, r * 0.56, 0, sweep, sweep + 1.8);
+      ctx.ellipse(px, py - 20, r, r * 0.56, 0, sweep, sweep + 2.1);
       ctx.stroke();
-      // 5 dark fluttering crow silhouettes spiraling outward
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(px, py - 20, r, r * 0.56, 0, sweep + 0.9, sweep + 2.1);
+      ctx.stroke();
+      // 9 dark flapping crow silhouettes spiraling high into the air
       ctx.globalCompositeOperation = "source-over";
-      ctx.strokeStyle = "#0B0D14";
-      ctx.lineWidth = 2.6;
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2 + state.t * 3.2;
-        const d = 28 + snapOut(hitU) * 74;
+      ctx.strokeStyle = "#090B12";
+      ctx.lineWidth = 3.0;
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + state.t * 3.6;
+        const d = 24 + snapOut(hitU) * (58 + (i % 3) * 20);
+        const lift = 22 + ((state.t * 42 + i * 15) % 68);
         const cx = px + Math.cos(a) * d;
-        const cy = py - 24 - Math.sin(state.t * 8 + i) * 8 + Math.sin(a) * d * 0.5;
-        const flap = Math.sin(state.t * 18 + i * 2) * 4;
+        const cy = py - lift + Math.sin(a) * d * 0.42;
+        const flap = Math.sin(state.t * 20 + i * 2) * 5;
         ctx.beginPath();
-        ctx.moveTo(cx - 7, cy - flap);
-        ctx.quadraticCurveTo(cx - 3, cy - 4, cx, cy);
-        ctx.quadraticCurveTo(cx + 3, cy - 4, cx + 7, cy - flap);
+        ctx.moveTo(cx - 9, cy - flap);
+        ctx.quadraticCurveTo(cx - 3.5, cy - 5, cx, cy);
+        ctx.quadraticCurveTo(cx + 3.5, cy - 5, cx + 9, cy - flap);
         ctx.stroke();
       }
     } else if (u.champ === "wenna") {
@@ -2521,57 +2648,92 @@ function drawHdUltsAir(
         ctx.fill();
       }
     } else if (u.champ === "ostra") {
-      // Ostra (Seawall): surging translucent curved cyan/white wave-crest bastion wall + spray droplets
-      const r = 74 * (0.55 + 0.45 * snapOut(hitU));
-      const g = ctx.createRadialGradient(px, py - 18, r * 0.45, px, py - 18, r);
-      g.addColorStop(0, "rgba(136, 200, 216, 0.02)");
-      g.addColorStop(0.75, "rgba(136, 200, 216, 0.30)");
-      g.addColorStop(1, "rgba(225, 248, 255, 0.62)");
-      ctx.fillStyle = g;
+      // Ostra (Seawall): TALL 3D foaming ocean tidal wave wall cresting upward + surging surf!
+      const r = 92 * (0.55 + 0.45 * snapOut(hitU));
+      ctx.globalCompositeOperation = "source-over";
+      const wg = ctx.createLinearGradient(px, py + 6, px, py - r * 0.95);
+      wg.addColorStop(0, "rgba(18, 72, 108, 0.72)");
+      wg.addColorStop(0.65, "rgba(72, 178, 218, 0.52)");
+      wg.addColorStop(1, "rgba(235, 252, 255, 0.85)");
+      ctx.fillStyle = wg;
       ctx.beginPath();
-      ctx.arc(px, py - 18, r, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.arc(px, py - 10, r, Math.PI * 1.06, Math.PI * 1.94);
+      ctx.quadraticCurveTo(px, py - 18, px - r * 0.98, py - 10);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = "#E4FAFF";
-      ctx.lineWidth = 2.8;
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "#F0FDFF";
+      ctx.lineWidth = 4.2;
       ctx.beginPath();
-      ctx.arc(px, py - 18, r, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.arc(px, py - 10, r, Math.PI * 1.08, Math.PI * 1.92);
       ctx.stroke();
-      // Rising sea spray droplets
-      ctx.fillStyle = "#D6F4FF";
-      for (let i = 0; i < 8; i++) {
-        const a = Math.PI + (i / 7) * Math.PI;
-        const sp = 8 + ((state.t * 38 + i * 9) % 24);
+      // Bursting white sea-foam curls & spray droplets
+      ctx.fillStyle = "#E8FAFF";
+      for (let i = 0; i < 12; i++) {
+        const a = Math.PI * 1.08 + (i / 11) * (Math.PI * 0.84);
+        const sp = 6 + ((state.t * 44 + i * 9) % 26);
         ctx.beginPath();
-        ctx.arc(px + Math.cos(a) * (r + sp * 0.2), py - 18 + Math.sin(a) * r - sp * 0.4, 2, 0, Math.PI * 2);
+        ctx.arc(px + Math.cos(a) * (r + sp * 0.25), py - 10 + Math.sin(a) * r - sp * 0.35, 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (u.champ === "garrow") {
-      // Garrow (Breach): towering zinc-iron & red-lead impact plume + flying basalt rock chunks
-      const h = 95 * Math.sin(clamp01(hitU * 1.4) * Math.PI);
+      // Garrow (Breach): COLOSSAL iron & red-lead ship anchor plunging vertically from the sky!
+      const drop = snapOut(clamp01(p * 2.2));
+      const ay = lerp(py - 210, py - 8, drop);
+      // Impact shock plume
+      const h = 110 * Math.sin(clamp01(hitU * 1.4) * Math.PI);
       if (h > 4) {
         const g = ctx.createLinearGradient(px, py, px, py - h);
-        g.addColorStop(0, "rgba(232, 122, 80, 0.65)");
+        g.addColorStop(0, "rgba(232, 122, 80, 0.68)");
         g.addColorStop(0.6, "rgba(154, 196, 216, 0.35)");
         g.addColorStop(1, "rgba(154, 196, 216, 0)");
         ctx.fillStyle = g;
-        ctx.fillRect(px - 28, py - h, 56, h);
+        ctx.fillRect(px - 32, py - h, 64, h);
       }
+      // Colossal forged ship anchor plunging straight down
+      ctx.save();
+      ctx.translate(px, ay);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = "#0B0E14";
+      ctx.lineWidth = 10;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, -68); ctx.lineTo(0, 0);
+      ctx.moveTo(-24, -46); ctx.lineTo(24, -46);
+      ctx.moveTo(-36, -18); ctx.quadraticCurveTo(0, 14, 36, -18);
+      ctx.stroke();
+      ctx.strokeStyle = "#9AC4D8";
+      ctx.lineWidth = 5.5;
+      ctx.stroke();
+      // Signature red-lead stripe on mid-shank
+      ctx.strokeStyle = "#E86040";
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -34); ctx.lineTo(0, -18);
+      ctx.stroke();
+      // Top anchor ring
+      ctx.strokeStyle = "#D4E4EE";
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, -76, 9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      // Flying basalt chunks
       ctx.globalCompositeOperation = "source-over";
       ctx.fillStyle = "#3A4250";
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2 + u.startedAt;
-        const d = 14 + snapOut(hitU) * 68;
-        const lift = Math.sin(hitU * Math.PI) * (34 + (i % 3) * 14);
-        ctx.fillRect(px + Math.cos(a) * d - 3, py - 10 - lift + Math.sin(a) * d * 0.45 - 3, 6, 5);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + u.startedAt;
+        const d = 14 + snapOut(hitU) * 76;
+        const lift = Math.sin(hitU * Math.PI) * (38 + (i % 3) * 16);
+        ctx.fillRect(px + Math.cos(a) * d - 3.5, py - 10 - lift + Math.sin(a) * d * 0.45 - 3, 7, 5.5);
       }
     } else if (u.champ === "tarq") {
-      // Tarq (Free Fall): taut vertical grappling rope descending from above + radial bolt burst
+      // Tarq (Free Fall): taut vertical grappling rope descending from top of arena + radial bolt burst
       ctx.globalCompositeOperation = "source-over";
       ctx.strokeStyle = "#D4A86A";
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.moveTo(px, py - 150);
+      ctx.moveTo(px, 0);
       ctx.lineTo(px, py - 10);
       ctx.stroke();
       ctx.globalCompositeOperation = "lighter";
@@ -2586,69 +2748,76 @@ function drawHdUltsAir(
         ctx.stroke();
       }
     } else if (u.champ === "corvan") {
-      // Corvan (Gallows Chain): 3 taut forged-iron chains with glowing molten-orange links snapping inward
-      for (let i = 0; i < 3; i++) {
-        const a = -Math.PI / 2 + (i - 1) * 0.72;
-        const sx = px + Math.cos(a) * 95;
-        const sy = py - 88 + Math.sin(a) * 32;
+      // Corvan (Gallows Chain): HEAVY vertical forged-iron chains dropping ALL THE WAY from top of screen (y=0)!
+      for (let i = -1; i <= 1; i++) {
+        const topX = px + i * 68;
         ctx.globalCompositeOperation = "source-over";
         ctx.strokeStyle = "#0B0E14";
-        ctx.lineWidth = 5.5;
-        ctx.setLineDash([6, 4]);
+        ctx.lineWidth = 7;
+        ctx.setLineDash([8, 4]);
         ctx.beginPath();
-        ctx.moveTo(sx, sy);
+        ctx.moveTo(topX, 0);
         ctx.lineTo(px, py - 18);
         ctx.stroke();
         ctx.globalCompositeOperation = "lighter";
-        ctx.strokeStyle = i === 1 ? "#FF7838" : "#CBD5E1";
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = i === 0 ? "#FF7838" : "#D4DEE8";
+        ctx.lineWidth = 3.2;
         ctx.stroke();
         ctx.setLineDash([]);
       }
     } else if (u.champ === "quill") {
-      // Quill (Thousand Folds): 10 crisp off-white geometric origami paper-knives slashing radially
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2 + state.t * 4.4;
-        const r = 24 + snapOut(hitU) * 76;
+      // Quill (Thousand Folds): BOLD black-ink calligraphy brush arcs + 16 razor origami paper-knives!
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = "rgba(8, 10, 16, 0.85)";
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.ellipse(px, py - 16, 86 * snapOut(hitU), 50 * snapOut(hitU), 0, state.t * 4, state.t * 4 + 2.8);
+      ctx.stroke();
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2 + state.t * 4.8;
+        const r = 20 + snapOut(hitU) * (58 + (i % 3) * 22);
         const sx = px + Math.cos(a) * r;
-        const sy = py - 20 + Math.sin(a) * r * 0.58;
+        const sy = py - 20 - (i % 3) * 10 + Math.sin(a) * r * 0.58;
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(a);
-        ctx.globalCompositeOperation = "source-over";
         ctx.fillStyle = "#F4F2EA";
         ctx.strokeStyle = "#0A0C12";
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(10, 0);
-        ctx.lineTo(-5, -4);
+        ctx.moveTo(11, 0);
+        ctx.lineTo(-5, -4.5);
         ctx.lineTo(-2, 0);
-        ctx.lineTo(-5, 4);
+        ctx.lineTo(-5, 4.5);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
         ctx.restore();
       }
     } else if (u.champ === "yarrow") {
-      // Yarrow (Harvest Moon): luminous golden-ivory crescent harvest moon rising above + drifting pollen
-      const cy = py - 62 - snapOut(hitU) * 14;
-      ctx.fillStyle = "#FFF0B8";
+      // Yarrow (Harvest Moon): HUGE glowing golden harvest crescent moon + soft vertical moonlight shaft!
+      const cy = py - 84 - snapOut(hitU) * 14;
+      const shaft = ctx.createLinearGradient(px, cy, px, py);
+      shaft.addColorStop(0, "rgba(255, 240, 178, 0.36)");
+      shaft.addColorStop(1, "rgba(255, 240, 178, 0)");
+      ctx.fillStyle = shaft;
+      ctx.fillRect(px - 28, cy, 56, py - cy);
+      ctx.fillStyle = "#FFF2BE";
       ctx.beginPath();
-      ctx.arc(px, cy, 18, 0, Math.PI * 2);
+      ctx.arc(px, cy, 26, 0, Math.PI * 2);
       ctx.fill();
-      // Carve crescent shadow
       ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = "rgba(18, 22, 32, 0.85)";
+      ctx.fillStyle = "rgba(18, 22, 32, 0.88)";
       ctx.beginPath();
-      ctx.arc(px + 7, cy - 3, 15, 0, Math.PI * 2);
+      ctx.arc(px + 10, cy - 4, 22, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalCompositeOperation = "lighter";
       ctx.fillStyle = "#F4E6A8";
-      for (let i = 0; i < 8; i++) {
-        const a = i * 0.8 + state.t * 1.4;
-        const rise = (state.t * 28 + i * 9) % 44;
+      for (let i = 0; i < 10; i++) {
+        const a = i * 0.65 + state.t * 1.4;
+        const rise = (state.t * 28 + i * 9) % 52;
         ctx.beginPath();
-        ctx.arc(px + Math.cos(a) * 32, py - 12 - rise, 2.0, 0, Math.PI * 2);
+        ctx.arc(px + Math.cos(a) * 38, py - 12 - rise, 2.2, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (u.champ === "teodric") {
@@ -2664,28 +2833,46 @@ function drawHdUltsAir(
       ctx.lineWidth = 2.2;
       ctx.stroke();
     } else if (u.champ === "tavi") {
-      // Tavi (Tide-Circle): swirling rising fine white salt-crystal mist + soft brine ward pillars
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + state.t * 1.3;
-        const sx = px + Math.cos(a) * 86;
-        const sy = py + Math.sin(a) * 54;
-        const ph = 36 + Math.sin(state.t * 6 + i) * 12;
-        const g = ctx.createLinearGradient(sx, sy, sx, sy - ph);
-        g.addColorStop(0, "rgba(240, 235, 224, 0.55)");
-        g.addColorStop(1, "rgba(232, 160, 180, 0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(sx - 4, sy - ph, 8, ph);
+      // Tavi (Tide-Circle): 4 tall crystalline chalk-white salt obelisks on the compass points + mineral mist!
+      const rise = snapOut(hitU);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const sx = px + Math.cos(a) * 92;
+        const sy = py + Math.sin(a) * 58;
+        const ph = 52 * rise;
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = "#F0EBE0";
+        ctx.strokeStyle = "#2A2E38";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(sx - 7, sy);
+        ctx.lineTo(sx - 4, sy - ph * 0.8);
+        ctx.lineTo(sx, sy - ph);
+        ctx.lineTo(sx + 4, sy - ph * 0.8);
+        ctx.lineTo(sx + 7, sy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = "#E8A0B4";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
       }
     } else if (u.champ === "ves") {
-      // Ves (Eye of the Gale): 6 sweeping translucent ice-cyan/white tempest wind ribbons spiraling upward
-      for (let i = 0; i < 6; i++) {
-        const spin = state.t * 6.5 + (i / 6) * Math.PI * 2;
-        const rise = ((state.t * 48 + i * 14) % 58);
-        const r = 34 + rise * 0.9;
-        ctx.strokeStyle = i % 2 === 0 ? "#E6F6FF" : "#96D4FF";
-        ctx.lineWidth = 3.2 * (1 - rise / 75);
+      // Ves (Eye of the Gale): TOWERING 3D swirling cyclone tornado funnel rising 135px above the arena!
+      const rise = snapOut(hitU);
+      const layers = 8;
+      for (let i = 0; i < layers; i++) {
+        const frac = i / (layers - 1); // 0=base -> 1=wide top funnel
+        const ly = py - 8 - frac * 128 * rise;
+        const rx = (22 + frac * 66) * (0.85 + 0.15 * Math.sin(state.t * 8 + i));
+        const ry = rx * 0.34;
+        const spin = state.t * (7.5 - frac * 2.5) + i * 0.9;
+        const swayX = Math.sin(state.t * 4.5 + frac * 3) * (6 * frac);
+        ctx.strokeStyle = i % 2 === 0 ? "#E6F8FF" : "#80CEFF";
+        ctx.lineWidth = (3.8 - frac * 1.2);
         ctx.beginPath();
-        ctx.ellipse(px, py - 10 - rise, r, r * 0.44, 0, spin, spin + 1.5);
+        ctx.ellipse(px + swayX, ly, rx, ry, 0, spin, spin + 3.6);
         ctx.stroke();
       }
     } else if (u.champ === "fenwick") {
