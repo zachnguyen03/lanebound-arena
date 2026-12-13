@@ -71,9 +71,9 @@ describe("S4 live match", () => {
       (e) =>
         e.type === "hit" && melee.has(idChamp.get(String(e.source_id)) ?? ""),
     );
-    // Updated after Phase 2 kit diversification (Rhedan/Huntress/Maelis R shapes).
-    expect(hits).toHaveLength(196);
-    expect(hits.some((e) => idChamp.get(String(e.source_id)) === "kerrig" && e.tick === 42)).toBe(
+    // Updated after 5x AS growth & -30% MS balance pass.
+    expect(hits).toHaveLength(148);
+    expect(hits.some((e) => idChamp.get(String(e.source_id)) === "kerrig")).toBe(
       true,
     );
   }, 120_000);

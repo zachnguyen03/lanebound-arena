@@ -97,7 +97,7 @@ function combatIdentity(slug) {
   const cc = Math.max(12, Math.min(98, Math.round(14 + ccRaw * 0.72)));
 
   // Mobility: move speed + dashes / streaks / swaps / ally MS
-  let mobRaw = (def.l1.ms - 3.1) * 95;
+  let mobRaw = (def.l1.ms - 2.15) * 135;
   for (const a of abs) {
     if (a?.shape === 'self_dash' || a?.shape === 'streak' || a?.dash_to_point || a?.dash_tiles) mobRaw += 32;
     if (a?.swap || a?.teleport_to_decoy || a?.phased) mobRaw += 24;
@@ -766,7 +766,7 @@ export function championsView(el, args) {
   const offenseTiles = st ? [
     { name: 'Attack (ATK)', val: `${st.atk}`, g: fmtG(st.growth.atk), pct: (st.atk / 125) * 100, col: '#f08c4a', rank: rankOf('atk', slug) },
     { name: 'Power (POW)', val: `${st.pow}`, g: fmtG(st.growth.pow), pct: (st.pow / 125) * 100, col: '#c084fc', rank: rankOf('pow', slug) },
-    { name: 'Attack Speed', val: `${st.as}/s`, g: fmtG(st.growth.as), pct: (st.as / 1.15) * 100, col: '#fbbf24', rank: rankOf('as', slug) },
+    { name: 'Attack Speed', val: `${st.as}/s`, g: fmtG(st.growth.as), pct: (st.as / 1.65) * 100, col: '#fbbf24', rank: rankOf('as', slug) },
     { name: 'Crit Chance', val: `${st.crit}%`, g: st.growth.crit > 0 ? `+${Math.round(st.growth.crit * 100)}%/L` : 'fixed', pct: (st.crit / 25) * 100, col: '#f87171', rank: rankOf('crit', slug) },
   ] : [];
 
@@ -774,7 +774,7 @@ export function championsView(el, args) {
     { name: 'Health', val: st.hp.toLocaleString(), g: `+${Math.round(st.growth.hp)}/L · ${st.regen}/s`, pct: (st.hp / 1850) * 100, col: '#3fb950', rank: rankOf('hp', slug) },
     { name: 'Resists (P / M)', val: `${st.pres} / ${st.mres}`, g: `+${st.growth.pres.toFixed(1)}/L`, pct: ((st.pres + st.mres) / 145) * 100, col: '#60a5fa', rank: rankOf('avgRes', slug) },
     { name: 'Attack Range', val: `${st.range}t`, g: isMelee ? 'melee' : 'ranged', pct: (st.range / 7.5) * 100, col: '#94a3b8', rank: rankOf('range', slug) },
-    { name: 'Move Speed', val: `${st.ms}`, g: 'tiles/s', pct: ((st.ms - 2.6) / 1.2) * 100, col: '#38bdf8', rank: rankOf('ms', slug) },
+    { name: 'Move Speed', val: `${st.ms}`, g: 'tiles/s', pct: ((st.ms - 1.9) / 0.85) * 100, col: '#38bdf8', rank: rankOf('ms', slug) },
   ] : [];
 
   // Patch & adjustment history for this champion from W.patches

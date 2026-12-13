@@ -12,12 +12,12 @@ export type Category = "lock" | "bind" | "handicap";
 
 /** §6.2 class growth table (L370-377): per-level growth, exact fractions (Mid pack / 6). */
 export const CLASS_GROWTH: Record<string, { hp: number; atk: number; pow: number; pres: number; mres: number; as_: number; crit: number; regen: number }> = {
-  Marksman: { hp: 200 / 6, atk: 28 / 6, pow: 4 / 6, pres: 10 / 6, mres: 8 / 6, as_: 0.12 / 6, crit: 0.06 / 6, regen: 0.12 },
-  Mage: { hp: 180 / 6, atk: 6 / 6, pow: 30 / 6, pres: 8 / 6, mres: 10 / 6, as_: 0.06 / 6, crit: 0, regen: 0.1 },
-  Assassin: { hp: 180 / 6, atk: 26 / 6, pow: 12 / 6, pres: 8 / 6, mres: 8 / 6, as_: 0.14 / 6, crit: 0.05 / 6, regen: 0.12 },
-  Fighter: { hp: 260 / 6, atk: 22 / 6, pow: 4 / 6, pres: 16 / 6, mres: 12 / 6, as_: 0.08 / 6, crit: 0.03 / 6, regen: 0.18 },
-  Tank: { hp: 420 / 6, atk: 10 / 6, pow: 6 / 6, pres: 22 / 6, mres: 20 / 6, as_: 0.04 / 6, crit: 0, regen: 0.25 },
-  Enchanter: { hp: 180 / 6, atk: 6 / 6, pow: 22 / 6, pres: 8 / 6, mres: 10 / 6, as_: 0.05 / 6, crit: 0, regen: 0.1 },
+  Marksman: { hp: 200 / 6, atk: 28 / 6, pow: 4 / 6, pres: 10 / 6, mres: 8 / 6, as_: 0.6 / 6, crit: 0.06 / 6, regen: 0.12 },
+  Mage: { hp: 180 / 6, atk: 6 / 6, pow: 30 / 6, pres: 8 / 6, mres: 10 / 6, as_: 0.3 / 6, crit: 0, regen: 0.1 },
+  Assassin: { hp: 180 / 6, atk: 26 / 6, pow: 12 / 6, pres: 8 / 6, mres: 8 / 6, as_: 0.7 / 6, crit: 0.05 / 6, regen: 0.12 },
+  Fighter: { hp: 260 / 6, atk: 22 / 6, pow: 4 / 6, pres: 16 / 6, mres: 12 / 6, as_: 0.4 / 6, crit: 0.03 / 6, regen: 0.18 },
+  Tank: { hp: 420 / 6, atk: 10 / 6, pow: 6 / 6, pres: 22 / 6, mres: 20 / 6, as_: 0.2 / 6, crit: 0, regen: 0.25 },
+  Enchanter: { hp: 180 / 6, atk: 6 / 6, pow: 22 / 6, pres: 8 / 6, mres: 10 / 6, as_: 0.25 / 6, crit: 0, regen: 0.1 },
 };
 
 export const CHAMPS = ["huntress", "maelis", "isra", "sedge", "torun", "tolle", "helvar", "calder", "kerrig", "mirren", "rhedan", "brannoch", "ysol", "saelo"] as const;
