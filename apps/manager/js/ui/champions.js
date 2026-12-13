@@ -225,7 +225,7 @@ function abilityDesc(slug, slot, ab, st, L) {
   } else if (ab.shape === 'streak') {
     s1 = `${cName} lunges ${ab.dash_tiles ?? ab.range} tiles straight onto an enemy target, striking them for ${dmg} ${sch} damage on impact.`;
   } else if (ab.shape === 'self_dash') {
-    s1 = `${cName} dashes ${ab.dash_tiles ?? 2} tiles to reposition rapidly${ab.shield ? ' while generating a protective shield' : ''}${dmg ? ` and dealing ${dmg} ${sch} damage` : ''}.`;
+    s1 = `${cName} dashes ${ab.dash_tiles ?? 2} tiles to reposition rapidly${ab.shield ? ' while generating a protective shield' : ''}${ab.as_buff ? `, gaining +${Math.round(ab.as_buff.pct * 100)}% Attack Speed for ${ab.as_buff.duration_s}s` : ''}${dmg ? ` and dealing ${dmg} ${sch} damage` : ''}.`;
   } else if (ab.shape === 'circle_point' || ab.shape === 'circle_target') {
     s1 = `${cName} calls down a ${ab.radius ?? 2.4}-tile zone up to ${ab.range} tiles away${ab.land_delay_s ? ` (lands after ${ab.land_delay_s}s)` : ''}${dmg ? `, dealing ${dmg} ${sch} damage to all enemies inside` : ''}.`;
   } else if (ab.shape === 'circle_self') {

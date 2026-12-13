@@ -364,7 +364,8 @@ export const KITS: Record<string, ChampKit> = {
       CD_s: 11,
       cast_s: 0.15,
       shield: { base: 80, pow: 0.4, duration_s: 2.5 },
-      special: ["on cast: shield 80 + 40% POW for 2.5 s (skill-scaled) on self", "no CC"],
+      as_buff: { pct: 0.5, duration_s: 5 },
+      special: ["on cast: shield 80 + 40% POW for 2.5 s (skill-scaled) on self", "+50% Attack Speed for 5 s after dash", "no CC"],
     },
     R: {
       name: "Duskburst",
@@ -414,6 +415,8 @@ export const KITS: Record<string, ChampKit> = {
       damage: "none",
       CD_s: 12,
       cast_s: 0.15,
+      as_buff: { pct: 0.5, duration_s: 5 },
+      special: ["+50% Attack Speed for 5 s after dash"],
     },
     R: {
       name: "Starfall Mortar",
