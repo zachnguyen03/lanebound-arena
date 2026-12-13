@@ -1066,49 +1066,11 @@ function drawUnitHd(
   );
   ctx.stroke();
 
-  // 2b. On-sprite Ultimate Ready indicator (level >= 5 & R off cooldown):
-  // pulsing golden outer halo arcs + soft rising gold motes
+  // Track Ultimate Ready state (level >= 5 & R off cooldown) for golden silhouette glow + HP gem
   const ultReady =
     unit.alive &&
     unit.level >= 5 &&
     (unit.rReadyAt == null || state.t >= unit.rReadyAt);
-  if (ultReady) {
-    const pulse = 0.55 + 0.45 * Math.sin(state.t * 4.2 + phase);
-    const spin = state.t * 1.35 + phase;
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    // Subtle golden outer ring glow
-    const ug = ctx.createRadialGradient(px, py + 1, 14, px, py + 1, 27);
-    ug.addColorStop(0, "rgba(245, 196, 81, 0)");
-    ug.addColorStop(0.65, `rgba(245, 196, 81, ${(0.22 + 0.14 * pulse).toFixed(3)})`);
-    ug.addColorStop(1, "rgba(245, 196, 81, 0)");
-    ctx.fillStyle = ug;
-    ctx.beginPath();
-    ctx.ellipse(px, py + 1, 27, 12.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Two rotating golden crest arcs around feet
-    ctx.strokeStyle = `rgba(255, 224, 122, ${(0.62 + 0.3 * pulse).toFixed(3)})`;
-    ctx.lineWidth = 2.0;
-    for (let k = 0; k < 2; k++) {
-      const a0 = spin + k * Math.PI;
-      ctx.beginPath();
-      ctx.ellipse(px, py + 1, 22.5, 10.2, 0, a0, a0 + 1.15);
-      ctx.stroke();
-    }
-    // 3 soft rising gold motes drifting around the champion
-    ctx.fillStyle = "#FFE89E";
-    for (let m = 0; m < 3; m++) {
-      const cyc = (state.t * 0.75 + m * 0.33 + phase * 0.1) % 1;
-      const ma = spin * 0.8 + m * 2.1;
-      const mx = px + Math.cos(ma) * 16;
-      const my = py - 4 - cyc * 38;
-      ctx.globalAlpha = Math.sin(cyc * Math.PI) * 0.85;
-      ctx.beginPath();
-      ctx.arc(mx, my, 1.7, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
 
   // Expanding casting rune circle when casting (synced strictly to unit.castDur)
   if (unit.alive && anim === "cast") {
@@ -1210,6 +1172,29 @@ function drawUnitHd(
         drawMiniAt(ghost, px + offX - dir * 8.5, py + offY, smearAlpha * 0.48, effRot * 0.7, scaleX * 1.04, scaleY, effSkew * 1.2);
         ctx.restore();
       }
+    }
+    // Ultimate Ready golden aura & silhouette rim glow (zero floor clutter, instant read!)
+    if (ultReady) {
+      const pulse = 0.55 + 0.45 * Math.sin(state.t * 4.0 + phase);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const aura = ctx.createRadialGradient(px + offX, py + offY - 26, 4, px + offX, py + offY - 26, 32);
+      aura.addColorStop(0, `rgba(255, 228, 128, ${(0.28 + 0.16 * pulse).toFixed(3)})`);
+      aura.addColorStop(0.55, `rgba(245, 196, 81, ${(0.16 + 0.10 * pulse).toFixed(3)})`);
+      aura.addColorStop(1, "rgba(245, 196, 81, 0)");
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(px + offX, py + offY - 26, 32, 0, Math.PI * 2);
+      ctx.fill();
+      const goldSil = getTintedSilhouette(mini, "#F5C451");
+      if (goldSil) {
+        const ga = 0.34 + 0.24 * pulse;
+        drawMiniAt(goldSil, px + offX, py + offY - 1, ga, effRot, scaleX * 1.08, scaleY * 1.07);
+        drawMiniAt(goldSil, px + offX - 2.0, py + offY - 1.5, ga * 0.72, effRot, scaleX * 1.02, scaleY * 1.02);
+        drawMiniAt(goldSil, px + offX + 2.0, py + offY - 1.5, ga * 0.72, effRot, scaleX * 1.02, scaleY * 1.02);
+        drawMiniAt(goldSil, px + offX, py + offY - 2.6, ga * 0.65, effRot, scaleX * 1.02, scaleY * 1.02);
+      }
+      ctx.restore();
     }
     // Crisp dark ground-separation back-outline + team-colored Fresnel Rim Light
     const darkBack = getTintedSilhouette(mini, "#07090F");
