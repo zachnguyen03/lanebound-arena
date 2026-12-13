@@ -193,6 +193,76 @@ function shapeLabel(ab) {
   }
 }
 
+function abilityDesc(slug, slot, ab, st, L) {
+  if (!ab) return '';
+  const cName = CHAMPS[slug]?.name ?? slug;
+  const sc = skillScale(L);
+  const dmg = ab.damage && ab.damage !== 'none'
+    ? Math.round(((ab.damage.base ?? 0) + (ab.damage.atk ?? 0) * st.atk + (ab.damage.pow ?? 0) * st.pow) * sc)
+    : 0;
+  const sch = ab.school === 'magic' ? 'magic' : 'physical';
+
+  // Sentence 1: Delivery & core action
+  let s1 = '';
+  if (ab.chain) {
+    s1 = `${cName} hurls a bouncing strike at an enemy within ${ab.range} tiles for ${dmg} ${sch} damage, chaining up to ${ab.chain.bounces} additional nearby enemies within ${ab.chain.range} tiles for ${Math.round((ab.chain.damage_pct ?? 0.85) * 100)}% damage.`;
+  } else if (ab.wall_segment) {
+    s1 = `${cName} raises a ${ab.wall_segment.length}-tile impassable barrier at the target location (up to ${ab.range} tiles away) lasting ${ab.wall_segment.duration_s}s to zone enemies and split teamfights.`;
+  } else if (ab.swap) {
+    s1 = `${cName} locks onto a target within ${ab.range} tiles and swaps positions with them${dmg ? `, dealing ${dmg} ${sch} damage` : ''}, instantly displacing key carries or frontliners.`;
+  } else if (ab.decoy) {
+    s1 = `${cName} plants a taunting decoy (${ab.decoy.hp} HP, ${ab.decoy.duration_s}s duration) that forces nearby enemies within ${ab.decoy.taunt_r} tiles to attack it for ${ab.decoy.taunt_s}s.`;
+  } else if (ab.harvest_moon) {
+    s1 = `${cName} enters a ${ab.harvest_moon.duration_s}s hyper-carry stance, gaining +${Math.round(ab.harvest_moon.as_pct * 100)}% Attack Speed and splashing bonus damage in a ${ab.harvest_moon.splash_r}-tile radius around every hit.`;
+  } else if (ab.dash_to_point) {
+    s1 = `${cName} charges up to ${ab.range} tiles to the aimed point${ab.knock_aside ? ', knocking enemies aside along the path' : ''}${dmg ? ` and slamming down for ${dmg} ${sch} damage` : ''}.`;
+  } else if (ab.channel_s) {
+    s1 = `${cName} channels for ${ab.channel_s}s, unleashing ${ab.channel_volleys ?? 'continuous'} sweeping ${ab.angle_deg ?? 60}° volleys up to ${ab.range} tiles away for ${dmg} ${sch} damage per volley.`;
+  } else if (ab.shape === 'line') {
+    s1 = `${cName} fires a ${ab.pierce === 'all' ? 'piercing ' : ''}${ab.length ?? ab.range}-tile linear skillshot (${ab.width ?? 0.6}t wide) dealing ${dmg} ${sch} damage${ab.pierce === 'all' ? ' to every enemy in its path' : ' to the first enemy struck'}.`;
+  } else if (ab.shape === 'cone' || ab.shape === 'cone_target') {
+    s1 = `${cName} unleashes a sweeping ${ab.angle_deg ?? 60}° cone up to ${ab.range} tiles forward, hitting all enemies inside for ${dmg} ${sch} damage.`;
+  } else if (ab.shape === 'streak') {
+    s1 = `${cName} lunges ${ab.dash_tiles ?? ab.range} tiles straight onto an enemy target, striking them for ${dmg} ${sch} damage on impact.`;
+  } else if (ab.shape === 'self_dash') {
+    s1 = `${cName} dashes ${ab.dash_tiles ?? 2} tiles to reposition rapidly${ab.shield ? ' while generating a protective shield' : ''}${dmg ? ` and dealing ${dmg} ${sch} damage` : ''}.`;
+  } else if (ab.shape === 'circle_point' || ab.shape === 'circle_target') {
+    s1 = `${cName} calls down a ${ab.radius ?? 2.4}-tile zone up to ${ab.range} tiles away${ab.land_delay_s ? ` (lands after ${ab.land_delay_s}s)` : ''}${dmg ? `, dealing ${dmg} ${sch} damage to all enemies inside` : ''}.`;
+  } else if (ab.shape === 'circle_self') {
+    s1 = `${cName} erupts in a ${ab.radius ?? 2.6}-tile radius around themselves${ab.pulse_count ? ` (${ab.pulse_count} pulses)` : ''}${dmg ? `, dealing ${dmg} ${sch} damage to surrounding foes` : ''}.`;
+  } else if (ab.shape === 'circle_ally' || ab.shape === 'ally_target') {
+    s1 = `${cName} targets an ally within ${ab.range} tiles${ab.radius ? ` (and allies within ${ab.radius}t)` : ''}${ab.heal ? ' to restore health' : ''}${ab.shield ? `${ab.heal ? ' and ' : ' to '}grant a protective shield` : ''}${ab.dispel ? ' while cleansing debuffs' : ''}.`;
+  } else if (ab.shape === 'target') {
+    s1 = `${cName} locks directly onto an enemy within ${ab.range} tiles${dmg ? `, dealing ${dmg} ${sch} damage` : ''}.`;
+  } else {
+    s1 = `${cName} activates ${ab.name} to empower their combat presence${ab.as_buff ? ` (+${Math.round(ab.as_buff.pct * 100)}% AS for ${ab.as_buff.duration_s}s)` : ''}${ab.self_dr ? ` (${Math.round(ab.self_dr.pct * 100)}% damage reduction)` : ''}.`;
+  }
+
+  // Sentence 2: Secondary CC / utility / scaling effects
+  const extras = [];
+  if (ab.cc?.length) {
+    extras.push(`Applies ${ab.cc.map(x => `${x.kind} (${x.duration_s}s)`).join(' + ')}`);
+  }
+  if (ab.slow) extras.push(`slows targets by ${Math.round(ab.slow.pct * 100)}% for ${ab.slow.duration_s}s`);
+  if (ab.knockback) extras.push(`knocks targets back ${ab.knockback} tiles`);
+  if (ab.pull) extras.push(`pulls targets inward ${ab.pull} tiles`);
+  if (ab.finisher) extras.push(`deals up to +${Math.round(ab.finisher * 100)}% bonus finisher damage based on missing HP`);
+  if (ab.mark_bonus) extras.push(`consumes marks for +${Math.round((ab.mark_bonus - 1) * 100)}% bonus damage`);
+  if (ab.ricochet) extras.push(`ricochets to a nearby foe within ${ab.ricochet.range}t for ${Math.round(ab.ricochet.damage_pct * 100)}% damage`);
+  if (ab.pair_chain) extras.push(`tethers two nearby enemies for ${ab.pair_chain.duration_s}s, mirroring ${Math.round(ab.pair_chain.mirror_pct * 100)}% damage`);
+  if (ab.cage_leash) extras.push(`cages enemies inside a ${ab.cage_leash.radius}t ring for ${ab.cage_leash.duration_s}s`);
+  if (ab.motor_drift) extras.push(`drags enemies toward the vortex center for ${ab.motor_drift.duration_s}s`);
+  if (ab.push_out_r) extras.push(`pushes enemies outward to ${ab.push_out_r}t and reduces outside damage by ${Math.round((ab.outside_circle_dr?.pct ?? 0) * 100)}%`);
+  if (ab.phased) extras.push(`phases out for ${ab.phased.duration_s}s while slashing multiple times`);
+  if (ab.spellward_s) extras.push(`grants Spellward for ${ab.spellward_s}s`);
+  if (ab.ally_dr) extras.push(`grants allies ${Math.round(ab.ally_dr.pct * 100)}% damage reduction for ${ab.ally_dr.duration_s}s`);
+  if (ab.ally_ms_buff) extras.push(`boosts nearby ally move speed by +${Math.round(ab.ally_ms_buff.pct * 100)}%`);
+  if (ab.cd_refund) extras.push(`refunds ${ab.cd_refund.seconds}s cooldown on ${ab.cd_refund.skill} on hit`);
+
+  const s2 = extras.length ? ` ${extras[0][0].toUpperCase()}${extras[0].slice(1)}${extras.length > 1 ? `, and ${extras.slice(1).join(', ')}` : ''}.` : '';
+  return s1 + s2;
+}
+
 function passiveDesc(p) {
   if (!p || p.name === 'none') return 'This champion relies on pure kit execution with no separate passive.';
   const parts = [];
@@ -785,10 +855,26 @@ export function championsView(el, args) {
         </div>
       </div>
       <div class="cs-pills">${pills}</div>
+      <p class="cs-ab-desc">${esc(abilityDesc(slug, ui.slot, ab, st, ui.level))}</p>
       ${formulas ? `<div class="cs-formulas">${formulas}</div>` : ''}
       ${notes.length ? `<ul class="cs-notes">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     </div>`;
   };
+
+  const kitStrip = `<div class="cs-kit-strip">
+    <div class="cs-ssec-h" style="margin-bottom:5px"><span>Full Kit Overview</span><span>Click to preview</span></div>
+    <div class="cs-kit-grid">
+      ${[
+        ['P', kit?.passive?.name === 'none' ? 'No Passive' : (kit?.passive?.name ?? 'Passive'), 'Innate'],
+        ['Q', kit?.Q?.name ?? 'Q', `${shapeLabel(kit?.Q)} · ${kit?.Q?.CD_s}s`],
+        ['W', kit?.W?.name ?? 'W', `${shapeLabel(kit?.W)} · ${kit?.W?.CD_s}s`],
+        ['R', kit?.R?.name ?? 'R', `${shapeLabel(kit?.R)} · ${kit?.R?.CD_s}s`],
+      ].map(([k, nm, sub]) => `<button type="button" class="cs-kit-chip ${ui.slot === k ? 'on' : ''} ${k === 'R' ? 'ult' : ''}" data-slot="${k}">
+        <span class="cs-kkey">${k}</span>
+        <span class="cs-ktxt"><b>${esc(nm)}</b><span class="dim">${esc(sub)}</span></span>
+      </button>`).join('')}
+    </div>
+  </div>`;
 
   el.innerHTML = `<div class="pad cs-wrap">
     <aside class="card cs-roster">
@@ -868,6 +954,7 @@ export function championsView(el, args) {
             <button type="button" class="btn btn-ghost btn-xs cs-replay" id="cs-replay" title="Replay ability animation">↻ Replay</button>
           </div>
           ${renderAbilityDetails()}
+          ${kitStrip}
         </div>
 
         <div class="card cs-stats">
@@ -955,7 +1042,7 @@ export function championsView(el, args) {
     championsView(el, [ui.champ]);
   });
 
-  on(el, '.cs-ab-tab', 'click', btn => {
+  on(el, '.cs-ab-tab, .cs-kit-chip', 'click', btn => {
     ui.slot = btn.dataset.slot;
     championsView(el, [ui.champ]);
   });
