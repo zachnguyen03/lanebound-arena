@@ -119,15 +119,15 @@ export const CARDS = {
     trigger: { on: 'score_pressure', x: 8, y: 5 }, effects: [{ stat: 'respawn_add', v: 4, ...T('enemy', 45) }, { stat: 'taken', v: -0.20, ...T('team', 45) }] },
   'highest-rung': { name: 'Highest Rung', cost: 2, tags: ['scale', 'fight'], art: 'crosshair', sky: 'forest',
     trigger: { on: 'highest_level', t: 90 }, effects: [{ stat: 'dmg', v: 0.40, ...T('owner', 45) }, { stat: 'dmg', v: 0.06, ...T('team', 45) }] },
-  // Signature cards: won with an award (grantSignature), one per player, the newest replaces the old (packages/career C-R-6).
-  'pillar-of-the-split': { name: 'Pillar of the Split', cost: 3, signature: true, award: 'Split MVP', tags: ['fight'], art: 'holder', sky: 'forest',
-    trigger: { on: 'fight', t: 90 }, effects: [{ stat: 'dmg', v: 0.4, ...T('owner', 45) }, { stat: 'taken', v: -0.15, ...T('owner', 45) }, { stat: 'dmg', v: 0.05, ...T('team', 45) }] },
-  'finals-poise': { name: 'Finals Poise', cost: 3, signature: true, award: 'Finals MVP', tags: ['comeback'], art: 'shield', sky: 'ember',
-    trigger: { on: 'first_capture', enemy: true }, effects: [{ stat: 'dmg', v: 0.16, ...T('team', 45) }] },
-  'crown-of-the-split': { name: 'Crown of the Split', cost: 3, signature: true, award: 'Split or Vernal title', tags: ['objective'], art: 'ward', sky: 'teal',
-    trigger: { on: 'first_capture' }, effects: [{ stat: 'dmg', v: 0.12, ...T('team', 45) }, { stat: 'contest', ...T('team', 45) }] },
-  'convergence-crown': { name: 'Convergence Crown', cost: 3, signature: true, award: 'Convergence title', tags: ['fight'], art: 'crosshair', sky: 'dusk',
-    trigger: { on: 'close', t: 120, x: 2 }, effects: [{ stat: 'dmg', v: 0.1, ...T('team', 45) }, { stat: 'respawn', v: 0.3, ...T('enemy', 45) }] },
+  // Signature cards: won with an award (grantSignature), Lv 1 -> 2 -> 3 (1.0x / 1.3x / 1.6x).
+  'pillar-of-the-split': { name: 'Pillar of the Split', cost: 3, signature: true, award: 'Split MVP', tags: ['fight', 'scale'], art: 'holder', sky: 'forest',
+    trigger: { on: 'time', t: 45 }, effects: [{ stat: 'ascended_mvp', v: 0.3, target: 'owner' }] },
+  'finals-poise': { name: 'Finals Poise', cost: 3, signature: true, award: 'Finals MVP', tags: ['comeback', 'fight'], art: 'shield', sky: 'ember', repeat: true,
+    trigger: { on: 'clutch_window', x: 3, t: 135 }, effects: [{ stat: 'time_freeze', v: 1.5, target: 'enemy', dur: 10 }] },
+  'crown-of-the-split': { name: 'Crown of the Split', cost: 3, signature: true, award: 'Split or Vernal title', tags: ['objective', 'fight'], art: 'ward', sky: 'teal', repeat: true,
+    trigger: { on: 'time_multi', times: [60, 135] }, effects: [{ stat: 'royal_sanctuary', v: 0.05, ...T('team', 25) }] },
+  'convergence-crown': { name: 'Convergence Crown', cost: 3, signature: true, award: 'Convergence title', tags: ['fight', 'scale'], art: 'crosshair', sky: 'dusk',
+    trigger: { on: 'time', t: 90 }, effects: [{ stat: 'convergence_judgment', v: 0.18, target: 'owner' }] },
 
   // Wild Cards 2.0 — Rule-Breaking Combat, Raid-Boss Snowball & Chaos Arena cards
   'echo-chamber': { name: 'Echo Chamber', cost: 3, roles: ['Mid', 'Carry', 'Support'], tags: ['fight', 'scale'], art: 'crosshair', sky: 'dusk',
@@ -268,7 +268,7 @@ export function bestLoadout(pool, used = [], plan, style) {
 // [fire rate, win-chance gain at Common, at Epic]: one slope per card fitted from both rarities (Epic = 1.6 x Common),
 // clamped to 0.5-2.5 points, since single measurements are +-4 points. Rare is interpolated. Award Signatures: measured as is (1600 games, +-2.5).
 export const CARD_STATS = {
-  "island-lord": [0.6, 0.009, 0.015], "clear-speed": [0.5, 0.02, 0.032], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "second-wind": [0.62, 0.016, 0.026], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "dead-heat": [0.43, 0.019, 0.031], "closing-argument": [0.49, 0.019, 0.03], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028],   "giant-slayer": [0.82, 0.024, 0.038], "pillar-of-the-split": [1.0, 0.125, 0.125], "finals-poise": [0.5, 0.04, 0.04], "crown-of-the-split": [0.5, 0.015, 0.015], "convergence-crown": [0.27, 0.06, 0.06],
+  "island-lord": [0.6, 0.009, 0.015], "clear-speed": [0.5, 0.02, 0.032], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "second-wind": [0.62, 0.016, 0.026], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "dead-heat": [0.43, 0.019, 0.031], "closing-argument": [0.49, 0.019, 0.03], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028],   "giant-slayer": [0.82, 0.024, 0.038], "pillar-of-the-split": [1.0, 0.085, 0.085], "finals-poise": [0.85, 0.075, 0.075], "crown-of-the-split": [1.0, 0.065, 0.065], "convergence-crown": [1.0, 0.11, 0.11],
   // Gamble cards (2026-12-02, card-fit.mjs, 1600 games each, Common; rewards are fixed so Epic = Common). Measured as is, not clamped.
   "untouchable": [0.01, 0.003, 0.003], "bounty-on-your-head": [0.04, -0.046, -0.046], "kingslayer": [0.05, 0.004, 0.004], "lone-wolf": [0.18, 0.043, 0.043],
   "gatekeeper": [0.34, 0.055, 0.055], "clean-sweep": [0.74, 0.067, 0.067], "duelists-wager": [0.07, 0.004, 0.004], "glass-cannon": [0.2, -0.102, -0.102],
@@ -382,6 +382,8 @@ function whenBase(t) {
     case 'claim_deny': return 'We [[deny]] an enemy [[claim window]]';
     case 'team_score': return `Our team reaches ${t.n} points`;
     case 'enemy_card_fire': return 'The enemy triggers their first card';
+    case 'clutch_window': return `We trail by ${t.x ?? 3}+ points or reach ${clock(t.t ?? 135)} in a close game (60 s CD)`;
+    case 'time_multi': return `At ${(t.times ?? [60, 135]).map(clock).join(' & ')}`;
   }
   return '';
 }
@@ -424,6 +426,10 @@ function effText(e) {
     case 'bounty_theft': return `steals 50% of the marked enemy's snowball stacks + +2 points on shutdown`;
     case 'lockdown': return `shuts down an enemy side objective for ${e.dur ?? 45} s`;
     case 'mirror_heist': return `steals a copy of the enemy's triggered card at +30% strength`;
+    case 'ascended_mvp': return `ascends (+${Math.round(e.v * 100)}% dmg, +${Math.round(e.v * 67)}% lifesteal); whenever an ally dies, gains a ${Math.round(e.v * 83)}% max-HP shield, resets Q & W, and +30% MS for 5 s`;
+    case 'time_freeze': return `frozen in Time-Stop stasis for ${e.v} s while our team gains +${Math.round((e.v / 1.5) * 35)}% MS & +${Math.round((e.v / 1.5) * 30)}% dmg`;
+    case 'royal_sanctuary': return `hijacks Center Pit immediately, gains 2x capture + capture-through-contest, and turns Center Pit into a Royal Sanctuary (heals allies ${Math.round(e.v * 100)}%/s, burns enemies ${Math.round(e.v * 80)}%/s)`;
+    case 'convergence_judgment': return `calls Orbital Lightning on all 5 enemies (${Math.round(e.v * 100)}% max HP dmg + 1 s Stun), gains permanent Double-Cast Ult (Echo), and adds +${Math.round((e.v / 0.18) * 60) / 10} s to enemy respawns on kill`;
   }
   return '';
 }

@@ -55,10 +55,12 @@ export interface UnitView {
   attackAimY?: number;
   /** Sim t when Ultimate (R) comes off cooldown; undefined = ready once level >= 5. */
   rReadyAt?: number;
-  /** Wild Cards 2.0 live visual states. */
+  /** Wild Cards 2.0 & Signature 2.0 live visual states. */
   snowballStacks?: number;
   undyingUntil?: number;
   monarch?: boolean;
+  ascendedMvp?: boolean;
+  convergenceCrown?: boolean;
   /** View-only lookahead: exact sim t of an imminent projectile_spawn or melee hit (<= 0.16s away). */
   upcomingAttackAt?: number | null;
   castAimX?: number;
@@ -378,6 +380,10 @@ export interface MatchViewState {
   streaks: Record<string, number>;
   /** Last kill time per killer (multi-kill read). */
   lastKillT: Record<string, number>;
+  /** Signature 2.0 arena-wide visual effects. */
+  timeFreezeUntil?: number;
+  sanctuary?: { team: Team; until: number } | null;
+  lightningBolts?: Array<{ id: string; x: number; y: number; startedAt: number; endsAt: number }>;
 }
 
 export type Speed = 0.5 | 1 | 2 | 4 | 8;

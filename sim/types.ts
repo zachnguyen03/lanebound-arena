@@ -335,6 +335,10 @@ export interface UnitState {
     soulstealer?: number;
     /** Wild Cards 2.0: Bounty Theft (steal 50% stacks + 2 points on marked enemy kill). */
     bounty_theft?: boolean;
+    /** Signature: Pillar of the Split — Ascended MVP (shield fraction on ally death + Q/W reset + MS). */
+    ascended_mvp?: number;
+    /** Signature: Convergence Crown — extra enemy respawn seconds on kill by holder. */
+    convergence_crown?: number;
   };
   /** Wild Cards 2.0 runtime per-unit timers & infinite snowball stacks. */
   undying_until?: number;
@@ -631,8 +635,10 @@ export interface MatchState {
   rng_counters?: Record<string, number>;
   /** exp/cards runtime (only when MatchConfig.cards is set). */
   cards?: import("./cards.js").CardRuntime;
-  /** Active objective points (exposed for Lockdown Protocol card). */
+  /** Active objective points (exposed for Lockdown Protocol / Royal Sanctuary cards). */
   obj_points?: import("./objectives.js").ObjPoint[];
+  /** Signature: Crown of the Split — active Royal Sanctuary over Center Pit. */
+  sanctuary?: { team: Team; until: number; heal_pct: number; burn_pct: number } | null;
   /** exp/milestones runtime (only when MatchConfig.milestones is set). */
   milestones?: import("./milestones.js").MilestoneRuntime;
   /** exp/strategy runtime (only when MatchConfig.strategy is set). */

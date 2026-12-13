@@ -775,6 +775,29 @@ function applyEvent(
         u.undyingUntil = ev.t + dur;
       } else if (u && cid === "crown-the-monarch") {
         u.monarch = true;
+      } else if (u && cid === "pillar-of-the-split") {
+        u.ascendedMvp = true;
+      } else if (cid === "finals-poise") {
+        const fd = typeof ev.freeze_dur === "number" ? ev.freeze_dur : 1.5;
+        state.timeFreezeUntil = ev.t + fd;
+      } else if (cid === "crown-of-the-split") {
+        const dur = typeof ev.dur === "number" ? ev.dur : 25;
+        state.sanctuary = { team: ev.team === "blue" ? "blue" : "red", until: ev.t + dur };
+      } else if (cid === "convergence-crown") {
+        if (u) u.convergenceCrown = true;
+        const targets = Array.isArray(ev.targets) ? (ev.targets as Array<{ id: string; x: number; y: number }>) : [];
+        if (targets.length) {
+          state.lightningBolts = (state.lightningBolts ?? []).filter((b) => b.endsAt > ev.t);
+          for (const tgt of targets) {
+            state.lightningBolts.push({
+              id: `bolt:${ev.seq}:${tgt.id}`,
+              x: tgt.x,
+              y: tgt.y,
+              startedAt: ev.t,
+              endsAt: ev.t + 0.85,
+            });
+          }
+        }
       } else if (cid === "martyrs-detonation" && typeof ev.x === "number" && typeof ev.y === "number") {
         state.effects.killBursts.push({
           id: `martyr:${ev.seq}`,

@@ -1420,6 +1420,10 @@ function simulateInner(config: MatchConfig): SimulateResult {
             });
             emit("card_fire", { team: killer.team, card_id: "domino-effect", owner: killer.id });
           }
+          // Convergence Crown: +6s enemy respawn penalty on kills by the World Champion
+          if (killer.card?.convergence_crown) {
+            u.respawn_at += killer.card.convergence_crown;
+          }
           // Bounty Theft: killing the marked enemy steals 50% stacks (min +2) + +2 bonus points!
           const hasBounty = state.units.some((x) => x.team === killer.team && x.card?.bounty_theft);
           if (hasBounty && cardRt.mark[killer.team]?.unit === u.id) {
@@ -1437,6 +1441,29 @@ function simulateInner(config: MatchConfig): SimulateResult {
               score_after: killer.team === "blue" ? state.score_blue : state.score_red,
             });
           }
+        }
+        // Pillar of the Split (Last Man Standing): when an ally dies, the Ascended MVP gets shield + Q/W reset + +30% MS
+        for (const mvp of state.units) {
+          if (mvp.team !== u.team || mvp.id === u.id || !mvp.alive || !mvp.card?.ascended_mvp) continue;
+          mvp.cd_q = 0;
+          mvp.cd_w = 0;
+          state.pending_shields.push({
+            seq: state.event_seq,
+            source_id: mvp.id,
+            target_id: mvp.id,
+            skill_id: "Pillar of the Split",
+            raw: mvp.max_hp * mvp.card.ascended_mvp,
+            duration_s: 5,
+            skip_skill_scale: true,
+          });
+          cardRt.active.push({
+            team: mvp.team,
+            unit: mvp.id,
+            stat: "ms",
+            v: 0.3,
+            until: state.t + 5,
+          });
+          emit("card_fire", { team: mvp.team, card_id: "pillar-of-the-split", owner: mvp.id, burst: "last_stand" });
         }
       }
     }
@@ -1460,6 +1487,21 @@ function simulateInner(config: MatchConfig): SimulateResult {
         if (!auraActiveFor(arena, u)) continue;
         if (isTimeStopped(u.status)) continue;
         u.hp = Math.min(u.max_hp, u.hp + c.ZONE_AURA_HPS * c.DT);
+      }
+      // Signature: Crown of the Split — Royal Sanctuary over Center Pit (heal allies, burn enemies)
+      if (state.sanctuary && state.t < state.sanctuary.until - 1e-9) {
+        const s = state.sanctuary;
+        for (const u of state.units) {
+          if (!u.alive || isDecoyUnit(u)) continue;
+          if (Math.hypot(u.x - 12, u.y - 8) > 2.4) continue;
+          if (u.team === s.team) {
+            if (!isTimeStopped(u.status)) u.hp = Math.min(u.max_hp, u.hp + u.max_hp * s.heal_pct * c.DT);
+          } else {
+            u.hp = Math.max(1, u.hp - u.max_hp * s.burn_pct * c.DT);
+          }
+        }
+      } else if (state.sanctuary && state.t >= state.sanctuary.until - 1e-9) {
+        state.sanctuary = null;
       }
 
       const ar = tickArenaPhase11(state, arena, c, config, emit);

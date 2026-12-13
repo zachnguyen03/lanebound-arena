@@ -61,8 +61,13 @@ export interface CardTrigger {
     | "solo_capture" //       we capture a point with the holder alone on it, an enemy there in the last 10 s
     // Wild Cards 2.0
     | "team_score" //         our team's score reaches n
-    | "enemy_card_fire"; //   an enemy card fires (for Mirror Heist)
+    | "enemy_card_fire" //    an enemy card fires (for Mirror Heist)
+    // Signature 2.0
+    | "clutch_window" //      trailing by x+ points OR clock >= t in close/trailing game (60s CD)
+    | "time_multi"; //        clock hits any timestamp in `times`
   n?: number;
+  /** time_multi: list of timestamps (s) at which to fire. */
+  times?: number[];
   /** Gamble: deadline in seconds; if the trigger has not fired by then the card closes (a fail). */
   by?: number;
   t?: number;
@@ -135,7 +140,13 @@ export interface CardEffect {
     | "soulstealer"
     | "bounty_theft"
     | "lockdown"
-    | "mirror_heist";
+    | "mirror_heist"
+    // Signature 2.0
+    | "ascended_mvp"
+    | "time_freeze"
+    | "royal_sanctuary"
+    | "convergence_judgment"
+    | "convergence_crown";
   v?: number;
   cls?: string;
   r?: number;
@@ -233,6 +244,8 @@ export interface CardRuntime {
   lastFired: Record<Team, CardSpec | null>;
   /** Wild Cards 2.0: Phantom Ambush per-unit cooldown. */
   ambushCd: Record<string, number>;
+  /** Signature 2.0: Finals Poise clutch window cooldown per team. */
+  clutchCd: Record<Team, number>;
 }
 
 const other = (t: Team): Team => (t === "blue" ? "red" : "blue");
@@ -283,6 +296,7 @@ export function createCardRuntime(state: MatchState): CardRuntime {
     enemySeenAt: {},
     lastFired: { blue: null, red: null },
     ambushCd: {},
+    clutchCd: { blue: 0, red: 0 },
   };
 }
 
@@ -616,6 +630,16 @@ function holds(
       return us >= (tr.n ?? 10);
     case "enemy_card_fire":
       return rt.lastFired[other(team)] != null;
+    case "clutch_window": {
+      if (state.t < rt.clutchCd[team] - 1e-9) return false;
+      const trail = them - us;
+      if (trail >= (tr.x ?? 3)) return true;
+      return state.t >= (tr.t ?? 135) - 1e-9 && trail >= -2;
+    }
+    case "time_multi": {
+      const ts = tr.times ?? [60, 135];
+      return ts.some((mark) => state.t >= mark - 1e-9 && state.t < mark + 0.05);
+    }
   }
   return false;
 }
@@ -706,6 +730,84 @@ function applyEffects(
         score += g.score;
         enemyScore += g.enemyScore;
       }
+    } else if (e.stat === "ascended_mvp") {
+      // Pillar of the Split: permanent +dmg, +lifesteal, and Last Man Standing shield/reset
+      const dmgV = v || 0.3;
+      rt.active.push(
+        { team, unit: owner, stat: "dmg", v: dmgV, until: state.t + 1e9 },
+        { team, unit: owner, stat: "lifesteal", v: Math.round(dmgV * 0.67 * 1000) / 1000, until: state.t + 1e9 },
+        { team, unit: owner, stat: "ascended_mvp", v: Math.round(dmgV * 0.83 * 1000) / 1000, until: state.t + 1e9 },
+      );
+    } else if (e.stat === "time_freeze") {
+      // Finals Poise: freeze all 5 enemies in Time-Stop stasis + team +35% MS & +30% DMG
+      const freezeDur = v || 1.5;
+      const buffDur = e.dur ?? 10;
+      const scale = freezeDur / 1.5;
+      for (const u of state.units) {
+        if (u.team !== other(team) || !u.alive) continue;
+        state.pending_status.push({
+          seq: state.event_seq,
+          source_id: owner,
+          target_id: u.id,
+          skill_id: "Finals Poise",
+          kind: "timestop",
+          category: "lock",
+          raw_duration: freezeDur,
+          school: "magic",
+        });
+      }
+      rt.active.push(
+        { team, unit: null, stat: "ms", v: Math.round(0.35 * scale * 1000) / 1000, until: state.t + buffDur },
+        { team, unit: null, stat: "dmg", v: Math.round(0.3 * scale * 1000) / 1000, until: state.t + buffDur },
+      );
+      rt.clutchCd[team] = state.t + 60;
+    } else if (e.stat === "royal_sanctuary") {
+      // Crown of the Split: hijack Center Pit, 2x cap + capture-through-contest, Royal Sanctuary aura
+      const dur = e.dur ?? 25;
+      const pts = state.obj_points ?? [];
+      const centre = pts.find((p) => p.id === "centre");
+      if (centre) {
+        centre.owner = team;
+        centre.bar_blue = 0;
+        centre.bar_red = 0;
+        centre.locked_until = undefined;
+      }
+      rt.active.push(
+        { team, unit: null, stat: "contest", v: 1, until: state.t + dur },
+        { team, unit: null, stat: "cap", v: 1.0, until: state.t + dur },
+      );
+      const healPct = v || 0.05;
+      state.sanctuary = { team, until: state.t + dur, heal_pct: healPct, burn_pct: healPct * 0.8 };
+    } else if (e.stat === "convergence_judgment") {
+      // Convergence Crown: orbital lightning on all 5 enemies + permanent Echo Ult + +6s respawn on kill
+      const pct = v || 0.18;
+      const scale = pct / 0.18;
+      for (const u of state.units) {
+        if (u.team !== other(team) || !u.alive) continue;
+        state.pending_damage.push({
+          seq: state.event_seq,
+          source_id: owner,
+          target_id: u.id,
+          skill_id: "Convergence Crown",
+          raw: u.max_hp * pct,
+          physical: false,
+          crit: false,
+        });
+        state.pending_status.push({
+          seq: state.event_seq,
+          source_id: owner,
+          target_id: u.id,
+          skill_id: "Convergence Crown",
+          kind: "stun",
+          category: "lock",
+          raw_duration: 1.0,
+          school: "magic",
+        });
+      }
+      rt.active.push(
+        { team, unit: owner, stat: "echo_ult", v: 0.6, until: state.t + 1e9 },
+        { team, unit: owner, stat: "convergence_crown", v: Math.round(6 * scale * 10) / 10, until: state.t + 1e9 },
+      );
     } else {
       if (e.stat === "respawn") for (const u of units) if (!u.alive) u.respawn_at = state.t + (u.respawn_at - state.t) * (1 + v);
       rt.active.push({
@@ -742,10 +844,21 @@ function fire(
   const owner = `${team}:${card.owner}` as UnitId;
   const { score, enemyScore } = applyEffects(state, rt, team, card, card.effects);
   if (card.id !== "mirror-heist") rt.lastFired[team] = card;
+  const extraPayload: Record<string, unknown> = {};
+  if (card.effects.some((e) => e.stat === "convergence_judgment")) {
+    extraPayload.targets = state.units
+      .filter((u) => u.team !== team && u.alive)
+      .map((u) => ({ id: u.id, x: Math.round(u.x * 100) / 100, y: Math.round(u.y * 100) / 100 }));
+  }
+  const freezeEff = card.effects.find((e) => e.stat === "time_freeze");
+  if (freezeEff) extraPayload.freeze_dur = freezeEff.v ?? 1.5;
+  const sancEff = card.effects.find((e) => e.stat === "royal_sanctuary");
+  if (sancEff) extraPayload.dur = sancEff.dur ?? 25;
   emit("card_fire", {
     team,
     card_id: card.id,
     owner,
+    ...extraPayload,
     ...(score ? { score, score_after: team === "blue" ? state.score_blue : state.score_red } : {}),
     ...(enemyScore ? { enemy_score: enemyScore } : {}),
   });
@@ -830,7 +943,9 @@ function apply(state: MatchState, rt: CardRuntime): void {
       a.stat === "domino" ||
       a.stat === "monarch" ||
       a.stat === "soulstealer" ||
-      a.stat === "bounty_theft"
+      a.stat === "bounty_theft" ||
+      a.stat === "ascended_mvp" ||
+      a.stat === "convergence_crown"
     ) {
       for (const u of state.units) {
         if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;

@@ -792,6 +792,69 @@ export function renderArena(
   if (showVfx) {
     if (!isHd) renderUltPass(ctx, assets.ults, state, "air", sanctuaries);
     renderVfx(ctx, assets, state, { height: H, artScale: opts.artScale });
+
+    // Signature 2.0 arena overlays: Royal Sanctuary, Orbital Lightning, Finals Poise Time Freeze
+    if (state.sanctuary && state.t < state.sanctuary.until) {
+      const cx = 12 * TILE_W;
+      const cy = 8 * TILE_H;
+      const pulse = 0.5 + 0.5 * Math.sin(state.t * 6);
+      const col = state.sanctuary.team === "blue" ? "rgba(96, 195, 255, 0.22)" : "rgba(255, 196, 77, 0.22)";
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 2.3 * TILE_W, 2.3 * TILE_H, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255, 224, 118, ${0.55 + 0.35 * pulse})`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -state.t * 36;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (state.lightningBolts?.length) {
+      for (const b of state.lightningBolts) {
+        if (state.t < b.startedAt || state.t > b.endsAt) continue;
+        const u = 1 - (state.t - b.startedAt) / Math.max(0.01, b.endsAt - b.startedAt);
+        const bx = b.x * TILE_W;
+        const by = b.y * TILE_H;
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = Math.min(1, u * 1.4);
+        ctx.strokeStyle = "#7DF9FF";
+        ctx.lineWidth = 6 * u + 2;
+        ctx.beginPath();
+        ctx.moveTo(bx + 12, 0);
+        ctx.lineTo(bx - 9, by * 0.38);
+        ctx.lineTo(bx + 10, by * 0.72);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.lineWidth = 2.5 * u + 1;
+        ctx.stroke();
+        ctx.fillStyle = "rgba(180, 250, 255, 0.55)";
+        ctx.beginPath();
+        ctx.ellipse(bx, by, 26 * (1.2 - u * 0.5), 11 * (1.2 - u * 0.5), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    if (state.timeFreezeUntil != null && state.t < state.timeFreezeUntil) {
+      const rem = Math.max(0, state.timeFreezeUntil - state.t);
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 212, 92, ${Math.min(0.16, rem * 0.12)})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "rgba(255, 224, 118, 0.65)";
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, W - 6, H - 6);
+      ctx.font = '900 18px "Oxanium", "Segoe UI", sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = "#FFE89E";
+      ctx.fillText(`⏱ TIME FREEZE · ${rem.toFixed(1)}s`, W / 2, 16);
+      ctx.restore();
+    }
   }
 
   ctx.restore();
@@ -1223,7 +1286,7 @@ function drawUnitHd(
   const poseDamp = poseStrip && poseIdx > 0 ? 0.45 : 1;
   const effRot = rot * poseDamp;
   const effSkew = skewX * poseDamp;
-  const drawSize = unit.monarch ? 70 : 62;
+  const drawSize = unit.monarch || unit.ascendedMvp || unit.convergenceCrown ? 70 : 62;
   const drawMiniAt = (
     src: CanvasImageSource,
     dx: number,
@@ -1592,10 +1655,41 @@ function drawUnitHd(
       ctx.stroke();
       ctx.restore();
     }
+    // Signature: Pillar of the Split (Golden Halo) & Convergence Crown (Prismatic World Champion Aura)
+    if (unit.alive && unit.ascendedMvp) {
+      const gp = 0.55 + 0.35 * Math.sin(state.t * 7);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = gp;
+      ctx.strokeStyle = "#FFD95A";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(px + offX, py + offY - 54, 14, 4.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (unit.alive && unit.convergenceCrown) {
+      const hue = (state.t * 120) % 360;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.78;
+      ctx.strokeStyle = `hsl(${hue}, 95%, 68%)`;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.ellipse(px + offX, py + offY + 2, 26, 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `hsl(${(hue + 140) % 360}, 95%, 72%)`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(px + offX, py + offY - 54, 15, 5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     // Crisp player nameplate right above the HP bar
     if (showName) {
       const rawName = opts!.playerNames![unit.id]!;
-      const label = (unit.monarch ? "👑 " : "") + (rawName.length > 10 ? rawName.slice(0, 9) + "…" : rawName);
+      const prefix = unit.convergenceCrown ? "⚡ " : unit.ascendedMvp ? "⭐ " : unit.monarch ? "👑 " : "";
+      const label = prefix + (rawName.length > 10 ? rawName.slice(0, 9) + "…" : rawName);
       ctx.save();
       ctx.font = '700 9.5px "Tomorrow", "Segoe UI", sans-serif';
       ctx.textAlign = "center";
