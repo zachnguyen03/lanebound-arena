@@ -1,11 +1,12 @@
 // Watch match view inside the manager: re-simulates a summary's MatchConfig with unit positions and plays it with
 // Watch's ReplayEngine, arena renderer, top HUD, kill banner and player rails (720 layout, top 572 px of the stage).
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { simulate } from '@sim/simulate';
 import { loadWatchAssets } from '@watch/lib/assets';
 import { HUD_720 } from '@watch/lib/hud-layout';
 import { ReplayEngine } from '@watch/lib/replay';
-import { CHAMP_ART } from '@watch/lib/types';
+import { CHAMP_ART, SLOTS } from '@watch/lib/types';
 import { ArenaCanvas } from '@watch/components/ArenaCanvas';
 import { TopHud } from '@watch/components/TopHud';
 import { TeamRail } from '@watch/components/TeamRail';
@@ -61,17 +62,34 @@ function StrategyBanner({ stratEvents, tick, names }) {
 }
 
 function Stage({ assets, engine, tick, next, subTick, names, tags, players, fires, stratEvents, config }) {
+  const [focusedId, setFocusedId] = useState(null);
+  const [showNames, setShowNames] = useState(true);
   const state = engine.stateAt(tick);
+  const toggleFocus = id => setFocusedId(prev => (prev === id ? null : id));
+  const playerNames = {};
+  SLOTS.forEach((slot, i) => {
+    if (players.blue?.[i]) playerNames[`blue:${slot}`] = players.blue[i];
+    if (players.red?.[i]) playerNames[`red:${slot}`] = players.red[i];
+  });
   return (
     <div className="watch-stage relative bg-field" style={{ width: STAGE.w, height: STAGE.h }}>
       <div className="absolute inset-x-0 top-0 z-40" style={{ height: L.top_bar[3] }}>
         <div className="absolute inset-x-0" style={{ top: 7 }}><TopHud state={state} compact tags={tags} /></div>
         <span className="watch-name blue">{names[0]}</span><span className="watch-name red">{names[1]}</span>
+        <button
+          type="button"
+          onClick={() => setShowNames(v => !v)}
+          className="absolute right-3 top-2.5 z-50 rounded border border-line-2 bg-panel/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-dim hover:border-gold hover:text-paper"
+          style={{ right: 170 }}
+          title="Toggle on-arena player nameplates"
+        >
+          {showNames ? 'Names: ON' : 'Names: OFF'}
+        </button>
       </div>
-      <TeamRail side="blue" state={state} layout={L} portraits={assets?.portraits} names={players.blue} />
-      <TeamRail side="red" state={state} layout={L} portraits={assets?.portraits} names={players.red} />
+      <TeamRail side="blue" state={state} layout={L} portraits={assets?.portraits} names={players.blue} focusedId={focusedId} onFocus={toggleFocus} />
+      <TeamRail side="red" state={state} layout={L} portraits={assets?.portraits} names={players.red} focusedId={focusedId} onFocus={toggleFocus} />
       <div className="absolute overflow-hidden border border-line bg-field" style={{ left: mx, top: my, width: mw, height: mh }}>
-        {assets ? <ArenaCanvas assets={assets} state={state} mode="720" vfx subTick={subTick} next={next} /> : <div className="p-4 text-dim">Loading arena…</div>}
+        {assets ? <ArenaCanvas assets={assets} state={state} mode="720" vfx subTick={subTick} next={next} playerNames={playerNames} showNames={showNames} focusedId={focusedId} /> : <div className="p-4 text-dim">Loading arena…</div>}
         <KillBanner events={engine.events} currentTick={tick} state={state} portraits={assets?.portraits} />
       </div>
       <CardBanner fires={fires} tick={tick} config={config} names={names} />

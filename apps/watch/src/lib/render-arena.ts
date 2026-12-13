@@ -246,7 +246,7 @@ function drawHdFloorOverlays(
     if (p.by && (p.progress ?? 0) > 0.02) {
       const capHex = p.by === "blue" ? "#7AC4FF" : "#FF7CA4";
       ctx.strokeStyle = capHex;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.4;
       ctx.beginPath();
       ctx.ellipse(
         px,
@@ -259,6 +259,49 @@ function drawHdFloorOverlays(
       );
       ctx.stroke();
     }
+
+    // Contested amber warning pulse ring
+    if (p.contested) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(245, 196, 81, ${(0.55 + 0.35 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(px, py, rx + 3, ry + 2.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Subtle N / C / S floor emblem + capture % or CONTESTED micro-pill
+    ctx.save();
+    const labelChar = p.id[0]!.toUpperCase();
+    ctx.font = '800 13px "Tomorrow", "Segoe UI", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = `rgba(${rgb}, ${p.owner ? 0.42 : 0.28})`;
+    ctx.fillText(labelChar, px, py);
+    if (p.contested) {
+      ctx.font = '700 8.5px "Tomorrow", "Segoe UI", sans-serif';
+      const tw = 56;
+      ctx.fillStyle = "rgba(11, 14, 20, 0.82)";
+      ctx.fillRect(px - tw / 2, py + ry - 15, tw, 13);
+      ctx.strokeStyle = "#F5C451";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px - tw / 2, py + ry - 15, tw, 13);
+      ctx.fillStyle = "#FDE68A";
+      ctx.fillText("CONTESTED", px, py + ry - 8.5);
+    } else if (p.by && (p.progress ?? 0) > 0.04 && p.by !== p.owner) {
+      const pctTxt = `${Math.round((p.progress ?? 0) * 100)}%`;
+      ctx.font = '700 9px "Oxanium", "Segoe UI", sans-serif';
+      const tw = 30;
+      ctx.fillStyle = "rgba(11, 14, 20, 0.82)";
+      ctx.fillRect(px - tw / 2, py + ry - 15, tw, 13);
+      ctx.strokeStyle = p.by === "blue" ? "#4DA3FF" : "#F5477A";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px - tw / 2, py + ry - 15, tw, 13);
+      ctx.fillStyle = "#EEF2F8";
+      ctx.fillText(pctTxt, px, py + ry - 8.5);
+    }
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -475,6 +518,12 @@ export interface RenderArenaOpts {
   vfx?: boolean;
   /** Status-icon row scale (handoff §5). */
   artScale?: 1 | 2;
+  /** Optional unitId -> player display name for on-arena nameplates. */
+  playerNames?: Record<string, string>;
+  /** Toggle on-arena player nameplates. */
+  showNames?: boolean;
+  /** Optional spotlighted unitId (click-to-focus from TeamRail). */
+  focusedId?: string | null;
 }
 
 /**
@@ -614,7 +663,7 @@ export function renderArena(
         ctx.restore();
       }
       if (isHd) {
-        drawUnitHd(ctx, assets, state, u);
+        drawUnitHd(ctx, assets, state, u, opts);
       } else {
         drawUnit(ctx, assets, state, u);
       }
@@ -982,6 +1031,7 @@ function drawUnitHd(
   assets: WatchAssets,
   state: MatchViewState,
   unit: UnitView,
+  opts?: RenderArenaOpts,
 ): void {
   const px = unit.x * TILE_W;
   const py = unit.y * TILE_H;
@@ -1066,7 +1116,30 @@ function drawUnitHd(
   );
   ctx.stroke();
 
-  // Track Ultimate Ready state (level >= 5 & R off cooldown) for golden silhouette glow + HP gem
+  // Click-to-Spotlight beacon ring when player is focused from the TeamRail
+  if (unit.alive && opts?.focusedId === unit.id) {
+    const spin = state.t * 2.2;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    // Subtle vertical spotlight shaft
+    const beam = ctx.createLinearGradient(px, py - 95, px, py + 6);
+    beam.addColorStop(0, "rgba(255, 232, 130, 0)");
+    beam.addColorStop(1, "rgba(255, 232, 130, 0.24)");
+    ctx.fillStyle = beam;
+    ctx.fillRect(px - 22, py - 95, 44, 101);
+    // Rotating outer target reticle
+    ctx.strokeStyle = "#FFE47A";
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([7, 5]);
+    ctx.lineDashOffset = -spin * 18;
+    ctx.beginPath();
+    ctx.ellipse(px, py + 1, 27, 12.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Track Ultimate Ready state (level >= 5 & R off cooldown) for golden flame aura + HP badge
   const ultReady =
     unit.alive &&
     unit.level >= 5 &&
@@ -1412,13 +1485,20 @@ function drawUnitHd(
     drawHdUnitAttackVfx(ctx, unit, px + offX * 0.4, py + offY * 0.4, dir, atkSlash, aimAng);
   }
 
-  // 5. Sleek stylized 2.5D health bar (clamped >= 4px from top so top-lane units never clip)
+  // 5. Sleek stylized 2.5D health bar + 250-HP ticks + shield overlay + level pill + player nameplate
   if (unit.alive) {
-    const barW = 42;
+    const barW = 46;
     const barH = 6;
+    const showName = opts?.showNames !== false && !!opts?.playerNames?.[unit.id];
+    const minTop = showName ? 15 : 4;
     const bx = Math.round(px - barW / 2);
-    const by = Math.max(4, Math.round(py - (mini ? 63 : 50)));
-    ctx.fillStyle = "rgba(9, 12, 18, 0.92)";
+    const by = Math.max(minTop, Math.round(py - (mini ? 63 : 50)));
+    const hasShield = state.effects.statuses.some(
+      (s) => s.targetId === unit.id && s.kind === "shield" && s.startedAt <= state.t && s.endsAt > state.t,
+    );
+
+    // Outer dark frame (cyan-tinted when shielded)
+    ctx.fillStyle = hasShield ? "rgba(103, 232, 249, 0.92)" : "rgba(9, 12, 18, 0.92)";
     ctx.fillRect(bx - 1.5, by - 1.5, barW + 3, barH + 3);
     ctx.fillStyle = "#19202E";
     ctx.fillRect(bx, by, barW, barH);
@@ -1432,32 +1512,12 @@ function drawUnitHd(
       ctx.fillStyle = hpGrad;
       ctx.fillRect(bx, by, fillW, barH);
     }
-    // Crisp gold diamond Ult-Ready gem on the left of the HP bar
-    if (ultReady) {
-      const gx = bx - 6;
-      const gy = by + barH / 2;
-      ctx.save();
-      ctx.fillStyle = "#0B0E14";
-      ctx.beginPath();
-      ctx.moveTo(gx, gy - 5.5);
-      ctx.lineTo(gx + 5.5, gy);
-      ctx.lineTo(gx, gy + 5.5);
-      ctx.lineTo(gx - 5.5, gy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#F5C451";
-      ctx.beginPath();
-      ctx.moveTo(gx, gy - 4);
-      ctx.lineTo(gx + 4, gy);
-      ctx.lineTo(gx, gy + 4);
-      ctx.lineTo(gx - 4, gy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#FFF8D6";
-      ctx.beginPath();
-      ctx.arc(gx, gy, 1.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+    // White-cyan shield segment overlay on the HP bar when shielded
+    if (hasShield) {
+      const sw = Math.min(barW, Math.max(8, Math.round(barW * 0.24)));
+      const sx = Math.min(bx + barW - sw, bx + Math.max(0, fillW - Math.round(sw * 0.4)));
+      ctx.fillStyle = "rgba(224, 247, 255, 0.88)";
+      ctx.fillRect(sx, by, sw, barH);
     }
     // White damage-chip tail
     const since = state.t - (unit.chipAt ?? -9);
@@ -1469,10 +1529,45 @@ function drawUnitHd(
       ctx.fillRect(bx + fillW, by, Math.max(1, Math.round(barW * (chip - frac))), barH);
       ctx.restore();
     }
-    // Crisp 25% HP notch dividers
-    ctx.fillStyle = "rgba(9, 12, 18, 0.45)";
-    for (let k = 1; k < 4; k++) {
-      ctx.fillRect(bx + Math.round((barW * k) / 4), by, 1, barH);
+    // True 250-HP tick marks (heavier tick every 1000 HP) so tanks vs carries read instantly!
+    const stepHp = 250;
+    for (let hpMark = stepHp; hpMark < unit.maxHp; hpMark += stepHp) {
+      const tx = bx + Math.round((barW * hpMark) / unit.maxHp);
+      const isMajor = hpMark % 1000 === 0;
+      ctx.fillStyle = isMajor ? "rgba(9, 12, 18, 0.88)" : "rgba(9, 12, 18, 0.46)";
+      ctx.fillRect(tx, by, isMajor ? 1.5 : 1, isMajor ? barH : Math.ceil(barH * 0.72));
+    }
+
+    // Compact Level pill tucked on the left of the HP bar (gold-lit when Ultimate is ready!)
+    const lx = bx - 14;
+    const ly = by - 1.5;
+    ctx.save();
+    ctx.fillStyle = ultReady ? "#2C220A" : "rgba(9, 12, 18, 0.94)";
+    ctx.fillRect(lx, ly, 12.5, barH + 3);
+    ctx.strokeStyle = ultReady ? "#F5C451" : "rgba(148, 163, 184, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(lx + 0.5, ly + 0.5, 11.5, barH + 2);
+    ctx.font = '800 7.5px "Oxanium", "Segoe UI", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = ultReady ? "#FFE89E" : "#CBD5E1";
+    ctx.fillText(String(unit.level), lx + 6.2, ly + (barH + 3) / 2 + 0.3);
+    ctx.restore();
+
+    // Crisp player nameplate right above the HP bar
+    if (showName) {
+      const rawName = opts!.playerNames![unit.id]!;
+      const label = rawName.length > 10 ? rawName.slice(0, 9) + "…" : rawName;
+      ctx.save();
+      ctx.font = '700 9.5px "Tomorrow", "Segoe UI", sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = "rgba(7, 10, 16, 0.92)";
+      ctx.strokeText(label, px, by - 2.5);
+      ctx.fillStyle = opts?.focusedId === unit.id ? "#FFE89E" : "#EEF2F8";
+      ctx.fillText(label, px, by - 2.5);
+      ctx.restore();
     }
   }
 

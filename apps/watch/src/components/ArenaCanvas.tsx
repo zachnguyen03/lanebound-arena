@@ -20,13 +20,30 @@ interface Props {
   subTick?: () => number;
   /** Next tick's state while playing: units glide toward it between ticks. */
   next?: MatchViewState | null;
+  /** Optional map of unitId -> player display name for on-arena nameplates. */
+  playerNames?: Record<string, string>;
+  /** Whether to draw player nameplates above HP bars (default true when playerNames provided). */
+  showNames?: boolean;
+  /** Currently spotlighted unitId (click-to-focus from TeamRail). */
+  focusedId?: string | null;
 }
 
 /**
  * Always paints at CSS size === intrinsic buffer size (integer scale 1).
  * Never use max-width / height:auto — that caused fractional shrink.
  */
-export function ArenaCanvas({ assets, state, mode, overlays, vfx, subTick, next }: Props) {
+export function ArenaCanvas({
+  assets,
+  state,
+  mode,
+  overlays,
+  vfx,
+  subTick,
+  next,
+  playerNames,
+  showNames,
+  focusedId,
+}: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const size = arenaDisplaySize(mode);
 
@@ -35,7 +52,14 @@ export function ArenaCanvas({ assets, state, mode, overlays, vfx, subTick, next 
     if (!canvas || !assets || !state) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const opts = { height: size.h, overlays: !!overlays, vfx: vfx !== false };
+    const opts = {
+      height: size.h,
+      overlays: !!overlays,
+      vfx: vfx !== false,
+      playerNames,
+      showNames,
+      focusedId,
+    };
     if (!subTick) {
       renderArena(ctx, assets, state, opts);
       return;
@@ -53,7 +77,7 @@ export function ArenaCanvas({ assets, state, mode, overlays, vfx, subTick, next 
     };
     draw();
     return () => cancelAnimationFrame(raf);
-  }, [assets, state, next, size.h, overlays, vfx, subTick]);
+  }, [assets, state, next, size.h, overlays, vfx, subTick, playerNames, showNames, focusedId]);
 
   const isHd = !!assets?.hdTerrain;
   return (
