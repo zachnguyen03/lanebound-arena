@@ -748,6 +748,7 @@ function applyEvent(
         p.by = q.by === "blue" || q.by === "red" ? q.by : null;
         p.progress = typeof q.progress === "number" ? q.progress : 0;
         p.contested = q.contested === true;
+        p.lockedUntil = typeof q.locked_until === "number" ? q.locked_until : undefined;
       }
       const m = ev.majority as { team?: unknown; left_s?: unknown } | null | undefined;
       state.majority =
@@ -759,6 +760,33 @@ function applyEvent(
     case "point_capture": {
       const p = state.points.find((x) => x.id === ev.point);
       if (p && (ev.team === "blue" || ev.team === "red")) p.owner = ev.team;
+      break;
+    }
+    case "snowball_update": {
+      const u = getUnit(state, ev.unit_id);
+      if (u && typeof ev.stacks === "number") u.snowballStacks = ev.stacks;
+      break;
+    }
+    case "card_fire": {
+      const u = getUnit(state, ev.owner);
+      const cid = typeof ev.card_id === "string" ? ev.card_id : "";
+      if (u && cid === "undying-will") {
+        const dur = typeof ev.dur === "number" ? ev.dur : 3.5;
+        u.undyingUntil = ev.t + dur;
+      } else if (u && cid === "crown-the-monarch") {
+        u.monarch = true;
+      } else if (cid === "martyrs-detonation" && typeof ev.x === "number" && typeof ev.y === "number") {
+        state.effects.killBursts.push({
+          id: `martyr:${ev.seq}`,
+          victimId: u?.id ?? "red:top",
+          x: ev.x,
+          y: ev.y,
+          team: u?.team ?? "red",
+          shutdown: true,
+          startedAt: ev.t,
+          endsAt: ev.t + 0.9,
+        });
+      }
       break;
     }
     case "zone_capture": {

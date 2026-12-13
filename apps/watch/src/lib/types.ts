@@ -55,6 +55,10 @@ export interface UnitView {
   attackAimY?: number;
   /** Sim t when Ultimate (R) comes off cooldown; undefined = ready once level >= 5. */
   rReadyAt?: number;
+  /** Wild Cards 2.0 live visual states. */
+  snowballStacks?: number;
+  undyingUntil?: number;
+  monarch?: boolean;
   /** View-only lookahead: exact sim t of an imminent projectile_spawn or melee hit (<= 0.16s away). */
   upcomingAttackAt?: number | null;
   castAimX?: number;
@@ -322,6 +326,8 @@ export interface PointView {
   by?: "blue" | "red" | null;
   progress?: number;
   contested?: boolean;
+  /** Lockdown Protocol card: sim t until which this point is shut down. */
+  lockedUntil?: number;
 }
 
 export interface TacticView {

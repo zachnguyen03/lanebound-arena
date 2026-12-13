@@ -271,15 +271,41 @@ function drawHdFloorOverlays(
       ctx.restore();
     }
 
-    // Subtle N / C / S floor emblem + capture % or CONTESTED micro-pill
+    // Subtle N / C / S floor emblem + capture % / CONTESTED / LOCKED micro-pill
     ctx.save();
+    const isLocked = p.lockedUntil != null && state.t < p.lockedUntil;
+    if (isLocked) {
+      ctx.fillStyle = "rgba(18, 10, 14, 0.58)";
+      ctx.beginPath();
+      ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#EF4444";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(px - rx * 0.65, py - ry * 0.65);
+      ctx.lineTo(px + rx * 0.65, py + ry * 0.65);
+      ctx.moveTo(px + rx * 0.65, py - ry * 0.65);
+      ctx.lineTo(px - rx * 0.65, py + ry * 0.65);
+      ctx.stroke();
+    }
     const labelChar = p.id[0]!.toUpperCase();
     ctx.font = '800 13px "Tomorrow", "Segoe UI", sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = `rgba(${rgb}, ${p.owner ? 0.42 : 0.28})`;
+    ctx.fillStyle = isLocked ? "rgba(248, 113, 113, 0.72)" : `rgba(${rgb}, ${p.owner ? 0.42 : 0.28})`;
     ctx.fillText(labelChar, px, py);
-    if (p.contested) {
+    if (isLocked) {
+      const rem = Math.max(1, Math.ceil(p.lockedUntil! - state.t));
+      ctx.font = '700 8.5px "Tomorrow", "Segoe UI", sans-serif';
+      const tw = 64;
+      ctx.fillStyle = "rgba(18, 10, 14, 0.9)";
+      ctx.fillRect(px - tw / 2, py + ry - 15, tw, 13);
+      ctx.strokeStyle = "#EF4444";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px - tw / 2, py + ry - 15, tw, 13);
+      ctx.fillStyle = "#FCA5A5";
+      ctx.fillText(`LOCKED ${rem}S`, px, py + ry - 8.5);
+    } else if (p.contested) {
       ctx.font = '700 8.5px "Tomorrow", "Segoe UI", sans-serif';
       const tw = 56;
       ctx.fillStyle = "rgba(11, 14, 20, 0.82)";
@@ -1197,7 +1223,7 @@ function drawUnitHd(
   const poseDamp = poseStrip && poseIdx > 0 ? 0.45 : 1;
   const effRot = rot * poseDamp;
   const effSkew = skewX * poseDamp;
-  const drawSize = 62;
+  const drawSize = unit.monarch ? 70 : 62;
   const drawMiniAt = (
     src: CanvasImageSource,
     dx: number,
@@ -1554,10 +1580,22 @@ function drawUnitHd(
     ctx.fillText(String(unit.level), lx + 6.2, ly + (barH + 3) / 2 + 0.3);
     ctx.restore();
 
+    // Undying Will (Tryndamere Mode) blazing crimson-gold invulnerability ring!
+    if (unit.alive && unit.undyingUntil != null && state.t < unit.undyingUntil) {
+      const up = 0.5 + 0.5 * Math.sin(state.t * 18);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = up > 0.5 ? "#FF4D4D" : "#FFD95A";
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(px + offX, py + offY - 22, 24, 30, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     // Crisp player nameplate right above the HP bar
     if (showName) {
       const rawName = opts!.playerNames![unit.id]!;
-      const label = rawName.length > 10 ? rawName.slice(0, 9) + "…" : rawName;
+      const label = (unit.monarch ? "👑 " : "") + (rawName.length > 10 ? rawName.slice(0, 9) + "…" : rawName);
       ctx.save();
       ctx.font = '700 9.5px "Tomorrow", "Segoe UI", sans-serif';
       ctx.textAlign = "center";
@@ -1565,8 +1603,20 @@ function drawUnitHd(
       ctx.lineWidth = 2.6;
       ctx.strokeStyle = "rgba(7, 10, 16, 0.92)";
       ctx.strokeText(label, px, by - 2.5);
-      ctx.fillStyle = opts?.focusedId === unit.id ? "#FFE89E" : "#EEF2F8";
+      ctx.fillStyle = unit.monarch || opts?.focusedId === unit.id ? "#FFE89E" : "#EEF2F8";
       ctx.fillText(label, px, by - 2.5);
+      ctx.restore();
+    }
+    // Snowball stack badge (Soulstealer / Bounty Theft) on right of HP bar
+    if ((unit.snowballStacks ?? 0) > 0) {
+      const sx = bx + barW + 3;
+      const sy = by + barH / 2;
+      ctx.save();
+      ctx.font = '800 8px "Oxanium", "Segoe UI", sans-serif';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#FF9B26";
+      ctx.fillText(`🔥${unit.snowballStacks}`, sx, sy);
       ctx.restore();
     }
   }

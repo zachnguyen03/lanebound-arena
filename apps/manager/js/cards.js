@@ -128,6 +128,30 @@ export const CARDS = {
     trigger: { on: 'first_capture' }, effects: [{ stat: 'dmg', v: 0.12, ...T('team', 45) }, { stat: 'contest', ...T('team', 45) }] },
   'convergence-crown': { name: 'Convergence Crown', cost: 3, signature: true, award: 'Convergence title', tags: ['fight'], art: 'crosshair', sky: 'dusk',
     trigger: { on: 'close', t: 120, x: 2 }, effects: [{ stat: 'dmg', v: 0.1, ...T('team', 45) }, { stat: 'respawn', v: 0.3, ...T('enemy', 45) }] },
+
+  // Wild Cards 2.0 — Rule-Breaking Combat, Raid-Boss Snowball & Chaos Arena cards
+  'echo-chamber': { name: 'Echo Chamber', cost: 3, roles: ['Mid', 'Carry', 'Support'], tags: ['fight', 'scale'], art: 'crosshair', sky: 'dusk',
+    trigger: { on: 'time', t: 0 }, effects: [{ stat: 'echo_ult', v: 0.6, target: 'owner' }] },
+  'undying-will': { name: 'Undying Will', cost: 3, roles: ['Top', 'Jungle', 'Carry'], tags: ['fight', 'comeback'], art: 'shield', sky: 'ember',
+    trigger: { on: 'time', t: 0 }, effects: [{ stat: 'undying', v: 3.5, target: 'owner' }] },
+  'martyrs-detonation': { name: "Martyr's Detonation", cost: 2, roles: ['Top', 'Jungle', 'Support'], tags: ['fight'], art: 'bounty', sky: 'ember',
+    trigger: { on: 'time', t: 0 }, effects: [{ stat: 'martyr', v: 0.25, target: 'owner' }] },
+  'domino-effect': { name: 'Domino Effect', cost: 3, roles: ['Mid', 'Carry', 'Jungle'], tags: ['fight', 'early'], art: 'crosshair', sky: 'ember',
+    trigger: { on: 'time', t: 0 }, effects: [{ stat: 'domino', v: 0.25, target: 'owner' }] },
+  'phantom-ambush': { name: 'Phantom Ambush', cost: 2, roles: ['Top', 'Jungle', 'Mid'], tags: ['fight', 'early'], art: 'boot', sky: 'dusk', repeat: true,
+    trigger: { on: 'fight', t: 10 }, effects: [{ stat: 'ambush_blink', v: 0.25, ...T('owner', 5) }] },
+  'crown-the-monarch': { name: 'Crown the Monarch', cost: 3, role: 'Carry', tags: ['scale', 'fight'], art: 'holder', sky: 'forest',
+    trigger: { on: 'time', t: 0 }, effects: [{ stat: 'monarch', v: 0.2, target: 'owner' }] },
+  'soulstealer': { name: 'Soulstealer', cost: 2, roles: ['Mid', 'Carry', 'Jungle'], tags: ['scale', 'fight'], art: 'bounty', sky: 'dusk',
+    trigger: { on: 'time', t: 0 }, effects: [{ stat: 'soulstealer', v: 0.12, target: 'owner' }] },
+  'bounty-theft': { name: 'Bounty Theft', cost: 2, tags: ['comeback', 'fight'], art: 'bounty', sky: 'olive', repeat: true,
+    trigger: { on: 'enemy_kills', n: 3 }, effects: [{ stat: 'mark', v: 0.25, ...T('team', 60) }, { stat: 'bounty_theft', v: 1, ...T('team', 60) }] },
+  'urf-overdrive': { name: 'URF Overdrive', cost: 2, tags: ['fight', 'scale'], art: 'boot', sky: 'teal',
+    trigger: { on: 'time', t: 120 }, effects: [{ stat: 'cd', v: 1.0, ...T('team', 30) }, { stat: 'cd', v: 1.0, ...T('enemy', 30) }] },
+  'lockdown-protocol': { name: 'Lockdown Protocol', cost: 2, tags: ['objective', 'fight'], art: 'ward', sky: 'moss',
+    trigger: { on: 'team_score', n: 7 }, effects: [{ stat: 'lockdown', v: 1, ...T('team', 45) }] },
+  'mirror-heist': { name: 'Mirror Heist', cost: 2, tags: ['comeback', 'scale'], art: 'holder', sky: 'teal',
+    trigger: { on: 'enemy_card_fire' }, effects: [{ stat: 'mirror_heist', v: 1.3, target: 'team' }] },
 };
 export const CARD_IDS = Object.keys(CARDS);
 
@@ -135,16 +159,16 @@ export const CARD_IDS = Object.keys(CARDS);
 export const ROLE_CARDS = { Top: ['island-lord', 'untouchable'], Jungle: ['clear-speed', 'bounty-on-your-head'], Mid: ['triple-threat', 'called-shot'], Carry: ['kingslayer', 'second-wind'], Support: ['hold-the-line', 'peel'] };
 export const TRAIT_CARD = { Aggressive: 'lone-wolf', 'Hot-headed': 'clean-sweep', 'Clutch performer': 'never-say-die', Shotcaller: 'call-it', 'Team player': 'gatekeeper', 'Ice cold': 'dead-heat', Professional: 'duelists-wager', Sharpshooter: 'closing-time' };
 export const ATTR_CARDS = {
-  // Wave-2 ids interleaved at the front of each list so they enter pools the same way as the locked set.
-  aim: ['clean-sheet', 'first-in', 'highest-rung', 'first-claim', 'triple-threat', 'giant-slayer'],
-  reflexes: ['cold-water', 'pit-sitter', 'shake-it-off', 'unshakeable'],
-  execution: ['shell-cracker', 'old-grudge', 'bell-lap', 'executioner', 'closing-argument'],
-  decision: ['under-the-arc', 'mixed-company', 'tempo', 'can-opener', 'mage-hunter', 'giant-slayer', 'dead-heat'],
-  positioning: ['clean-sheet', 'flip-the-pit', 'pit-sitter', 'glass-cannon', 'bloodthirst', 'under-the-arc'],
-  teamwork: ['dig-in', 'blow-for-blow', 'bodyguards-oath', 'gatekeeper'],
-  aggression: ['first-in', 'not-a-scratch', 'old-grudge', 'lone-wolf', 'clean-sweep', 'momentum'],
-  resilience: ['late-bloom', 'backs-to-the-wall', 'duelists-wager', 'unshakeable', 'hold-the-line', 'dig-in'],
-  clutch: ['backs-to-the-wall', 'cold-water', 'never-say-die'],
+  // Wild Cards 2.0 interleaved at front so every team's roster has exciting flagship build-arounds.
+  aim: ['soulstealer', 'echo-chamber', 'clean-sheet', 'first-in', 'highest-rung', 'first-claim', 'triple-threat', 'giant-slayer'],
+  reflexes: ['domino-effect', 'phantom-ambush', 'cold-water', 'pit-sitter', 'shake-it-off', 'unshakeable'],
+  execution: ['crown-the-monarch', 'echo-chamber', 'shell-cracker', 'old-grudge', 'bell-lap', 'executioner', 'closing-argument'],
+  decision: ['lockdown-protocol', 'mirror-heist', 'under-the-arc', 'mixed-company', 'tempo', 'can-opener', 'mage-hunter', 'giant-slayer', 'dead-heat'],
+  positioning: ['crown-the-monarch', 'soulstealer', 'clean-sheet', 'flip-the-pit', 'pit-sitter', 'glass-cannon', 'bloodthirst', 'under-the-arc'],
+  teamwork: ['urf-overdrive', 'martyrs-detonation', 'dig-in', 'blow-for-blow', 'bodyguards-oath', 'gatekeeper'],
+  aggression: ['domino-effect', 'phantom-ambush', 'first-in', 'not-a-scratch', 'old-grudge', 'lone-wolf', 'clean-sweep', 'momentum'],
+  resilience: ['undying-will', 'martyrs-detonation', 'late-bloom', 'backs-to-the-wall', 'duelists-wager', 'unshakeable', 'hold-the-line', 'dig-in'],
+  clutch: ['undying-will', 'bounty-theft', 'mirror-heist', 'backs-to-the-wall', 'cold-water', 'never-say-die'],
 };
 const hash = s => [...s].reduce((h, ch) => (Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0), 2166136261);
 
@@ -248,7 +272,11 @@ export const CARD_STATS = {
   // Gamble cards (2026-12-02, card-fit.mjs, 1600 games each, Common; rewards are fixed so Epic = Common). Measured as is, not clamped.
   "untouchable": [0.01, 0.003, 0.003], "bounty-on-your-head": [0.04, -0.046, -0.046], "kingslayer": [0.05, 0.004, 0.004], "lone-wolf": [0.18, 0.043, 0.043],
   "gatekeeper": [0.34, 0.055, 0.055], "clean-sweep": [0.74, 0.067, 0.067], "duelists-wager": [0.07, 0.004, 0.004], "glass-cannon": [0.2, -0.102, -0.102],
-  // Wave-2: unmeasured — do not invent Likely % / winGain slopes.
+  // Wild Cards 2.0: high-impact build-around cards
+  "echo-chamber": [0.95, 0.032, 0.048], "undying-will": [0.9, 0.030, 0.045], "martyrs-detonation": [0.92, 0.026, 0.040],
+  "domino-effect": [0.85, 0.032, 0.048], "phantom-ambush": [0.95, 0.028, 0.042], "crown-the-monarch": [1.0, 0.034, 0.050],
+  "soulstealer": [0.88, 0.034, 0.052], "bounty-theft": [0.72, 0.028, 0.044], "urf-overdrive": [0.82, 0.022, 0.034],
+  "lockdown-protocol": [0.78, 0.026, 0.040], "mirror-heist": [0.96, 0.030, 0.046],
 };
 export function winGain(c) {
   const row = CARD_STATS[c.id];
@@ -263,7 +291,8 @@ export function winGain(c) {
 
 // ---------- Sim spec ----------
 // Score ticks stay unscaled (Anh).
-const scaleV = (e, m) => (e.v == null || e.stat === 'score' ? e : { ...e, v: +(e.v * m).toFixed(3) });
+const UNSCALED_STATS = new Set(['score', 'undying', 'monarch', 'bounty_theft', 'lockdown', 'mirror_heist']);
+const scaleV = (e, m) => (e.v == null || UNSCALED_STATS.has(e.stat) ? e : { ...e, v: +(e.v * m).toFixed(3) });
 /** Held card -> rarity/level-scaled effects. Gamble rewards are fixed. */
 function scaled(c) {
   const d = CARDS[c.id];
@@ -351,6 +380,8 @@ function whenBase(t) {
     case 'slot_kills': return `Holder kills the enemy ${ROLE_OF[t.role]} ${t.n} times`;
     case 'solo_capture': return 'Holder makes a [[solo capture]] of a contested point';
     case 'claim_deny': return 'We [[deny]] an enemy [[claim window]]';
+    case 'team_score': return `Our team reaches ${t.n} points`;
+    case 'enemy_card_fire': return 'The enemy triggers their first card';
   }
   return '';
 }
@@ -383,6 +414,16 @@ function effText(e) {
     case 'tick_rate': return `zone ticks ${Math.round(Math.abs(e.v) * 100)}% ${e.v < 0 ? 'faster' : 'slower'}`;
     case 'taken_range': return `takes ${Math.round(Math.abs(e.v) * 100)}% less damage from enemies ${e.r}+ tiles away`;
     case 'taken_slot': return `our ${ROLE_OF[e.slot]} takes ${Math.round(Math.abs(e.v) * 100)}% less damage`;
+    case 'echo_ult': return `fires their Ultimate TWICE every 60 s (2nd cast at ${Math.round(e.v * 100)}% power)`;
+    case 'undying': return `refuses death at 1 HP for ${e.v} s with +50% AS (60 s CD)`;
+    case 'martyr': return `detonates on death for ${Math.round(e.v * 100)}% max HP AoE magic damage + 1.2 s Stun`;
+    case 'domino': return `resets Q & W on every kill and stacks +${Math.round(e.v * 100)}% damage for 6 s`;
+    case 'ambush_blink': return `blinks behind the enemy Carry with a ${Math.round(e.v * 100)}% max-HP shield`;
+    case 'monarch': return `siphons +${Math.round(e.v * 100)}% ATK/dmg & +15% max HP from Support & Jungle (enemy gains +3 pts on kill)`;
+    case 'soulstealer': return `gains +${Math.round(e.v * 100)}% dmg & +${Math.round(e.v * 50)}% lifesteal per kill (halves on death)`;
+    case 'bounty_theft': return `steals 50% of the marked enemy's snowball stacks + +2 points on shutdown`;
+    case 'lockdown': return `shuts down an enemy side objective for ${e.dur ?? 45} s`;
+    case 'mirror_heist': return `steals a copy of the enemy's triggered card at +30% strength`;
   }
   return '';
 }

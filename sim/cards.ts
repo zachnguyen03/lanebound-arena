@@ -58,7 +58,10 @@ export interface CardTrigger {
     | "fight_takedowns" //    the holder's kills + assists in one teamfight reach n
     | "duel_won" //           the holder's first unassisted kill-or-death is a kill
     | "slot_kills" //         the holder kills the enemy `role` unit n times
-    | "solo_capture"; //      we capture a point with the holder alone on it, an enemy there in the last 10 s
+    | "solo_capture" //       we capture a point with the holder alone on it, an enemy there in the last 10 s
+    // Wild Cards 2.0
+    | "team_score" //         our team's score reaches n
+    | "enemy_card_fire"; //   an enemy card fires (for Mirror Heist)
   n?: number;
   /** Gamble: deadline in seconds; if the trigger has not fired by then the card closes (a fail). */
   by?: number;
@@ -121,7 +124,18 @@ export interface CardEffect {
     | "as"
     | "crit"
     | "skill_crit"
-    | "max_hp";
+    | "max_hp"
+    // Wild Cards 2.0
+    | "echo_ult"
+    | "undying"
+    | "martyr"
+    | "domino"
+    | "ambush_blink"
+    | "monarch"
+    | "soulstealer"
+    | "bounty_theft"
+    | "lockdown"
+    | "mirror_heist";
   v?: number;
   cls?: string;
   r?: number;
@@ -215,6 +229,10 @@ export interface CardRuntime {
   slotKills: Record<string, number>;
   /** Gamble: last time (s) each team had a living unit inside a point. */
   enemySeenAt: Record<string, Record<Team, number>>;
+  /** Wild Cards 2.0: last card fired by each team (for Mirror Heist). */
+  lastFired: Record<Team, CardSpec | null>;
+  /** Wild Cards 2.0: Phantom Ambush per-unit cooldown. */
+  ambushCd: Record<string, number>;
 }
 
 const other = (t: Team): Team => (t === "blue" ? "red" : "blue");
@@ -263,6 +281,8 @@ export function createCardRuntime(state: MatchState): CardRuntime {
     fightTk: {},
     slotKills: {},
     enemySeenAt: {},
+    lastFired: { blue: null, red: null },
+    ambushCd: {},
   };
 }
 
@@ -592,6 +612,10 @@ function holds(
       return (rt.slotKills[`${owner}>${other(team)}:${tr.role}`] ?? 0) >= (tr.n ?? 1);
     case "solo_capture":
       return f.soloCap.has(owner);
+    case "team_score":
+      return us >= (tr.n ?? 10);
+    case "enemy_card_fire":
+      return rt.lastFired[other(team)] != null;
   }
   return false;
 }
@@ -632,6 +656,56 @@ function applyEffects(
     } else if (e.stat === "next_score") {
       rt.team[team].next_score = v;
       rt.team[team].next_score_until = state.t + (e.dur ?? 25);
+    } else if (e.stat === "ambush_blink") {
+      const holder = state.units.find((u) => u.id === owner && u.alive);
+      if (holder && state.t >= (rt.ambushCd[owner] ?? 0)) {
+        const enemyAdc =
+          state.units.find((u) => u.team === other(team) && u.slot === "adc" && u.alive) ??
+          state.units.find((u) => u.team === other(team) && u.alive);
+        if (enemyAdc) {
+          const sideOff = enemyAdc.team === "red" ? 1.2 : -1.2;
+          holder.x = Math.max(1.5, Math.min(22.5, enemyAdc.x + sideOff));
+          holder.y = Math.max(1.5, Math.min(14.5, enemyAdc.y));
+          holder.waypoint = null;
+          addShield(holder.status, (v || 0.25) * holder.max_hp, holder.max_hp, 1, e.dur ?? 5);
+          rt.ambushCd[owner] = state.t + 45;
+        }
+      }
+    } else if (e.stat === "monarch") {
+      // Funnel: Monarch gains +20% ATK/POW & +15% max HP; Support & Jungle give -10% ATK
+      rt.active.push(
+        { team, unit: owner, stat: "atk", v: v || 0.2, until: state.t + 1e9 },
+        { team, unit: owner, stat: "dmg", v: v || 0.2, until: state.t + 1e9 },
+        { team, unit: owner, stat: "max_hp", v: 0.15, until: state.t + 1e9 },
+        { team, unit: owner, stat: "monarch", v: 1, until: state.t + 1e9 },
+        { team, unit: `${team}:support` as UnitId, stat: "atk", v: -0.1, until: state.t + 1e9 },
+        { team, unit: `${team}:jungle` as UnitId, stat: "atk", v: -0.1, until: state.t + 1e9 },
+      );
+    } else if (e.stat === "lockdown") {
+      // Shut down an enemy-owned side point (north or south), else north, for 45s
+      const pts = state.obj_points ?? [];
+      const sides = pts.filter((p) => p.id === "north" || p.id === "south");
+      const pick = sides.find((p) => p.owner === other(team)) ?? sides[0];
+      if (pick) {
+        pick.locked_until = state.t + (e.dur ?? 45);
+        pick.owner = null;
+        pick.bar_blue = 0;
+        pick.bar_red = 0;
+      }
+    } else if (e.stat === "mirror_heist") {
+      // Steal a copy of the last fired enemy card's effects at +30% strength (+1 rarity tier)
+      const stolen = rt.lastFired[other(team)];
+      if (stolen && stolen.id !== "mirror-heist") {
+        const boosted: CardEffect[] = stolen.effects
+          .filter((x) => x.stat !== "mirror_heist")
+          .map((x) => ({
+            ...x,
+            v: x.v != null && x.stat !== "score" ? Math.round(x.v * 1.3 * 1000) / 1000 : x.v,
+          }));
+        const g = applyEffects(state, rt, team, card, boosted);
+        score += g.score;
+        enemyScore += g.enemyScore;
+      }
     } else {
       if (e.stat === "respawn") for (const u of units) if (!u.alive) u.respawn_at = state.t + (u.respawn_at - state.t) * (1 + v);
       rt.active.push({
@@ -667,6 +741,7 @@ function fire(
 ): boolean {
   const owner = `${team}:${card.owner}` as UnitId;
   const { score, enemyScore } = applyEffects(state, rt, team, card, card.effects);
+  if (card.id !== "mirror-heist") rt.lastFired[team] = card;
   emit("card_fire", {
     team,
     card_id: card.id,
@@ -746,12 +821,25 @@ function apply(state: MatchState, rt: CardRuntime): void {
         if (a.stat === "crit") w.crit += a.v;
         else w[a.stat] *= 1 + a.v;
       }
-    } else if (a.stat === "skill_crit" || a.stat === "respawn_add") {
+    } else if (
+      a.stat === "skill_crit" ||
+      a.stat === "respawn_add" ||
+      a.stat === "echo_ult" ||
+      a.stat === "undying" ||
+      a.stat === "martyr" ||
+      a.stat === "domino" ||
+      a.stat === "monarch" ||
+      a.stat === "soulstealer" ||
+      a.stat === "bounty_theft"
+    ) {
       for (const u of state.units) {
         if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
         const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
         if (a.stat === "skill_crit") m.skill_crit = true;
-        else m.respawn_add = (m.respawn_add ?? 0) + a.v;
+        else if (a.stat === "monarch") m.monarch = true;
+        else if (a.stat === "bounty_theft") m.bounty_theft = true;
+        else if (a.stat === "respawn_add") m.respawn_add = (m.respawn_add ?? 0) + a.v;
+        else m[a.stat] = Math.max(m[a.stat] ?? 0, a.v);
       }
     } else
       for (const u of state.units) {
@@ -767,6 +855,15 @@ function apply(state: MatchState, rt: CardRuntime): void {
       }
   }
   for (const u of state.units) if (u.card_stat || want[u.id]) moveCardStats(u, want[u.id]);
+  // Apply infinite snowball stacks (Soulstealer / Bounty Theft): +12% dmg & +6% lifesteal per stack!
+  for (const u of state.units) {
+    const stk = u.snowball_stacks ?? 0;
+    if (stk <= 0) continue;
+    const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+    const per = m.soulstealer ?? 0.12;
+    m.dmg *= 1 + stk * per;
+    m.lifesteal = (m.lifesteal ?? 0) + stk * (per * 0.5);
+  }
   // Apply active marks: team deals +v to the marked unit (never stacks).
   for (const team of ["blue", "red"] as Team[]) {
     const mk = rt.mark[team];
