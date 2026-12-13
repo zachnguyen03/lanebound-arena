@@ -54,7 +54,115 @@ function statsAt(slug, L) {
     crit: Math.round((def.l1.crit + g.crit * dl) * 100),
     range: def.l1.range,
     ms: def.l1.ms,
+    growth: g,
   };
+}
+
+// 5-axis combat identity profile (0-100) derived from defs + kits
+function combatIdentity(slug) {
+  const def = CHAMPIONS[slug];
+  const kit = KITS[slug];
+  if (!def || !kit) return { dmg: 50, def: 50, cc: 50, mob: 50, utl: 50 };
+  const s5 = statsAt(slug, 5);
+  const abs = [kit.Q, kit.W, kit.R];
+
+  // Damage: auto DPS + max offense stat + total ability base+ratio burst
+  const autoDps = s5.atk * s5.as * (1 + (s5.crit / 100) * 0.75);
+  const burst = abs.reduce((sum, a) => {
+    if (!a?.damage || a.damage === 'none') return sum;
+    return sum + ((a.damage.base ?? 0) + (a.damage.atk ?? 0) * s5.atk + (a.damage.pow ?? 0) * s5.pow) * 1.48;
+  }, 0);
+  const dmg = Math.max(18, Math.min(98, Math.round((autoDps * 0.55 + burst * 0.048) * 1.05)));
+
+  // Toughness: effective HP + self shields / DR / heals
+  const ehp = s5.hp * (1 + (s5.pres + s5.mres) / 200);
+  let defBonus = 0;
+  for (const a of abs) {
+    if (a?.shield && (a.shape === 'self' || a.shape === 'circle_self' || a.shape === 'streak' || a.shield_caster_too)) defBonus += 12;
+    if (a?.self_dr || a?.outside_circle_dr) defBonus += 14;
+    if (a?.heal && a.shape === 'self') defBonus += 10;
+  }
+  if (kit.passive?.bedrock_res || kit.passive?.straw_dr || kit.passive?.twofaces_dr || kit.passive?.breakwater_dr || kit.passive?.salt_circle_dr) defBonus += 10;
+  const toughness = Math.max(18, Math.min(98, Math.round(((ehp - 1100) / 1450) * 76 + 22 + defBonus)));
+
+  // Control: CC durations, slows, knockbacks, pulls, cages, walls
+  let ccRaw = 0;
+  for (const a of abs) {
+    for (const c of a?.cc ?? []) ccRaw += c.duration_s * (c.category === 'Lock' ? 28 : 20);
+    if (a?.slow) ccRaw += a.slow.duration_s * a.slow.pct * 22;
+    if (a?.knockback || a?.pull || a?.knock_aside || a?.push_out_r) ccRaw += 18;
+    if (a?.cage_leash || a?.pair_chain || a?.motor_drift || a?.wall_segment || a?.decoy) ccRaw += 22;
+    if (a?.chain && a?.cc?.length) ccRaw += 16;
+  }
+  const cc = Math.max(12, Math.min(98, Math.round(14 + ccRaw * 0.72)));
+
+  // Mobility: move speed + dashes / streaks / swaps / ally MS
+  let mobRaw = (def.l1.ms - 3.1) * 95;
+  for (const a of abs) {
+    if (a?.shape === 'self_dash' || a?.shape === 'streak' || a?.dash_to_point || a?.dash_tiles) mobRaw += 32;
+    if (a?.swap || a?.teleport_to_decoy || a?.phased) mobRaw += 24;
+    if (a?.ally_ms_buff) mobRaw += 14;
+  }
+  if (kit.passive?.updraft_ms) mobRaw += 16;
+  const mob = Math.max(18, Math.min(98, Math.round(24 + mobRaw)));
+
+  // Utility: heals, ally shields, dispels, buffs, zone denial, spellward
+  let utlRaw = 0;
+  for (const a of abs) {
+    if (a?.heal) utlRaw += 26;
+    if (a?.shield) utlRaw += 22;
+    if (a?.dispel || a?.spellward_s || a?.ally_dr || a?.ally_ms_buff || a?.outside_circle_dr) utlRaw += 26;
+    if (a?.wall_segment || a?.decoy || a?.swap || a?.harvest_moon || a?.as_buff) utlRaw += 18;
+  }
+  if (kit.passive?.hedge_res || kit.passive?.updraft_ms || kit.passive?.kiln_amp || kit.passive?.lantern_lit_amp) utlRaw += 18;
+  const utl = Math.max(14, Math.min(98, Math.round(18 + utlRaw)));
+
+  return { dmg, def: toughness, cc, mob, utl };
+}
+
+function renderRadarSvg(idScores, accent) {
+  const cx = 86, cy = 76, r = 52;
+  const axes = [
+    { key: 'dmg', lbl: 'DMG', ang: -Math.PI / 2 },
+    { key: 'def', lbl: 'DEF', ang: -Math.PI / 2 + (Math.PI * 2) / 5 },
+    { key: 'cc',  lbl: 'CC',  ang: -Math.PI / 2 + (Math.PI * 4) / 5 },
+    { key: 'mob', lbl: 'MOB', ang: -Math.PI / 2 + (Math.PI * 6) / 5 },
+    { key: 'utl', lbl: 'UTL', ang: -Math.PI / 2 + (Math.PI * 8) / 5 },
+  ];
+  const poly = frac => axes.map(a => `${(cx + Math.cos(a.ang) * r * frac).toFixed(1)},${(cy + Math.sin(a.ang) * r * frac).toFixed(1)}`).join(' ');
+  const dataPts = axes.map(a => {
+    const f = Math.max(0.15, (idScores[a.key] ?? 50) / 100);
+    return `${(cx + Math.cos(a.ang) * r * f).toFixed(1)},${(cy + Math.sin(a.ang) * r * f).toFixed(1)}`;
+  }).join(' ');
+  const labels = axes.map(a => {
+    const lx = cx + Math.cos(a.ang) * (r + 16);
+    const ly = cy + Math.sin(a.ang) * (r + 13) + 3;
+    const val = idScores[a.key];
+    return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="${val >= 72 ? '#f0f6fc' : '#8b949e'}" font-size="9" font-weight="700" text-anchor="middle">${a.lbl} ${val}</text>`;
+  }).join('');
+  return `<svg width="172" height="148" viewBox="0 0 172 148" aria-label="Combat identity radar">
+    <g fill="none" stroke="#242e42" stroke-width="1">
+      <polygon points="${poly(1)}"/>
+      <polygon points="${poly(0.66)}"/>
+      <polygon points="${poly(0.33)}"/>
+      ${axes.map(a => `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a.ang) * r).toFixed(1)}" y2="${(cy + Math.sin(a.ang) * r).toFixed(1)}"/>`).join('')}
+    </g>
+    <polygon points="${dataPts}" fill="${accent}38" stroke="${accent}" stroke-width="2.1"/>
+    ${labels}
+  </svg>`;
+}
+
+// Compute #/30 roster rank at level L (1 = highest)
+function rosterRanks(L) {
+  const all = CHAMP_IDS.map(id => {
+    const s = statsAt(id, L);
+    return { id, ...s, avgRes: (s.pres + s.mres) * 0.5 };
+  });
+  const rankOf = (key, slug) => {
+    const sorted = all.slice().sort((a, b) => b[key] - a[key]);
+    return sorted.findIndex(x => x.id === slug) + 1;
+  };
+  return { rankOf };
 }
 
 function shapeLabel(ab) {
@@ -174,15 +282,15 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
 
   const isMelee = (def?.l1.range ?? 1.5) <= 2.4;
   const casterHomeX = isMelee && slotKey === 'AA' ? 6.6 : 4.2;
-  const casterY = 5.4;
+  const casterY = 4.6;
   // Target dummies arranged so line/cone/chain/AoE previews look dramatic and accurate!
   const dummies = [
-    { id: 'red:mid', x: 9.4, y: 5.4, hp: 1000, maxHp: 1000 },
-    { id: 'red:adc', x: 11.2, y: 4.3, hp: 900, maxHp: 900 },
-    { id: 'red:support', x: 11.0, y: 6.5, hp: 950, maxHp: 950 },
+    { id: 'red:mid', x: 9.4, y: 4.6, hp: 1000, maxHp: 1000 },
+    { id: 'red:adc', x: 11.2, y: 3.5, hp: 900, maxHp: 900 },
+    { id: 'red:support', x: 11.0, y: 5.7, hp: 950, maxHp: 950 },
   ];
   const primary = dummies[0];
-  const allyDummy = { id: 'blue:adc', x: 7.2, y: 5.6, hp: 820, maxHp: 1000 };
+  const allyDummy = { id: 'blue:adc', x: 7.2, y: 4.8, hp: 820, maxHp: 1000 };
 
   const castS = slotKey === 'AA' ? 0.25 : slotKey === 'P' ? 0.3 : (ab?.cast_s ?? 0.45);
   const loopDur = slotKey === 'R' ? 2.6 : 2.1;
@@ -576,20 +684,38 @@ export function championsView(el, args) {
   const tr = tierById[slug];
   const sr = statById[slug];
   const isMelee = (def?.l1.range ?? 1.5) <= 2.4;
+  const prof = vfxProfile(slug);
+  const idScores = combatIdentity(slug);
+  const { rankOf } = rosterRanks(ui.level);
+  const autoDps = st ? +(st.atk * st.as * (1 + (st.crit / 100) * 0.75)).toFixed(1) : 0;
+  const effHp = st ? Math.round(st.hp * (1 + (st.pres + st.mres) / 200)) : 0;
 
-  // Stat bars (max benchmarks across the 30-champion roster at L7)
-  const statRows = st ? [
-    ['Health', st.hp, 1850, '#3fb950', `${st.hp} HP`],
-    ['HP Regen', st.regen, 12, '#56d4dd', `${st.regen} /s`],
-    ['Attack (ATK)', st.atk, 125, '#f08c4a', `${st.atk}`],
-    ['Power (POW)', st.pow, 125, '#c084fc', `${st.pow}`],
-    ['Phys Resist', st.pres, 75, '#e3b341', `${st.pres}`],
-    ['Magic Resist', st.mres, 70, '#60a5fa', `${st.mres}`],
-    ['Attack Speed', st.as, 1.15, '#fbbf24', `${st.as} /s`],
-    ['Crit Chance', st.crit, 25, '#f87171', `${st.crit}%`],
-    ['Attack Range', st.range, 7.5, '#94a3b8', `${st.range} tiles`],
-    ['Move Speed', st.ms, 3.8, '#38bdf8', `${st.ms} t/s`],
+  const rankCls = r => (r <= 5 ? 'hi' : r >= 22 ? 'lo' : '');
+  const fmtG = (v, suffix = '/L') => (v >= 1 ? `+${v.toFixed(1).replace(/\.0$/, '')}${suffix}` : v > 0 ? `+${v.toFixed(2)}${suffix}` : 'fixed');
+
+  const offenseTiles = st ? [
+    { name: 'Attack (ATK)', val: `${st.atk}`, g: fmtG(st.growth.atk), pct: (st.atk / 125) * 100, col: '#f08c4a', rank: rankOf('atk', slug) },
+    { name: 'Power (POW)', val: `${st.pow}`, g: fmtG(st.growth.pow), pct: (st.pow / 125) * 100, col: '#c084fc', rank: rankOf('pow', slug) },
+    { name: 'Attack Speed', val: `${st.as}/s`, g: fmtG(st.growth.as), pct: (st.as / 1.15) * 100, col: '#fbbf24', rank: rankOf('as', slug) },
+    { name: 'Crit Chance', val: `${st.crit}%`, g: st.growth.crit > 0 ? `+${Math.round(st.growth.crit * 100)}%/L` : 'fixed', pct: (st.crit / 25) * 100, col: '#f87171', rank: rankOf('crit', slug) },
   ] : [];
+
+  const defenseTiles = st ? [
+    { name: 'Health', val: st.hp.toLocaleString(), g: `+${Math.round(st.growth.hp)}/L · ${st.regen}/s`, pct: (st.hp / 1850) * 100, col: '#3fb950', rank: rankOf('hp', slug) },
+    { name: 'Resists (P / M)', val: `${st.pres} / ${st.mres}`, g: `+${st.growth.pres.toFixed(1)}/L`, pct: ((st.pres + st.mres) / 145) * 100, col: '#60a5fa', rank: rankOf('avgRes', slug) },
+    { name: 'Attack Range', val: `${st.range}t`, g: isMelee ? 'melee' : 'ranged', pct: (st.range / 7.5) * 100, col: '#94a3b8', rank: rankOf('range', slug) },
+    { name: 'Move Speed', val: `${st.ms}`, g: 'tiles/s', pct: ((st.ms - 2.6) / 1.2) * 100, col: '#38bdf8', rank: rankOf('ms', slug) },
+  ] : [];
+
+  // Patch & adjustment history for this champion from W.patches
+  const patchHist = [];
+  for (const p of (W?.patches ?? []).slice().reverse()) {
+    for (const n of p.notes ?? []) {
+      if (n.id === slug) {
+        patchHist.push({ patchId: p.id, dir: n.dir, text: n.text.replace(/^[^:]+:\s*/, '') });
+      }
+    }
+  }
 
   // Active ability breakdown
   const renderAbilityDetails = () => {
@@ -738,7 +864,7 @@ export function championsView(el, args) {
               </button>`).join('')}
           </div>
           <div class="cs-stage-wrap">
-            <canvas id="cs-preview" width="640" height="290"></canvas>
+            <canvas id="cs-preview" width="640" height="245"></canvas>
             <button type="button" class="btn btn-ghost btn-xs cs-replay" id="cs-replay" title="Replay ability animation">↻ Replay</button>
           </div>
           ${renderAbilityDetails()}
@@ -746,23 +872,62 @@ export function championsView(el, args) {
 
         <div class="card cs-stats">
           <div class="ch">
-            <h3>Base Stats &amp; Scaling</h3>
-            <label class="cs-lvl-ctrl">
-              <span>Level <b>${ui.level}</b></span>
-              <input type="range" id="cs-lvl" min="1" max="7" step="1" value="${ui.level}" />
-            </label>
+            <h3>Stats &amp; Identity</h3>
+            <div class="cs-stepper" role="group" aria-label="Champion level">
+              ${[1, 2, 3, 4, 5, 6, 7].map(lv =>
+                `<button type="button" class="cs-stp ${ui.level === lv ? 'on' : ''} ${lv === 5 ? 'ult' : ''}" data-lvl="${lv}" title="Level ${lv}${lv === 5 ? ' (Ultimate Unlock)' : ''}">${lv}</button>`
+              ).join('')}
+            </div>
           </div>
-          <div class="cs-stat-list">
-            ${statRows.map(([label, val, max, col, txt]) => `
-              <div class="cs-stat-row">
-                <span class="cs-stat-lbl">${label}</span>
-                <span class="cs-stat-bar"><i style="width:${Math.min(100, (val / max) * 100)}%;background:${col}"></i></span>
-                <span class="cs-stat-val">${txt}</span>
+
+          <div class="cs-radar-row">
+            ${renderRadarSvg(idScores, prof.primary)}
+            <div class="cs-kpis">
+              <div class="cs-kpi">
+                <div class="cs-kpi-l">Auto DPS (L${ui.level})</div>
+                <div class="cs-kpi-v">${autoDps} <span class="cs-kpi-s">phys/s</span></div>
               </div>
-            `).join('')}
+              <div class="cs-kpi">
+                <div class="cs-kpi-l">Effective HP</div>
+                <div class="cs-kpi-v">${effHp.toLocaleString()} <span class="cs-kpi-s">avg</span></div>
+              </div>
+              <div class="cs-kpi">
+                <div class="cs-kpi-l">Skill Scaling</div>
+                <div class="cs-kpi-v gold">×${skillScale(ui.level).toFixed(2)} <span class="cs-kpi-s">${ui.level >= 5 ? 'R unlocked' : 'pre-R'}</span></div>
+              </div>
+            </div>
           </div>
-          <div class="pad-s dim small" style="border-top:1px solid var(--c-border)">
-            Skill scaling at L${ui.level}: <b>×${skillScale(ui.level).toFixed(2)}</b> · Class growth: <b>${esc(c.cls)}</b>
+
+          <div class="cs-ssec">
+            <div class="cs-ssec-h"><span>Offense</span><span>${esc(c.cls)} Growth</span></div>
+            <div class="cs-sgrid">
+              ${offenseTiles.map(t => `<div class="cs-stile">
+                <div class="cs-st-top"><span class="cs-st-name">${t.name}</span><span class="cs-st-rank ${rankCls(t.rank)}">#${t.rank}/30</span></div>
+                <div class="cs-st-mid"><span class="cs-st-val">${t.val}</span><span class="cs-st-g">${t.g}</span></div>
+                <div class="cs-sbar"><i style="width:${Math.min(100, Math.max(4, t.pct))}%;background:${t.col}"></i></div>
+              </div>`).join('')}
+            </div>
+          </div>
+
+          <div class="cs-ssec">
+            <div class="cs-ssec-h"><span>Defense &amp; Tempo</span><span>${isMelee ? 'Melee' : 'Ranged'} ${esc(c.roles[0])}</span></div>
+            <div class="cs-sgrid">
+              ${defenseTiles.map(t => `<div class="cs-stile">
+                <div class="cs-st-top"><span class="cs-st-name">${t.name}</span><span class="cs-st-rank ${rankCls(t.rank)}">#${t.rank}/30</span></div>
+                <div class="cs-st-mid"><span class="cs-st-val">${t.val}</span><span class="cs-st-g">${t.g}</span></div>
+                <div class="cs-sbar"><i style="width:${Math.min(100, Math.max(4, t.pct))}%;background:${t.col}"></i></div>
+              </div>`).join('')}
+            </div>
+          </div>
+
+          <div class="cs-ssec cs-patch-sec">
+            <div class="cs-ssec-h"><span>Patch &amp; Adjustment History</span><span>${patch ? `Patch ${esc(patch.id)}` : 'Live'}</span></div>
+            ${patchHist.length
+              ? `<div class="cs-phist">${patchHist.slice(0, 4).map(h => `<div class="cs-prow">
+                  <span class="cs-pver">v${esc(h.patchId)}</span>
+                  <span class="${h.dir > 0 ? 'good' : 'bad'}">${h.dir > 0 ? '▲' : '▼'} ${esc(h.text)}</span>
+                </div>`).join('')}</div>`
+              : `<div class="dim small">No patch adjustments recorded for ${esc(c.name)} in this save.</div>`}
           </div>
         </div>
       </div>
@@ -795,8 +960,8 @@ export function championsView(el, args) {
     championsView(el, [ui.champ]);
   });
 
-  $('#cs-lvl', el)?.addEventListener('input', e => {
-    ui.level = +e.target.value;
+  on(el, '.cs-stp', 'click', btn => {
+    ui.level = +btn.dataset.lvl;
     championsView(el, [ui.champ]);
   });
 
