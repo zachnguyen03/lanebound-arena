@@ -1173,26 +1173,49 @@ function drawUnitHd(
         ctx.restore();
       }
     }
-    // Ultimate Ready golden aura & silhouette rim glow (zero floor clutter, instant read!)
+    // Ultimate Ready golden flame aura wrapping behind the champion (impossible to miss!)
     if (ultReady) {
-      const pulse = 0.55 + 0.45 * Math.sin(state.t * 4.0 + phase);
+      const pulse = 0.65 + 0.35 * Math.sin(state.t * 6.5 + phase);
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      const aura = ctx.createRadialGradient(px + offX, py + offY - 26, 4, px + offX, py + offY - 26, 32);
-      aura.addColorStop(0, `rgba(255, 228, 128, ${(0.28 + 0.16 * pulse).toFixed(3)})`);
-      aura.addColorStop(0.55, `rgba(245, 196, 81, ${(0.16 + 0.10 * pulse).toFixed(3)})`);
-      aura.addColorStop(1, "rgba(245, 196, 81, 0)");
+      // Warm golden base glow behind body
+      const aura = ctx.createRadialGradient(px + offX, py + offY - 22, 4, px + offX, py + offY - 22, 34);
+      aura.addColorStop(0, `rgba(255, 244, 178, ${(0.42 + 0.16 * pulse).toFixed(3)})`);
+      aura.addColorStop(0.5, `rgba(255, 186, 48, ${(0.28 + 0.12 * pulse).toFixed(3)})`);
+      aura.addColorStop(1, "rgba(255, 132, 20, 0)");
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(px + offX, py + offY - 26, 32, 0, Math.PI * 2);
+      ctx.arc(px + offX, py + offY - 22, 34, 0, Math.PI * 2);
       ctx.fill();
-      const goldSil = getTintedSilhouette(mini, "#F5C451");
+
+      // 7 animated licking golden flame tongues rising behind the champion
+      for (let i = 0; i < 7; i++) {
+        const frac = (i - 3) / 3; // -1..1 across body width
+        const sway = Math.sin(state.t * 11.5 + i * 1.7 + phase) * 4.5;
+        const flick = 0.72 + 0.28 * Math.sin(state.t * 15.2 + i * 2.3 + phase);
+        const bx = px + offX + frac * 17;
+        const by = py + offY + 2 - Math.abs(frac) * 4;
+        const h = (38 + (1 - Math.abs(frac)) * 18) * flick;
+        const w = (7.5 + (1 - Math.abs(frac)) * 3.5);
+        const fg = ctx.createLinearGradient(bx, by, bx + sway, by - h);
+        fg.addColorStop(0, "rgba(255, 250, 210, 0.92)");
+        fg.addColorStop(0.45, "rgba(255, 204, 58, 0.78)");
+        fg.addColorStop(0.82, "rgba(255, 126, 24, 0.45)");
+        fg.addColorStop(1, "rgba(255, 96, 12, 0)");
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.moveTo(bx - w, by);
+        ctx.quadraticCurveTo(bx - w * 0.7 + sway * 0.5, by - h * 0.55, bx + sway, by - h);
+        ctx.quadraticCurveTo(bx + w * 0.7 + sway * 0.5, by - h * 0.55, bx + w, by);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Bright golden firelight rim hugging silhouette
+      const goldSil = getTintedSilhouette(mini, "#FFD55A");
       if (goldSil) {
-        const ga = 0.34 + 0.24 * pulse;
-        drawMiniAt(goldSil, px + offX, py + offY - 1, ga, effRot, scaleX * 1.08, scaleY * 1.07);
-        drawMiniAt(goldSil, px + offX - 2.0, py + offY - 1.5, ga * 0.72, effRot, scaleX * 1.02, scaleY * 1.02);
-        drawMiniAt(goldSil, px + offX + 2.0, py + offY - 1.5, ga * 0.72, effRot, scaleX * 1.02, scaleY * 1.02);
-        drawMiniAt(goldSil, px + offX, py + offY - 2.6, ga * 0.65, effRot, scaleX * 1.02, scaleY * 1.02);
+        const ga = 0.48 + 0.22 * pulse;
+        drawMiniAt(goldSil, px + offX, py + offY - 1, ga, effRot, scaleX * 1.09, scaleY * 1.07);
       }
       ctx.restore();
     }
@@ -1218,6 +1241,42 @@ function drawUnitHd(
       if (white) {
         drawMiniAt(white, px + offX, py + offY, hitFlash, effRot, scaleX, scaleY);
       }
+    }
+    // Foreground golden flame licks & rising embers so the flame wraps 3D around the champion!
+    if (ultReady) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 3; i++) {
+        const frac = i - 1; // -1, 0, 1
+        const sway = Math.sin(state.t * 13 + i * 2.1 + phase) * 3.5;
+        const bx = px + offX + frac * 13;
+        const by = py + offY + 4;
+        const h = 18 + (i === 1 ? 6 : 2) + Math.sin(state.t * 16 + i) * 4;
+        const w = 5.5;
+        const fg = ctx.createLinearGradient(bx, by, bx + sway, by - h);
+        fg.addColorStop(0, "rgba(255, 246, 190, 0.72)");
+        fg.addColorStop(0.55, "rgba(255, 178, 38, 0.48)");
+        fg.addColorStop(1, "rgba(255, 110, 16, 0)");
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.moveTo(bx - w, by);
+        ctx.quadraticCurveTo(bx - w * 0.6 + sway * 0.5, by - h * 0.55, bx + sway, by - h);
+        ctx.quadraticCurveTo(bx + w * 0.6 + sway * 0.5, by - h * 0.55, bx + w, by);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // 4 bright rising ember sparks
+      for (let m = 0; m < 4; m++) {
+        const cyc = (state.t * 1.15 + m * 0.25 + phase * 0.13) % 1;
+        const sx = px + offX + Math.sin(state.t * 5 + m * 1.9 + phase) * 18;
+        const sy = py + offY - 2 - cyc * 48;
+        ctx.globalAlpha = Math.sin(cyc * Math.PI) * 0.95;
+        ctx.fillStyle = m % 2 === 0 ? "#FFF8CC" : "#FFBE3B";
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
   } else {
     // Cohesive Option-B 2.5D Framed Painted Miniature Standee for champions not yet converted to mini-25d.png
