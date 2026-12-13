@@ -380,10 +380,12 @@ export interface MatchViewState {
   streaks: Record<string, number>;
   /** Last kill time per killer (multi-kill read). */
   lastKillT: Record<string, number>;
-  /** Signature 2.0 arena-wide visual effects. */
+  /** Signature 2.0 & 28-Card Revamp arena-wide visual effects. */
   timeFreezeUntil?: number;
   sanctuary?: { team: Team; until: number } | null;
   lightningBolts?: Array<{ id: string; x: number; y: number; startedAt: number; endsAt: number }>;
+  shredZones?: Array<{ id: string; team: Team; x: number; y: number; r: number; shred: number; until: number }>;
+  procBursts?: Array<{ id: string; kind: string; team: Team; x: number; y: number; r: number; startedAt: number; endsAt: number }>;
 }
 
 export type Speed = 0.5 | 1 | 2 | 4 | 8;

@@ -813,6 +813,58 @@ export function renderArena(
       ctx.setLineDash([]);
       ctx.restore();
     }
+    // 28-Card Revamp: Armor/MR Shred Zones (corrosive purple-green pulsing ground rings!)
+    if (state.shredZones?.length) {
+      for (const z of state.shredZones) {
+        if (state.t >= z.until) continue;
+        const zx = z.x * TILE_W;
+        const zy = z.y * TILE_H;
+        const pulse = 0.5 + 0.5 * Math.sin(state.t * 7);
+        ctx.save();
+        ctx.fillStyle = "rgba(168, 85, 247, 0.16)";
+        ctx.beginPath();
+        ctx.ellipse(zx, zy, z.r * TILE_W, z.r * TILE_H, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(192, 132, 252, ${0.55 + 0.35 * pulse})`;
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([7, 5]);
+        ctx.lineDashOffset = state.t * 28;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = '800 9px "Oxanium", "Segoe UI", sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#E9D5FF";
+        ctx.fillText(`-${Math.round(z.shred * 100)}% ARM/MR`, zx, zy - z.r * TILE_H + 10);
+        ctx.restore();
+      }
+    }
+    // 28-Card Revamp: Colossus Slam / Crushing Shockwave / Kraken Burst expanding rings
+    if (state.procBursts?.length) {
+      for (const b of state.procBursts) {
+        if (state.t < b.startedAt || state.t > b.endsAt) continue;
+        const u = (state.t - b.startedAt) / Math.max(0.01, b.endsAt - b.startedAt);
+        const bx = b.x * TILE_W;
+        const by = b.y * TILE_H;
+        const col =
+          b.kind === "kraken_burst"
+            ? "#38BDF8"
+            : b.kind === "crushing_shock"
+              ? "#F59E0B"
+              : b.kind === "thunderstrike"
+                ? "#7DF9FF"
+                : "#F97316";
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = Math.max(0, 1 - u);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 4 * (1 - u) + 1.2;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, b.r * TILE_W * (0.35 + 0.65 * u), b.r * TILE_H * (0.35 + 0.65 * u), 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     if (state.lightningBolts?.length) {
       for (const b of state.lightningBolts) {
         if (state.t < b.startedAt || state.t > b.endsAt) continue;

@@ -767,6 +767,63 @@ function applyEvent(
       if (u && typeof ev.stacks === "number") u.snowballStacks = ev.stacks;
       break;
     }
+    case "shred_zone_spawn": {
+      if (typeof ev.x === "number" && typeof ev.y === "number" && typeof ev.r === "number" && typeof ev.until === "number") {
+        state.shredZones = (state.shredZones ?? []).filter((z) => z.until > ev.t);
+        state.shredZones.push({
+          id: typeof ev.id === "string" ? ev.id : `sz:${ev.seq}`,
+          team: ev.team === "blue" ? "blue" : "red",
+          x: ev.x,
+          y: ev.y,
+          r: ev.r,
+          shred: typeof ev.shred === "number" ? ev.shred : 0.35,
+          until: ev.until,
+        });
+      }
+      break;
+    }
+    case "card_proc": {
+      const kind = typeof ev.kind === "string" ? ev.kind : "";
+      const team: Team = ev.team === "blue" ? "blue" : "red";
+      if ((kind === "chain_lightning" || kind === "orbital_barrage") && Array.isArray(ev.targets)) {
+        state.lightningBolts = (state.lightningBolts ?? []).filter((b) => b.endsAt > ev.t);
+        const tgts = ev.targets as Array<{ x: number; y: number }>;
+        for (let i = 0; i < tgts.length; i++) {
+          const pt = tgts[i];
+          if (!pt || typeof pt.x !== "number" || typeof pt.y !== "number") continue;
+          state.lightningBolts.push({
+            id: `proc:${ev.seq}:${i}`,
+            x: pt.x,
+            y: pt.y,
+            startedAt: ev.t,
+            endsAt: ev.t + 0.55,
+          });
+        }
+      } else if (typeof ev.x === "number" && typeof ev.y === "number") {
+        if (kind === "thunderstrike") {
+          state.lightningBolts = (state.lightningBolts ?? []).filter((b) => b.endsAt > ev.t);
+          state.lightningBolts.push({
+            id: `ts:${ev.seq}`,
+            x: ev.x,
+            y: ev.y,
+            startedAt: ev.t,
+            endsAt: ev.t + 0.6,
+          });
+        }
+        state.procBursts = (state.procBursts ?? []).filter((b) => b.endsAt > ev.t);
+        state.procBursts.push({
+          id: `pb:${ev.seq}`,
+          kind,
+          team,
+          x: ev.x,
+          y: ev.y,
+          r: typeof ev.r === "number" ? ev.r : 2.2,
+          startedAt: ev.t,
+          endsAt: ev.t + 0.55,
+        });
+      }
+      break;
+    }
     case "card_fire": {
       const u = getUnit(state, ev.owner);
       const cid = typeof ev.card_id === "string" ? ev.card_id : "";

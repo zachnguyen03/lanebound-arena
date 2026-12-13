@@ -20,8 +20,8 @@ export const LOADOUT = { size: 3, budget: 6, perPlayer: 2 };
 const T = (team, dur, more = {}) => ({ target: team, dur, ...more });
 export const CARDS = {
   // Role cards (slot 1)
-  'island-lord': { name: 'Island Lord', cost: 1, role: 'Top', tags: ['early'], art: 'shield', sky: 'forest',
-    trigger: { on: 'alive', t: 30 }, effects: [{ stat: 'dmg', v: 0.1, ...T('owner', 60) }, { stat: 'taken', v: -0.1, ...T('owner', 60) }] },
+  'island-lord': { name: 'Island Lord', cost: 1, role: 'Top', tags: ['early', 'scale'], art: 'shield', sky: 'forest',
+    trigger: { on: 'time', t: 0 }, effects: [{ stat: 'nth_hit', n: 4, procKind: 'colossus_slam', v: 0.08, target: 'owner' }] },
   untouchable: { name: 'Untouchable', cost: 3, gamble: true, role: 'Top', tags: ['gamble'], art: 'shield', sky: 'ember',
     trigger: { on: 'kills_before_death', n: 3 }, effects: [{ stat: 'atk', v: 1, target: 'owner' }], fail: { on: 'holder_death', effects: [] } },
   'clear-speed': { name: 'Clear Speed', cost: 1, role: 'Jungle', tags: ['early', 'objective'], art: 'boot', sky: 'moss',
@@ -32,44 +32,44 @@ export const CARDS = {
   'triple-threat': { name: 'Triple Threat', cost: 1, role: 'Mid', tags: ['fight'], art: 'crosshair', sky: 'dusk',
     trigger: { on: 'kills', n: 3 }, effects: [{ stat: 'dmg', v: 0.3, ...T('owner', 60) }, { stat: 'cd', v: 0.15, ...T('owner', 60) }] },
   'called-shot': { name: 'Called Shot', cost: 2, role: 'Mid', tags: ['objective', 'fight'], art: 'crosshair', sky: 'teal',
-    trigger: { on: 'majority' }, effects: [{ stat: 'tactic', tactic: { focus: 'adc' }, ...T('team', 45) }, { stat: 'dmg', v: 0.02, ...T('team', 45) }] },
+    trigger: { on: 'majority' }, effects: [{ stat: 'called_shot_mark', v: 0.35, ...T('team', 30) }] },
   kingslayer: { name: 'Kingslayer', cost: 3, gamble: true, role: 'Carry', tags: ['gamble'], art: 'crosshair', sky: 'ember',
     trigger: { on: 'slot_kills', role: 'adc', n: 3 }, effects: [{ stat: 'as', v: 0.6, target: 'owner' }, { stat: 'as', v: -0.3, target: 'enemy', slot: 'adc' }] },
-  'second-wind': { name: 'Second Wind', cost: 1, role: 'Carry', tags: ['comeback'], art: 'boot', sky: 'dusk',
-    trigger: { on: 'deaths', n: 2 }, effects: [{ stat: 'respawn', v: -0.06, ...T('team', 30) }, { stat: 'dmg', v: 0.02, ...T('owner', 60) }] },
+  'second-wind': { name: 'Second Wind', cost: 1, role: 'Carry', tags: ['comeback', 'scale'], art: 'boot', sky: 'dusk',
+    trigger: { on: 'deaths', n: 2 }, effects: [{ stat: 'vengeance_spike', v: 0.35, target: 'owner' }] },
   'hold-the-line': { name: 'Hold the Line', cost: 1, role: 'Support', tags: ['objective', 'comeback'], art: 'ward', sky: 'teal', repeat: true,
-    trigger: { on: 'point_lost' }, effects: [{ stat: 'taken', v: -0.03, ...T('team', 12) }] },
-  peel: { name: 'Peel', cost: 2, role: 'Support', tags: ['scale'], art: 'shield', sky: 'forest',
-    trigger: { on: 'deaths', role: 'adc', n: 1 }, effects: [{ stat: 'shield', v: 0.08, ...T('team', 8) }] },
+    trigger: { on: 'point_lost' }, effects: [{ stat: 'hold_fortress', v: 0.2, ...T('team', 10) }] },
+  peel: { name: 'Peel', cost: 2, role: 'Support', tags: ['scale', 'comeback'], art: 'shield', sky: 'forest', repeat: true,
+    trigger: { on: 'carry_low_hp', x: 0.3 }, effects: [{ stat: 'peel_save', v: 0.4, ...T('team', 6) }] },
   // Trait and attribute cards (slot 2, and slot 3 for 70+)
   'lone-wolf': { name: 'Lone Wolf', cost: 3, gamble: true, tags: ['gamble'], art: 'bounty', sky: 'ember',
     trigger: { on: 'kills', n: 1, by: 20 }, effects: [{ stat: 'as', v: 1, target: 'owner' }], fail: { on: 'deadline', effects: [] } },
-  'shake-it-off': { name: 'Shake It Off', cost: 1, tags: ['comeback'], art: 'shield', sky: 'dusk',
-    trigger: { on: 'first_blood', us: false }, effects: [{ stat: 'dmg', v: 0.065, ...T('team', 45) }] },
-  'never-say-die': { name: 'Never Say Die', cost: 2, tags: ['comeback'], art: 'shield', sky: 'ember',
-    trigger: { on: 'behind', x: 5 }, effects: [{ stat: 'taken', v: -0.06, ...T('team', 60) }, { stat: 'dmg', v: 0.05, ...T('team', 60) }] },
+  'shake-it-off': { name: 'Shake It Off', cost: 1, tags: ['comeback', 'fight'], art: 'shield', sky: 'dusk',
+    trigger: { on: 'first_blood', us: false }, effects: [{ stat: 'nth_hit', n: 4, procKind: 'chain_lightning', v: 0.08, ...T('team', 60) }] },
+  'never-say-die': { name: 'Never Say Die', cost: 2, tags: ['comeback', 'fight'], art: 'shield', sky: 'ember',
+    trigger: { on: 'behind', x: 5 }, effects: [{ stat: 'heal_cleanse', v: 0.35, target: 'team' }, { stat: 'lifesteal', v: 0.25, ...T('team', 45) }, { stat: 'dmg', v: 0.2, ...T('team', 45) }] },
   'call-it': { name: 'Call It', cost: 2, tags: ['objective', 'fight'], art: 'crosshair', sky: 'olive',
-    trigger: { on: 'hold', s: 20 }, effects: [{ stat: 'dmg', v: 0.05, ...T('team', 45) }] },
+    trigger: { on: 'hold', s: 20 }, effects: [{ stat: 'orbital_barrage', v: 0.12, ...T('enemy', 15) }] },
   gatekeeper: { name: 'Gatekeeper', cost: 3, gamble: true, tags: ['gamble'], art: 'ward', sky: 'moss',
     trigger: { on: 'solo_capture' }, effects: [{ stat: 'atk', v: 0.5, target: 'owner' }, { stat: 'crit', v: 0.25, target: 'owner' }, { stat: 'skill_crit', target: 'owner' }] },
   'clean-sweep': { name: 'Clean Sweep', cost: 3, gamble: true, tags: ['gamble'], art: 'bounty', sky: 'ember',
     trigger: { on: 'fight_takedowns', n: 4 }, effects: [{ stat: 'crit', v: 0.4, target: 'owner' }, { stat: 'skill_crit', target: 'owner' }] },
-  'dead-heat': { name: 'Dead Heat', cost: 2, tags: ['scale'], art: 'crosshair', sky: 'teal',
-    trigger: { on: 'close', t: 120, x: 3 }, effects: [{ stat: 'dmg', v: 0.035, ...T('team', 60) }] },
+  'dead-heat': { name: 'Dead Heat', cost: 2, tags: ['scale', 'fight'], art: 'crosshair', sky: 'teal',
+    trigger: { on: 'close', t: 120, x: 3 }, effects: [{ stat: 'pit_storm', v: 0.1, ...T('team', 30) }, { stat: 'as', v: 0.2, ...T('team', 30) }] },
   'duelists-wager': { name: "Duelist's Wager", cost: 3, gamble: true, tags: ['gamble'], art: 'ward', sky: 'forest',
     trigger: { on: 'duel_won' }, effects: [{ stat: 'atk', v: 1, target: 'owner' }], fail: { on: 'duel_lost', effects: [{ stat: 'respawn_add', v: 8, target: 'owner' }] } },
   'closing-argument': { name: 'Closing Argument', cost: 2, tags: ['early', 'fight'], art: 'bounty', sky: 'olive',
-    trigger: { on: 'ahead', x: 6 }, effects: [{ stat: 'score', v: 1, target: 'team' }, { stat: 'ms', v: 0.06, ...T('team', 30) }] },
+    trigger: { on: 'ahead', x: 6 }, effects: [{ stat: 'score', v: 1, target: 'team' }, { stat: 'execute', v: 0.12, ...T('team', 45) }, { stat: 'ms', v: 0.2, ...T('team', 45) }] },
   'glass-cannon': { name: 'Glass Cannon', cost: 3, gamble: true, tags: ['gamble'], art: 'shield', sky: 'dusk',
     trigger: { on: 'kills', n: 4 }, effects: [{ stat: 'atk', v: 1, target: 'owner' }, { stat: 'as', v: 1, target: 'owner' }], upfront: [{ stat: 'max_hp', v: -0.3, target: 'owner' }] },
   'first-claim': { name: 'First Claim', cost: 1, tags: ['early', 'objective'], art: 'ward', sky: 'olive',
-    trigger: { on: 'first_capture' }, effects: [{ stat: 'dmg', v: 0.12, ...T('team', 45) }] },
-  'closing-time': { name: 'Closing Time', cost: 2, tags: ['objective'], art: 'bounty', sky: 'moss',
-    trigger: { on: 'hold', s: 45 }, effects: [{ stat: 'score', v: 1, target: 'team' }] },
+    trigger: { on: 'first_capture' }, effects: [{ stat: 'as', v: 0.25, ...T('team', 45) }, { stat: 'ms', v: 0.15, ...T('team', 45) }, { stat: 'onhit_hp_pct', v: 0.04, ...T('team', 45) }] },
+  'closing-time': { name: 'Closing Time', cost: 2, tags: ['objective', 'fight'], art: 'bounty', sky: 'moss',
+    trigger: { on: 'hold', s: 45 }, effects: [{ stat: 'score', v: 2, target: 'team' }, { stat: 'shred_zone', r: 3.5, shred: 0.35, slow: 0.4, atPit: true, ...T('team', 20) }] },
   'can-opener': { name: 'Can Opener', cost: 1, tags: ['draft'], art: 'crosshair', sky: 'olive',
-    trigger: { on: 'enemy_class', cls: 'Tank', n: 2 }, effects: [{ stat: 'dmg', v: 0.02, target: 'team' }] },
+    trigger: { on: 'enemy_class', cls: 'Tank', n: 2 }, effects: [{ stat: 'onhit_hp_pct', v: 0.05, target: 'team' }, { stat: 'onhit_tank_pct', v: 0.04, target: 'team' }] },
   'mage-hunter': { name: 'Mage Hunter', cost: 1, tags: ['draft'], art: 'shield', sky: 'teal',
-    trigger: { on: 'enemy_class', cls: 'Mage', n: 2 }, effects: [{ stat: 'taken', v: -0.01, target: 'team' }] },
+    trigger: { on: 'enemy_class', cls: 'Mage', n: 2 }, effects: [{ stat: 'tenacity', v: 0.3, target: 'team' }, { stat: 'nth_hit', n: 3, procKind: 'chain_lightning', cls: 'Mage', v: 0.1, target: 'team' }] },
   // Personal cards: the effect sits on the holder only.
   executioner: { name: 'Executioner', cost: 2, tags: ['fight', 'scale'], art: 'crosshair', sky: 'ember',
     trigger: { on: 'kills', n: 2 }, effects: [{ stat: 'execute', v: 0.1, target: 'owner' }] },
@@ -81,27 +81,28 @@ export const CARDS = {
     trigger: { on: 'behind', x: 4 }, effects: [{ stat: 'taken', v: -0.15, ...T('owner', 60) }, { stat: 'tenacity', v: 0.5, ...T('owner', 60) }] },
   'giant-slayer': { name: 'Giant Slayer', cost: 1, tags: ['draft'], art: 'crosshair', sky: 'moss',
     trigger: { on: 'enemy_class', cls: 'Tank', n: 1 }, effects: [{ stat: 'vs_class', v: 0.15, cls: 'Tank', target: 'owner' }] },
-  // Wave-2 (batch 5): Common v1.1 values; clean-sheet has no role — loadout assigns Mid/ADC holder via ATTR_CARDS.
+  // Wave-2 (revamped with on-hit procs, Armor/MR Shred Zones, lightning & active auras)
   'cold-water': { name: 'Cold Water', cost: 1, tags: ['comeback'], art: 'shield', sky: 'dusk',
-    trigger: { on: 'kill_streak', enemy: true, n: 3 }, effects: [{ stat: 'dmg', v: -0.08, ...T('enemy', 45) }] },
+    trigger: { on: 'kill_streak', enemy: true, n: 3 }, effects: [{ stat: 'frostbite', v: 0.03, ...T('enemy', 20) }] },
   'dig-in': { name: 'Dig In', cost: 1, tags: ['comeback'], art: 'shield', sky: 'forest',
-    trigger: { on: 'tf_loss_streak', n: 2 }, effects: [{ stat: 'taken', v: -0.07, ...T('team', 45) }] },
+    trigger: { on: 'tf_loss_streak', n: 2 }, effects: [{ stat: 'reflect', v: 0.2, ...T('team', 60) }, { stat: 'taken', v: -0.15, ...T('team', 60) }] },
   'late-bloom': { name: 'Late Bloom', cost: 1, tags: ['comeback'], art: 'boot', sky: 'moss',
-    trigger: { on: 'levels_behind', t: 120 }, effects: [{ stat: 'xp', v: 30, target: 'team' }, { stat: 'taken', v: -0.09, ...T('team', 45) }] },
+    trigger: { on: 'levels_behind', t: 120 }, effects: [{ stat: 'xp', v: 120, target: 'team' }, { stat: 'reset_ults', target: 'team' }] },
   'clean-sheet': { name: 'Clean Sheet', cost: 1, roles: ['Mid', 'Carry'], tags: ['scale'], art: 'crosshair', sky: 'teal',
-    trigger: { on: 'alive', t: 120 }, effects: [{ stat: 'dmg', v: 0.30, ...T('owner', 45) }] },
+    trigger: { on: 'alive', t: 120 }, effects: [{ stat: 'onhit_hp_pct', v: 0.07, target: 'owner' }, { stat: 'execute', v: 0.12, target: 'owner' }] },
   'pit-sitter': { name: 'Pit Sitter', cost: 1, roles: ['Top', 'Jungle', 'Support'], tags: ['objective'], art: 'ward', sky: 'teal',
-    trigger: { on: 'zone_dwell', s: 45 }, effects: [{ stat: 'taken', v: -0.18, ...T('owner', 45) }] },
-  'bell-lap': { name: 'Bell Lap', cost: 1, tags: ['scale'], art: 'crosshair', sky: 'olive',
-    trigger: { on: 'close', t: 195, x: 2 }, effects: [{ stat: 'dmg', v: 0.05, ...T('team', 45) }] },
+    trigger: { on: 'zone_dwell', s: 45 }, effects: [{ stat: 'sunfire_aura', v: 0.04, target: 'owner' }, { stat: 'taken', v: -0.2, target: 'owner' }] },
+  'bell-lap': { name: 'Bell Lap', cost: 1, tags: ['scale', 'fight'], art: 'crosshair', sky: 'olive',
+    trigger: { on: 'close', t: 195, x: 2 }, effects: [{ stat: 'reset_ults', target: 'team' }, { stat: 'ms', v: 0.35, ...T('team', 30) }, { stat: 'dmg', v: 0.2, ...T('team', 30) }] },
   'first-in': { name: 'First In', cost: 1, tags: ['fight'], art: 'bounty', sky: 'ember',
-    trigger: { on: 'first_credited', n: 3 }, effects: [{ stat: 'dmg', v: 0.20, ...T('owner', 45) }] },
+    trigger: { on: 'first_credited', n: 3 }, effects: [{ stat: 'nth_hit', n: 3, procKind: 'thunderstrike', v: 0.1, target: 'owner' }] },
   'blow-for-blow': { name: 'Blow for Blow', cost: 1, tags: ['fight'], art: 'crosshair', sky: 'dusk',
-    trigger: { on: 'tf_draw' }, effects: [{ stat: 'dmg', v: 0.06, ...T('team', 45) }] },
+    trigger: { on: 'tf_draw' }, effects: [{ stat: 'onhit_hp_pct', v: 0.06, ...T('team', 45) }] },
   'shell-cracker': { name: 'Shell Cracker', cost: 2, tags: ['fight', 'draft'], art: 'crosshair', sky: 'olive',
-    trigger: { on: 'first_tf', t: 60, enemy_cls: 'Tank', enemy_n: 2 }, effects: [{ stat: 'dmg', v: 0.20, ...T('team', 60) }] },
+    trigger: { on: 'first_tf', t: 60, enemy_cls: 'Tank', enemy_n: 2 },
+    effects: [{ stat: 'shatter_shields', target: 'enemy' }, { stat: 'shred_zone', r: 4.0, shred: 0.4, ...T('team', 20) }, { stat: 'nth_hit', n: 3, procKind: 'kraken_burst', v: 0.1, ...T('team', 60) }] },
   'under-the-arc': { name: 'Under the Arc', cost: 2, tags: ['fight'], art: 'shield', sky: 'teal',
-    trigger: { on: 'first_tf', t: 60 }, effects: [{ stat: 'taken_range', v: -0.12, r: 5, ...T('team', 45) }] },
+    trigger: { on: 'first_tf', t: 60 }, effects: [{ stat: 'taken_range', v: -0.25, r: 5, ...T('team', 45) }, { stat: 'ranged_reflect', v: 0.25, r: 5, ...T('team', 45) }] },
   'flip-the-pit': { name: 'Flip the Pit', cost: 2, tags: ['comeback', 'objective'], art: 'ward', sky: 'moss',
     trigger: { on: 'enemy_hold', s: 30 }, effects: [{ stat: 'cap', v: 1.0, ...T('team', 45) }, { stat: 'dmg', v: 0.07, ...T('team', 45) }] },
   'old-grudge': { name: 'Old Grudge', cost: 2, tags: ['comeback', 'fight'], art: 'crosshair', sky: 'ember',
@@ -109,16 +110,16 @@ export const CARDS = {
   'bodyguards-oath': { name: "Bodyguard's Oath", cost: 2, role: 'Support', tags: ['scale'], art: 'shield', sky: 'forest',
     trigger: { on: 'peel_saves', n: 2 }, effects: [{ stat: 'taken_slot', v: -0.40, slot: 'adc', ...T('team', 45) }, { stat: 'taken', v: -0.06, ...T('team', 45) }] },
   'not-a-scratch': { name: 'Not a Scratch', cost: 2, tags: ['fight'], art: 'bounty', sky: 'olive',
-    trigger: { on: 'tf_win', min_enemy: 2, max_us: 0 }, effects: [{ stat: 'dmg', v: 0.15, ...T('team', 45) }] },
+    trigger: { on: 'tf_win', min_enemy: 2, max_us: 0 }, effects: [{ stat: 'shred_zone', r: 4.2, shred: 0.35, ...T('team', 25) }, { stat: 'ms', v: 0.2, ...T('team', 25) }] },
   'tempo': { name: 'Tempo', cost: 2, tags: ['early', 'scale'], art: 'boot', sky: 'teal',
-    trigger: { on: 'median_level', n: 5 }, effects: [{ stat: 'dmg', v: 0.09, ...T('team', 45) }, { stat: 'ms', v: 0.07, ...T('team', 45) }] },
+    trigger: { on: 'median_level', n: 5 }, effects: [{ stat: 'as', v: 0.25, ...T('team', 45) }, { stat: 'ms', v: 0.2, ...T('team', 45) }, { stat: 'nth_hit', n: 4, procKind: 'chain_lightning', v: 0.07, ...T('team', 45) }] },
   'mixed-company': { name: 'Mixed Company', cost: 2, tags: ['fight', 'draft'], art: 'holder', sky: 'dusk',
-    trigger: { on: 'first_tf', t: 90, our_classes: 5 }, effects: [{ stat: 'dmg', v: 0.10, ...T('team', 45) }, { stat: 'taken', v: -0.08, ...T('team', 45) }] },
+    trigger: { on: 'first_tf', t: 90, our_classes: 5 }, effects: [{ stat: 'shred_zone', r: 4.2, shred: 0.3, ...T('team', 20) }, { stat: 'lifesteal', v: 0.15, ...T('team', 45) }, { stat: 'crit', v: 0.2, ...T('team', 45) }] },
   // Anh 18:08 KST: Second Act and No Vacancy are Career/arena only — not in live Manager.
   'backs-to-the-wall': { name: 'Backs to the Wall', cost: 2, tags: ['comeback'], art: 'shield', sky: 'ember',
     trigger: { on: 'score_pressure', x: 8, y: 5 }, effects: [{ stat: 'respawn_add', v: 4, ...T('enemy', 45) }, { stat: 'taken', v: -0.20, ...T('team', 45) }] },
   'highest-rung': { name: 'Highest Rung', cost: 2, tags: ['scale', 'fight'], art: 'crosshair', sky: 'forest',
-    trigger: { on: 'highest_level', t: 90 }, effects: [{ stat: 'dmg', v: 0.40, ...T('owner', 45) }, { stat: 'dmg', v: 0.06, ...T('team', 45) }] },
+    trigger: { on: 'highest_level', t: 90 }, effects: [{ stat: 'atk', v: 0.25, target: 'owner' }, { stat: 'nth_hit', n: 4, procKind: 'crushing_shock', v: 0.1, target: 'owner' }] },
   // Signature cards: won with an award (grantSignature), Lv 1 -> 2 -> 3 (1.0x / 1.3x / 1.6x).
   'pillar-of-the-split': { name: 'Pillar of the Split', cost: 3, signature: true, award: 'Split MVP', tags: ['fight', 'scale'], art: 'holder', sky: 'forest',
     trigger: { on: 'time', t: 45 }, effects: [{ stat: 'ascended_mvp', v: 0.3, target: 'owner' }] },
@@ -291,7 +292,7 @@ export function winGain(c) {
 
 // ---------- Sim spec ----------
 // Score ticks stay unscaled (Anh).
-const UNSCALED_STATS = new Set(['score', 'undying', 'monarch', 'bounty_theft', 'lockdown', 'mirror_heist']);
+const UNSCALED_STATS = new Set(['score', 'undying', 'monarch', 'bounty_theft', 'lockdown', 'mirror_heist', 'shatter_shields', 'reset_ults', 'shred_zone']);
 const scaleV = (e, m) => (e.v == null || UNSCALED_STATS.has(e.stat) ? e : { ...e, v: +(e.v * m).toFixed(3) });
 /** Held card -> rarity/level-scaled effects. Gamble rewards are fixed. */
 function scaled(c) {
@@ -384,6 +385,7 @@ function whenBase(t) {
     case 'enemy_card_fire': return 'The enemy triggers their first card';
     case 'clutch_window': return `We trail by ${t.x ?? 3}+ points or reach ${clock(t.t ?? 135)} in a close game (60 s CD)`;
     case 'time_multi': return `At ${(t.times ?? [60, 135]).map(clock).join(' & ')}`;
+    case 'carry_low_hp': return `Our Carry drops below ${Math.round((t.x ?? 0.3) * 100)}% HP (60 s CD)`;
   }
   return '';
 }
@@ -430,6 +432,32 @@ function effText(e) {
     case 'time_freeze': return `frozen in Time-Stop stasis for ${e.v} s while our team gains +${Math.round((e.v / 1.5) * 35)}% MS & +${Math.round((e.v / 1.5) * 30)}% dmg`;
     case 'royal_sanctuary': return `hijacks Center Pit immediately, gains 2x capture + capture-through-contest, and turns Center Pit into a Royal Sanctuary (heals allies ${Math.round(e.v * 100)}%/s, burns enemies ${Math.round(e.v * 80)}%/s)`;
     case 'convergence_judgment': return `calls Orbital Lightning on all 5 enemies (${Math.round(e.v * 100)}% max HP dmg + 1 s Stun), gains permanent Double-Cast Ult (Echo), and adds +${Math.round((e.v / 0.18) * 60) / 10} s to enemy respawns on kill`;
+    case 'onhit_hp_pct': return `on-hit deals +${Math.round(e.v * 100)}% target max HP bonus damage`;
+    case 'onhit_tank_pct': return `on-hit deals an extra +${Math.round(e.v * 100)}% max HP damage vs Tanks`;
+    case 'nth_hit': {
+      const n = e.n ?? 3;
+      const ord = n === 3 ? '3rd' : `${n}th`;
+      if (e.procKind === 'colossus_slam') return `every ${ord} hit triggers Colossus Slam (${Math.round(e.v * 100)}% holder max HP AoE + permanent +5% max HP)`;
+      if (e.procKind === 'chain_lightning') return `every ${ord} hit${e.cls ? ` on a ${e.cls}` : ''} arcs Chain Lightning (${Math.round(e.v * 100)}% max HP to up to 3 enemies)`;
+      if (e.procKind === 'kraken_burst') return `every ${ord} hit erupts for +${Math.round(e.v * 100)}% target max HP armor-piercing burst`;
+      if (e.procKind === 'thunderstrike') return `every ${ord} hit calls down Thunderstrike (${Math.round(e.v * 100)}% target max HP AoE)`;
+      if (e.procKind === 'crushing_shock') return `every ${ord} hit unleashes Crushing Shockwave (${Math.round(e.v * 100)}% max HP AoE + 0.8 s Stun)`;
+      return '';
+    }
+    case 'shred_zone': return `drops a ${e.atPit ? 'Center Pit ' : ''}Shred Zone (-${Math.round((e.shred ?? 0.35) * 100)}% Armor & MR${e.slow ? `, -${Math.round(e.slow * 100)}% MS` : ''})`;
+    case 'shatter_shields': return 'all shields shattered immediately';
+    case 'reflect': return `reflects ${Math.round(e.v * 100)}% of damage taken back at attackers`;
+    case 'ranged_reflect': return `bounces ${Math.round(e.v * 100)}% of damage from ${e.r}+ tiles away back as lightning`;
+    case 'sunfire_aura': return `radiates a Sunfire Aura burning nearby enemies for ${Math.round(e.v * 100)}% holder max HP/s`;
+    case 'frostbite': return `hottest enemy suffers -40% AS, -35% MS, and ${Math.round(e.v * 100)}% max HP/s frostbite burn`;
+    case 'heal_cleanse': return `heals ${Math.round(e.v * 100)}% max HP and cleanses all CC`;
+    case 'reset_ults': return 'resets all Ultimate cooldowns immediately';
+    case 'orbital_barrage': return `3 Orbital Strikes (${Math.round(e.v * 100)}% max HP AoE + -25% Armor & MR)`;
+    case 'pit_storm': return `strikes Center Pit with Lightning every 5 s (${Math.round(e.v * 100)}% max HP AoE)`;
+    case 'called_shot_mark': return `marks enemy Carry (+${Math.round(e.v * 100)}% dmg taken; killing them grants team +30% MS & 50% CD refund)`;
+    case 'peel_save': return `shields Carry for ${Math.round(e.v * 100)}% max HP and stuns nearby enemies for 1 s`;
+    case 'hold_fortress': return `gains ${Math.round(e.v * 100)}% max-HP shield, -25% dmg taken, and slows enemies`;
+    case 'vengeance_spike': return `cuts respawn in half and permanently gains +${Math.round(e.v * 100)}% AS, +20% lifesteal, +20% crit`;
   }
   return '';
 }

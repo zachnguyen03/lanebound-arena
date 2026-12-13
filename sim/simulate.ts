@@ -1424,6 +1424,18 @@ function simulateInner(config: MatchConfig): SimulateResult {
           if (killer.card?.convergence_crown) {
             u.respawn_at += killer.card.convergence_crown;
           }
+          // Called Shot kill payoff: killing the marked Carry grants team +30% MS + 50% CD refund!
+          const hasCalledShot = state.units.some((x) => x.team === killer.team && x.card?.called_shot_bonus);
+          if (hasCalledShot && cardRt.mark[killer.team]?.unit === u.id) {
+            cardRt.active.push({ team: killer.team, unit: null, stat: "ms", v: 0.3, until: state.t + 8 });
+            for (const ally of state.units) {
+              if (ally.team !== killer.team || !ally.alive) continue;
+              ally.cd_q *= 0.5;
+              ally.cd_w *= 0.5;
+              ally.cd_r *= 0.5;
+            }
+            emit("card_fire", { team: killer.team, card_id: "called-shot", owner: killer.id, burst: "assassinated" });
+          }
           // Bounty Theft: killing the marked enemy steals 50% stacks (min +2) + +2 bonus points!
           const hasBounty = state.units.some((x) => x.team === killer.team && x.card?.bounty_theft);
           if (hasBounty && cardRt.mark[killer.team]?.unit === u.id) {
@@ -1502,6 +1514,47 @@ function simulateInner(config: MatchConfig): SimulateResult {
         }
       } else if (state.sanctuary && state.t >= state.sanctuary.until - 1e-9) {
         state.sanctuary = null;
+      }
+      // 28-Card Revamp: Sunfire Aura (Pit Sitter) & Frostbite Burn (Cold Water)
+      for (const u of state.units) {
+        if (!u.alive || isDecoyUnit(u)) continue;
+        if (u.card?.sunfire_aura) {
+          const burn = u.max_hp * u.card.sunfire_aura * c.DT;
+          for (const foe of state.units) {
+            if (!foe.alive || foe.team === u.team || isDecoyUnit(foe)) continue;
+            if (Math.hypot(foe.x - u.x, foe.y - u.y) <= 3.2) {
+              foe.hp = Math.max(1, foe.hp - burn);
+            }
+          }
+        }
+        if (u.card?.frostbite_burn) {
+          u.hp = Math.max(1, u.hp - u.max_hp * u.card.frostbite_burn * c.DT);
+        }
+      }
+      // 28-Card Revamp: Dead Heat Center Pit Lightning Storm (every 5s)
+      if (state.pit_storm && state.t < state.pit_storm.until - 1e-9) {
+        if (state.t >= state.pit_storm.next_at - 1e-9) {
+          state.pit_storm.next_at = state.t + 5;
+          const ps = state.pit_storm;
+          for (const foe of state.units) {
+            if (!foe.alive || foe.team === ps.team || isDecoyUnit(foe)) continue;
+            if (Math.hypot(foe.x - 12, foe.y - 8) <= 3.2) {
+              state.pending_damage.push({
+                seq: state.event_seq,
+                source_id: `${ps.team}:mid` as UnitId,
+                target_id: foe.id,
+                skill_id: "Lightning Storm",
+                raw: foe.max_hp * ps.pct,
+                physical: false,
+                crit: false,
+                mirror: true,
+              });
+            }
+          }
+          emit("card_proc", { kind: "thunderstrike", team: ps.team, x: 12, y: 8, r: 3.2 });
+        }
+      } else if (state.pit_storm && state.t >= state.pit_storm.until - 1e-9) {
+        state.pit_storm = null;
       }
 
       const ar = tickArenaPhase11(state, arena, c, config, emit);

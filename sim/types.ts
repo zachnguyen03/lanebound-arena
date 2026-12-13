@@ -339,12 +339,28 @@ export interface UnitState {
     ascended_mvp?: number;
     /** Signature: Convergence Crown — extra enemy respawn seconds on kill by holder. */
     convergence_crown?: number;
+    /** 28-Card Revamp: on-hit % target max HP, N-th hit procs, Armor/MR shred, thorns, aura, burn. */
+    onhit_hp_pct?: number;
+    onhit_tank_pct?: number;
+    nth_hit?: Array<{
+      n: number;
+      kind: "colossus_slam" | "chain_lightning" | "kraken_burst" | "thunderstrike" | "crushing_shock";
+      v: number;
+      vsCls?: string;
+    }>;
+    resist_shred?: number;
+    reflect?: number;
+    ranged_reflect?: { r: number; v: number };
+    sunfire_aura?: number;
+    frostbite_burn?: number;
+    called_shot_bonus?: boolean;
   };
-  /** Wild Cards 2.0 runtime per-unit timers & infinite snowball stacks. */
+  /** Wild Cards 2.0 runtime per-unit timers, snowball stacks & on-hit proc counter. */
   undying_until?: number;
   undying_cd_until?: number;
   echo_cd_until?: number;
   snowball_stacks?: number;
+  hit_count?: number;
   /** Gamble: card multipliers currently baked into `stats` (atk/as/max_hp multiply, crit adds); absent = none. */
   card_stat?: { atk: number; as: number; crit: number; max_hp: number };
   /** exp/milestones: on-fire damage and anchor damage-taken multipliers (absent = none). */
@@ -639,6 +655,10 @@ export interface MatchState {
   obj_points?: import("./objectives.js").ObjPoint[];
   /** Signature: Crown of the Split — active Royal Sanctuary over Center Pit. */
   sanctuary?: { team: Team; until: number; heal_pct: number; burn_pct: number } | null;
+  /** 28-Card Revamp: active Armor/MR Shred Zones on the map. */
+  shred_zones?: Array<{ id: string; team: Team; x: number; y: number; r: number; shred: number; slow?: number; until: number }>;
+  /** 28-Card Revamp: Dead Heat Center Pit lightning storm. */
+  pit_storm?: { team: Team; until: number; next_at: number; pct: number } | null;
   /** exp/milestones runtime (only when MatchConfig.milestones is set). */
   milestones?: import("./milestones.js").MilestoneRuntime;
   /** exp/strategy runtime (only when MatchConfig.strategy is set). */
