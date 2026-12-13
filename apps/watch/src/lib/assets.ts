@@ -150,7 +150,7 @@ const MINI_25D_SLUGS = new Set([
   "huntress",
   "maelis",
   "saelo",
-  // Wave 1 & 2 (12 ready)
+  // Wave 1 & 2 (19 ready — only tarq remaining)
   "calder",
   "corvan",
   "fenwick",
@@ -163,6 +163,13 @@ const MINI_25D_SLUGS = new Set([
   "ostra",
   "pell",
   "quill",
+  "tavi",
+  "teodric",
+  "torun",
+  "vashti",
+  "ves",
+  "wenna",
+  "yarrow",
 ]);
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
