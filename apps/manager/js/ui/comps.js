@@ -37,7 +37,7 @@ function meta(el, W, u) {
     ${card(`Patch ${esc(p?.id ?? '—')}`, `${(W.patches ?? []).length} patches tracked`, `<div class="pad-s">${(W.patches ?? []).slice().reverse().slice(0, 4).map(x => `<div class="mb"><b>${esc(x.id)}</b> <span class="dim small">${fmtDate(x.year, x.day)} ${x.year}</span><ul class="small">${x.notes.map(n => `<li class="${n.dir > 0 ? 'good' : 'bad'}">${n.dir > 0 ? '▲' : '▼'} ${esc(n.text)}</li>`).join('')}</ul></div>`).join('') || '<p class="dim">No patches yet.</p>'}
       <p class="dim small">Patches land at the season start, the summer split and before the Grand Convergence. They nerf the most dominant champions and buff the weakest; older changes fade by 30% each patch.</p></div>`)}
     ${card('Tier list', `${tl[0]?.games ?? 0} top-league games on this patch ${select('metarole', [['', 'All roles'], ...ROLES.map(r => [r, r])], role)}`, `<div class="scroll"><table><thead><tr><th>Tier</th><th>Champion</th><th>Class</th><th class="n">Presence</th><th class="n">Win%</th><th>Patch</th></tr></thead><tbody>
-      ${rows.map(r => `<tr><td><b class="${r.tier === 'S' ? 'gold' : ''}">${r.tier}</b></td><td><span class="tm">${champSprite(r.id, 22)} ${esc(CHAMPS[r.id].name)}</span> <span class="dim small">${CHAMPS[r.id].roles.map(x => x.slice(0, 3)).join('/')}</span></td><td class="small">${CHAMPS[r.id].cls}</td><td class="n">${r.games ? `${Math.round(r.presence * 100)}%` : '–'}</td><td class="n">${r.picks ? num(r.win * 100, 0) : '–'}</td><td class="small">${modTxt(r.mod)}</td></tr>`).join('')}</tbody></table></div>
+      ${rows.map(r => `<tr><td><b class="${r.tier === 'S' ? 'gold' : ''}">${r.tier}</b></td><td><a class="tm" href="#/champions/${r.id}">${champSprite(r.id, 22)} ${esc(CHAMPS[r.id].name)}</a> <span class="dim small">${CHAMPS[r.id].roles.map(x => x.slice(0, 3)).join('/')}</span></td><td class="small">${CHAMPS[r.id].cls}</td><td class="n">${r.games ? `${Math.round(r.presence * 100)}%` : '–'}</td><td class="n">${r.picks ? num(r.win * 100, 0) : '–'}</td><td class="small">${modTxt(r.mod)}</td></tr>`).join('')}</tbody></table></div>
       <p class="pad-s dim small">Tiers rank presence plus win rate on this patch.</p>`)}</div>`;
   $('select[data-metarole]', el).onchange = e => { ui.metaRole = e.target.value; rr(); };
 }
@@ -2262,7 +2262,7 @@ export function stats(el, args, sub) {
     const top = (rows, k, fmt, n = 5) => rows.slice().sort((a, b) => b[k] - a[k]).slice(0, n);
     const lead = (title, k, fmt) => card(title, '', `<table><tbody>${top(pr, k).map((r, i) => `<tr><td class="dim">${i + 1}</td><td><a href="#/player/${r.id}">${esc(r.name)}</a> <span class="dim small">${esc(r.team)} · ${r.role}</span></td><td class="n">${fmt(r[k])}</td></tr>`).join('')}</tbody></table>`);
     body = pr.length ? `<div class="g4">${lead('Rating', 'rating', v => num(v, 2))}${lead('KDA', 'kda', v => num(v, 2))}${lead('Damage / min', 'dpm', v => Math.round(v))}${lead('Point s / min', 'objm', v => num(v))}</div>
-      <div class="g2 mt">${card('Most present champions', `${ch[0]?.games ?? 0} games`, `<table><tbody>${top(ch, 'presence').map(r => `<tr><td><span class="tm">${champSprite(r.id, 22)} ${esc(r.name)}</span></td><td class="n">${num(r.presence, 0)}%</td><td class="n dim">${r.picks}P ${r.bans}B</td><td class="n">${r.picks ? num(r.winPct, 0) + '% W' : ''}</td></tr>`).join('')}</tbody></table>`)}
+      <div class="g2 mt">${card('Most present champions', `${ch[0]?.games ?? 0} games`, `<table><tbody>${top(ch, 'presence').map(r => `<tr><td><a class="tm" href="#/champions/${r.id}">${champSprite(r.id, 22)} ${esc(r.name)}</a></td><td class="n">${num(r.presence, 0)}%</td><td class="n dim">${r.picks}P ${r.bans}B</td><td class="n">${r.picks ? num(r.winPct, 0) + '% W' : ''}</td></tr>`).join('')}</tbody></table>`)}
       ${card('Best teams', '', `<table><tbody>${top(tr.filter(t => t.gp >= 3), 'winPct').map(r => `<tr class="${r.id === u.id ? 'me' : ''}"><td><a href="#/team/${r.id}">${esc(r.name)}</a></td><td class="n">${r.w}-${r.gp - r.w}</td><td class="n">${num(r.winPct, 0)}%</td><td class="n">${r.sdpg >= 0 ? '+' : ''}${num(r.sdpg)} SD</td></tr>`).join('')}</tbody></table>`)}</div>` : nothing;
   } else if (sub === 'players') {
     const pr = playerRows(W, keys, { role: ui.role, minGp: scope === 'series' ? 1 : ui.minGp });
@@ -2271,7 +2271,7 @@ export function stats(el, args, sub) {
   } else if (sub === 'champions') {
     const ch = champRows(W, keys, { pt: ui.pt || undefined });
     csv = () => toCSV(ch, CHAMP_COLS);
-    body = ch[0]?.games ? card('Champions', `${ch[0].games} games · presence = picked or banned`, `<div class="scroll">${table('st-champs', CHAMP_COLS, ch, { defaultSort: { key: 'presence', dir: -1 } })}</div>`) : (scope === 'career' ? empty('Champion data covers the current season', 'Per-game draft data is pruned at each season review.') : nothing);
+    body = ch[0]?.games ? card('Champions', `${ch[0].games} games · presence = picked or banned`, `<div class="scroll">${table('st-champs', CHAMP_COLS, ch, { link: r => `#/champions/${r.id}`, defaultSort: { key: 'presence', dir: -1 } })}</div>`) : (scope === 'career' ? empty('Champion data covers the current season', 'Per-game draft data is pruned at each season review.') : nothing);
   } else if (sub === 'cards') {
     const cr = cardRows(W, keys);
     csv = () => toCSV(cr, CARD_COLS);

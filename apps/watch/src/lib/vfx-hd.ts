@@ -988,7 +988,7 @@ function drawHdWalls(ctx: CanvasRenderingContext2D, state: MatchViewState, strip
   }
 }
 
-function drawHdUltsGround(ctx: CanvasRenderingContext2D, state: MatchViewState, ults: UltFx[]): void {
+export function drawHdUltsGround(ctx: CanvasRenderingContext2D, state: MatchViewState, ults: UltFx[]): void {
   for (const u of ults) {
     const dur = Math.max(0.4, u.endsAt - u.startedAt);
     const p = clamp01((state.t - u.startedAt) / dur);
@@ -2113,7 +2113,7 @@ function drawHdProjectiles(
   }
 }
 
-function drawHdUltsAir(
+export function drawHdUltsAir(
   ctx: CanvasRenderingContext2D,
   state: MatchViewState,
   ults: UltFx[],
