@@ -177,6 +177,7 @@ const MINI_25D_SLUGS = new Set([
 
 /** Champions that ship an articulated 4-pose keyframe strip (`mini-25d-poses.png`). */
 const MINI_25D_POSE_SLUGS = new Set<string>([
+  // Batch 1 & 2 (7)
   "brannoch",
   "pell",
   "huntress",
@@ -184,6 +185,23 @@ const MINI_25D_POSE_SLUGS = new Set<string>([
   "isra",
   "ostra",
   "maelis",
+  // Batch 3 (16 — 23/30 total!)
+  "calder",
+  "corvan",
+  "fenwick",
+  "garrow",
+  "helvar",
+  "hobb",
+  "ivo",
+  "kerrig",
+  "mirren",
+  "mott",
+  "quill",
+  "tarq",
+  "tavi",
+  "teodric",
+  "torun",
+  "vashti",
 ]);
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
