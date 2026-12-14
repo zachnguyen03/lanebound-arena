@@ -306,7 +306,7 @@ export interface PassiveDef {
   lantern_lit_r?: number;
   lantern_lit_dur_s?: number;
   lantern_lit_amp?: number;
-  /** Huntress Trophies: ATK fraction per champion takedown (kept through death), max stacks. */
+  /** Huntress Trophies: ATK fraction per champion kill (kept through death), max stacks. */
   trophy_atk?: number;
   trophy_max?: number;
   /** Maelis Prism Charge: seconds each auto attack takes off Q's remaining cooldown. */

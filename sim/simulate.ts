@@ -1385,11 +1385,8 @@ function simulateInner(config: MatchConfig): SimulateResult {
             return ai - bi;
           });
 
-          // Trophies: killer and assists each take a stack (kept through death).
-          for (const wid of [killerId, ...assists]) {
-            const w = state.units.find((x) => x.id === wid);
-            if (w) grantTrophy(w, emit);
-          }
+          // Trophies: the last-hitter takes a stack (kills only, no assists; kept through death).
+          grantTrophy(killer, emit);
           // Duskburst: a kill with the skill refunds part of its cooldown.
           const rAb = abilityFor(killer, "R");
           if (rAb.kill_refund && u.last_hit_skill === rAb.name) {

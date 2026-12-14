@@ -297,7 +297,7 @@ function passiveDesc(p) {
   if (p.rust_as) parts.push(`Basic attacks shred enemy attack speed by ${Math.round(p.rust_as * 100)}% per stack (max ${p.rust_max}).`);
   if (p.salt_circle_dr) parts.push(`Gains ${Math.round(p.salt_circle_dr * 100)}% damage reduction while standing near her salt field.`);
   if (p.updraft_ms) parts.push(`Nearby allies within ${p.updraft_r} tiles gain +${Math.round(p.updraft_ms * 100)}% move speed.`);
-  if (p.trophy_atk) parts.push(`Each champion takedown permanently grants +${Math.round(p.trophy_atk * 100)}% ATK (max ${p.trophy_max} stacks, kept through death).`);
+  if (p.trophy_atk) parts.push(`Each champion kill (last hit) permanently grants +${Math.round(p.trophy_atk * 100)}% ATK (max ${p.trophy_max} stacks, kept through death).`);
   if (p.prism_q_cd_s) parts.push(`Every basic attack takes ${p.prism_q_cd_s}s off Q's remaining cooldown.`);
   if (p.lantern_lit_amp) parts.push(`Illuminated enemies take +${Math.round(p.lantern_lit_amp * 100)}% bonus damage for ${p.lantern_lit_dur_s}s.`);
   if (p.notes) parts.push(p.notes);
