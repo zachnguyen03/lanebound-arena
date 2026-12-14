@@ -304,7 +304,7 @@ function queueStatus(
   }
 }
 
-function queueHeal(
+export function queueHeal(
   state: MatchState,
   source: UnitState,
   target: UnitState,
@@ -321,7 +321,7 @@ function queueHeal(
   });
 }
 
-function queueShield(
+export function queueShield(
   state: MatchState,
   source: UnitState,
   target: UnitState,
@@ -1814,13 +1814,34 @@ export function processScriptedCasts(
   }
 }
 
+/** Lowest hp/max_hp living non-decoy teammate of `holderId`, excluding the holder and `exceptId`. */
+export function lowestHpAlly(state: MatchState, holderId: string, exceptId?: string): UnitState | undefined {
+  const h = state.units.find((u) => u.id === holderId);
+  if (!h) return undefined;
+  return state.units
+    .filter((u) => u.alive && u.team === h.team && u.id !== h.id && u.id !== exceptId && !isDecoyUnit(u))
+    .sort((a, b) => a.hp / a.max_hp - b.hp / b.max_hp)[0];
+}
+
 export function applyPendingHealsShields(
   state: MatchState,
   c: Constants,
   emit: (type: string, payload: Record<string, unknown>) => void,
 ): void {
-  const heals = state.pending_heals.slice().sort((a, b) => a.seq - b.seq);
-  const shields = state.pending_shields.slice().sort((a, b) => a.seq - b.seq);
+  // Selfless Pact: each holder heal/shield is copied once (mirrors are added here, so no recursion).
+  const mirrorAlly = (srcId: string, tgtId: string) => {
+    const v = state.units.find((u) => u.id === srcId)?.card?.mirror_support;
+    if (!v) return null;
+    const ally = lowestHpAlly(state, srcId, tgtId);
+    return ally ? { v, id: ally.id } : null;
+  };
+  const withMirrors = <T extends { source_id: string; target_id: string; raw: number }>(list: T[]): T[] =>
+    list.flatMap((x) => {
+      const m = mirrorAlly(x.source_id, x.target_id);
+      return m ? [x, { ...x, target_id: m.id, raw: x.raw * m.v }] : [x];
+    });
+  const heals = withMirrors(state.pending_heals.slice().sort((a, b) => a.seq - b.seq));
+  const shields = withMirrors(state.pending_shields.slice().sort((a, b) => a.seq - b.seq));
   state.pending_heals = [];
   state.pending_shields = [];
 

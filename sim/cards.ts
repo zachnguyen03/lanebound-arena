@@ -141,6 +141,8 @@ export interface CardEffect {
     | "max_hp"
     // Wild Cards 2.0
     | "echo_ult"
+    | "mirror_support"
+    | "ally_recast"
     | "qw_amp"
     | "ability_dmg"
     | "r_cd"
@@ -1242,6 +1244,8 @@ function apply(state: MatchState, rt: CardRuntime): void {
       a.stat === "skill_crit" ||
       a.stat === "respawn_add" ||
       a.stat === "echo_ult" ||
+      a.stat === "mirror_support" ||
+      a.stat === "ally_recast" ||
       a.stat === "undying" ||
       a.stat === "martyr" ||
       a.stat === "domino" ||
@@ -1257,6 +1261,8 @@ function apply(state: MatchState, rt: CardRuntime): void {
         if (a.stat === "skill_crit") m.skill_crit = true;
         else if (a.stat === "monarch") m.monarch = true;
         else if (a.stat === "bounty_theft") m.bounty_theft = true;
+        else if (a.stat === "ally_recast") m.ally_recast = true;
+        else if (a.stat === "mirror_support") m.mirror_support = Math.max(m.mirror_support ?? 0, a.v);
         else if (a.stat === "respawn_add") m.respawn_add = (m.respawn_add ?? 0) + a.v;
         else m[a.stat] = Math.max(m[a.stat] ?? 0, a.v);
       }

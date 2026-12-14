@@ -323,6 +323,10 @@ export interface UnitState {
     respawn_add?: number;
     /** Wild Cards 2.0: Echo Chamber 2nd R cast damage multiplier. */
     echo_ult?: number;
+    /** Gamble v2 Selfless Pact: holder's heals/shields also land at this fraction on the lowest-HP ally. */
+    mirror_support?: number;
+    /** Gamble v2 Selfless Pact: holder's R casts a 2nd time (100% power, 0.8 s later) at/for the lowest-HP ally. */
+    ally_recast?: boolean;
     /** Gamble v2 ability mods read by abilityFor: Q/W size + hard-CC ×(1+qw_amp), Q/W/R damage ×(1+ability_dmg), R CD ×(1+r_cd), R stun seconds. */
     abil?: { qw_amp?: number; ability_dmg?: number; r_cd?: number; r_stun?: number };
     /** Gamble v2 Rival's Claim: Q holds one extra charge (recast lock instead of full CD). */

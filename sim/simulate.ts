@@ -18,6 +18,9 @@ import {
 import {
   applyPendingHealsShields,
   applyPendingStatuses,
+  lowestHpAlly,
+  queueHeal,
+  queueShield,
   cancelCastsInterruptedByStatus,
   landPendingSkills,
   processScriptedCasts,
@@ -798,6 +801,8 @@ function simulateInner(config: MatchConfig): SimulateResult {
     aimY: number;
     targetId: UnitId | null;
     mult: number;
+    /** Selfless Pact recast: aim/target resolved at fire time on the lowest-HP ally. */
+    recast?: boolean;
   }> = [];
   let echoScanIdx = 0;
   let deathThisTick = false;
@@ -1029,11 +1034,13 @@ function simulateInner(config: MatchConfig): SimulateResult {
         const ev = events[echoScanIdx++]!;
         if (ev.type !== "cast_end") continue;
         const u = state.units.find((x) => x.id === ev.unit_id);
-        if (!u || !u.alive || !u.card?.echo_ult) continue;
+        if (!u || !u.alive || !(u.card?.echo_ult || u.card?.ally_recast)) continue;
         const rName = abilityFor(u, "R").name;
         if (!rName || ev.skill_id !== rName) continue;
         if (ev.echo === true) continue;
-        if (state.t < (u.echo_cd_until ?? 0)) continue;
+        if (u.card.ally_recast)
+          pendingEchoes.push({ at: state.t + 0.8, unitId: u.id, skillId: rName, aimX: u.x, aimY: u.y, targetId: null, mult: 1, recast: true });
+        if (!u.card.echo_ult || state.t < (u.echo_cd_until ?? 0)) continue;
         u.echo_cd_until = state.t + 60;
         const aimTgt = state.units
           .filter((x) => x.alive && x.team !== u.team)
@@ -1056,7 +1063,31 @@ function simulateInner(config: MatchConfig): SimulateResult {
         if (!u || !u.alive) continue;
         const ab = abilityFor(u, "R");
         if (!ab) continue;
-        emit("card_fire", { team: u.team, card_id: "echo-chamber", owner: u.id });
+        let ally: UnitState | undefined;
+        if (ec.recast) {
+          ally = lowestHpAlly(state, u.id);
+          if (!ally) continue;
+          const foes = state.units.filter((x) => x.alive && x.team !== u.team);
+          const near = (px: number, py: number) => foes.sort((a, b) => dist(px, py, a.x, a.y) - dist(px, py, b.x, b.y))[0];
+          const holderTgt = foes.find((x) => x.id === u.ai_target_id) ?? near(u.x, u.y);
+          ec.aimX = ally.x;
+          ec.aimY = ally.y;
+          ec.targetId = ally.id;
+          if (ab.shape === "target") {
+            const e = near(ally.x, ally.y);
+            ec.aimX = e ? e.x : ally.x;
+            ec.aimY = e ? e.y : ally.y;
+            ec.targetId = e ? e.id : null;
+          } else if (["line", "cone", "cone_target", "streak", "self_dash"].includes(ab.shape)) {
+            const d = holderTgt ? dist(ally.x, ally.y, holderTgt.x, holderTgt.y) : 0;
+            ec.aimX = holderTgt && d > 0 ? ally.x + ((holderTgt.x - ally.x) / d) * ab.range : ally.x + (u.team === "blue" ? ab.range : -ab.range);
+            ec.aimY = holderTgt && d > 0 ? ally.y + ((holderTgt.y - ally.y) / d) * ab.range : ally.y;
+            ec.targetId = null;
+          }
+          if (ab.heal) queueHeal(state, u, ally, ab);
+          if (ab.shield) queueShield(state, u, ally, ab);
+        }
+        emit("card_fire", { team: u.team, card_id: ec.recast ? "selfless-pact" : "echo-chamber", owner: u.id, ...(ally ? { ally_id: ally.id } : {}) });
         emit("cast_start", {
           unit_id: u.id,
           skill_id: ec.skillId,
