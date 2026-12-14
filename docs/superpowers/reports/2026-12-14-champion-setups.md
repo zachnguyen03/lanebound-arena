@@ -63,3 +63,22 @@ Mechanic frequency (8000 games, after)
 - Not covered by the pin: Corvan/Tavi leash pulls (constraint ticks, not displacements by a cast), Ivo swap, teleports.
 - Ostra's R AI is unchanged (2+ allies and 1+ enemy in 3.0). A pull-in rewards 2+ enemies; a stricter trigger is a possible follow-up.
 - Not checked in a browser: Watch has no new visuals (events are ignored by the replay; the ally's motion comes from `pos` events), and the Manager text was not rendered.
+
+## Wall revision
+- Reed Curtain: length 4.0 to 6.0 tiles, duration 3.0 to 5.0 s (`wall_segment` and `field_duration_s`). Watch's drawn segment (`replay.ts`) follows; Manager text reads the kit values.
+- AI (generic, `wallPinProposal` in `sim/ai/cast_policy.ts`, runs before the tier loop): with an allied wall active, a ready skill with `knockback` (away from the caster) or `pull` (toward it) is cast at the nearest perceived enemy whose displacement path ends in the wall band (not already inside it). Line/streak skills must actually hit that enemy, pulls and streaks must hit it first. Otherwise behaviour is unchanged. Respects the existing cast legality, the champion's policy row and the R ult-timing gate. Not covered: `knock_aside` (direction depends on the dash path) and push-out (unused).
+- Tests: `tests/champion-setups.test.ts` gains two AI tests (Ves Gust pins with an allied wall; no wall, no pin). The seed-7 digest in `gamble-v2-ability-mods` was re-recorded. `npm test` 1800 passed / 11 skipped; `test:watch-app` 50 passed.
+
+Measurement (same driver and seeds 0-3999 x 2 sides, 8000 games; vs the run before this change; +/- is the 95 % interval)
+
+| | Before | After |
+|---|---|---|
+| Reed Curtain casts | 7540 | 7518 |
+| Wall pins | 154 | 335 |
+| Pins per 100 casts | 2.04 | 4.46 |
+| Pins per game | 0.019 | 0.042 |
+| Fenwick win % | 44.6 +/-1.9 | 44.6 +/-1.9 |
+| Helvar / Ves / Ostra / Rhedan win % | 56.2 / 42.8 / 66.5 / 48.3 | 56.0 / 42.6 / 66.0 / 47.4 |
+| Knockback four pooled | 53.5 +/-1.0 | 53.1 +/-1.0 |
+
+Pins roughly double but stay rare (the wall is on a 60 s cooldown and rarely stands near a displacer's reach). No win-rate change beyond noise. No numbers retuned.
