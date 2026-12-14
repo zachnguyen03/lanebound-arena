@@ -277,7 +277,7 @@ export const CARD_STATS = {
   "lone-wolf": [0.18, 0.043, 0.043],
   "duelists-wager": [0.07, 0.004, 0.004], "glass-cannon": [0.2, -0.102, -0.102],
   // Gamble v2 (2026-12-14, 1600 games, Common; rewards fixed so Epic = Common). Fire rate counts card events only (fails are card_fail).
-  "overclock": [0, -0.011, -0.011], "rivals-claim": [0.77, 0.016, 0.016], "spell-thief": [0.29, 0.008, 0.008],
+  "overclock": [0, -0.011, -0.011], "rivals-claim": [0.38, 0.016, 0.016], "spell-thief": [0.29, 0.008, 0.008],
   "selfless-pact": [0.18, 0.012, 0.012], "tilt-proof": [0.5, 0.04, 0.04], "overload": [0.08, -0.011, -0.011],
   // Wild Cards 2.0: high-impact build-around cards
   "echo-chamber": [0.95, 0.032, 0.048], "undying-will": [0.9, 0.030, 0.045], "martyrs-detonation": [0.92, 0.026, 0.040],
@@ -463,7 +463,7 @@ function effText(e) {
     case 'called_shot_mark': return `marks enemy Carry (+${Math.round(e.v * 100)}% dmg taken; killing them grants team +30% MS & 50% CD refund)`;
     case 'peel_save': return `shields Carry for ${Math.round(e.v * 100)}% max HP and stuns nearby enemies for 1 s`;
     case 'hold_fortress': return `gains ${Math.round(e.v * 100)}% max-HP shield, -25% dmg taken, and slows enemies`;
-    case 'qw_amp': return `${pct(e.v)} Q and W damage`;
+    case 'qw_amp': return `${pct(e.v)} Q and W area and crowd-control duration`;
     case 'ability_dmg': return `${pct(e.v)} ability damage`;
     case 'r_cd': return `Ultimate cooldown ${pct(e.v)}`;
     case 'r_stun': return `Ultimate stuns enemies it hits for ${e.v} s`;
@@ -479,7 +479,7 @@ function effText(e) {
   }
   return '';
 }
-const durText = e => (e.stat === 'score' || e.stat === 'xp' || e.stat === 'r_lock' || e.stat === 'ally_recast' ? '' : e.dur == null ? ' for the game' : ` for ${e.dur} s`);
+const durText = e => (e.stat === 'score' || e.stat === 'xp' || e.stat === 'r_lock' || e.stat === 'ally_recast' || e.stat === 'respawn_surge' ? '' : e.dur == null ? ' for the game' : ` for ${e.dur} s`);
 const WHO = { team: 'Team', owner: 'Holder', enemy: 'Enemy' };
 // Effects are grouped by target ("Team +8% damage, +6% move speed for 30 s; enemy ..."); a duration is said once per run of equal durations.
 function thenText(effects) {

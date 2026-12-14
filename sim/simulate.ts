@@ -805,6 +805,8 @@ function simulateInner(config: MatchConfig): SimulateResult {
     mult: number;
     /** Selfless Pact recast: aim/target resolved at fire time on the lowest-HP ally. */
     recast?: boolean;
+    /** Selfless Pact: the R as cast (a stolen R can expire before the recast fires). */
+    ab?: ReturnType<typeof abilityFor>;
   }> = [];
   let echoScanIdx = 0;
   let deathThisTick = false;
@@ -1045,7 +1047,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
         if (!rName || ev.skill_id !== rName) continue;
         if (ev.echo === true) continue;
         if (u.card.ally_recast)
-          pendingEchoes.push({ at: state.t + 0.8, unitId: u.id, skillId: rName, aimX: u.x, aimY: u.y, targetId: null, mult: 1, recast: true });
+          pendingEchoes.push({ at: state.t + 0.8, unitId: u.id, skillId: rName, aimX: u.x, aimY: u.y, targetId: null, mult: 1, recast: true, ab: abilityFor(u, "R") });
         if (!u.card.echo_ult || state.t < (u.echo_cd_until ?? 0)) continue;
         u.echo_cd_until = state.t + 60;
         const aimTgt = state.units
@@ -1067,7 +1069,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
         pendingEchoes.splice(ei, 1);
         const u = state.units.find((x) => x.id === ec.unitId);
         if (!u || !u.alive) continue;
-        const ab = abilityFor(u, "R");
+        const ab = ec.ab ?? abilityFor(u, "R");
         if (!ab) continue;
         let ally: UnitState | undefined;
         if (ec.recast) {

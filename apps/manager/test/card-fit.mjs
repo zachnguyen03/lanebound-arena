@@ -18,7 +18,7 @@ if (process.argv[2] === 'probe') {
     const [a, b] = game(0, i), side = i % 2, t = side ? b : a;
     if (card !== 'base') { const slot = holder(card); t.cards = [cardSpec({ id: card, rarity, slot, pid: t.lineup[slot].id, champ: t.lineup[slot].champ })]; }
     const s = runFull(a, b, i + 1);
-    out.games.push([i, s.winner === side ? 1 : 0, s.events.some(e => e.type === 'card') ? 1 : 0, s.events.some(e => e.type === 'card_fail') ? 1 : 0]);
+    out.games.push([i, s.winner === side ? 1 : 0, s.events.some(e => e.type === 'card' && e.side === side) ? 1 : 0, s.events.some(e => e.type === 'card_fail' && e.side === side) ? 1 : 0]);
   }
   console.log(JSON.stringify(out));
 } else if (process.argv[2] === 'table') {

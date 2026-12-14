@@ -2,7 +2,7 @@
  * Gamble v2 Selfless Pact effects: mirror_support (heal/shield copied to lowest-HP ally) and ally_recast (R cast twice).
  */
 import { describe, expect, it } from "vitest";
-import { simulate } from "../sim/index.js";
+import { simulate, digestEvents } from "../sim/index.js";
 import { evenOvrConfig } from "../sim/match_config.js";
 import { SANDBOX_KIT_PATCH } from "../sim/balance.js";
 import { SANDBOX_CONSTANTS, TEAMFIGHT_R3 } from "../sim/cadence.js";
@@ -91,8 +91,8 @@ describe("Selfless Pact effects", () => {
     for (const seed of SEEDS.slice(0, 5)) expect(run(seed, [c]).events.some((e) => e.type === "cast_start" && e.echo === true)).toBe(false);
   });
 
-  const withSupport = (champ: string, seed: number) =>
-    simulate({ ...arena(seed), blue: { ...arena(seed).blue, picks: [...arena(seed).blue.picks.slice(0, 4), champ] }, cards: { blue: [card()], red: [] } });
+  const withSupport = (champ: string, seed: number, cards: CardSpec[] = [card()]) =>
+    simulate({ ...arena(seed), blue: { ...arena(seed).blue, picks: [...arena(seed).blue.picks.slice(0, 4), champ] }, cards: { blue: cards, red: [] } });
   const recasts = (r: ReturnType<typeof run>, rName: string) =>
     r.events.filter((e) => e.type === "cast_start" && e.unit_id === HOLDER && e.skill_id === rName && e.echo === true);
 
@@ -121,5 +121,18 @@ describe("Selfless Pact effects", () => {
       }
     }
     expect(n).toBeGreaterThan(0);
+  });
+
+  it("recast + Echo Chamber events stay canonical (no target_id: undefined)", () => {
+    const c = card();
+    c.effects.push({ stat: "echo_ult", v: 0.6, target: "owner", dur: 1e9 });
+    let echoes = 0;
+    for (const seed of SEEDS.slice(0, 5)) {
+      // huntress: cone R, so the recast is ground-targeted (target_id null)
+      const r = withSupport("huntress", seed, [c]);
+      expect(() => digestEvents(r.events)).not.toThrow();
+      echoes += r.events.filter((e) => e.type === "cast_start" && e.echo === true && e.target_id === undefined).length;
+    }
+    expect(echoes).toBeGreaterThan(0);
   });
 });

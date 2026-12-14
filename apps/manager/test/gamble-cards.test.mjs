@@ -50,6 +50,8 @@ assert.equal(TRAIT_CARD['Team player'], 'selfless-pact');
 assert.ok(ATTR_CARDS.execution.includes('overload') && ATTR_CARDS.decision.includes('overload'));
 for (const id of ['overclock', 'overload']) assert.equal(cardSpec({ id, rarity: 'common', slot: 0, pid: 'x' }).upfront_until_fire, true);
 assert.equal(cardSpec({ id: 'tilt-proof', rarity: 'common', slot: 0, pid: 'x' }).upfront_until_fire, undefined);
+assert.equal(cardView({ id: 'tilt-proof', rarity: 'common' }).then, 'Holder respawn time −50% for the game, respawns with its Ultimate ready and 4 s of free skill casts');
+assert.equal(cardView({ id: 'overclock', rarity: 'common' }).then, 'Holder +50% Q and W area and crowd-control duration for the game');
 assert.equal(CARDS.overload.art, 'crosshair'); assert.equal(CARDS.overload.sky, 'teal');
 
 // rules text
@@ -78,17 +80,17 @@ for (let i = 0; i < 20 && !seen; i++) {
 }
 assert.ok(seen > 0, 'duelists-wager never reached the summary in 20 games');
 
-// a failed Bounty on Your Head gives the enemy a point: timeline, split and score must agree
-let bountyFails = 0;
+// a failed Rival's Claim: timeline, split and score must stay consistent
+let rivalsFails = 0;
 for (let i = 0; i < 30; i++) {
   const [a, b] = game(0, i);
   const s = runFull({ ...a, cards: [cardSpec({ id: 'rivals-claim', rarity: 'common', slot: 1, pid: a.lineup[1].id })] }, b, i + 1);
   if (!s.events.some(e => e.type === 'card_fail')) continue;
-  bountyFails++;
+  rivalsFails++;
   assert.deepEqual(s.timeline.at(-1).s, s.score, `game ${i}: timeline end vs score`);
   assert.deepEqual([0, 1].map(x => s.split[x].kills + s.split[x].obj), s.score, `game ${i}: split vs score`);
 }
-assert.ok(bountyFails > 0, 'no Bounty fail in 30 games');
+assert.ok(rivalsFails > 0, 'no Rivals Claim fail in 30 games');
 
 // determinism: same seed and inputs, same summary
 {

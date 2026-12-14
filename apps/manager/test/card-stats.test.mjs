@@ -96,8 +96,8 @@ let failed = null;
 for (let i = 0; i < 24 && !failed; i++) {
   const [x, y] = game(0, i);
   // No catalog card hands the enemy a point on failure any more, so the spec is inline.
-  const bounty = { id: 'bounty-test', owner: 'jungle', trigger: { on: 'alive', t: 90 }, effects: [{ stat: 'as', v: 1, target: 'owner' }], fail: { on: 'holder_death', repeat: true, until: 90, effects: [{ stat: 'score', v: 1, target: 'enemy' }] }, rarity: 'common', lv: 1, pid: x.lineup[1].id };
-  failed = runFull({ ...x, cards: [bounty] }, y, i + 1).events.find(e => e.type === 'card_fail');
+  const repeatFail = { id: 'repeat-fail-test', owner: 'jungle', trigger: { on: 'alive', t: 90 }, effects: [{ stat: 'as', v: 1, target: 'owner' }], fail: { on: 'holder_death', repeat: true, until: 90, effects: [{ stat: 'score', v: 1, target: 'enemy' }] }, rarity: 'common', lv: 1, pid: x.lineup[1].id };
+  failed = runFull({ ...x, cards: [repeatFail] }, y, i + 1).events.find(e => e.type === 'card_fail');
 }
 assert.ok(failed, 'expected a card failure');
 assert.equal(failed.enemy_score, 1);
