@@ -370,7 +370,8 @@ describe("M2-33 cancel landing + seed replay", () => {
       unit_overrides: {
         [bran]: { champ: "brannoch", x: 12, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999 },
         [foe]: { champ: "kerrig", x: 15, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999 },
-        [victim]: { champ: "huntress", x: 13, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999, hp: 5000 },
+        // y 10.5: out of Cairn Toss's 2.5-tile ally reach, so W stays the dash+knockup this test pins.
+        [victim]: { champ: "huntress", x: 15, y: 10.5, level: 7, spawn_shield_until: 0, auto_next_start_t: 999, hp: 5000 },
       },
       scripted_casts: [
         { tick: 10, source_id: foe, skill: "Q", target_id: victim, force_hit: true },

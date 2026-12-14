@@ -122,7 +122,7 @@ export const ABILITIES: Ability[] = [
   A({ champ: "rhedan", key: "R", name: "Keelbreak", line: 772, unlock: 5, shape: "streak", range: 5.0, school: "physical", base: 225, atk: 0.9, cd: 50, cast: 0.4, cc: [{ kind: "knockup", category: "lock", dur: 1.8, school: "physical" }] }),
   // 7.12 Brannoch
   A({ champ: "brannoch", key: "Q", name: "Quarry Throw", line: 789, unlock: 1, shape: "line", range: 6.5, width: 0.6, pierce: "all", school: "physical", base: 188, atk: 0.65, cd: 8, cast: 0.3, slow: { pct: 0.35, dur: 2.25, school: "physical" } }),
-  A({ champ: "brannoch", key: "W", name: "Cairn Shoulder", line: 791, unlock: 1, shape: "streak", range: 3.5, school: "physical", base: 135, atk: 0.45, cd: 12, cast: 0.2, cc: [{ kind: "knockup", category: "lock", dur: 0.9, school: "physical" }] }),
+  A({ champ: "brannoch", key: "W", name: "Cairn Toss", line: 791, unlock: 1, shape: "streak", range: 3.5, school: "physical", base: 135, atk: 0.45, cd: 12, cast: 0.2, cc: [{ kind: "knockup", category: "lock", dur: 0.9, school: "physical" }] }),
   A({ champ: "brannoch", key: "R", name: "Stonefast", line: 793, unlock: 5, shape: "circle_self", range: 2.6, radius: 2.6, school: "magic", base: 255, atk: 0.2, pow: 0.45, cd: 60, cast: 0.4, cc: [{ kind: "stun", category: "lock", dur: 3.2, school: "magic", note: "petrify tag: kind may be reported as 'stun' or 'petrify' (L458 'Petrify is a stun (Lock)')" }] }),
   // 7.13 Ysol
   A({ champ: "ysol", key: "Q", name: "Kiln Bell", line: 810, unlock: 1, shape: "cone_target", range: 7.2, angle: 80, school: "magic", base: 60, pow: 0.4, cd: 12.5, cast: 0.3, cc: [{ kind: "silence", category: "handicap", dur: 1.0, school: "magic" }] }),
