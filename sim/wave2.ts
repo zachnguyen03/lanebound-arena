@@ -45,7 +45,7 @@ export interface ReedCurtain {
 
 /** Fixed ground field (Salt Ring / Tide-Circle / Seawall / Gale). */
 export interface GroundField {
-  kind: "salt_ring" | "tide_circle" | "seawall" | "gale" | "quill_phased";
+  kind: "salt_ring" | "tide_circle" | "seawall" | "gale" | "quill_phased" | "smoke";
   owner_id: UnitId;
   team: Team;
   x: number;
@@ -1012,6 +1012,47 @@ export function pickThrowAlly(state: MatchState, caster: UnitState, ab: AbilityD
     }
   }
   return best;
+}
+
+// ---------------------------------------------------------------------------
+// Smoke Drink (Calder W): a cloud that hides the caster's side from outside targeting
+// ---------------------------------------------------------------------------
+
+export function registerSmoke(
+  state: MatchState,
+  caster: UnitState,
+  ab: AbilityDef,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  const sm = ab.smoke!;
+  ensureWave2State(state);
+  state.ground_fields!.push({
+    kind: "smoke",
+    owner_id: caster.id,
+    team: caster.team,
+    x: caster.x,
+    y: caster.y,
+    radius: sm.radius,
+    end_t: state.t + sm.duration_s,
+    skill_id: ab.name,
+    school: "magic",
+  });
+  emit("smoke_start", { unit_id: caster.id, skill_id: ab.name, x: caster.x, y: caster.y, radius: sm.radius, duration_s: sm.duration_s });
+}
+
+/**
+ * True when `target` stands in a live smoke cloud of its own team and `attacker` (an enemy) stands outside
+ * that cloud: targeted skills and autos cannot pick it. Area skills ignore this.
+ */
+export function smokeBlocks(state: MatchState, attacker: UnitState, target: UnitState): boolean {
+  const fields = state.ground_fields;
+  if (!fields || fields.length === 0 || attacker.team === target.team) return false;
+  for (const f of fields) {
+    if (f.kind !== "smoke" || f.team !== target.team || state.t >= f.end_t - 1e-12) continue;
+    if (dist(target.x, target.y, f.x, f.y) > f.radius + 1e-9) continue;
+    if (dist(attacker.x, attacker.y, f.x, f.y) > f.radius + 1e-9) return true;
+  }
+  return false;
 }
 
 /** Cast reach for a skill: Cairn Toss reaches `throw_ally.range` only while an ally can be thrown. */

@@ -115,8 +115,18 @@ export interface AbilityDef {
   ricochet?: { range: number; damage_pct: number };
   /** Multi-target chain bounce after primary hit (Mirren R Kiln Chorus). */
   chain?: { bounces: number; range: number; damage_pct?: number; apply_cc?: boolean };
-  /** Position swap with target (Ivo R). */
+  /** Position swap with target (Ivo R). An ally target is swapped too (ally_dr, no CC). */
   swap?: boolean;
+  /** Allies in a line's path are carried to its end over flight_s (Torun R); no damage to them. */
+  carry_allies?: { flight_s: number };
+  /** Smoke cloud left at the caster: allies inside cannot be targeted from outside (Calder W). */
+  smoke?: { radius: number; duration_s: number };
+  /** Autos on a target carrying this skill's mark deal this much extra (Huntress Q). */
+  mark_auto_bonus?: number;
+  /** Damage x (current AS / L1 base AS), capped (Huntress R). */
+  as_scaling?: { cap: number };
+  /** A champion kill by this skill refunds this fraction of its cooldown (Maelis R). */
+  kill_refund?: number;
   /** Plant a decoy (Hobb W). */
   decoy?: {
     hp: number;
@@ -296,6 +306,11 @@ export interface PassiveDef {
   lantern_lit_r?: number;
   lantern_lit_dur_s?: number;
   lantern_lit_amp?: number;
+  /** Huntress Trophies: ATK fraction per champion takedown (kept through death), max stacks. */
+  trophy_atk?: number;
+  trophy_max?: number;
+  /** Maelis Prism Charge: seconds each auto attack takes off Q's remaining cooldown. */
+  prism_q_cd_s?: number;
 }
 
 export interface ChampKit {
@@ -307,7 +322,7 @@ export interface ChampKit {
 
 export const KITS: Record<string, ChampKit> = {
   huntress: {
-    passive: { name: "none" },
+    passive: { name: "Trophies", unlock: "L1", off_under_break: false, trophy_atk: 0.04, trophy_max: 10 },
     Q: {
       name: "Keen Bolt",
       unlock: "L1",
@@ -322,7 +337,8 @@ export const KITS: Record<string, ChampKit> = {
       cast_s: 0.33,
       mark_dur_s: 4,
       mark_kind: "huntress",
-      special: ["pierce", "mark 4 s (does not consume)", "aim roll per target"],
+      mark_auto_bonus: 0.15,
+      special: ["pierce", "mark 4 s (does not consume)", "autos on a marked target deal +15%", "aim roll per target"],
     },
     W: {
       name: "Switchback",
@@ -347,12 +363,13 @@ export const KITS: Record<string, ChampKit> = {
       cast_s: 0.6,
       mark_bonus: 1.35,
       mark_kind: "huntress",
-      special: ["sweeping 56° arrow-fan barrage", "if target is marked: +35% damage, then consume mark", "aim roll per target in cone"],
+      as_scaling: { cap: 2 },
+      special: ["sweeping 56° arrow-fan barrage", "if target is marked: +35% damage, then consume mark", "damage scales with attack speed (x current / L1 base, cap x2)", "aim roll per target in cone"],
     },
   },
 
   maelis: {
-    passive: { name: "none" },
+    passive: { name: "Prism Charge", unlock: "L1", off_under_break: false, prism_q_cd_s: 0.5 },
     Q: {
       name: "Prism Split",
       unlock: "L1",
@@ -362,7 +379,7 @@ export const KITS: Record<string, ChampKit> = {
       width: 0.55,
       pierce: "all",
       school: "magic",
-      damage: { base: 160, pow: 1.35 },
+      damage: { base: 160, atk: 2.25 },
       CD_s: 7,
       cast_s: 0.3,
       special: ["pierce"],
@@ -389,11 +406,12 @@ export const KITS: Record<string, ChampKit> = {
       width: 1.5,
       pierce: "all",
       school: "magic",
-      damage: { base: 350, pow: 1.7 },
+      damage: { base: 350, atk: 2.83 },
       CD_s: 55,
       cast_s: 0.55,
       finisher: 0.2,
-      special: ["piercing prismatic laser beam", "finisher: raw × (1 + 0.20 × missing-HP fraction) per target"],
+      kill_refund: 0.7,
+      special: ["piercing prismatic laser beam", "finisher: raw × (1 + 0.20 × missing-HP fraction) per target", "a champion kill refunds 70% of the cooldown"],
     },
   },
 
@@ -543,7 +561,8 @@ export const KITS: Record<string, ChampKit> = {
       CD_s: 65,
       cast_s: 0.45,
       cc: [{ kind: "stun", category: "Lock", duration_s: 1.25, school: "magic" }],
-      special: ["rolling sluice-gate tidal wave that stuns all enemies in its path"],
+      carry_allies: { flight_s: 0.5 },
+      special: ["rolling sluice-gate tidal wave that stuns all enemies in its path", "allies in its path ride it to its end"],
     },
   },
 
@@ -670,7 +689,8 @@ export const KITS: Record<string, ChampKit> = {
       CD_s: 12.5,
       cast_s: 0.2,
       heal: { base: 75, pow: 0.45 },
-      notes: "authored circle self with no r; self only",
+      smoke: { radius: 2.2, duration_s: 4 },
+      notes: "authored circle self with no r; heals self; leaves a smoke cloud at the caster",
     },
     R: {
       name: "Ash Panic",
@@ -1101,6 +1121,7 @@ export const KITS: Record<string, ChampKit> = {
       CD_s: 55,
       cast_s: 0.45,
       swap: true,
+      ally_dr: { pct: 0.2, duration_s: 3 },
       cc: [{ kind: "root", category: "Bind", duration_s: 1.8, school: "physical" }],
       special: [
         "swap positions on landing tick",

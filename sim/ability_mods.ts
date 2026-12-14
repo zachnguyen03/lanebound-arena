@@ -27,7 +27,7 @@ function modded(ab: AbilityDef, skill: Skill, m: NonNullable<NonNullable<UnitSta
   }
   if (m.ability_dmg && out.damage && out.damage !== "none") {
     const k = 1 + m.ability_dmg;
-    out.damage = { ...out.damage, base: out.damage.base * k, ...(out.damage.pow != null ? { pow: out.damage.pow * k } : {}) };
+    out.damage = { ...out.damage, base: out.damage.base * k, ...(out.damage.atk != null ? { atk: out.damage.atk * k } : {}), ...(out.damage.pow != null ? { pow: out.damage.pow * k } : {}) };
   }
   if (skill === "R") {
     if (m.r_cd) out.CD_s *= 1 + m.r_cd;

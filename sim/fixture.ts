@@ -50,11 +50,11 @@ export function huntressQPacket(level: number, atk: number, targetPres: number):
 
 export function maelisRPacket(
   level: number,
-  pow: number,
+  atk: number,
   targetMres: number,
   missingHpFrac: number,
 ): { raw: number; mitigated: number; base_raw: number } {
-  const base = kitBase("maelis", "R", 0, pow);
+  const base = kitBase("maelis", "R", atk, 0); // batch 2: Duskburst scales with ATK
   const finCoef = KITS.maelis!.R.finisher ?? 0;
   const fin = 1 + finCoef * missingHpFrac;
   const p = computePacket({

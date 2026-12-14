@@ -527,7 +527,13 @@ export interface UnitState {
     to_y: number;
     t0: number;
     t1: number;
+    /** Lock-Tide ride: no landing hit. */
+    carry?: boolean;
   };
+  /** Trophies: champion takedowns counted (permanent ATK stacks, kept through death). */
+  trophies?: number;
+  /** Skill (or "auto") behind the most recent HP loss; Duskburst reads it for its kill refund. */
+  last_hit_skill?: string;
   /** Tailwind: next dash/leap travels further and knocks up on landing; cleared on use or expiry. */
   leap_boost?: { source_id: UnitId; until: number; dist_mult: number; knockup_r: number; knockup_s: number };
   /** Wave 2: Corvan Links amp window on this victim. */

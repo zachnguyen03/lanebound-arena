@@ -4,6 +4,7 @@
  */
 import { abilityFor, isLeapSkill } from "./ability_mods.js";
 import { type AbilityDef, type AbilityShape } from "../data/champions/kits.js";
+import { CHAMPIONS } from "../data/champions/defs.js";
 import { rMinLevel } from "./teamfight.js";
 import type { Constants } from "./constants.js";
 import { cancelAutoWindup, recordAssistCredit } from "./combat.js";
@@ -12,6 +13,7 @@ import { retreatCastAllowed } from "./retreat_combat.js";
 import {
   clampAimToRange,
   distPointToSegment,
+  lineLengthUntilPillar,
   unitsInCircle,
   unitsInCone,
   unitsInLine,
@@ -62,6 +64,7 @@ import {
   applyPullToward,
   applySwap,
   destroyDecoy,
+  effectiveAs,
   endChannel,
   endFloodgate,
   findDecoy,
@@ -87,6 +90,7 @@ import {
   applySeawallPushOut,
   castReach,
   ensureWave2State,
+  garrowBallastActive,
   grantEmpowerAutos,
   grantMsBuff,
   hasShieldOrWard,
@@ -95,7 +99,9 @@ import {
   pickThrowAlly,
   registerReedCurtain,
   registerSeawall,
+  registerSmoke,
   shieldAmount,
+  smokeBlocks,
   startHarvestMoon,
   startPhased,
   stopShortPose,
@@ -210,6 +216,10 @@ export function canCast(
   if (!target || !target.alive) return false;
   if (isBanished(target.status)) return false;
   if (isPhased(target, state.t) && target.team !== unit.team) return false;
+  // Smoke: an enemy standing outside the cloud cannot target a unit inside it.
+  if (target.team !== unit.team && smokeBlocks(state, unit, target)) return false;
+  // Turncoat on an ally: not on itself, not on an airborne / phased ally.
+  if (ab.swap && target.team === unit.team && (target.id === unit.id || target.thrown || isPhased(target, state.t))) return false;
   // Enemy sanctuary: cannot affect enemy standing in their own pad with targeted skills
   if (target.team !== unit.team && inOwnSanctuary(target.team, target.x, target.y, c)) return false;
   if (isAllyShape(ab.shape) && target.team !== unit.team) return false;
@@ -797,7 +807,20 @@ function resolveOnTargets(
   // Ivo swap on landing (does not cancel target windup — R8-2).
   if (ab.swap && primary && primary.alive && primary.team !== source.team) {
     applySwap(state, source, primary, c, emit);
+  } else if (ab.swap && primary && primary.alive && primary.id !== source.id) {
+    // Turncoat on an ally: swap places, ally takes ally_dr, no root.
+    applySwap(state, source, primary, c, emit);
+    if (ab.ally_dr) {
+      pushDrBuff(primary, ab.ally_dr.pct, state.t + ab.ally_dr.duration_s, ab.name);
+      emit("dr_buff", { unit_id: primary.id, source_id: source.id, skill_id: ab.name, pct: ab.ally_dr.pct, duration_s: ab.ally_dr.duration_s });
+    }
   }
+
+  // Calder Smoke Drink: cloud at the caster.
+  if (ab.smoke) registerSmoke(state, source, ab, emit);
+
+  // Torun Lock-Tide: allies in the wave's path ride it to the end.
+  if (ab.carry_allies && ab.shape === "line") carryAllies(state, source, ab, aim_x, aim_y, c, emit);
 
   // Hobb decoy plant (point AoE with no damage).
   if (ab.decoy) {
@@ -972,7 +995,7 @@ function resolveOnTargets(
     // Damage (enemies only unless friendly-fire damage is authored — currently enemies only)
     // Path-width abilities already resolved damage along the dash.
     const skipLandDamage = ab.damage_on_land === false || ab.path_width !== undefined;
-    const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow);
+    const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * asScaleMult(ab, source, state.t);
     if (!skipLandDamage && base > 0 && v.team !== source.team) {
       let fin = finisherMult(ab, v);
       if (ab.mark_bonus !== undefined && ab.mark_kind) {
@@ -1013,7 +1036,8 @@ function resolveOnTargets(
     const hostile = v.team !== source.team;
     const friendlyFire = !!ab.hits_allies && v.id !== source.id;
     const selectedTarget = ab.shape === "target" || ab.shape === "ally_target";
-    if (hostile || friendlyFire || selectedTarget) {
+    const allySwap = !!ab.swap && !hostile;
+    if ((hostile || friendlyFire || selectedTarget) && !allySwap) {
       // Wenna Thornlash: root if near an ally, else slow.
       if (ab.conditional_root && hostile) {
         const nearAlly = allyNearTarget(state, v, source.team, ab.conditional_root.ally_range, source.id);
@@ -1614,6 +1638,49 @@ export function landLeapBoost(
   emit("updraft_land", { unit_id: lander.id, source_id: sourceId, x: lander.x, y: lander.y, hits: hits.length });
 }
 
+/** Horizon Volley: damage x (current AS / level-1 base AS), capped. 1 for skills without as_scaling. */
+export function asScaleMult(ab: AbilityDef, source: UnitState, now: number): number {
+  if (!ab.as_scaling) return 1;
+  const base = CHAMPIONS[source.champ]?.l1.as;
+  if (!base) return 1;
+  return Math.min(ab.as_scaling.cap, effectiveAs(source, now) / base);
+}
+
+/** Lock-Tide: allies inside the line fly with the wave to its end (no damage; same flight as a throw, no landing hit). */
+function carryAllies(
+  state: MatchState,
+  source: UnitState,
+  ab: AbilityDef,
+  aim_x: number,
+  aim_y: number,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  const { nx, ny } = aimDir(source, aim_x, aim_y, null);
+  let len = ab.length ?? ab.range;
+  len = Math.min(len, lineLengthUntilCurtain(state, source, nx, ny, len, state.t));
+  len = lineLengthUntilPillar(source.x, source.y, nx, ny, len, c);
+  const width = ab.width ?? 0.5;
+  const riders = unitsInLine(state.units, source, nx, ny, len, width, c.BODY_RADIUS, { pierce: "all", includeAllies: true, c }).filter(
+    (u) => u.team === source.team && !u.is_decoy && !u.thrown && !isPhased(u, state.t) && !garrowBallastActive(u, state.t),
+  );
+  const px = -ny;
+  const py = nx;
+  const t1 = state.t + ab.carry_allies!.flight_s;
+  for (const a of riders) {
+    // Keep the lateral offset, drop the ally at the wave's end (clipped out of the enemy pad).
+    const lat = Math.max(-width / 2, Math.min(width / 2, (a.x - source.x) * px + (a.y - source.y) * py));
+    const land = clipPointAoE(a.team, source.x + nx * len + px * lat, source.y + ny * len + py * lat, c);
+    if (a.cast_skill) cancelCast(a, "carried", emit);
+    cancelAutoWindup(a);
+    a.vx = 0;
+    a.vy = 0;
+    a.thrown = { source_id: source.id, skill_id: ab.name, from_x: a.x, from_y: a.y, to_x: land.land_x, to_y: land.land_y, t0: state.t, t1, carry: true };
+    a.phased_until = t1 + 0.09;
+    emit("carry_start", { source_id: source.id, unit_id: a.id, skill_id: ab.name, from_x: a.x, from_y: a.y, x: land.land_x, y: land.land_y, land_t: t1 });
+  }
+}
+
 /** Cairn Toss: put `ally` in the air toward the target's spot; it lands after `flight_s`. */
 function startThrow(
   state: MatchState,
@@ -1680,6 +1747,10 @@ export function tickThrows(
     u.y = th.to_y;
     u.thrown = undefined;
     u.phased_until = undefined;
+    if (th.carry) {
+      emit("carry_end", { source_id: th.source_id, unit_id: u.id, x: th.to_x, y: th.to_y });
+      continue;
+    }
     const source = state.units.find((s) => s.id === th.source_id);
     let n = 0;
     if (source && source.alive) {

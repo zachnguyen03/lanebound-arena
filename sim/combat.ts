@@ -1,4 +1,6 @@
 import type { Constants } from "./constants.js";
+import { abilityFor } from "./ability_mods.js";
+import { hasMark } from "./marks.js";
 import { dist } from "./math.js";
 import { effectiveResist, kitAmps, kitPassive, longSightAmp, tryRewoundMoment } from "./passives.js";
 import type { RngBank } from "./rng.js";
@@ -36,6 +38,7 @@ import {
   consumeEmpowerBonus,
   curtainFacePoint,
   isPhased,
+  smokeBlocks,
   tryApplyFenwickLit,
 } from "./wave2.js";
 import { unitsInCircle } from "./geometry.js";
@@ -185,11 +188,25 @@ export function tickAutos(
       }
 
       if (isPhased(target, state.t)) continue;
+      if (smokeBlocks(state, atk, target)) {
+        emit("smoke_block", { source_id: atk.id, target_id: target.id, skill_id: "auto" });
+        continue;
+      }
+
+      // Prism Charge: every auto that fires takes time off Q's cooldown.
+      const prism = kitPassive(atk.champ)?.prism_q_cd_s;
+      if (prism && atk.cd_q > 1e-9) {
+        atk.cd_q = Math.max(0, atk.cd_q - prism);
+        emit("prism_charge", { unit_id: atk.id, cd_q: atk.cd_q });
+      }
 
       const critChance = Math.min(c.CRIT_CAP, atk.stats.crit);
       const isCrit = rng.chance("combat", critChance, unitKeyFromId(atk.id));
       const mult = isCrit ? c.CRIT_MULT : 1.0;
       let raw = atk.stats.atk * mult;
+      // Keen Bolt mark: autos on the marked target deal extra (the mark is not consumed).
+      const markAuto = abilityFor(atk, "Q").mark_auto_bonus;
+      if (markAuto && hasMark(target.marks, "huntress", state.t)) raw *= 1 + markAuto;
       // Empower autos (Tarq / Quill / Yarrow).
       raw += consumeEmpowerBonus(atk, state.t);
       noteRhythmAuto(atk, target.id, state.t);
@@ -398,7 +415,7 @@ function pickAutoTarget(state: MatchState, atk: UnitState, c: Constants): UnitSt
     const tid = tauntSourceId(atk.status);
     if (tid) {
       const t = state.units.find((u) => u.id === tid);
-      if (t && t.alive && !isBanished(t.status)) {
+      if (t && t.alive && !isBanished(t.status) && !smokeBlocks(state, atk, t)) {
         const d = dist(atk.x, atk.y, t.x, t.y);
         if (d <= atk.stats.range) return t;
       }
@@ -407,7 +424,7 @@ function pickAutoTarget(state: MatchState, atk: UnitState, c: Constants): UnitSt
   // Prefer Unit Brain target when in range (Teamwork follow-call).
   if (atk.ai_target_id) {
     const pref = state.units.find((u) => u.id === atk.ai_target_id);
-    if (pref && pref.alive && pref.team !== atk.team && !isBanished(pref.status)) {
+    if (pref && pref.alive && pref.team !== atk.team && !isBanished(pref.status) && !smokeBlocks(state, atk, pref)) {
       const d = dist(atk.x, atk.y, pref.x, pref.y);
       if (d <= atk.stats.range) return pref;
     }
@@ -423,7 +440,7 @@ function pickAutoTarget(state: MatchState, atk: UnitState, c: Constants): UnitSt
   let bestIndex = Infinity;
   for (const u of state.units) {
     if (!u.alive || u.team === atk.team) continue;
-    if (isBanished(u.status)) continue;
+    if (isBanished(u.status) || smokeBlocks(state, atk, u)) continue;
     const d = dist(atk.x, atk.y, u.x, u.y);
     if (d > atk.stats.range) continue;
     if (d < bestD || (d === bestD && u.index < bestIndex)) {
@@ -565,6 +582,7 @@ export function resolvePendingDamage(
         emit("status_expire", { target_id: target.id, kind: "sleep" });
       }
       target.last_hit_by = p.source_id;
+      target.last_hit_skill = p.skill_id;
       if (!isDecoyUnit(target)) {
         target.damage_log.push({ source_id: p.source_id, t: state.t });
         target.assist_log.push({ source_id: p.source_id, t: state.t, kind: "damage" });

@@ -351,7 +351,8 @@ export function applySwap(
   emit: (type: string, payload: Record<string, unknown>) => void,
 ): void {
   // Wave 2: Garrow Ballast ignores swap during Breach travel; root still applies separately.
-  if (garrowBallastActive(target, state.t)) {
+  const ally = source.team === target.team;
+  if (!ally && garrowBallastActive(target, state.t)) {
     emit("ballast_ignore", { unit_id: target.id, kind: "swap", source_id: source.id });
     return;
   }
@@ -362,7 +363,7 @@ export function applySwap(
 
   // Target lands on Ivo's old tile; clip out of enemy sanctuary if needed.
   let tLand = { x: sx, y: sy };
-  if (inOwnSanctuary(source.team, sx, sy, c)) {
+  if (!ally && inOwnSanctuary(source.team, sx, sy, c)) {
     // Target's enemy sanctuary = Ivo's pad. Place on nearest legal tile outside.
     // Axis/diagonal ring search — no Math.sin/cos (purity).
     const candidates: Array<{ x: number; y: number; d: number }> = [];

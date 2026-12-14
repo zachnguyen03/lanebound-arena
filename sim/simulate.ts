@@ -1,5 +1,6 @@
 import { abilityFor } from "./ability_mods.js";
 import { constantsHash, digestEvents } from "./canonical.js";
+import { grantTrophy, trophyMult } from "./passives.js";
 import { withKitPatch } from "./balance.js";
 import {
   cancelAutoWindup,
@@ -185,6 +186,7 @@ function applyChampStats(u: UnitState, level: number): void {
   u.stats = { ...s };
   u.max_hp = s.hp;
   reapplyCardStats(u);
+  u.stats.atk *= trophyMult(u);
   if (u.hp > u.max_hp) u.hp = u.max_hp;
 }
 
@@ -1382,6 +1384,18 @@ function simulateInner(config: MatchConfig): SimulateResult {
             const bi = state.units.find((x) => x.id === b)?.index ?? 0;
             return ai - bi;
           });
+
+          // Trophies: killer and assists each take a stack (kept through death).
+          for (const wid of [killerId, ...assists]) {
+            const w = state.units.find((x) => x.id === wid);
+            if (w) grantTrophy(w, emit);
+          }
+          // Duskburst: a kill with the skill refunds part of its cooldown.
+          const rAb = abilityFor(killer, "R");
+          if (rAb.kill_refund && u.last_hit_skill === rAb.name) {
+            killer.cd_r = Math.max(0, killer.cd_r - rAb.kill_refund * rAb.CD_s);
+            emit("kill_refund", { unit_id: killer.id, skill_id: rAb.name, cd_r: killer.cd_r });
+          }
 
           const bm = (l: number) => (state.milestones ? bountyMult(u.level - l, state.milestones.k) : 1);
           grantXp(killer, c.KILL_XP * bm(killer.level), "kill", emit);
