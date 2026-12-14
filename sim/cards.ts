@@ -199,10 +199,20 @@ export interface CardSpec {
   effects: CardEffect[];
   repeat?: boolean;
   /** Gamble: closes the card on `on` (deadline = trigger's `by`) and applies `effects`. Closed stops the reward
-   * trigger only; `repeat` keeps applying the fail on each such event until `until` (s). */
-  fail?: { on: "deadline" | "holder_death"; effects: CardEffect[]; repeat?: boolean; until?: number };
+   * trigger only; `repeat` keeps applying the fail on each such event until `until` (s).
+   * `holder_kill`: the holder lands a killing blow. `rival_kills_holder`: enemy `trigger.role` kills the holder first
+   * (mirror of `rival_kill`). `transfer`: on fail, `card.effects` go to the enemy `trigger.role` unit instead of `effects`. */
+  fail?: {
+    on: "deadline" | "holder_death" | "holder_kill" | "rival_kills_holder";
+    effects: CardEffect[];
+    repeat?: boolean;
+    until?: number;
+    transfer?: true;
+  };
   /** Gamble: applied at tick 1, whatever happens. */
   upfront?: CardEffect[];
+  /** Gamble: upfront effects last until this card fires (all match if it never does). */
+  upfront_until_fire?: true;
 }
 
 export interface Cards {
@@ -224,6 +234,8 @@ interface Active {
   procKind?: "colossus_slam" | "chain_lightning" | "kraken_burst" | "thunderstrike" | "crushing_shock";
   slot?: Slot;
   mark?: UnitId;
+  /** `${card id}:${team}` of an upfront_until_fire card; `fire` removes these. */
+  src?: string;
 }
 export interface CardRuntime {
   seen: number;
@@ -413,6 +425,7 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
   let tfEnded: { blue: number; red: number } | null = null;
   let tfStarted = false;
   const died = new Set<UnitId>(),
+    killed = new Set<UnitId>(),
     soloCap = new Set<UnitId>();
   rt.denied = { blue: false, red: false };
   for (const p of state.objectives ?? []) {
@@ -475,6 +488,7 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
       const victimTeam = v.split(":")[0] as Team;
       // Kill streak: consecutive takedowns by one side.
       if (k) {
+        killed.add(k);
         const team = k.split(":")[0] as Team;
         rt.fb ??= team;
         rt.killStreak[team] = (rt.killStreak[team] ?? 0) + 1;
@@ -570,7 +584,7 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
   }
 
   rt.seen = events.length;
-  return { lost, multi, tfEnded, tfStarted, died, soloCap };
+  return { lost, multi, tfEnded, tfStarted, died, killed, soloCap };
 }
 
 function holds(
@@ -759,8 +773,9 @@ function applyEffects(
   team: Team,
   card: CardSpec,
   effects: CardEffect[],
+  ownerOverride?: UnitId,
 ): { score: number; enemyScore: number } {
-  const owner = `${team}:${card.owner}` as UnitId;
+  const owner = ownerOverride ?? (`${team}:${card.owner}` as UnitId);
   let score = 0,
     enemyScore = 0;
   for (const e of effects) {
@@ -1074,9 +1089,11 @@ function fire(
   team: Team,
   card: CardSpec,
   emit: (type: string, p: Record<string, unknown>) => void,
+  ownerOverride?: UnitId,
 ): boolean {
-  const owner = `${team}:${card.owner}` as UnitId;
-  const { score, enemyScore } = applyEffects(state, rt, team, card, card.effects);
+  const owner = ownerOverride ?? (`${team}:${card.owner}` as UnitId);
+  const { score, enemyScore } = applyEffects(state, rt, team, card, card.effects, ownerOverride);
+  if (card.upfront_until_fire) rt.active = rt.active.filter((a) => a.src !== `${card.id}:${team}`);
   if (card.id !== "mirror-heist") rt.lastFired[team] = card;
   const extraPayload: Record<string, unknown> = {};
   if (card.effects.some((e) => e.stat === "convergence_judgment")) {
@@ -1092,6 +1109,7 @@ function fire(
     team,
     card_id: card.id,
     owner,
+    ...(ownerOverride ? { transferred: true } : {}),
     ...extraPayload,
     ...(score ? { score, score_after: team === "blue" ? state.score_blue : state.score_red } : {}),
     ...(enemyScore ? { enemy_score: enemyScore } : {}),
@@ -1304,7 +1322,14 @@ export function tickCards(
   for (const team of ["blue", "red"] as Team[]) {
     state.config.cards![team].forEach((card, i) => {
       if (state.tick === 1 && card.upfront) {
+        const n0 = rt.active.length;
         const g = applyEffects(state, rt, team, card, card.upfront);
+        if (card.upfront_until_fire) {
+          for (const a of rt.active.slice(n0)) {
+            a.until = Infinity;
+            a.src = `${card.id}:${team}`;
+          }
+        }
         if (g.score + g.enemyScore > 0) scored = true;
       }
       if (rt.fired[team][i] && !card.repeat) return;
@@ -1312,9 +1337,27 @@ export function tickCards(
       // Gamble: a deadline or fail shuts the reward trigger; a repeating fail keeps applying until `until`.
       const tr = card.trigger,
         fail = card.fail;
-      const failNow = fail?.on === "holder_death" && f.died.has(owner);
+      const foe = `${other(team)}:${tr.role}`;
+      const failNow =
+        (fail?.on === "holder_death" && f.died.has(owner)) ||
+        (fail?.on === "holder_kill" && f.killed.has(owner)) ||
+        (fail?.on === "rival_kills_holder" &&
+          (rt.slotKills[`${foe}>${owner}`] ?? 0) > 0 &&
+          !rt.slotKills[`${owner}>${foe}`]);
       const failOpen = failNow && (fail!.until == null || state.t < fail!.until - 1e-9);
       const failFx = (): void => {
+        if (fail!.transfer) {
+          // The enemy side's copy of this card (mirror match) is consumed so each side pays out once.
+          const j = state.config.cards![other(team)].findIndex((c2) => c2.id === card.id);
+          const paid = j >= 0 && rt.fired[other(team)][j];
+          if (j >= 0) {
+            rt.fired[other(team)][j] = true;
+            rt.closed[other(team)][j] = true;
+          }
+          emit("card_fail", { team, card_id: card.id, owner });
+          if (!paid && fire(state, rt, other(team), card, emit, foe as UnitId)) scored = true;
+          return;
+        }
         const g = applyEffects(state, rt, team, card, fail!.effects);
         if (g.score + g.enemyScore > 0) scored = true;
         emit("card_fail", { team, card_id: card.id, owner, ...(g.enemyScore ? { enemy_score: g.enemyScore } : {}) });
@@ -1323,7 +1366,8 @@ export function tickCards(
         if (failOpen && fail!.repeat) failFx();
         return;
       }
-      if (tr.by != null && state.t >= tr.by - 1e-9) {
+      // A repeating card that has fired ignores its deadline.
+      if (tr.by != null && !(card.repeat && rt.fired[team][i]) && state.t >= tr.by - 1e-9) {
         if (tr.t != null && Math.abs(tr.by - tr.t) < 1e-9 && holds(state, c, rt, team, owner, tr, f)) {
           rt.fired[team][i] = true;
           if (fire(state, rt, team, card, emit)) scored = true;
