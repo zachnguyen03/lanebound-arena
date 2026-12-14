@@ -14,10 +14,14 @@ import {
 import { dist, normalize, hypot } from "./math.js";
 import { applyDisplacement } from "./motor.js";
 import { applyMark, hasMark } from "./marks.js";
-import { kitPassive } from "./passives.js";
+import { isHardLocked, kitPassive } from "./passives.js";
+import { inOwnSanctuary } from "./map.js";
+import { rMinLevel } from "./teamfight.js";
 import { skillScale } from "./stats.js";
 import {
   underBreak,
+  isBanished,
+  isTimeStopped,
   isRooted,
   isLeashed,
   isTaunted,
@@ -234,6 +238,24 @@ export function applySeawallPushOut(
   const tx = cx + nx * toR;
   const ty = cy + ny * toR;
   applyDisplacement(unit, tx - unit.x, ty - unit.y, c);
+}
+
+/** Ostra Seawall pull-in: enemies farther than `toR` from the centre are pulled along the radius to `toR`. */
+export function applySeawallPullIn(
+  unit: UnitState,
+  cx: number,
+  cy: number,
+  toR: number,
+  c: Constants,
+  now: number,
+): void {
+  if (!unit.alive || isPhased(unit, now)) return;
+  if (garrowBallastActive(unit, now)) return;
+  const d = dist(unit.x, unit.y, cx, cy);
+  if (d <= toR + 1e-9) return;
+  const nx = (unit.x - cx) / d;
+  const ny = (unit.y - cy) / d;
+  applyDisplacement(unit, cx + nx * toR - unit.x, cy + ny * toR - unit.y, c);
 }
 
 /** Guarded displacement: Ballast / phased no-op the move. */
@@ -952,3 +974,108 @@ export function abilityBonusRaw(bonus: AbilityDamage, atk: number, pow: number):
 }
 
 export { abilityBaseRaw };
+
+
+// ---------------------------------------------------------------------------
+// Cairn Toss (Brannoch W): ally throw
+// ---------------------------------------------------------------------------
+
+/**
+ * Ally the caster would throw: champion within `ally_range`, not in its own sanctuary, HP >= 35 %,
+ * able to be moved. Prefers an ally whose R is ready, then highest damage stats, then lowest index.
+ * Shared by the sim (cast legality / resolve) and the AI so both agree on who flies.
+ */
+export function pickThrowAlly(state: MatchState, caster: UnitState, ab: AbilityDef, c: Constants): UnitState | null {
+  const th = ab.throw_ally;
+  if (!th) return null;
+  const now = state.t;
+  let best: UnitState | null = null;
+  let bestR = false;
+  let bestDmg = -Infinity;
+  for (const a of state.units) {
+    if (!a.alive || a.is_decoy || a.team !== caster.team || a.id === caster.id) continue;
+    if (dist(caster.x, caster.y, a.x, a.y) > th.ally_range + 1e-9) continue;
+    if (inOwnSanctuary(a.team, a.x, a.y, c)) continue;
+    if (a.hp < 0.35 * a.max_hp - 1e-9) continue;
+    if (a.thrown || isPhased(a, now) || garrowBallastActive(a, now)) continue;
+    if (isHardLocked(a.status) || isRooted(a.status) || isBanished(a.status) || isTimeStopped(a.status)) continue;
+    const rReady = a.cd_r <= 1e-9 && a.level >= rMinLevel(state);
+    const dmg = a.stats.atk + a.stats.pow;
+    const better =
+      !best ||
+      (rReady && !bestR) ||
+      (rReady === bestR && (dmg > bestDmg + 1e-9 || (Math.abs(dmg - bestDmg) <= 1e-9 && a.index < best.index)));
+    if (better) {
+      best = a;
+      bestR = rReady;
+      bestDmg = dmg;
+    }
+  }
+  return best;
+}
+
+/** Cast reach for a skill: Cairn Toss reaches `throw_ally.range` only while an ally can be thrown. */
+export function castReach(state: MatchState, caster: UnitState, ab: AbilityDef, c: Constants): number {
+  return ab.throw_ally && pickThrowAlly(state, caster, ab, c) ? ab.throw_ally.range : ab.range;
+}
+
+// ---------------------------------------------------------------------------
+// Wall pin: any displacement into an enemy Reed Curtain stops at the wall and stuns
+// ---------------------------------------------------------------------------
+
+export const WALL_PIN_STUN_S = 1.0;
+export const WALL_PIN_SKILL = "Reed Curtain pin";
+
+/**
+ * Run `move` (any displacement of `unit`); if the unit's straight path crossed an enemy-team curtain
+ * it is stopped just short of the wall and stunned WALL_PIN_STUN_S, credited to `sourceId`.
+ * Units that start inside the wall band are not pinned (they were not displaced *into* it).
+ */
+export function withWallPin(
+  state: MatchState,
+  unit: UnitState,
+  sourceId: UnitId,
+  c: Constants,
+  emit: ((type: string, payload: Record<string, unknown>) => void) | undefined,
+  move: () => void,
+): void {
+  const x0 = unit.x;
+  const y0 = unit.y;
+  move();
+  const walls = state.reed_curtains;
+  if (!walls?.length || !unit.alive) return;
+  const x1 = unit.x;
+  const y1 = unit.y;
+  if (Math.abs(x1 - x0) + Math.abs(y1 - y0) < 1e-9) return;
+  const N = 64;
+  let stop = -1; // sample index to stop at
+  let hitWall = false;
+  for (const w of walls) {
+    if (state.t >= w.end_t - 1e-12 || w.team === unit.team) continue;
+    const band = w.thickness / 2 + c.BODY_RADIUS;
+    if (distPointToSegment(x0, y0, w.x0, w.y0, w.x1, w.y1) <= band + 1e-9) continue;
+    for (let i = 1; i <= N; i++) {
+      const f = i / N;
+      if (distPointToSegment(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, w.x0, w.y0, w.x1, w.y1) <= band + 1e-9) {
+        if (!hitWall || i - 1 < stop) stop = i - 1;
+        hitWall = true;
+        break;
+      }
+    }
+  }
+  if (!hitWall) return;
+  const f = stop / N;
+  unit.x = x0 + (x1 - x0) * f;
+  unit.y = y0 + (y1 - y0) * f;
+  state.pending_status.push({
+    seq: state.event_seq,
+    source_id: sourceId,
+    target_id: unit.id,
+    kind: "stun",
+    category: "lock",
+    raw_duration: WALL_PIN_STUN_S,
+    school: "physical",
+    skill_id: WALL_PIN_SKILL,
+  });
+  emit?.("wall_pin", { unit_id: unit.id, source_id: sourceId, x: unit.x, y: unit.y });
+}

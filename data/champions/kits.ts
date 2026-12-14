@@ -185,8 +185,21 @@ export interface AbilityDef {
   };
   /** Wave 2: DR for allies inside from sources outside the circle (Seawall). */
   outside_circle_dr?: { pct: number; duration_s: number; radius: number };
-  /** Wave 2: radial push-out to this radius at rise (Seawall). */
+  /** Wave 2: radial push-out to this radius at rise (unused by authored kits since the Seawall pull rework). */
   push_out_r?: number;
+  /** Enemies inside the ring are pulled toward its centre to within this distance at rise (Seawall). */
+  pull_in_r?: number;
+  /**
+   * Cairn Toss: with an ally champion within `ally_range` of the caster, throw that ally to the
+   * target's position (cast reach `range`) instead of dashing. The ally is airborne for `flight_s`
+   * and, on landing, enemies within `land_radius` take this skill's damage and CC.
+   */
+  throw_ally?: { ally_range: number; range: number; flight_s: number; land_radius: number };
+  /**
+   * Tailwind: the target ally's next dash/leap skill travels `dist_mult`x as far, and its landing
+   * knocks up enemies within `knockup_r` for `knockup_s` (CC credited to the caster). Expires after `duration_s`.
+   */
+  leap_boost?: { duration_s: number; dist_mult: number; knockup_r: number; knockup_s: number };
   /** Wave 2: Corvan R ballistic missile (speed tiles/s; release at cast_end). */
   ballistic_missile?: { speed: number };
   /** Wave 2: dash caster to the aimed point before AoE resolve (Free Fall / Breach). */
@@ -849,7 +862,7 @@ export const KITS: Record<string, ChampKit> = {
       special: ["pierce"],
     },
     W: {
-      name: "Cairn Shoulder",
+      name: "Cairn Toss",
       unlock: "L1",
       shape: "streak",
       range: 3.5,
@@ -858,7 +871,8 @@ export const KITS: Record<string, ChampKit> = {
       CD_s: 12,
       cast_s: 0.2,
       cc: [{ kind: "knockup", category: "Lock", duration_s: 0.9, school: "physical" }],
-      special: ["dashes to target"],
+      throw_ally: { ally_range: 2.5, range: 6, flight_s: 0.5, land_radius: 1.5 },
+      special: ["throws a nearby ally to the target; with no ally in reach, dashes to target"],
     },
     R: {
       name: "Stonefast",
@@ -1355,11 +1369,11 @@ export const KITS: Record<string, ChampKit> = {
       damage: { base: 135, pow: 0.4 },
       CD_s: 70,
       cast_s: 0.4,
-      push_out_r: 3.2,
+      pull_in_r: 1.0,
       slow: { pct: 0.3, duration_s: 3.0, school: "magic" },
       outside_circle_dr: { pct: 0.2, duration_s: 3.0, radius: 3.0 },
       field_duration_s: 3.0,
-      special: ["fixed ring; push to r 3.2 at rise only; no projectile block"],
+      special: ["fixed ring; pulls enemies in to within 1.0 of centre at rise only; no projectile block"],
     },
   },
 
@@ -1759,6 +1773,7 @@ export const KITS: Record<string, ChampKit> = {
       cast_s: 0.2,
       heal: { base: 100, pow: 0.35 },
       ally_ms_buff: { pct: 0.35, duration_s: 2.5, radius: 0 },
+      leap_boost: { duration_s: 4, dist_mult: 2, knockup_r: 1.5, knockup_s: 0.5 },
       dispel: "basic",
       special: ["heal + MS + basic dispel; self allowed"],
     },

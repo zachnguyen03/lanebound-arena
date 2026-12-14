@@ -2,7 +2,7 @@
  * Generic ability effect interpreter (S1).
  * Reads AbilityDef from kits.ts — no per-champ numeric branches.
  */
-import { abilityFor } from "./ability_mods.js";
+import { abilityFor, isLeapSkill } from "./ability_mods.js";
 import { type AbilityDef, type AbilityShape } from "../data/champions/kits.js";
 import { rMinLevel } from "./teamfight.js";
 import type { Constants } from "./constants.js";
@@ -83,13 +83,16 @@ import {
   applyKnockAsideFromPath,
   applyLinksMark,
   applyPairChain,
+  applySeawallPullIn,
   applySeawallPushOut,
+  castReach,
   ensureWave2State,
   grantEmpowerAutos,
   grantMsBuff,
   hasShieldOrWard,
   isPhased,
   lineLengthUntilCurtain,
+  pickThrowAlly,
   registerReedCurtain,
   registerSeawall,
   shieldAmount,
@@ -98,6 +101,7 @@ import {
   stopShortPose,
   stripSlowsOnly,
   unitsBodyTouchPath,
+  withWallPin,
 } from "./wave2.js";
 import { WAVE2_FLAGS } from "./wave2_flags.js";
 import { clipMove } from "./map.js";
@@ -219,7 +223,7 @@ export function canCast(
     return false;
   }
   const d = dist(unit.x, unit.y, target.x, target.y);
-  if (d > ab.range + 1e-9) return false;
+  if (d > castReach(state, unit, ab, c) + 1e-9) return false;
   // Ivo Turncoat: illegal on a target inside its own sanctuary (§9.4.1.2 gate 3).
   if (ab.swap && inOwnSanctuary(target.team, target.x, target.y, c)) return false;
   return true;
@@ -612,18 +616,21 @@ function applyKnockbackPull(
   target: UnitState,
   ab: AbilityDef,
   c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
 ): void {
   if (ab.knockback) {
     const n = normalize(target.x - source.x, target.y - source.y);
     if (n.len > 1e-12) {
-      applyDisplacementGuarded(target, n.x * ab.knockback, n.y * ab.knockback, c, state.t);
+      withWallPin(state, target, source.id, c, emit, () =>
+        applyDisplacementGuarded(target, n.x * ab.knockback!, n.y * ab.knockback!, c, state.t),
+      );
     }
   }
   if (ab.pull) {
     const n = normalize(source.x - target.x, source.y - target.y);
     if (n.len > 1e-12) {
       const d = Math.min(ab.pull, n.len);
-      applyDisplacementGuarded(target, n.x * d, n.y * d, c, state.t);
+      withWallPin(state, target, source.id, c, emit, () => applyDisplacementGuarded(target, n.x * d, n.y * d, c, state.t));
     }
   }
 }
@@ -719,7 +726,23 @@ function resolveOnTargets(
     }
     const ox = source.x;
     const oy = source.y;
+    const dispsBefore = state.displacements.length;
     applyDash(state, source, ab, aim_x, aim_y, primary, c, emit);
+    // Tailwind leap boost: spent by this dash/leap; the landing knocks up nearby enemies.
+    const boost = source.leap_boost;
+    if (boost && isLeapSkill(ab)) {
+      source.leap_boost = undefined;
+      if (ab.shape === "self_dash") {
+        const d = state.displacements[state.displacements.length - 1];
+        if (state.displacements.length > dispsBefore && d) {
+          d.boost_source_id = boost.source_id;
+          d.boost_knockup_r = boost.knockup_r;
+          d.boost_knockup_s = boost.knockup_s;
+        }
+      } else if (dist(ox, oy, source.x, source.y) > 1e-9) {
+        landLeapBoost(state, source, boost.source_id, boost.knockup_r, boost.knockup_s, c, emit);
+      }
+    }
     // Path body-touch damage + knock-aside (Breach).
     if (ab.path_width !== undefined && ab.damage && ab.damage !== "none") {
       const hitsPath = unitsBodyTouchPath(
@@ -740,7 +763,9 @@ function resolveOnTargets(
         const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow);
         if (base > 0) queueDamage(state, source, v, skill_id, base, physical, 1, c);
         if (ab.knock_aside) {
-          applyKnockAsideFromPath(v, ox, oy, source.x - ox, source.y - oy, ab.knock_aside, fx, fy, c, state.t);
+          withWallPin(state, v, source.id, c, emit, () =>
+            applyKnockAsideFromPath(v, ox, oy, source.x - ox, source.y - oy, ab.knock_aside!, fx, fy, c, state.t),
+          );
         }
         if (ab.slow) {
           state.pending_status.push({
@@ -841,6 +866,19 @@ function resolveOnTargets(
     }
   }
 
+  // Tailwind: Updraft on the target ally (next dash/leap goes further and knocks up on landing).
+  if (ab.leap_boost && primary && primary.team === source.team) {
+    const lb = ab.leap_boost;
+    primary.leap_boost = {
+      source_id: source.id,
+      until: state.t + lb.duration_s,
+      dist_mult: lb.dist_mult,
+      knockup_r: lb.knockup_r,
+      knockup_s: lb.knockup_s,
+    };
+    emit("updraft_grant", { source_id: source.id, unit_id: primary.id, duration_s: lb.duration_s });
+  }
+
   // Pell Brace AS buff.
   if (ab.as_buff) {
     source.brace_until = state.t + ab.as_buff.duration_s;
@@ -907,6 +945,7 @@ function resolveOnTargets(
     }
   }
 
+  let pulled = 0;
   for (const v of resolvedHits) {
     if (!v.alive) continue;
     if (isBanished(v.status) && v.team !== source.team) continue;
@@ -1041,23 +1080,33 @@ function resolveOnTargets(
       );
     }
 
-    // Ostra Seawall push-out at rise.
+    // Ostra Seawall pull-in at rise (inward) / legacy push-out.
+    if (ab.pull_in_r !== undefined && hostile) {
+      const px = v.x;
+      const py = v.y;
+      withWallPin(state, v, source.id, c, emit, () => applySeawallPullIn(v, land_x, land_y, ab.pull_in_r!, c, state.t));
+      if (dist(px, py, v.x, v.y) > 1e-9) pulled += 1;
+    }
     if (ab.push_out_r !== undefined && hostile) {
       const facing = normalize(aim_x - source.x, aim_y - source.y);
-      applySeawallPushOut(
-        v,
-        land_x,
-        land_y,
-        ab.push_out_r,
-        facing.len < 1e-12 ? 1 : facing.x,
-        facing.len < 1e-12 ? 0 : facing.y,
-        c,
-        state.t,
+      withWallPin(state, v, source.id, c, emit, () =>
+        applySeawallPushOut(
+          v,
+          land_x,
+          land_y,
+          ab.push_out_r!,
+          facing.len < 1e-12 ? 1 : facing.x,
+          facing.len < 1e-12 ? 0 : facing.y,
+          c,
+          state.t,
+        ),
       );
     }
 
-    if (hostile && ab.path_width === undefined) applyKnockbackPull(state, source, v, ab, c);
+    if (hostile && ab.path_width === undefined) applyKnockbackPull(state, source, v, ab, c, emit);
   }
+
+  if (ab.pull_in_r !== undefined) emit("seawall_pull", { source_id: source.id, x: land_x, y: land_y, pulled });
 
   // Seawall / Reed Curtain / Salt Ring field registration.
   if (ab.outside_circle_dr) {
@@ -1318,6 +1367,15 @@ function resolveCastEnd(
 
   emit("cast_end", { unit_id: source.id, skill_id, skill });
 
+  // Cairn Toss: with a throwable ally in reach the dash becomes a throw to the target's spot.
+  if (ab.throw_ally && target && target.alive && target.team !== source.team) {
+    const ally = pickThrowAlly(state, source, ab, c);
+    if (ally) {
+      startThrow(state, source, ally, target, ab, c, emit);
+      return;
+    }
+  }
+
   // Delayed land
   if (ab.land_delay_s !== undefined && ab.land_delay_s > 0) {
     const clamped =
@@ -1519,6 +1577,134 @@ function resolveCastEnd(
   }
 
   resolveOnTargets(state, source, ab, skill, units, primary, forceHit, rng, c, emit, land_x, land_y, aim_x, aim_y);
+}
+
+/** Knock up enemies around a boosted dash/leap landing; the CC is credited to the boost's source. */
+export function landLeapBoost(
+  state: MatchState,
+  lander: UnitState,
+  sourceId: UnitId,
+  radius: number,
+  knockup_s: number,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  const hits = unitsInCircle(
+    state.units.filter((u) => !u.is_decoy),
+    lander.x,
+    lander.y,
+    radius,
+    c.BODY_RADIUS,
+    (u) => u.team !== lander.team,
+    c,
+    lander.team,
+  );
+  for (const v of hits) {
+    state.pending_status.push({
+      seq: state.event_seq,
+      source_id: sourceId,
+      target_id: v.id,
+      kind: "knockup",
+      category: "lock",
+      raw_duration: knockup_s,
+      school: "magic",
+      skill_id: "Updraft",
+    });
+  }
+  emit("updraft_land", { unit_id: lander.id, source_id: sourceId, x: lander.x, y: lander.y, hits: hits.length });
+}
+
+/** Cairn Toss: put `ally` in the air toward the target's spot; it lands after `flight_s`. */
+function startThrow(
+  state: MatchState,
+  source: UnitState,
+  ally: UnitState,
+  target: UnitState,
+  ab: AbilityDef,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  const th = ab.throw_ally!;
+  const p = clampAimToRange(source.x, source.y, target.x, target.y, th.range);
+  const land = clipPointAoE(ally.team, p.x, p.y, c);
+  if (ally.cast_skill) cancelCast(ally, "thrown", emit);
+  cancelAutoWindup(ally);
+  ally.vx = 0;
+  ally.vy = 0;
+  const t1 = state.t + th.flight_s;
+  ally.thrown = {
+    source_id: source.id,
+    skill_id: ab.name,
+    from_x: ally.x,
+    from_y: ally.y,
+    to_x: land.land_x,
+    to_y: land.land_y,
+    t0: state.t,
+    t1,
+  };
+  // Cannot act / be displaced while airborne (phased also makes it untargetable for the 0.5 s).
+  ally.phased_until = t1 + 0.09;
+  emit("throw_start", {
+    source_id: source.id,
+    unit_id: ally.id,
+    skill_id: ab.name,
+    from_x: ally.x,
+    from_y: ally.y,
+    x: land.land_x,
+    y: land.land_y,
+    land_t: t1,
+  });
+}
+
+/** Advance airborne allies; on arrival damage + CC the enemies at the landing point. */
+export function tickThrows(
+  state: MatchState,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  for (const u of state.units) {
+    const th = u.thrown;
+    if (!th) continue;
+    if (!u.alive) {
+      u.thrown = undefined;
+      u.phased_until = undefined;
+      continue;
+    }
+    if (state.t < th.t1 - 1e-9) {
+      const f = Math.max(0, (state.t - th.t0) / (th.t1 - th.t0));
+      u.x = th.from_x + (th.to_x - th.from_x) * f;
+      u.y = th.from_y + (th.to_y - th.from_y) * f;
+      continue;
+    }
+    u.x = th.to_x;
+    u.y = th.to_y;
+    u.thrown = undefined;
+    u.phased_until = undefined;
+    const source = state.units.find((s) => s.id === th.source_id);
+    let n = 0;
+    if (source && source.alive) {
+      const ab = abilityFor(source, "W");
+      const r = ab.throw_ally?.land_radius ?? 1.5;
+      const hits = unitsInCircle(
+        state.units.filter((x) => !x.is_decoy),
+        th.to_x,
+        th.to_y,
+        r,
+        c.BODY_RADIUS,
+        (x) => x.team !== source.team,
+        c,
+        source.team,
+      );
+      const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow);
+      for (const v of hits) {
+        if (isBanished(v.status)) continue;
+        if (base > 0) queueDamage(state, source, v, ab.name, base, ab.school === "physical", 1, c);
+        queueStatus(state, source, v, ab, {});
+        n += 1;
+      }
+    }
+    emit("throw_land", { source_id: th.source_id, unit_id: u.id, x: th.to_x, y: th.to_y, hits: n });
+  }
 }
 
 /** Tick helper for Floodgate pulses: queue damage + slow from the authored R def. */
