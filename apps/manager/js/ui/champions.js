@@ -90,7 +90,7 @@ function combatIdentity(slug) {
   for (const a of abs) {
     for (const c of a?.cc ?? []) ccRaw += c.duration_s * (c.category === 'Lock' ? 28 : 20);
     if (a?.slow) ccRaw += a.slow.duration_s * a.slow.pct * 22;
-    if (a?.knockback || a?.pull || a?.knock_aside || a?.push_out_r) ccRaw += 18;
+    if (a?.knockback || a?.pull || a?.knock_aside || a?.push_out_r || a?.pull_in_r || a?.throw_ally) ccRaw += 18;
     if (a?.cage_leash || a?.pair_chain || a?.motor_drift || a?.wall_segment || a?.decoy) ccRaw += 22;
     if (a?.chain && a?.cc?.length) ccRaw += 16;
   }
@@ -222,6 +222,8 @@ function abilityDesc(slug, slot, ab, st, L) {
     s1 = `${cName} fires a ${ab.pierce === 'all' ? 'piercing ' : ''}${ab.length ?? ab.range}-tile linear skillshot (${ab.width ?? 0.6}t wide) dealing ${dmg} ${sch} damage${ab.pierce === 'all' ? ' to every enemy in its path' : ' to the first enemy struck'}.`;
   } else if (ab.shape === 'cone' || ab.shape === 'cone_target') {
     s1 = `${cName} unleashes a sweeping ${ab.angle_deg ?? 60}° cone up to ${ab.range} tiles forward, hitting all enemies inside for ${dmg} ${sch} damage.`;
+  } else if (ab.throw_ally) {
+    s1 = `${cName} hurls an allied champion within ${ab.throw_ally.ally_range} tiles to an enemy up to ${ab.throw_ally.range} tiles away; after ${ab.throw_ally.flight_s}s in the air the ally crashes down, dealing ${dmg} ${sch} damage to enemies within ${ab.throw_ally.land_radius} tiles. With no ally close enough, ${cName} lunges ${ab.range} tiles onto the target instead.`;
   } else if (ab.shape === 'streak') {
     s1 = `${cName} lunges ${ab.dash_tiles ?? ab.range} tiles straight onto an enemy target, striking them for ${dmg} ${sch} damage on impact.`;
   } else if (ab.shape === 'self_dash') {
@@ -253,6 +255,9 @@ function abilityDesc(slug, slot, ab, st, L) {
   if (ab.cage_leash) extras.push(`cages enemies inside a ${ab.cage_leash.radius}t ring for ${ab.cage_leash.duration_s}s`);
   if (ab.motor_drift) extras.push(`drags enemies toward the vortex center for ${ab.motor_drift.duration_s}s`);
   if (ab.push_out_r) extras.push(`pushes enemies outward to ${ab.push_out_r}t and reduces outside damage by ${Math.round((ab.outside_circle_dr?.pct ?? 0) * 100)}%`);
+  if (ab.pull_in_r) extras.push(`pulls enemies inside the ring in to within ${ab.pull_in_r}t of its centre and reduces damage allies take from outside by ${Math.round((ab.outside_circle_dr?.pct ?? 0) * 100)}%`);
+  if (ab.leap_boost) extras.push(`grants the target Updraft for ${ab.leap_boost.duration_s}s: their next dash or leap travels ${ab.leap_boost.dist_mult}x as far and its landing knocks up enemies within ${ab.leap_boost.knockup_r}t for ${ab.leap_boost.knockup_s}s`);
+  if (ab.wall_segment) extras.push('enemies knocked, pulled or pushed into the barrier stop against it and are stunned for 1s');
   if (ab.phased) extras.push(`phases out for ${ab.phased.duration_s}s while slashing multiple times`);
   if (ab.spellward_s) extras.push(`grants Spellward for ${ab.spellward_s}s`);
   if (ab.ally_dr) extras.push(`grants allies ${Math.round(ab.ally_dr.pct * 100)}% damage reduction for ${ab.ally_dr.duration_s}s`);
