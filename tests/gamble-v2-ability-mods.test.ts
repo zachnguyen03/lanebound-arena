@@ -16,8 +16,8 @@ const arena = (seed: number): MatchConfig => ({
   kit_patch: SANDBOX_KIT_PATCH,
 });
 
-// Re-recorded 2026-12-14: the Top CC buff (Q/W x1.5, R x2) legitimately changed the seed-7 trajectory.
-const BASELINE_DIGEST_SEED7 = "52da931373dfddddfc20eb5344023dc40c453fb8eed4a40160f7e326d95c766b";
+// Re-recorded 2026-12-14: Top CC buff + Retreat→HoldZone dwell fix (§9.2) legitimately changed the seed-7 trajectory.
+const BASELINE_DIGEST_SEED7 = "9c903095f3faeab60ab102870fdc8e9f8b4d2d5a13cb0700afd08d5e6be0673b";
 
 const unitOf = (champ: string) => ({ champ, card: undefined }) as unknown as UnitState;
 

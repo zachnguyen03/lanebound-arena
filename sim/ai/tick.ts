@@ -416,7 +416,11 @@ export function tickAi(
         waypoint = u.waypoint ? { ...u.waypoint } : null;
       }
       targetId = prevTarget;
-    } else if (intent === "Retreat" && prevIntent !== "Retreat") {
+    }
+    // Anchor the window on the last *emitted* Retreat (entry, substituted
+    // HoldZone→Retreat, or a Retreat target-change re-emit); anchoring on the first
+    // entry let HoldZone follow <1 s after a later Retreat emit.
+    if (intent === "Retreat" && (prevIntent !== "Retreat" || prevTarget !== (targetId ?? null))) {
       u.ai_no_trickle_until = Math.max(u.ai_no_trickle_until, state.t + 1.0);
     }
 

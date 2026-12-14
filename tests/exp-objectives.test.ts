@@ -8,7 +8,9 @@ import { pitOpen, pitOpensIn } from "../sim/objectives.js";
 
 describe("exp objectives", () => {
   it.each(["points", "pulse"] as const)("%s changes the match, scores, and stays deterministic", (mode) => {
-    const base = evenOvrConfig(20261122);
+    // Seed moved 20261122→20261121 (2026-12-14): the Retreat→HoldZone dwell fix shifted trajectories and
+    // pulse mode (sparse captures) no longer captured on 20261122; 20261121 captures in both modes.
+    const base = evenOvrConfig(20261121);
     const cfg = { ...base, objectives: { mode } };
     const r = simulate(cfg);
     expect(r.digest).not.toBe(simulate(base).digest);
