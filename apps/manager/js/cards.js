@@ -22,8 +22,8 @@ export const CARDS = {
   // Role cards (slot 1)
   'island-lord': { name: 'Island Lord', cost: 1, role: 'Top', tags: ['early', 'scale'], art: 'shield', sky: 'forest',
     trigger: { on: 'time', t: 0 }, effects: [{ stat: 'nth_hit', n: 4, procKind: 'colossus_slam', v: 0.08, target: 'owner' }] },
-  overclock: { name: 'Overclock', cost: 3, gamble: true, role: 'Top', tags: ['gamble'], art: 'shield', sky: 'ember', upfront_until_fire: true,
-    trigger: { on: 'cc_dealt', s: 30 }, effects: [{ stat: 'skill_amp', v: 0.5, target: 'owner' }], upfront: [{ stat: 'ability_dmg', v: -0.15, target: 'owner' }] },
+  overclock: { name: 'Overclock', cost: 3, gamble: true, role: 'Top', tags: ['gamble'], art: 'shield', sky: 'ember',
+    trigger: { on: 'cc_dealt', s: 5 }, effects: [{ stat: 'skill_amp', v: 0.5, target: 'owner' }] },
   'clear-speed': { name: 'Clear Speed', cost: 1, role: 'Jungle', tags: ['early', 'objective'], art: 'boot', sky: 'moss',
     trigger: { on: 'first_capture' }, effects: [{ stat: 'ms', v: 0.15, ...T('team', 45) }, { stat: 'cap', v: 0.7, ...T('team', 45) }, { stat: 'dmg', v: 0.05, ...T('team', 45) }] },
   'rivals-claim': { name: "Rival's Claim", cost: 3, gamble: true, role: 'Jungle', tags: ['gamble'], art: 'bounty', sky: 'olive',
@@ -277,7 +277,7 @@ export const CARD_STATS = {
   "lone-wolf": [0.18, 0.043, 0.043],
   "duelists-wager": [0.07, 0.004, 0.004], "glass-cannon": [0.2, -0.102, -0.102],
   // Gamble v2 (2026-12-14, 1600 games, Common; rewards fixed so Epic = Common). Fire rate counts card events only (fails are card_fail).
-  "overclock": [0, -0.011, -0.011], "rivals-claim": [0.38, 0.016, 0.016], "spell-thief": [0.29, 0.008, 0.008],
+  "overclock": [0.46, 0.004, 0.004], "rivals-claim": [0.38, 0.016, 0.016], "spell-thief": [0.29, 0.008, 0.008],
   "selfless-pact": [0.18, 0.012, 0.012], "tilt-proof": [0.5, 0.04, 0.04], "overload": [0.08, -0.011, -0.011],
   // Wild Cards 2.0: high-impact build-around cards
   "echo-chamber": [0.95, 0.032, 0.048], "undying-will": [0.9, 0.030, 0.045], "martyrs-detonation": [0.92, 0.026, 0.040],

@@ -48,7 +48,8 @@ assert.deepEqual(ROLE_CARDS.Carry, ['spell-thief', 'second-wind']);
 assert.equal(TRAIT_CARD['Hot-headed'], 'tilt-proof');
 assert.equal(TRAIT_CARD['Team player'], 'selfless-pact');
 assert.ok(ATTR_CARDS.execution.includes('overload') && ATTR_CARDS.decision.includes('overload'));
-for (const id of ['overclock', 'overload']) assert.equal(cardSpec({ id, rarity: 'common', slot: 0, pid: 'x' }).upfront_until_fire, true);
+assert.equal(cardSpec({ id: 'overclock', rarity: 'common', slot: 0, pid: 'x' }).upfront, undefined);
+for (const id of ['overload']) assert.equal(cardSpec({ id, rarity: 'common', slot: 0, pid: 'x' }).upfront_until_fire, true);
 assert.equal(cardSpec({ id: 'tilt-proof', rarity: 'common', slot: 0, pid: 'x' }).upfront_until_fire, undefined);
 assert.equal(cardView({ id: 'tilt-proof', rarity: 'common' }).then, 'Holder respawn time −50% for the game, respawns with its Ultimate ready and 4 s of free skill casts');
 assert.equal(cardView({ id: 'overclock', rarity: 'common' }).then, 'Holder +50% to every skill: damage, area, healing, shields and effect durations for the game');
@@ -57,7 +58,8 @@ assert.equal(CARDS.overload.art, 'crosshair'); assert.equal(CARDS.overload.sky, 
 // rules text
 for (const id of GAMBLE) {
   const v = cardView({ id, rarity: 'common' });
-  for (const k of ['when', 'then', 'fail']) { assert.ok(v[k], `${id}.${k} empty`); assert.ok(!/undefined|NaN/.test(v[k]), `${id}.${k}: ${v[k]}`); }
+  // Overclock has no risk line since 2026-12-14 (no upfront, no fail).
+  for (const k of id === 'overclock' ? ['when', 'then'] : ['when', 'then', 'fail']) { assert.ok(v[k], `${id}.${k} empty`); assert.ok(!/undefined|NaN/.test(v[k]), `${id}.${k}: ${v[k]}`); }
 }
 assert.ok(cardView({ id: 'overload', rarity: 'common' }).when.includes('Not for single-target, self or ally Ultimates'));
 assert.ok(cardView({ id: 'rivals-claim', rarity: 'common' }).fail.includes('If the enemy jungler kills the holder first, they get the reward'));
