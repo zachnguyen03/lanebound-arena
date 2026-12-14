@@ -1130,7 +1130,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
           cast_time: 0.15,
           x: ec.aimX,
           y: ec.aimY,
-          target_id: ec.targetId ?? undefined,
+          ...(ec.targetId != null ? { target_id: ec.targetId } : {}),
           echo: true,
         });
         emit("cast_end", {
@@ -1138,7 +1138,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
           skill_id: ec.skillId,
           x: ec.aimX,
           y: ec.aimY,
-          target_id: ec.targetId ?? undefined,
+          ...(ec.targetId != null ? { target_id: ec.targetId } : {}),
           echo: true,
         });
         if (ab.damage && ab.damage !== "none") {

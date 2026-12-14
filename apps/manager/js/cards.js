@@ -276,6 +276,9 @@ export const CARD_STATS = {
   // Gamble cards (2026-12-02, card-fit.mjs, 1600 games each, Common; rewards are fixed so Epic = Common). Measured as is, not clamped.
   "lone-wolf": [0.18, 0.043, 0.043],
   "duelists-wager": [0.07, 0.004, 0.004], "glass-cannon": [0.2, -0.102, -0.102],
+  // Gamble v2 (2026-12-14, 1600 games, Common; rewards fixed so Epic = Common). Fire rate counts card events only (fails are card_fail).
+  "overclock": [0, -0.011, -0.011], "rivals-claim": [0.77, 0.016, 0.016], "spell-thief": [0.29, 0.008, 0.008],
+  "selfless-pact": [0.18, 0.012, 0.012], "tilt-proof": [0.5, 0.04, 0.04], "overload": [0.08, -0.011, -0.011],
   // Wild Cards 2.0: high-impact build-around cards
   "echo-chamber": [0.95, 0.032, 0.048], "undying-will": [0.9, 0.030, 0.045], "martyrs-detonation": [0.92, 0.026, 0.040],
   "domino-effect": [0.85, 0.032, 0.048], "phantom-ambush": [0.95, 0.028, 0.042], "crown-the-monarch": [1.0, 0.034, 0.050],

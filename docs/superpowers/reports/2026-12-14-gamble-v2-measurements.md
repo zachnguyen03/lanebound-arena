@@ -1,0 +1,48 @@
+# Gamble v2 measurements (2026-12-14)
+
+Tool: `apps/manager/test/card-fit.mjs` (full engine, even teams, Common, card on one side, paired against `base`).
+Main run: 1600 games per card. Variants: 800 games each (games 0-799, base paired on the same indices). Gain = change in the card side's win chance, 95% interval shown.
+
+Method note: `card-fit.mjs` now also records `card_fail` events (4th element per game, `fail` column in the table). The engine emits gamble failures as `card_fail`, distinct from `card`, so the existing fire rate is not inflated. Fire and fail are per game (any event), so a repeat card such as Spell Thief can show both.
+
+## Starting values
+
+| Card | Fire | Fail | Win gain |
+|---|---|---|---|
+| Overclock (`cc_dealt` s 30) | 0% | 0% | -1.1 +- 2.3 |
+| Rival's Claim | 77% | 39% | +1.6 +- 1.9 |
+| Spell Thief (`ult_kill` s 3) | 29% | 57% | +0.8 +- 1.6 |
+| Selfless Pact (n 5) | 18% | 80% | +1.2 +- 2.1 |
+| Tilt-Proof | 50% | 50% | +4.0 +- 1.5 |
+| Overload (`multi_ult` n 2, x 2) | 8% | 0% | -1.1 +- 1.7 |
+
+## Variants (800 games)
+
+| Card | Value | Fire | Fail | Win gain |
+|---|---|---|---|---|
+| Overclock s | 5 (extra) | 34% | 0% | +0.1 +- 3.4 |
+| | 10 (extra) | 4% | 0% | +0.5 +- 3.3 |
+| | 20 | 0% | 0% | +0.4 +- 3.3 |
+| | 30 (current, 1600 games) | 0% | 0% | -1.1 +- 2.3 |
+| | 40 | 0% | 0% | +0.4 +- 3.3 |
+| Selfless Pact n | 4 | 25% | 74% | +3.5 +- 2.9 |
+| | 5 (current, 1600 games) | 18% | 80% | +1.2 +- 2.1 |
+| Spell Thief s | 2 | 21% | 66% | +1.6 +- 2.1 |
+| | 3 (current, 1600 games) | 29% | 57% | +0.8 +- 1.6 |
+| | 5 | 40% | 50% | +1.9 +- 2.4 |
+
+## Flags (outside 15-40% fire, not retuned)
+
+- Overclock 0%: the 30 s CC total is unreachable (also 20 and 40). The trigger works (s 3 fired in 27 of 60 games); s 5 gives about 34%. Its gain is within noise at every value (the upfront -15% ability damage is paid until it fires).
+- Rival's Claim 77%: too high. It also fails in 39% of games.
+- Tilt-Proof 50%: high. It has the only clearly positive gain (+4.0).
+- Overload 8%: low, as expected (`multi_ult` x:2 rarely fires for Mid holders). Its gain is -1.1 from the upfront R cooldown penalty.
+- Selfless Pact 18% and Spell Thief 29% are inside the band. Selfless Pact fails in 80% of games.
+
+All gains except Tilt-Proof are within about 1 interval of zero, so differences between variants are mostly noise at 800 games (+-3).
+
+## Notes
+
+- `SPELL_THIEF_BLOCK` (`sim/spell_thief_block.ts`) is empty: all 30 Ultimates pass.
+- Overload is inert on mirren, ivo, corvan, yarrow and wenna (`OVERLOAD_INELIGIBLE`, excluded from offers).
+- Engine bug found and fixed to measure Selfless Pact: echo/recast `cast_start`/`cast_end` emitted `target_id: undefined` for ground-targeted recasts, which made `digestEvents` throw ("unsupported canonical value"). Fix in `sim/simulate.ts`: omit the key when there is no target. This only changes games that previously crashed.
