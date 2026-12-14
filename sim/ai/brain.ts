@@ -28,6 +28,7 @@ import {
   HUNT_SENSE_R,
 } from "./planner.js";
 import { pickUnitTarget } from "./target.js";
+import { smokeBlocks } from "../wave2.js";
 import { dodgeWaypoint, lowHpRetreat, rangedHoldWaypoint, ultWorthIt } from "./round3.js";
 
 export type IntentName =
@@ -397,6 +398,7 @@ export function brainDecide(
             e.alive &&
             e.team !== u.team &&
             !isBanished(e.status) &&
+            !smokeBlocks(state, u, e) &&
             dist(u.x, u.y, e.x, e.y) <= u.stats.range,
         );
         if (aa) {
@@ -414,9 +416,9 @@ export function brainDecide(
   }
 
   const enemies = state.units.filter(
-    (e) => e.alive && e.team !== u.team && !isBanished(e.status) && opts.fightIds.includes(e.id),
+    (e) => e.alive && e.team !== u.team && !isBanished(e.status) && !smokeBlocks(state, u, e) && opts.fightIds.includes(e.id),
   );
-  const allEnemies = state.units.filter((e) => e.alive && e.team !== u.team && !isBanished(e.status));
+  const allEnemies = state.units.filter((e) => e.alive && e.team !== u.team && !isBanished(e.status) && !smokeBlocks(state, u, e));
   const pool = enemies.length > 0 && (isParticipant || !split) ? enemies : allEnemies;
 
   // R #4 Teamwork: follow focus via call_score vs local_score threshold (not a hard ≥50 stick).
