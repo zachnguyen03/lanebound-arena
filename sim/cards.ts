@@ -13,7 +13,7 @@
 import { CHAMPIONS } from "../data/champions/defs.js";
 import { evaluateFight } from "./ai/fight.js";
 import type { Constants } from "./constants.js";
-import { abilityFor } from "./ability_mods.js";
+import { abilityFor, rShapeHitsMultipleEnemies } from "./ability_mods.js";
 import { addShield } from "./status.js";
 import { applyStrategy } from "./strategy.js";
 import type { MatchState, SimEvent, Slot, Tactics, Team, UnitId, UnitState } from "./types.js";
@@ -141,6 +141,10 @@ export interface CardEffect {
     | "max_hp"
     // Wild Cards 2.0
     | "echo_ult"
+    | "qw_amp"
+    | "ability_dmg"
+    | "r_cd"
+    | "r_stun"
     | "undying"
     | "martyr"
     | "domino"
@@ -1179,6 +1183,13 @@ function apply(state: MatchState, rt: CardRuntime): void {
         const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
         m.taken_range = { r: a.r ?? 5, v: a.v };
       }
+    } else if (a.stat === "qw_amp" || a.stat === "ability_dmg" || a.stat === "r_cd" || a.stat === "r_stun") {
+      for (const u of state.units) {
+        if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
+        const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+        const ab = (m.abil ??= {});
+        ab[a.stat] = (ab[a.stat] ?? 0) + a.v;
+      }
     } else if (a.stat === "xp" || a.stat === "mark" || a.stat === "next_score") {
       /* handled at fire */
     } else if (a.stat === "atk" || a.stat === "as" || a.stat === "crit" || a.stat === "max_hp") {
@@ -1321,6 +1332,12 @@ export function tickCards(
 
   for (const team of ["blue", "red"] as Team[]) {
     state.config.cards![team].forEach((card, i) => {
+      // Overload is inert for holders whose R cannot hit several enemies: closed at tick 1, no upfront, no fail event.
+      if (state.tick === 1 && card.trigger.on === "multi_ult") {
+        const champ = state.units.find((u) => u.id === `${team}:${card.owner}`)?.champ;
+        if (champ && !rShapeHitsMultipleEnemies(champ)) rt.closed[team][i] = true;
+      }
+      if (rt.closed[team][i] && state.tick === 1) return;
       if (state.tick === 1 && card.upfront) {
         const n0 = rt.active.length;
         const g = applyEffects(state, rt, team, card, card.upfront);

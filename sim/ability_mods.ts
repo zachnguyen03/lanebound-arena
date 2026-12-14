@@ -5,10 +5,43 @@
 import { KITS, type AbilityDef } from "../data/champions/kits.js";
 import type { UnitState } from "./types.js";
 
-export function abilityFor(u: UnitState, skill: "Q" | "W" | "R"): AbilityDef {
+type Skill = "Q" | "W" | "R";
+const memo = new WeakMap<UnitState, Partial<Record<Skill, { base: AbilityDef; key: string; out: AbilityDef }>>>();
+
+function modded(ab: AbilityDef, skill: Skill, m: NonNullable<NonNullable<UnitState["card"]>["abil"]>): AbilityDef {
+  const out: AbilityDef = { ...ab };
+  if (skill !== "R" && m.qw_amp) {
+    const k = 1 + m.qw_amp;
+    if (out.radius != null) out.radius *= k;
+    else if (out.shape.startsWith("circle_")) out.range *= k;
+    if (out.cc) out.cc = out.cc.map((c) => (c.kind === "slow" ? c : { ...c, duration_s: c.duration_s * k }));
+  }
+  if (m.ability_dmg && out.damage && out.damage !== "none") {
+    const k = 1 + m.ability_dmg;
+    out.damage = { ...out.damage, base: out.damage.base * k, ...(out.damage.pow != null ? { pow: out.damage.pow * k } : {}) };
+  }
+  if (skill === "R") {
+    if (m.r_cd) out.CD_s *= 1 + m.r_cd;
+    if (m.r_stun) out.cc = [...(out.cc ?? []), { kind: "stun", category: "Lock", duration_s: m.r_stun, school: out.school ?? "magic" }];
+  }
+  return out;
+}
+
+export function abilityFor(u: UnitState, skill: Skill): AbilityDef {
   const kit = KITS[u.champ];
   if (!kit) throw new Error(`no kit for ${u.champ}`);
-  return kit[skill];
+  const base = kit[skill];
+  const m = u.card?.abil;
+  if (!m) return base;
+  // Memoized per unit: called every tick; recomputed only when the kit object or active mod values change.
+  const key = `${m.qw_amp ?? 0}|${m.ability_dmg ?? 0}|${m.r_cd ?? 0}|${m.r_stun ?? 0}`;
+  const slot = memo.get(u) ?? {};
+  memo.set(u, slot);
+  const hit = slot[skill];
+  if (hit && hit.base === base && hit.key === key) return hit.out;
+  const out = modded(base, skill, m);
+  slot[skill] = { base, key, out };
+  return out;
 }
 
 /** R shape can hit several enemies at once (excludes single-target enemy, self, ally shapes). */

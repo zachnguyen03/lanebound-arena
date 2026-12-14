@@ -867,15 +867,7 @@ export function tickGroundFieldPulses(
       f.pulses_left = 0;
       continue;
     }
-    const ab = abilityFor(source, f.skill_id === abilityFor(source, "W").name ? "W" : "R");
-    // Resolve ability by name match.
-    const kit = KITS[source.champ];
-    let ability: AbilityDef | undefined;
-    if (kit) {
-      if (kit.W.name === f.skill_id) ability = kit.W;
-      else if (kit.R.name === f.skill_id) ability = kit.R;
-      else if (kit.Q.name === f.skill_id) ability = kit.Q;
-    }
+    const ability = (["W", "R", "Q"] as const).map((k) => abilityFor(source, k)).find((ab) => ab.name === f.skill_id);
     if (!ability) {
       f.pulses_left = 0;
       continue;
@@ -919,7 +911,6 @@ export function tickGroundFieldPulses(
       f.next_pulse_t += f.pulse_interval_s ?? 0.5;
       if (f.pulses_left <= 0) break;
     }
-    void ab;
   }
 }
 

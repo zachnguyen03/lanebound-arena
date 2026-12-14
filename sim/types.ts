@@ -323,6 +323,8 @@ export interface UnitState {
     respawn_add?: number;
     /** Wild Cards 2.0: Echo Chamber 2nd R cast damage multiplier. */
     echo_ult?: number;
+    /** Gamble v2 ability mods read by abilityFor: Q/W size + hard-CC ×(1+qw_amp), Q/W/R damage ×(1+ability_dmg), R CD ×(1+r_cd), R stun seconds. */
+    abil?: { qw_amp?: number; ability_dmg?: number; r_cd?: number; r_stun?: number };
     /** Wild Cards 2.0: Undying Will duration (s) when refusing death at 1 HP. */
     undying?: number;
     /** Wild Cards 2.0: Martyr's Detonation max-HP fraction explosion on death. */

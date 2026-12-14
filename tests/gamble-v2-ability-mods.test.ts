@@ -18,7 +18,7 @@ const arena = (seed: number): MatchConfig => ({
 
 const BASELINE_DIGEST_SEED7 = "1345c87c8b0b750fe95232a81e493fb9830f1cd78486c23b6c7946ecf1314270";
 
-const unitOf = (champ: string) => ({ champ }) as UnitState;
+const unitOf = (champ: string) => ({ champ, card: undefined }) as unknown as UnitState;
 
 describe("abilityFor", () => {
   it("returns the kit ability with no card mods", () => {
@@ -27,9 +27,10 @@ describe("abilityFor", () => {
   });
   it("reads kit_patch at call time", () => {
     withKitPatch(SANDBOX_KIT_PATCH, () => {
-      const champ = Object.keys(SANDBOX_KIT_PATCH)[0]!;
-      expect(abilityFor(unitOf(champ), "Q")).toEqual(KITS[champ]!.Q);
+      expect(abilityFor(unitOf("tolle"), "Q").radius).toBe(1.9);
+      expect(abilityFor(unitOf("tolle"), "Q")).toBe(KITS.tolle!.Q);
     });
+    expect(abilityFor(unitOf("tolle"), "Q").radius).not.toBe(1.9);
   });
   it("rShapeHitsMultipleEnemies flags exactly the 5 ineligible champions", () => {
     const no = Object.keys(KITS).filter((c) => !rShapeHitsMultipleEnemies(c)).sort();
