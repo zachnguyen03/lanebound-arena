@@ -78,7 +78,7 @@ export const ABILITIES: Ability[] = [
   // 7.1 Huntress
   A({ champ: "huntress", key: "Q", name: "Keen Bolt", line: 552, unlock: 1, shape: "line", range: 8, width: 0.5, pierce: "all", school: "physical", base: 110, atk: 0.8, cd: 8, cast: 0.33, markDur: 4 }),
   A({ champ: "huntress", key: "W", name: "Switchback", line: 554, unlock: 1, shape: "self_dash", range: 0, dash: 2, cd: 11, cast: 0.15 }),
-  A({ champ: "huntress", key: "R", name: "Horizon Volley", line: 556, unlock: 5, shape: "cone", range: 8.5, angle: 56, pierce: "all", school: "physical", base: 230, atk: 1.05, cd: 55, cast: 0.6, markBonus: 1.35 }),
+  A({ champ: "huntress", key: "R", name: "Horizon Volley", line: 556, unlock: 5, shape: "cone_skill", range: 8.5, angle: 56, pierce: "all", school: "physical", base: 230, atk: 1.05, cd: 55, cast: 0.6, markBonus: 1.35 }),
   // 7.2 Maelis
   A({ champ: "maelis", key: "Q", name: "Prism Split", line: 573, unlock: 1, shape: "line", range: 7.8, width: 0.55, pierce: "all", school: "magic", base: 160, pow: 1.35, cd: 7, cast: 0.3 }),
   A({ champ: "maelis", key: "W", name: "Glass Veil", line: 575, unlock: 1, shape: "self_dash", range: 0, dash: 2.5, cd: 11, cast: 0.15, shield: { base: 80, pow: 0.4, dur: 2.5 } }),
@@ -106,7 +106,7 @@ export const ABILITIES: Ability[] = [
   // 7.8 Calder
   A({ champ: "calder", key: "Q", name: "Ashbreath", line: 703, unlock: 1, shape: "cone_skill", range: 6.4, angle: 60, school: "magic", base: 115, pow: 0.95, cd: 6.5, cast: 0.28 }),
   A({ champ: "calder", key: "W", name: "Smoke Drink", line: 705, unlock: 1, shape: "self", range: 0, radius: 0, cd: 12.5, cast: 0.2, heal: { base: 75, pow: 0.45 } }),
-  A({ champ: "calder", key: "R", name: "Ash Panic", line: 707, unlock: 5, shape: "cone", range: 7.2, angle: 72, pierce: "all", school: "magic", base: 215, pow: 1.1, cd: 58, cast: 0.45, cc: [{ kind: "fear", category: "lock", dur: 1.6, school: "magic" }] }),
+  A({ champ: "calder", key: "R", name: "Ash Panic", line: 707, unlock: 5, shape: "cone_skill", range: 7.2, angle: 72, pierce: "all", school: "magic", base: 215, pow: 1.1, cd: 58, cast: 0.45, cc: [{ kind: "fear", category: "lock", dur: 1.6, school: "magic" }] }),
   // 7.9 Kerrig
   A({ champ: "kerrig", key: "Q", name: "Latch Line", line: 724, unlock: 1, shape: "line", range: 6.5, width: 0.45, pierce: "first", school: "physical", base: 110, atk: 0.85, cd: 7.5, cast: 0.28, cc: [{ kind: "leash", category: "bind", dur: 2.8, school: "physical" }], markDur: 2.8 }),
   A({ champ: "kerrig", key: "W", name: "Spool Cut", line: 726, unlock: 1, shape: "circle_target", range: 1.8, radius: 1.2, school: "physical", base: 95, atk: 0.9, cd: 7, cast: 0.12, slow: { pct: 0.3, dur: 0.8, school: "physical" } }),

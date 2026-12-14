@@ -60,7 +60,7 @@ describe("OQ-2 (Appendix R #2 L1898): same-tick packets are not amped; Kiln-Cure
     expect(Math.abs(next!.mitigated - 190 * 1.12 * mit(66)), "next tick: +12%").toBeLessThanOrEqual(0.02);
   });
   it("Mirren R's OWN packet is not amped by the hex it applies this tick (own packet before own CC)", () => {
-    const r = run({ T: 4, units: { [MI]: { champ: "mirren", level: 7, x: 6, y: 8 }, [V]: { champ: "torun", level: 7, x: 9, y: 8 } }, casts: [{ tick: 3, by: MI, key: "R", aim: [9, 8] }] });
+    const r = run({ T: 4, units: { [MI]: { champ: "mirren", level: 7, x: 6, y: 8 }, [V]: { champ: "torun", level: 7, x: 9, y: 8 } }, casts: [{ tick: 3, by: MI, key: "R", target: V }] });
     expect(Math.abs(r.skillHits(MI, V)[0]!.mitigated - rawDamage(ab("mirren", "R"), 7) * mit(60))).toBeLessThanOrEqual(0.02);
   });
 });

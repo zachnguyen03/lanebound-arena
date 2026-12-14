@@ -56,13 +56,13 @@ describe("Kiln-Cured — unambiguous (spec L743, L397)", () => {
     expect(Math.abs(h.mitigated - hq * 1.12)).toBeLessThanOrEqual(0.02);
   });
   it("Mirren R's hex (1.5 s) also carries Kiln-Cured (spec L751): a Huntress Q inside it is +12%", () => {
-    const rr = run({ T: 5, units: { [MI]: { champ: "mirren", level: 7, x: 6, y: 8 }, [V]: { champ: "torun", level: 7, x: 9, y: 8 }, [H]: { champ: "huntress", level: 7, x: 6, y: 9 } }, casts: [{ tick: 3, by: MI, key: "R", aim: [9, 8] }, { tick: 14, by: H, key: "Q", aim: [9, 8] }] });
+    const rr = run({ T: 5, units: { [MI]: { champ: "mirren", level: 7, x: 6, y: 8 }, [V]: { champ: "torun", level: 7, x: 9, y: 8 }, [H]: { champ: "huntress", level: 7, x: 6, y: 9 } }, casts: [{ tick: 3, by: MI, key: "R", target: V }, { tick: 14, by: H, key: "Q", aim: [9, 8] }] });
     const hx = rr.status(V, "hex")[0]!; expect(hx.applied_duration).toBeCloseTo(1.5, 6);
     const h = rr.skillHits(H, V)[0]!; expect(h.t).toBeGreaterThan(hx.t); expect(h.t).toBeLessThan(hx.t + 1.5);
     expect(Math.abs(h.mitigated - hq * 1.12)).toBeLessThanOrEqual(0.02);
   });
   it("Mirren R's OWN damage is not amped by its own hex: damage resolves (phase 8) before the hex lands (phase 9) (spec L143-144; interpretation OQ-2)", () => {
-    const rr = run({ T: 4, units: { [MI]: { champ: "mirren", level: 7, x: 6, y: 8 }, [V]: { champ: "torun", level: 7, x: 9, y: 8 } }, casts: [{ tick: 3, by: MI, key: "R", aim: [9, 8] }] });
+    const rr = run({ T: 4, units: { [MI]: { champ: "mirren", level: 7, x: 6, y: 8 }, [V]: { champ: "torun", level: 7, x: 9, y: 8 } }, casts: [{ tick: 3, by: MI, key: "R", target: V }] });
     expect(Math.abs(rr.skillHits(MI, V)[0]!.mitigated - rawDamage(ab("mirren", "R"), 7) * mit(60))).toBeLessThanOrEqual(0.02);
   });
   it("a unit NOT hexed takes no amp: one Huntress R (point circle) during the hex hits the hexed Torun and an un-hexed Torun in the same cast", () => {
