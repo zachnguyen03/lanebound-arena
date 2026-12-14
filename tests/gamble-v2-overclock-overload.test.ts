@@ -73,6 +73,18 @@ describe("ability mods", () => {
   });
 });
 
+describe("memo vs kit_patch", () => {
+  it("a clone computed inside a patch is not returned outside it (and vice versa)", () => {
+    const u = withAbil("maelis", { r_cd: 0.3, ability_dmg: -0.15 });
+    const inside = patched(() => abilityFor(u, "R"));
+    const outside = abilityFor(u, "R");
+    expect(inside.CD_s).toBeCloseTo(patched(() => KITS.maelis!.R.CD_s) * 1.3, 9);
+    expect(outside.CD_s).toBeCloseTo(KITS.maelis!.R.CD_s * 1.3, 9);
+    expect(outside.CD_s).not.toBe(inside.CD_s);
+    expect(patched(() => abilityFor(u, "R").CD_s)).toBe(inside.CD_s);
+  });
+});
+
 describe("Overload / Overclock in sim", () => {
   const BLUE = ["brannoch", "sedge", "kerrig", "huntress", "ysol"];
   const cfg = (seed: number, card: CardSpec, mid: string, side: "blue" | "red" = "blue") => {
@@ -109,11 +121,11 @@ describe("Overload / Overclock in sim", () => {
     const rCd = patched(() => KITS.maelis!.R.CD_s);
     const armed = simulate(cfg(1, overload({ on: "multi_ult", n: 99, x: 2 }), "maelis"));
     expect(holder(armed).card?.abil).toEqual({ r_cd: 0.3 });
-    expect(abilityFor(holder(armed), "R").CD_s).toBeCloseTo(rCd * 1.3, 9);
+    patched(() => expect(abilityFor(holder(armed), "R").CD_s).toBeCloseTo(rCd * 1.3, 9));
     const fired = simulate(cfg(1, overload({ on: "time", t: 20 }), "maelis"));
     expect(fired.events.some((e) => e.type === "card_fire" && e.card_id === "overload")).toBe(true);
     expect(holder(fired).card?.abil).toEqual({ r_cd: -0.4, r_stun: 1 });
-    expect(abilityFor(holder(fired), "R").CD_s).toBeCloseTo(rCd * 0.6, 9);
+    patched(() => expect(abilityFor(holder(fired), "R").CD_s).toBeCloseTo(rCd * 0.6, 9));
   });
 
   it("Overclock end-to-end: after card_fire, holder's stun status_apply durations are x1.5", () => {

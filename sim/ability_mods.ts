@@ -33,8 +33,10 @@ export function abilityFor(u: UnitState, skill: Skill): AbilityDef {
   const base = kit[skill];
   const m = u.card?.abil;
   if (!m) return base;
-  // Memoized per unit: called every tick; recomputed only when the kit object or active mod values change.
-  const key = `${m.qw_amp ?? 0}|${m.ability_dmg ?? 0}|${m.r_cd ?? 0}|${m.r_stun ?? 0}`;
+  // Memoized per unit: called every tick; recomputed only when the kit object, mod values or the base values they read change.
+  // The key also carries the base values the mods read: withKitPatch mutates ability objects in place and restores them.
+  const d = base.damage === "none" ? undefined : base.damage;
+  const key = `${m.qw_amp ?? 0}|${m.ability_dmg ?? 0}|${m.r_cd ?? 0}|${m.r_stun ?? 0}|${base.CD_s}|${base.radius}|${base.range}|${d?.base}|${d?.pow}|${base.school}|${base.cc?.map((c) => c.duration_s).join(",")}`;
   const slot = memo.get(u) ?? {};
   memo.set(u, slot);
   const hit = slot[skill];
