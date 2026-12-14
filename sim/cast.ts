@@ -713,7 +713,7 @@ function resolveOnTargets(
     ab.dash_to_point
   ) {
     // Garrow Breach: mark Ballast travel window (ticks 5–8 after cast_end at tick 4).
-    if (ab.path_width !== undefined && kitPassive(source.champ)?.ballast) {
+    if (ab.path_width !== undefined && kitPassive(skill === "R" ? (source.stolen_r?.champ ?? source.champ) : source.champ)?.ballast) {
       source.breach_travel_from = state.t;
       source.breach_travel_until = state.t + 0.4; // 4 travel ticks
     }

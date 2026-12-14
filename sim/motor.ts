@@ -23,7 +23,7 @@ function unitPhased(u: UnitState, now: number): boolean {
 }
 
 function unitBallastActive(u: UnitState, now: number): boolean {
-  const p = KITS[u.champ]?.passive;
+  const p = KITS[u.stolen_r?.champ ?? u.champ]?.passive; // Spell Thief: a stolen Breach carries its travel window
   if (!p?.ballast) return false;
   if (p.off_under_break && underBreak(u.status, now)) return false;
   if (u.breach_travel_until === undefined || u.breach_travel_from === undefined) return false;

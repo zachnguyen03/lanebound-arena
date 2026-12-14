@@ -712,7 +712,7 @@ function skillHasTier(champ: string, skill: SkillKey, tier: CastTier): boolean {
  * P2 earliest tick — hold (P2 path logs tier P2 once ready).
  */
 function p4BlockedByComboFollow(ctx: Ctx, skill: SkillKey, target: UnitState | null): boolean {
-  if (!target || !skillHasTier(ctx.u.champ, skill, "P2")) return false;
+  if (!target || !skillHasTier(skill === "R" ? (ctx.u.stolen_r?.champ ?? ctx.u.champ) : ctx.u.champ, skill, "P2")) return false;
   return isX(ctx, target);
 }
 
@@ -987,8 +987,9 @@ function windupBlocks(u: UnitState): boolean {
   return u.auto_windup_left > 1e-12 && u.auto_windup_left <= 0.1 + 1e-9;
 }
 
-function skillOrder(champ: string, tier: CastTier): SkillKey[] {
-  if (champ === "torun" && tier === "P1b") return ["W", "Q", "R"];
+function skillOrder(u: UnitState, tier: CastTier): SkillKey[] {
+  // Torun's W-first order is about his W; R decisions follow the stolen champion where it differs.
+  if (u.champ === "torun" && tier === "P1b") return ["W", "Q", "R"];
   return ["Q", "W", "R"];
 }
 
@@ -2961,7 +2962,7 @@ function evaluateFull(state: MatchState, u: UnitState, opts: CastPolicyOpts): Ca
   for (const tier of TIERS) {
     if (opts.p1Only && !tier.startsWith("P1")) continue;
     if (blockWind && !tier.startsWith("P1")) continue;
-    for (const skill of skillOrder(u.champ, tier)) {
+    for (const skill of skillOrder(u, tier)) {
       const got = trySkill(ctx, tier, skill);
       if (got) return got;
     }

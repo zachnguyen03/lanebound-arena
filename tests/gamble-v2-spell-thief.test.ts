@@ -58,16 +58,50 @@ describe("abilityFor with a stolen R", () => {
   });
 });
 
+/** Battlefield effects of the holder's casts of `rName`: skill-tagged hit/heal, or status/shield applied within 4 s of a cast start. */
+const rEffects = (evs: SimEvent[], rName: string) => {
+  const starts = rCasts(evs).filter((e) => e.skill_id === rName).map((e) => e.t);
+  const near = (t: number) => starts.some((s) => t >= s - 1e-6 && t <= s + 4);
+  return evs.filter(
+    (e) =>
+      e.source_id === HOLDER &&
+      ((["hit", "heal", "channel_volley"].includes(e.type) && e.skill_id === rName) ||
+        (["status_apply", "shield_apply"].includes(e.type) && near(e.t))),
+  );
+};
+
 describe("Spell Thief smoke: every stealable Ultimate", () => {
-  it.each(Object.keys(KITS))("stealing %s's R runs without throwing and gets cast", (victim) => {
+  it.each(Object.keys(KITS))("stealing %s's R runs, is cast, and does something", (victim) => {
     if (SPELL_THIEF_BLOCK.has(victim)) return;
-    let casts = 0;
+    const rName = KITS[victim]!.R.name;
+    let casts = 0,
+      effects = 0;
     for (const seed of [1, 2, 3]) {
       const evs = run(seed, [forced(victim)]);
       expect(of(evs, "spell_steal")[0]?.champ).toBe(victim);
-      casts += rCasts(evs).filter((e) => e.skill_id === KITS[victim]!.R.name).length;
+      casts += rCasts(evs).filter((e) => e.skill_id === rName).length;
+      effects += rEffects(evs, rName).length;
     }
     expect(casts).toBeGreaterThan(0);
+    expect(effects).toBeGreaterThan(0);
+  });
+
+  it("a stolen Garrow Breach sets the holder's ballast travel window", () => {
+    let set = 0;
+    for (const seed of [1, 2, 3]) {
+      const r = simulate({
+        ...evenOvrConfig(seed),
+        objectives: { mode: "points" },
+        teamfight: { ...TEAMFIGHT_R3 },
+        attr_scaling: true,
+        constants: { ...SANDBOX_CONSTANTS },
+        kit_patch: SANDBOX_KIT_PATCH,
+        cards: { blue: [forced("garrow")], red: [] },
+      });
+      const u = r.state.units.find((x) => x.id === HOLDER);
+      if (u?.breach_travel_until !== undefined) set++;
+    }
+    expect(set).toBeGreaterThan(0);
   });
 });
 

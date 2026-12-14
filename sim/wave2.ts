@@ -103,7 +103,7 @@ export function ensureWave2State(state: MatchState): void {
 
 /** True while Garrow is in Breach travel ticks 5–8 (cast_end at tick 4 → travel 5–8). */
 export function garrowBallastActive(u: UnitState, now: number): boolean {
-  const p = kitPassive(u.champ);
+  const p = kitPassive(u.stolen_r?.champ ?? u.champ); // Spell Thief: a stolen Breach carries its travel window
   if (!p?.ballast) return false;
   if (p.off_under_break && underBreak(u.status, now)) return false;
   if (u.breach_travel_until === undefined || u.breach_travel_from === undefined) return false;
