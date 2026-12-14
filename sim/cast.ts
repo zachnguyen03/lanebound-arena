@@ -167,6 +167,7 @@ export function canCastSkill(
   if (isPhased(unit, state.t)) return false;
   const ab = abilityFor(unit, skill);
   if (skill === "R" && unit.level < rMinLevel(state)) return false;
+  if (skill === "R" && state.t < (unit.r_locked_until ?? 0) - 1e-9) return false;
   const cd = skill === "Q" ? unit.cd_q : skill === "W" ? unit.cd_w : unit.cd_r;
   if (cd > 1e-9) return false;
   // Pell Brace: only with an enemy in auto range (self_dash abilities with post-dash AS buff can still dash freely).

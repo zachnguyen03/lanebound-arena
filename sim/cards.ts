@@ -11,6 +11,8 @@
  * range-gated mitigation, claim deny, tick rate, next score) lives here too.
  */
 import { CHAMPIONS } from "../data/champions/defs.js";
+import { KITS } from "../data/champions/kits.js";
+import { SPELL_THIEF_BLOCK } from "./spell_thief_block.js";
 import { evaluateFight } from "./ai/fight.js";
 import type { Constants } from "./constants.js";
 import { abilityFor, rShapeHitsMultipleEnemies } from "./ability_mods.js";
@@ -186,8 +188,13 @@ export interface CardEffect {
     | "called_shot_bonus"
     | "peel_save"
     | "hold_fortress"
-    | "vengeance_spike";
+    | "vengeance_spike"
+    // Gamble v2
+    | "spell_steal" // dur s: holder's R becomes the R of the last ult-kill victim (e.champ forces one: tests only)
+    | "r_lock"; //    v s: holder's own R cannot be cast
   v?: number;
+  /** spell_steal: force the stolen champion (tests only; production cards leave it unset). */
+  champ?: string;
   cls?: string;
   r?: number;
   n?: number;
@@ -321,6 +328,7 @@ export interface CardRuntime {
   peelCd: Record<Team, number>;
   pendingZoneEmits: Array<{ id: string; team: Team; x: number; y: number; r: number; shred: number; until: number }>;
   pendingProcEmits: Array<Record<string, unknown>>;
+  pendingStealEmits: Array<Record<string, unknown>>;
 }
 
 const other = (t: Team): Team => (t === "blue" ? "red" : "blue");
@@ -381,6 +389,7 @@ export function createCardRuntime(state: MatchState): CardRuntime {
     peelCd: { blue: 0, red: 0 },
     pendingZoneEmits: [],
     pendingProcEmits: [],
+    pendingStealEmits: [],
   };
 }
 
@@ -436,7 +445,8 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
   let tfStarted = false;
   const died = new Set<UnitId>(),
     killed = new Set<UnitId>(),
-    soloCap = new Set<UnitId>();
+    soloCap = new Set<UnitId>(),
+    ultNow: Record<string, number> = {};
   rt.denied = { blue: false, red: false };
   for (const p of state.objectives ?? []) {
     const seen = (rt.enemySeenAt[p.id] ??= { blue: -1e9, red: -1e9 });
@@ -518,7 +528,9 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
         const victim = state.units.find((u) => u.id === v);
         if (victim && (victim.last_r_cast_at != null || victim.cast_skill === "R" || victim.channel?.skill === "R")) {
           const chan = victim.cast_skill === "R" || victim.channel?.skill === "R";
-          (rt.ultKills[k] ??= []).push(chan ? 0 : state.t - (victim.last_r_cast_at ?? -1e9));
+          const gap = chan ? 0 : state.t - (victim.last_r_cast_at ?? -1e9);
+          (rt.ultKills[k] ??= []).push(gap);
+          ultNow[k] = Math.min(ultNow[k] ?? Infinity, gap);
           rt.stolenFrom[k] = v;
         }
         rt.slotKills[`${k}>${v}`] = (rt.slotKills[`${k}>${v}`] ?? 0) + 1;
@@ -595,7 +607,7 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
   }
 
   rt.seen = events.length;
-  return { lost, multi, tfEnded, tfStarted, died, killed, soloCap };
+  return { lost, multi, tfEnded, tfStarted, died, killed, soloCap, ultNow };
 }
 
 function holds(
@@ -745,7 +757,8 @@ function holds(
       return (rt.slotKills[`${owner}>${foeId}`] ?? 0) > 0 && !rt.slotKills[`${foeId}>${owner}`];
     }
     case "ult_kill":
-      return (rt.ultKills[owner] ?? []).some((gap) => gap <= (tr.s ?? 0) + 1e-9);
+      // One rising edge per qualifying kill (a repeat card re-fires on each), so this holds only on the kill's tick.
+      return (f.ultNow[owner] ?? Infinity) <= (tr.s ?? 0) + 1e-9;
     case "deaths_over_kills":
       return state.t >= (tr.t ?? 90) - 1e-9 && (rt.deaths[owner] ?? 0) > (rt.kills[owner]?.length ?? 0);
     case "assists_no_kill":
@@ -981,6 +994,19 @@ function applyEffects(
           (ef) => ef.category !== "lock" && ef.category !== "bind" && ef.category !== "handicap",
         );
       }
+    } else if (e.stat === "spell_steal") {
+      const me = state.units.find((u) => u.id === owner);
+      const victim = state.units.find((u) => u.id === rt.stolenFrom[owner]);
+      const champ = e.champ ?? victim?.champ;
+      if (me && champ && !SPELL_THIEF_BLOCK.has(champ) && KITS[champ]) {
+        const until = state.t + (e.dur ?? 60);
+        me.stolen_r = { champ, until };
+        me.cd_r = 0;
+        rt.pendingStealEmits.push({ owner, victim: victim?.id ?? null, champ, until });
+      }
+    } else if (e.stat === "r_lock") {
+      const me = state.units.find((u) => u.id === owner);
+      if (me) me.r_locked_until = state.t + v;
     } else if (e.stat === "reset_ults") {
       for (const u of state.units) {
         if (u.team === team && u.alive) u.cd_r = 0;
@@ -1126,6 +1152,7 @@ function fire(
     ...(enemyScore ? { enemy_score: enemyScore } : {}),
   });
   while (rt.pendingZoneEmits.length) emit("shred_zone_spawn", rt.pendingZoneEmits.shift()!);
+  while (rt.pendingStealEmits.length) emit("spell_steal", rt.pendingStealEmits.shift()!);
   while (rt.pendingProcEmits.length) emit("card_proc", rt.pendingProcEmits.shift()!);
   return score + enemyScore > 0;
 }
@@ -1320,6 +1347,17 @@ function apply(state: MatchState, rt: CardRuntime): void {
   }
 }
 
+/** Spell Thief: when a stolen R runs out the holder's own R returns, its cooldown capped at the own R's full cooldown.
+ * An R still winding up or channelling keeps its stolen kit until it ends. */
+function expireStolenR(state: MatchState): void {
+  for (const u of state.units) {
+    const st = u.stolen_r;
+    if (!st || state.t < st.until - 1e-9 || u.cast_skill === "R" || u.channel?.skill === "R") continue;
+    u.stolen_r = undefined;
+    u.cd_r = Math.min(u.cd_r, abilityFor(u, "R").CD_s);
+  }
+}
+
 /** One tick of the card runtime. Returns true when a card scored. */
 export function tickCards(
   state: MatchState,
@@ -1329,6 +1367,7 @@ export function tickCards(
   emit: (type: string, p: Record<string, unknown>) => void,
 ): boolean {
   const f = scan(state, rt, events, c);
+  expireStolenR(state);
   let scored = false;
 
   // Bind first-credited holders once cards exist.

@@ -1291,7 +1291,9 @@ function zoneBreakHelvar(ctx: Ctx): boolean {
 }
 
 function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | null {
-  const rows = CAST_POLICIES[ctx.u.champ];
+  // Spell Thief: the R slot follows the stolen champion's policy row and branches.
+  const champ = skill === "R" ? (ctx.u.stolen_r?.champ ?? ctx.u.champ) : ctx.u.champ;
+  const rows = CAST_POLICIES[champ];
   const row = rows?.find((r) => r.skill === skill);
   if (!row || !row.tiers.includes(tier)) return null;
   if (!can(ctx, skill)) return null;
@@ -1299,7 +1301,6 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
   if (!ab) return null;
   if (ab.shape === "self_dash" && !ab.shield && !ab.heal && isRooted(ctx.u.status)) return null;
 
-  const champ = ctx.u.champ;
   const T = ctx.T;
   const pair = peelPair(ctx);
 

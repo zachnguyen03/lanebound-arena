@@ -375,6 +375,10 @@ export interface UnitState {
   echo_cd_until?: number;
   /** Gamble v2: sim time this unit last began an R cast (ult_kill reads it on the victim). */
   last_r_cast_at?: number;
+  /** Gamble v2 Spell Thief: this unit's R slot is `champ`'s R until sim time `until`. */
+  stolen_r?: { champ: string; until: number };
+  /** Gamble v2 Spell Thief fail: R cannot be cast before this sim time. */
+  r_locked_until?: number;
   snowball_stacks?: number;
   hit_count?: number;
   /** Gamble: card multipliers currently baked into `stats` (atk/as/max_hp multiply, crit adds); absent = none. */
