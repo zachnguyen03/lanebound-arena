@@ -673,7 +673,7 @@ export interface MatchState {
   }>;
   phase?: "play" | "sudden_death" | "extra_15" | "ended";
   /** exp/objectives public point view. */
-  objectives?: Array<{ id: string; x: number; y: number; r: number; owner: Team | null; paid: boolean }>;
+  objectives?: Array<{ id: string; x: number; y: number; r: number; owner: Team | null; paid: boolean; locked_until?: number }>;
   rng_counters?: Record<string, number>;
   /** exp/cards runtime (only when MatchConfig.cards is set). */
   cards?: import("./cards.js").CardRuntime;

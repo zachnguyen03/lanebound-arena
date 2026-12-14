@@ -302,12 +302,12 @@ function objectivePlan(state: MatchState, u: UnitState, tactic: TacticPreset, si
   const mode = state.config?.objectives?.mode;
   const pts = state.objectives;
   if (!mode || !pts || !u.slot) return null;
-  let live = pts;
+  let live = pts.filter((p) => p.locked_until == null || state.t >= p.locked_until - 1e-9);
   let home: PointId | undefined;
   if (mode === "pulse") {
     const opensIn = pitOpensIn(state.t);
     if (opensIn <= PULSE_REGROUP_S + 1e-9) return null;
-    live = pts.filter((p) => !p.paid);
+    live = live.filter((p) => !p.paid);
     home = SHRINE_HOME[tactic][u.slot];
   } else {
     home = POINT_HOME[tactic][u.slot];

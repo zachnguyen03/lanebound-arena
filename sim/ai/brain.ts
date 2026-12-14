@@ -436,7 +436,10 @@ export function brainDecide(
     teamwork: u.attrs.teamwork,
     commitDisengage: opts.commit === "disengage",
     tf: state.config?.teamfight,
-    points: state.config?.objectives?.mode === "points" ? state.objectives : undefined,
+    points:
+      state.config?.objectives?.mode === "points"
+        ? state.objectives?.filter((p) => p.locked_until == null || state.t >= p.locked_until - 1e-9)
+        : undefined,
   });
 
   if (!targetId) {
