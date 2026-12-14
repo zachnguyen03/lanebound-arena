@@ -866,6 +866,10 @@ function simulateInner(config: MatchConfig): SimulateResult {
       u.waypoint = null;
       u.intent = "Idle";
       u.respawn_at = Infinity;
+      if (u.card?.respawn_surge) {
+        u.cd_r = 0;
+        u.free_cast_until = state.t + u.card.respawn_surge;
+      }
       u.spawn_shield_until = state.t + c.SPAWN_SHIELD_S;
       u.status = emptyStatus(u.spawn_shield_until);
       u.auto_windup_left = 0;
@@ -1315,6 +1319,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
         continue;
       }
       u.alive = false;
+      u.free_cast_until = undefined;
       deathThisTick = true;
       u.hp = 0;
       u.waypoint = null;
@@ -1322,7 +1327,9 @@ function simulateInner(config: MatchConfig): SimulateResult {
       u.auto_windup_target = null;
       const respawnAt =
         state.t +
-        (c.RESPAWN_BASE + c.RESPAWN_PER_LEVEL * u.level) * (cardRt ? cardRt.team[u.team].respawn : 1) +
+        (c.RESPAWN_BASE + c.RESPAWN_PER_LEVEL * u.level) *
+          (cardRt ? cardRt.team[u.team].respawn : 1) *
+          (1 + (u.card?.respawn_mult ?? 0)) +
         (cardRt ? cardRt.team[u.team].respawn_add : 0) +
         (u.card?.respawn_add ?? 0);
       u.respawn_at = respawnAt;

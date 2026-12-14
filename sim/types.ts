@@ -321,6 +321,10 @@ export interface UnitState {
     skill_crit?: boolean;
     /** Gamble: seconds added to this unit's own respawn timer. */
     respawn_add?: number;
+    /** Gamble v2 Tilt Proof: holder's base respawn duration × (1 + v). */
+    respawn_mult?: number;
+    /** Gamble v2 Tilt Proof: on each respawn, R is ready and skills are free of cooldown for this many seconds. */
+    respawn_surge?: number;
     /** Wild Cards 2.0: Echo Chamber 2nd R cast damage multiplier. */
     echo_ult?: number;
     /** Gamble v2 Selfless Pact: holder's heals/shields also land at this fraction on the lowest-HP ally. */
@@ -408,6 +412,8 @@ export interface UnitState {
   last_dealt_t: number;
   marks: import("./marks.js").MarkInstance[];
   cd_q: number;
+  /** respawn_surge card: skills cast before this sim t set no cooldown. */
+  free_cast_until?: number;
   /** q_charge card: 0 = charge spent; undefined = charge ready once off cooldown. */
   q_charges?: number;
   /** q_charge card: seconds (cooldown-scaled) until the spent charge refills (a full Q cooldown from the charged cast). */

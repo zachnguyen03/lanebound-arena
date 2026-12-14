@@ -134,6 +134,8 @@ export interface CardEffect {
     | "taken_range"
     | "taken_slot"
     | "respawn_add"
+    | "respawn_mult"
+    | "respawn_surge"
     | "atk"
     | "as"
     | "crit"
@@ -1243,6 +1245,8 @@ function apply(state: MatchState, rt: CardRuntime): void {
     } else if (
       a.stat === "skill_crit" ||
       a.stat === "respawn_add" ||
+      a.stat === "respawn_mult" ||
+      a.stat === "respawn_surge" ||
       a.stat === "echo_ult" ||
       a.stat === "mirror_support" ||
       a.stat === "ally_recast" ||
@@ -1263,7 +1267,7 @@ function apply(state: MatchState, rt: CardRuntime): void {
         else if (a.stat === "bounty_theft") m.bounty_theft = true;
         else if (a.stat === "ally_recast") m.ally_recast = true;
         else if (a.stat === "mirror_support") m.mirror_support = Math.max(m.mirror_support ?? 0, a.v);
-        else if (a.stat === "respawn_add") m.respawn_add = (m.respawn_add ?? 0) + a.v;
+        else if (a.stat === "respawn_add" || a.stat === "respawn_mult") m[a.stat] = (m[a.stat] ?? 0) + a.v;
         else m[a.stat] = Math.max(m[a.stat] ?? 0, a.v);
       }
     } else
