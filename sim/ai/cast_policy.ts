@@ -6,10 +6,12 @@
  * A test `table` override keeps the old Q→W→R stub evaluator so plumbing
  * fixtures stay stable. Production calls omit `table` and use CAST_POLICIES.
  */
-import { abilityFor } from "../ability_mods.js";
+import { abilityFor, isLeapSkill } from "../ability_mods.js";
 import { CHAMPIONS } from "../../data/champions/defs.js";
 import { KITS, type AbilityDef } from "../../data/champions/kits.js";
 import { canCastSkill } from "../cast.js";
+import { rMinLevel } from "../teamfight.js";
+import { castReach } from "../wave2.js";
 import type { Constants } from "../constants.js";
 import { abilityBaseRaw } from "../formula.js";
 import {
@@ -791,6 +793,37 @@ function landDelay(u: UnitState, skill: SkillKey): number {
   return ab.cast_s + (ab.land_delay_s ?? 0);
 }
 
+/**
+ * Skills with a land delay (Isra Q/R, Tolle R) are only worth throwing where the delay will not
+ * let the target walk out: disabled/bound for at least the delay, held in place (stationary / slowed),
+ * or a point where 2+ enemies are bunched. Isra R and Tolle R already gate on a bunched, held set;
+ * this extends the same rule to single-target land-delay skills.
+ */
+function landWindowOk(ctx: Ctx, skill: SkillKey, who: UnitState): boolean {
+  const ab = abil(ctx.u, skill);
+  if (!ab?.land_delay_s) return true;
+  const delay = landDelay(ctx.u, skill);
+  if (remTicks(disableRemaining(who)) >= Math.round(delay * 10)) return true;
+  if (Math.hypot(who.vx, who.vy) < 0.05 || strongestSlow(who.status) >= 0.3 - 1e-9) return true;
+  const p = predict(who, delay);
+  const r = ab.radius ?? 0;
+  return ctx.perceived.filter((e) => circleHitsUnit(p.x, p.y, r, predict(e, delay), ctx.c.BODY_RADIUS)).length >= 2;
+}
+
+/** Ally has a dash/leap skill off cooldown (a Tailwind boost carries into it). */
+function leapReady(ctx: Ctx, a: UnitState): boolean {
+  if (!KITS[a.champ]) return false;
+  for (const sk of ["Q", "W", "R"] as const) {
+    const ab = abilityFor(a, sk);
+    if (!isLeapSkill(ab)) continue;
+    const cd = sk === "Q" ? a.cd_q : sk === "W" ? a.cd_w : a.cd_r;
+    if (cd > 1e-9) continue;
+    if (sk === "R" && a.level < rMinLevel(ctx.state)) continue;
+    return true;
+  }
+  return false;
+}
+
 function holdRBlocks(ctx: Ctx, target: UnitState): boolean {
   if (ctx.comboStyle !== "hold_R") return false;
   const focus = ctx.F && ctx.F.team !== ctx.u.team ? ctx.F : target;
@@ -1414,6 +1447,7 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
     }
     if (tier === "P4" && T && inRange(ctx.u, T, ab.range) && !bad(T)) {
       if (p4BlockedByComboFollow(ctx, "Q", T)) return null;
+      if (!landWindowOk(ctx, "Q", T)) return null;
       return prop("Q", "P4", T.id, predict(T, delay));
     }
   }
@@ -2046,20 +2080,22 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
   }
 
   if (champ === "brannoch" && skill === "W") {
+    // Cairn Toss reach grows to 6 while an ally can be thrown (the sim picks the same ally).
+    const reach = castReach(ctx.state, ctx.u, ab, ctx.c);
     if (tier === "P1a") {
-      const e = interruptOf(ctx, "W", 3.5);
+      const e = interruptOf(ctx, "W", reach);
       if (e) return prop("W", "P1a", e.id);
     }
-    if (tier === "P1b" && pair && inRange(ctx.u, pair.diver, 3.5) && ccOk(ctx, pair.diver, "W", tier)) {
+    if (tier === "P1b" && pair && inRange(ctx.u, pair.diver, reach) && ccOk(ctx, pair.diver, "W", tier)) {
       return prop("W", "P1b", pair.diver.id);
     }
     if (tier === "P2c") {
-      const x = ctx.perceived.find((e) => inRange(ctx.u, e, 3.5) && inChainWindow(ctx, e, "W") && ccOk(ctx, e, "W", tier));
+      const x = ctx.perceived.find((e) => inRange(ctx.u, e, reach) && inChainWindow(ctx, e, "W") && ccOk(ctx, e, "W", tier));
       if (x) return prop("W", "P2c", x.id);
     }
     if (tier === "P3" && engageOk(ctx, true)) {
       const pool = ctx.perceived.filter(
-        (e) => inRange(ctx.u, e, 3.5) && openerClean(ctx, e) && ccOk(ctx, e, "W", tier) && (e.id === ctx.F?.id || isBackliner(e)),
+        (e) => inRange(ctx.u, e, reach) && openerClean(ctx, e) && ccOk(ctx, e, "W", tier) && (e.id === ctx.F?.id || isBackliner(e)),
       );
       pool.sort((a, b) => {
         const aF = ctx.F && a.id === ctx.F.id ? 0 : 1;
@@ -2741,7 +2777,10 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
         if (ally) return prop("W", "P1c", ally.id);
       }
       if (tier === "P3" && engageOk(ctx, true)) {
-        const dive = ctx.allies.find((a) => a.id !== ctx.u.id && inRange(ctx.u, a, 6.5) && !isCarry(a));
+        // Prefer an engaging ally with a dash/leap off cooldown (Tailwind's boost rides the next one).
+        const inReach = ctx.allies.filter((a) => a.id !== ctx.u.id && inRange(ctx.u, a, 6.5));
+        const leaper = inReach.find((a) => a.intent === "Engage" && leapReady(ctx, a));
+        const dive = leaper ?? inReach.find((a) => !isCarry(a));
         if (dive) return prop("W", "P3", dive.id);
       }
     }
