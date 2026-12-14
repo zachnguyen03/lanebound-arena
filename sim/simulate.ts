@@ -32,7 +32,7 @@ import {
   tickPulseAuras,
   type PendingSkillLand,
 } from "./cast.js";
-import { fireConeVolley, isDecoyUnit } from "./wave1.js";
+import { fireConeVolley, isDecoyUnit, pushDrBuff } from "./wave1.js";
 import { rollSkillshotHit } from "./cast.js";
 import { effAim } from "./stats.js";
 import { isSkillshotDisabled } from "./status.js";
@@ -51,6 +51,8 @@ import {
   applyLinksMark,
   applyPairChain,
   ensureWave2State,
+  hasShieldOrWard,
+  startHarvestMoon,
   pruneWave2Fields,
   tickCageLeashes,
   tickGroundFieldPulses,
@@ -1084,10 +1086,40 @@ function simulateInner(config: MatchConfig): SimulateResult {
             ec.aimY = holderTgt && d > 0 ? ally.y + ((holderTgt.y - ally.y) / d) * ab.range : ally.y;
             ec.targetId = null;
           }
-          if (ab.heal) queueHeal(state, u, ally, ab);
-          if (ab.shield) queueShield(state, u, ally, ab);
+          // Self / ally-centred R effects with the ally as recipient or centre.
+          const recips =
+            ab.shape === "circle_ally"
+              ? state.units.filter((x) => x.alive && x.team === u.team && !isDecoyUnit(x) && dist(x.x, x.y, ally!.x, ally!.y) <= (ab.radius ?? 0) + c.BODY_RADIUS + 1e-9)
+              : [ally];
+          for (const v of recips) {
+            if (ab.heal) queueHeal(state, u, v, ab);
+            if (ab.shield) queueShield(state, u, v, ab);
+            if (ab.ally_dr) {
+              pushDrBuff(v, ab.ally_dr.pct, state.t + ab.ally_dr.duration_s, ab.name);
+              emit("dr_buff", { unit_id: v.id, source_id: u.id, skill_id: ab.name, pct: ab.ally_dr.pct, duration_s: ab.ally_dr.duration_s });
+            }
+          }
+          if (ab.enemy_slow && ab.shape === "circle_ally")
+            for (const e of foes)
+              if (dist(e.x, e.y, ally.x, ally.y) <= (ab.radius ?? 0) + c.BODY_RADIUS + 1e-9)
+                state.pending_status.push({
+                  seq: state.event_seq,
+                  source_id: u.id,
+                  target_id: e.id,
+                  kind: "slow",
+                  category: "handicap",
+                  raw_duration: ab.enemy_slow.duration_s,
+                  school: ab.enemy_slow.school,
+                  slow: ab.enemy_slow.pct,
+                  skill_id: ab.name,
+                });
+          if (ab.harvest_moon) {
+            const warded = hasShieldOrWard(ally, state.t);
+            startHarvestMoon(ally, ab, state.t, warded);
+            emit("as_buff", { unit_id: ally.id, skill_id: ab.name, pct: ab.harvest_moon.as_pct, duration_s: warded ? ab.harvest_moon.warded_duration_s : ab.harvest_moon.duration_s });
+          }
         }
-        emit("card_fire", { team: u.team, card_id: ec.recast ? "selfless-pact" : "echo-chamber", owner: u.id, ...(ally ? { ally_id: ally.id } : {}) });
+        emit("card_fire", { team: u.team, card_id: ec.recast ? "selfless-pact" : "echo-chamber", owner: u.id, ...(ally ? { ally_id: ally.id, ally_x: ally.x, ally_y: ally.y } : {}) });
         emit("cast_start", {
           unit_id: u.id,
           skill_id: ec.skillId,
