@@ -87,7 +87,7 @@ export const cardMini = held => `<span class="tc-pop">${cardHTML(held, 'mini')}<
 // ---------- Dev gallery ----------
 const SAMPLE = [
   { id: 'hold-the-line', rarity: 'common' }, { id: 'clear-speed', rarity: 'common' }, { id: 'called-shot', rarity: 'rare' },
-  { id: 'bounty-on-your-head', rarity: 'epic' }, { id: 'never-say-die', rarity: 'epic' }, { id: 'pillar-of-the-split' },
+  { id: 'rivals-claim', rarity: 'epic' }, { id: 'never-say-die', rarity: 'epic' }, { id: 'pillar-of-the-split' },
 ];
 export function devCards(el) {
   el.innerHTML = `<main class="pad tc-gallery">

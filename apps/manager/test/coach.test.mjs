@@ -95,17 +95,17 @@ assert.deepEqual(draftPrefs(W, bare).w, w0);
 
 // card style in AI loadouts
 const pc = (id, pid, slot, rarity = 'common') => ({ id, rarity, key: `${pid}:${id}`, pid, slot });
-const cpool = [pc('glass-cannon', 'a', 0), pc('clean-sweep', 'b', 1), pc('clear-speed', 'c', 2), pc('peel', 'd', 3), pc('called-shot', 'e', 4)];
+const cpool = [pc('glass-cannon', 'a', 0), pc('lone-wolf', 'b', 1), pc('clear-speed', 'c', 2), pc('peel', 'd', 3), pc('called-shot', 'e', 4)];
 const ids = l => l.map(c => c.id);
 const sty = (risk, tags = []) => ({ cards: { risk, tags } });
-assert.ok(CARD_STATS['clean-sweep'][1] >= 0.03);
+assert.ok(CARD_STATS['lone-wolf'][1] >= 0.03);
 for (let i = 0; i < 20; i++) {
   const pl = [...cpool].sort(() => Math.random() - 0.5);
   const safe = ids(bestLoadout(pl, [], PLAN_PRESETS.scale, sty('safe')));
   assert.ok(!safe.includes('glass-cannon'));
   assert.ok(!ids(bestLoadout(pl, [], PLAN_PRESETS.scale, sty('gambler'))).includes('glass-cannon'));
 }
-assert.ok(ids(bestLoadout(cpool, [], PLAN_PRESETS.scale, sty('safe'))).includes('clean-sweep'));
+assert.ok(ids(bestLoadout(cpool, [], PLAN_PRESETS.scale, sty('safe'))).includes('lone-wolf'));
 assert.equal(cardValue(cpool[0], PLAN_PRESETS.scale, sty('safe')), -Infinity);
 assert.deepEqual(ids(bestLoadout(cpool, [], PLAN_PRESETS.scale)), ids(bestLoadout(cpool, [], PLAN_PRESETS.scale, undefined)));
 assert.equal(cardValue(cpool[2], PLAN_PRESETS.scale), cardValue(cpool[2], PLAN_PRESETS.scale, undefined));

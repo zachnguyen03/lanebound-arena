@@ -56,11 +56,8 @@ export interface CardTrigger {
     | "claim_deny" //    we deny an enemy claim window
     | "enemy_hold" //   enemy has owned zone/majority for s seconds straight
     // Gamble
-    | "kills_before_death" // the holder reaches n kills before dying
-    | "fight_takedowns" //    the holder's kills + assists in one teamfight reach n
     | "highest_damage" //     at t, holder has the highest total damage dealt on the map (ties count)
     | "slot_kills" //         the holder kills the enemy `role` unit n times
-    | "solo_capture" //       we capture a point with the holder alone on it, an enemy there in the last 10 s
     // Wild Cards 2.0
     | "team_score" //         our team's score reaches n
     | "enemy_card_fire" //    an enemy card fires (for Mirror Heist)
@@ -300,8 +297,6 @@ export interface CardRuntime {
   markTarget: Record<Team, UnitId | null>;
   /** Gamble: cumulative damage dealt (mitigated + shield absorbed) per unit across the match. */
   dmgDealt: Record<string, number>;
-  /** Gamble: kills + assists per unit since the current teamfight began. */
-  fightTk: Record<string, number>;
   /** Gamble: kills by `killer>victim`, so a slot trigger reads `${holder}>${enemy}:${role}`. */
   slotKills: Record<string, number>;
   /** Gamble v2: summed non-slow CC seconds dealt to enemy champions per unit. */
@@ -316,8 +311,6 @@ export interface CardRuntime {
   stolenFrom: Record<string, UnitId>;
   /** Gamble v2: per killer, seconds since each victim's last R cast at the kill (0 = channelling); s is a trigger field. */
   ultKills: Record<string, number[]>;
-  /** Gamble: last time (s) each team had a living unit inside a point. */
-  enemySeenAt: Record<string, Record<Team, number>>;
   /** Wild Cards 2.0: last card fired by each team (for Mirror Heist). */
   lastFired: Record<Team, CardSpec | null>;
   /** Wild Cards 2.0: Phantom Ambush per-unit cooldown. */
@@ -374,7 +367,6 @@ export function createCardRuntime(state: MatchState): CardRuntime {
     denied: { blue: false, red: false },
     markTarget: { blue: null, red: null },
     dmgDealt: {},
-    fightTk: {},
     slotKills: {},
     ccDealt: {},
     assists: {},
@@ -382,7 +374,6 @@ export function createCardRuntime(state: MatchState): CardRuntime {
     ultGroup: {},
     stolenFrom: {},
     ultKills: {},
-    enemySeenAt: {},
     lastFired: { blue: null, red: null },
     ambushCd: {},
     clutchCd: { blue: 0, red: 0 },
@@ -445,13 +436,8 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
   let tfStarted = false;
   const died = new Set<UnitId>(),
     killed = new Set<UnitId>(),
-    soloCap = new Set<UnitId>(),
     ultNow: Record<string, number> = {};
   rt.denied = { blue: false, red: false };
-  for (const p of state.objectives ?? []) {
-    const seen = (rt.enemySeenAt[p.id] ??= { blue: -1e9, red: -1e9 });
-    for (const u of state.units) if (u.alive && Math.hypot(u.x - p.x, u.y - p.y) <= p.r + 1e-9) seen[u.team] = state.t;
-  }
 
   for (const e of events.slice(rt.seen)) {
     if (e.type === "hit") {
@@ -492,13 +478,6 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
       }
       rt.firstCap ??= team;
       void prev;
-      const p = e.type === "point_capture" ? state.objectives?.find((o) => o.id === e.point) : undefined;
-      if (p && (rt.enemySeenAt[p.id]?.[other(team)] ?? -1e9) >= state.t - 10 - 1e-9) {
-        const inside = state.units.filter(
-          (u) => u.alive && u.team === team && Math.hypot(u.x - p.x, u.y - p.y) <= p.r + 1e-9,
-        );
-        if (inside.length === 1) soloCap.add(inside[0]!.id);
-      }
     } else if (e.type === "death") {
       const v = e.unit_id as UnitId,
         k = e.killer_id as UnitId | null;
@@ -534,7 +513,6 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
           rt.stolenFrom[k] = v;
         }
         rt.slotKills[`${k}>${v}`] = (rt.slotKills[`${k}>${v}`] ?? 0) + 1;
-        if (rt.inFight) for (const id of [k, ...assists]) rt.fightTk[id] = (rt.fightTk[id] ?? 0) + 1;
         const ks = (rt.kills[k] ??= []);
         ks.push(state.t);
         multi[k] = ks.filter((t) => t >= state.t - 10 - 1e-9).length;
@@ -574,7 +552,6 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
     rt.fightBlue = 0;
     rt.fightRed = 0;
     rt.fightParts = [...fight.participants];
-    rt.fightTk = {};
     tfStarted = true;
     for (const side of ["blue", "red"] as Team[]) {
       if (rt.firstTfAt[side] == null && fight.participants.some((id) => id.startsWith(side))) {
@@ -607,7 +584,7 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
   }
 
   rt.seen = events.length;
-  return { lost, multi, tfEnded, tfStarted, died, killed, soloCap, ultNow };
+  return { lost, multi, tfEnded, tfStarted, died, killed, ultNow };
 }
 
 function holds(
@@ -737,10 +714,6 @@ function holds(
       const s = rt.enemyHoldSince[team];
       return s !== null && state.t - s >= (tr.s ?? 0) - 1e-9;
     }
-    case "kills_before_death":
-      return !rt.deaths[owner] && (rt.kills[owner]?.length ?? 0) >= (tr.n ?? 1);
-    case "fight_takedowns":
-      return (rt.fightTk[owner] ?? 0) >= (tr.n ?? 1);
     case "highest_damage": {
       if (state.t < (tr.t ?? 60) - 1e-9 || state.t >= (tr.t ?? 60) + 0.05) return false;
       const mine = rt.dmgDealt[owner] ?? 0;
@@ -765,8 +738,6 @@ function holds(
       return (rt.assists[owner] ?? 0) >= (tr.n ?? 1) && !rt.kills[owner]?.length;
     case "multi_ult":
       return (rt.ultMulti[owner] ?? []).filter((h) => h >= (tr.x ?? 2)).length >= (tr.n ?? 1);
-    case "solo_capture":
-      return f.soloCap.has(owner);
     case "team_score":
       return us >= (tr.n ?? 10);
     case "enemy_card_fire":
