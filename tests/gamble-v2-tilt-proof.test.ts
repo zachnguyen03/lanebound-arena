@@ -46,19 +46,37 @@ describe("Tilt Proof effects", () => {
     expect(checked).toBeGreaterThan(0);
   });
 
-  it("respawn_surge: R is ready on respawn; window clears on death", () => {
-    let seen = 0;
-    for (const seed of SEEDS) {
-      const r = run(seed, [timed(FX())]);
-      const u = r.state.units.find((x) => x.id === "blue:jungle")!;
-      if (!deaths(r).length) continue;
-      seen++;
-      if (!u.alive) expect(u.free_cast_until).toBeUndefined();
-      const rs = r.events.filter((e) => e.type === "respawn" && e.unit_id === "blue:jungle").pop();
-      const lastDeath = deaths(r).pop();
-      if (u.alive && rs && rs.t > lastDeath!.t) expect(u.free_cast_until).toBe(rs.t + 4);
+  // Holder takes x6 damage so it dies repeatedly; scan seeds for runs that END inside a post-respawn window / while dead.
+  const fragile = (): CardSpec => timed(FX([{ stat: "taken", v: 5, target: "owner", dur: 1e9 }]));
+  const endStates = SEEDS.map((seed) => {
+    const r = run(seed, [fragile()]);
+    const u = r.state.units.find((x) => x.id === "blue:jungle")!;
+    const rs = r.events.filter((e) => e.type === "respawn" && e.unit_id === "blue:jungle").pop();
+    const dth = deaths(r).pop();
+    return { r, u, rs, dth };
+  });
+
+  it("at the respawn tick cd_r is 0 and the window is t+4 (alive inside the window)", () => {
+    let n = 0;
+    for (const { r, u, rs, dth } of endStates) {
+      if (!u.alive || !rs || rs.t <= dth!.t || r.state.t >= rs.t + 4) continue;
+      n++;
+      // In-window casts keep cd 0, so cd_r stays 0 only if the respawn reset it.
+      expect(u.cd_r).toBe(0);
+      expect(u.free_cast_until).toBe(rs.t + 4);
     }
-    expect(seen).toBeGreaterThan(0);
+    expect(n).toBeGreaterThan(0);
+  });
+
+  it("dying inside the window clears it (no carry into the next life)", () => {
+    let n = 0;
+    for (const { u, rs, dth } of endStates) {
+      // Died after a respawn (inside the window or not) and still dead at the end: a stale window would still be set.
+      if (u.alive || !rs || !dth || dth.t <= rs.t) continue;
+      n++;
+      expect(u.free_cast_until).toBeUndefined();
+    }
+    expect(n).toBeGreaterThan(0);
   });
 
   it("beginCast leaves cooldown 0 inside the window and full cooldown after it", () => {

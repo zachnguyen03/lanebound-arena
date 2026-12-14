@@ -1567,6 +1567,7 @@ export function beginCast(
   if (cast.skill === "R") source.last_r_cast_at = state.t;
   const cdKey = cast.skill === "Q" ? "cd_q" : cast.skill === "W" ? "cd_w" : "cd_r";
   source[cdKey] = cast.skill === "R" ? ab.CD_s * (state.config?.teamfight?.r_cd_mult ?? 1) : ab.CD_s;
+  // Tilt Proof free casts intentionally skip Q-charge accounting (cooldown stays 0).
   if (state.t < (source.free_cast_until ?? 0)) source[cdKey] = 0;
   else if (cast.skill === "Q" && source.card?.q_charge) {
     // Rival's Claim: a stored charge leaves a 0.5 s recast lock; the charge refills once a full Q cooldown has elapsed.
