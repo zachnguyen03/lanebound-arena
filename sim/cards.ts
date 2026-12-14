@@ -13,6 +13,7 @@
 import { CHAMPIONS } from "../data/champions/defs.js";
 import { evaluateFight } from "./ai/fight.js";
 import type { Constants } from "./constants.js";
+import { abilityFor } from "./ability_mods.js";
 import { addShield } from "./status.js";
 import { applyStrategy } from "./strategy.js";
 import type { MatchState, SimEvent, Slot, Tactics, Team, UnitId, UnitState } from "./types.js";
@@ -65,7 +66,14 @@ export interface CardTrigger {
     | "clutch_window" //      trailing by x+ points OR clock >= t in close/trailing game (60s CD)
     | "time_multi" //         clock hits any timestamp in `times`
     // 28-Card Revamp
-    | "carry_low_hp"; //      our Carry drops below 30% HP (60s CD)
+    | "carry_low_hp" //      our Carry drops below 30% HP (60s CD)
+    // Gamble v2
+    | "cc_dealt" //          the holder's non-slow CC on enemy champions sums to s seconds
+    | "rival_kill" //        the holder kills enemy `role` before that unit kills the holder
+    | "ult_kill" //          the holder kills a champion that cast (or is casting) R within s seconds
+    | "deaths_over_kills" // at t, the holder has more deaths than kills
+    | "assists_no_kill" //   the holder reaches n assists with zero kills
+    | "multi_ult"; //        the holder lands n R casts that each hit x+ distinct enemy champions
   n?: number;
   /** time_multi: list of timestamps (s) at which to fire. */
   times?: number[];
@@ -267,6 +275,18 @@ export interface CardRuntime {
   fightTk: Record<string, number>;
   /** Gamble: kills by `killer>victim`, so a slot trigger reads `${holder}>${enemy}:${role}`. */
   slotKills: Record<string, number>;
+  /** Gamble v2: summed non-slow CC seconds dealt to enemy champions per unit. */
+  ccDealt: Record<string, number>;
+  /** Gamble v2: assists per unit. */
+  assists: Record<string, number>;
+  /** Gamble v2: per unit, distinct enemy champions hit by each non-echo R cast (one entry per cast; x is a trigger field). */
+  ultMulti: Record<string, number[]>;
+  /** Gamble v2: enemies hit by the unit's current R cast. */
+  ultGroup: Record<string, Set<string>>;
+  /** Gamble v2: victim of the holder's latest ult_kill (Task 8 reads it). */
+  stolenFrom: Record<string, UnitId>;
+  /** Gamble v2: per killer, seconds since each victim's last R cast at the kill (0 = channelling); s is a trigger field. */
+  ultKills: Record<string, number[]>;
   /** Gamble: last time (s) each team had a living unit inside a point. */
   enemySeenAt: Record<string, Record<Team, number>>;
   /** Wild Cards 2.0: last card fired by each team (for Mirror Heist). */
@@ -326,6 +346,12 @@ export function createCardRuntime(state: MatchState): CardRuntime {
     dmgDealt: {},
     fightTk: {},
     slotKills: {},
+    ccDealt: {},
+    assists: {},
+    ultMulti: {},
+    ultGroup: {},
+    stolenFrom: {},
+    ultKills: {},
     enemySeenAt: {},
     lastFired: { blue: null, red: null },
     ambushCd: {},
@@ -399,6 +425,28 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
       const src = e.source_id as UnitId | undefined;
       const amt = Number(e.mitigated ?? 0) + Number(e.shield_absorbed ?? 0);
       if (src && amt > 0) rt.dmgDealt[src] = (rt.dmgDealt[src] ?? 0) + amt;
+      const grp = src ? rt.ultGroup[src] : undefined,
+        tgt = e.target_id as string | undefined,
+        su = src ? state.units.find((u) => u.id === src) : undefined;
+      if (grp && tgt && su && tgt.split(":")[0] !== su.team && e.skill_id === abilityFor(su, "R").name && !grp.has(tgt)) {
+        grp.add(tgt);
+        const casts = rt.ultMulti[src!]!;
+        casts[casts.length - 1] = grp.size;
+      }
+    } else if (e.type === "cast_start") {
+      const src = e.unit_id as UnitId,
+        su = state.units.find((u) => u.id === src);
+      // Hits land after cast_end (projectiles), so a cast's group stays open until the next non-echo R starts.
+      if (su && !e.echo && e.skill_id === abilityFor(su, "R").name) {
+        rt.ultGroup[src] = new Set();
+        (rt.ultMulti[src] ??= []).push(0);
+      }
+    } else if (e.type === "status_apply") {
+      const src = e.source_id as UnitId | undefined,
+        tgt = e.target_id as string | undefined;
+      if (src && tgt && e.kind !== "slow" && tgt.split(":")[0] !== src.split(":")[0] && !state.units.find((u) => u.id === tgt)?.is_decoy) {
+        rt.ccDealt[src] = (rt.ccDealt[src] ?? 0) + Number(e.applied_duration ?? 0);
+      }
     } else if (e.type === "point_capture" || e.type === "zone_capture") {
       const team = e.team as Team;
       const prev =
@@ -423,6 +471,7 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
         k = e.killer_id as UnitId | null;
       rt.deaths[v] = (rt.deaths[v] ?? 0) + 1;
       died.add(v);
+      for (const id of (e.assists as UnitId[]) ?? []) rt.assists[id] = (rt.assists[id] ?? 0) + 1;
       const victimTeam = v.split(":")[0] as Team;
       // Kill streak: consecutive takedowns by one side.
       if (k) {
@@ -441,6 +490,12 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
           }
         }
         const assists = (e.assists as UnitId[]) ?? [];
+        const victim = state.units.find((u) => u.id === v);
+        if (victim && (victim.last_r_cast_at != null || victim.cast_skill === "R" || victim.channel?.skill === "R")) {
+          const chan = victim.cast_skill === "R" || victim.channel?.skill === "R";
+          (rt.ultKills[k] ??= []).push(chan ? 0 : state.t - (victim.last_r_cast_at ?? -1e9));
+          rt.stolenFrom[k] = v;
+        }
         rt.slotKills[`${k}>${v}`] = (rt.slotKills[`${k}>${v}`] ?? 0) + 1;
         if (rt.inFight) for (const id of [k, ...assists]) rt.fightTk[id] = (rt.fightTk[id] ?? 0) + 1;
         const ks = (rt.kills[k] ??= []);
@@ -658,6 +713,20 @@ function holds(
     }
     case "slot_kills":
       return (rt.slotKills[`${owner}>${other(team)}:${tr.role}`] ?? 0) >= (tr.n ?? 1);
+    case "cc_dealt":
+      return (rt.ccDealt[owner] ?? 0) >= (tr.s ?? 0) - 1e-9;
+    case "rival_kill": {
+      const foeId = `${other(team)}:${tr.role}`;
+      return (rt.slotKills[`${owner}>${foeId}`] ?? 0) > 0 && !rt.slotKills[`${foeId}>${owner}`];
+    }
+    case "ult_kill":
+      return (rt.ultKills[owner] ?? []).some((gap) => gap <= (tr.s ?? 0) + 1e-9);
+    case "deaths_over_kills":
+      return state.t >= (tr.t ?? 90) - 1e-9 && (rt.deaths[owner] ?? 0) > (rt.kills[owner]?.length ?? 0);
+    case "assists_no_kill":
+      return (rt.assists[owner] ?? 0) >= (tr.n ?? 1) && !rt.kills[owner]?.length;
+    case "multi_ult":
+      return (rt.ultMulti[owner] ?? []).filter((h) => h >= (tr.x ?? 2)).length >= (tr.n ?? 1);
     case "solo_capture":
       return f.soloCap.has(owner);
     case "team_score":

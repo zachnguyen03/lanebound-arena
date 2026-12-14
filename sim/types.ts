@@ -359,6 +359,8 @@ export interface UnitState {
   undying_until?: number;
   undying_cd_until?: number;
   echo_cd_until?: number;
+  /** Gamble v2: sim time this unit last began an R cast (ult_kill reads it on the victim). */
+  last_r_cast_at?: number;
   snowball_stacks?: number;
   hit_count?: number;
   /** Gamble: card multipliers currently baked into `stats` (atk/as/max_hp multiply, crit adds); absent = none. */

@@ -1564,6 +1564,7 @@ export function beginCast(
   cancelAutoWindup(source);
   source.attack_reset_pending = true;
 
+  if (cast.skill === "R") source.last_r_cast_at = state.t;
   const cdKey = cast.skill === "Q" ? "cd_q" : cast.skill === "W" ? "cd_w" : "cd_r";
   source[cdKey] = cast.skill === "R" ? ab.CD_s * (state.config?.teamfight?.r_cd_mult ?? 1) : ab.CD_s;
 
