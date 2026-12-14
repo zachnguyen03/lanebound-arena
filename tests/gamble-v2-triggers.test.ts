@@ -45,6 +45,40 @@ function sweep(
   expect(fired).toBeGreaterThan(0);
 }
 
+/** Oracle: a victim cast R (skill_id of a cast_end with skill "R") within s seconds before dying. */
+const ultKillAt = (evs: SimEvent[], killer: string, s: number, upTo = Infinity) =>
+  of(evs, "death").some((d) => {
+    if (d.killer_id !== killer || d.t > upTo + 1e-6) return false;
+    const rNames = new Set(of(evs, "cast_end").filter((c) => c.unit_id === d.unit_id && c.skill === "R").map((c) => c.skill_id));
+    return of(evs, "cast_start").some((c) => c.unit_id === d.unit_id && rNames.has(c.skill_id) && c.t <= d.t && d.t - c.t <= s + 1e-6);
+  });
+
+/** Oracle: per non-echo R cast_start window (to the next R start), distinct red targets hit by the R skill. Must match the runtime's grouping rule. */
+const wideUlts = (evs: SimEvent[], unit: string, x: number, upTo = Infinity) => {
+  const rName = of(evs, "cast_end").find((e) => e.unit_id === unit && e.skill === "R")?.skill_id;
+  const starts = of(evs, "cast_start").filter((e) => e.unit_id === unit && e.skill_id === rName && !e.echo);
+  return starts.filter((st, i) => {
+    const end = starts[i + 1]?.t ?? Infinity;
+    const tg = new Set(
+      of(evs, "hit")
+        .filter((h) => h.source_id === unit && h.skill_id === rName && foe(h.target_id) && h.t >= st.t && h.t < end && h.t <= upTo + 1e-6)
+        .map((h) => h.target_id),
+    );
+    return tg.size >= x;
+  }).length;
+};
+
+/** Oracle: max assists the unit held at any moment while still at 0 kills. */
+const maxAssistsNoKill = (evs: SimEvent[], unit: string, upTo = Infinity) => {
+  let a = 0;
+  for (const d of of(evs, "death")) {
+    if (d.t > upTo + 1e-6) break;
+    if (d.killer_id === unit) return a;
+    if ((d.assists as string[] | undefined)?.includes(unit)) a++;
+  }
+  return a;
+};
+
 describe("gamble v2 triggers", () => {
   it("cc_dealt fires only once non-slow CC on enemies reaches s", () => {
     const cc = (evs: SimEvent[], upTo: number) =>
@@ -80,14 +114,8 @@ describe("gamble v2 triggers", () => {
     const s = 3;
     sweep(
       card({ on: "ult_kill", s }, "mid"),
-      (evs, t) => {
-        const ok = of(evs, "death").some((d) => {
-          if (d.killer_id !== "blue:mid" || d.t > t + 1e-6) return false;
-          const rNames = new Set(of(evs, "cast_end").filter((c) => c.unit_id === d.unit_id && c.skill === "R").map((c) => c.skill_id));
-          return of(evs, "cast_start").some((c) => c.unit_id === d.unit_id && rNames.has(c.skill_id) && c.t <= d.t && d.t - c.t <= s + 1e-6);
-        });
-        expect(ok).toBe(true);
-      },
+      (evs, t) => expect(ultKillAt(evs, "blue:mid", s, t)).toBe(true),
+      (evs) => expect(ultKillAt(evs, "blue:mid", s)).toBe(false),
     );
   });
 
@@ -114,31 +142,19 @@ describe("gamble v2 triggers", () => {
   });
 
   it("assists_no_kill fires at n assists with zero kills", () => {
-    const at = (evs: SimEvent[], t: number) => ({
-      a: of(evs, "death").filter((e) => (e.assists as string[] | undefined)?.includes("blue:support") && e.t <= t).length,
-      k: of(evs, "death").filter((e) => e.killer_id === "blue:support" && e.t <= t).length,
-    });
-    sweep(card({ on: "assists_no_kill", n: 2 }, "support"), (evs, t) => {
-      const { a, k } = at(evs, t);
-      expect(a).toBeGreaterThanOrEqual(2);
-      expect(k).toBe(0);
-    });
+    const n = 5;
+    sweep(
+      card({ on: "assists_no_kill", n }, "support"),
+      (evs, t) => expect(maxAssistsNoKill(evs, "blue:support", t)).toBeGreaterThanOrEqual(n),
+      (evs) => expect(maxAssistsNoKill(evs, "blue:support")).toBeLessThan(n),
+    );
   });
 
   it("multi_ult fires after n R casts each hitting x+ distinct enemies", () => {
-    sweep(card({ on: "multi_ult", n: 2, x: 2 }, "top"), (evs, t) => {
-      const rName = of(evs, "cast_end").find((e) => e.unit_id === "blue:top" && e.skill === "R")?.skill_id;
-      const starts = of(evs, "cast_start").filter((e) => e.unit_id === "blue:top" && e.skill_id === rName && !e.echo);
-      const wide = starts.filter((st, i) => {
-        const end = starts[i + 1]?.t ?? Infinity;
-        const tg = new Set(
-          of(evs, "hit")
-            .filter((h) => h.source_id === "blue:top" && h.skill_id === rName && foe(h.target_id) && h.t >= st.t && h.t < end && h.t <= t + 1e-6)
-            .map((h) => h.target_id),
-        );
-        return tg.size >= 2;
-      });
-      expect(wide.length).toBeGreaterThanOrEqual(2);
-    });
+    sweep(
+      card({ on: "multi_ult", n: 2, x: 2 }, "top"),
+      (evs, t) => expect(wideUlts(evs, "blue:top", 2, t)).toBeGreaterThanOrEqual(2),
+      (evs) => expect(wideUlts(evs, "blue:top", 2)).toBeLessThan(2),
+    );
   });
 });
