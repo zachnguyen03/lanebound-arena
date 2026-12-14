@@ -771,6 +771,14 @@ function applyEvent(
       if (u && typeof ev.stacks === "number") u.snowballStacks = ev.stacks;
       break;
     }
+    case "smoke_start": {
+      if (typeof ev.x === "number" && typeof ev.y === "number" && typeof ev.radius === "number" && typeof ev.duration_s === "number") {
+        const caster = getUnit(state, ev.unit_id);
+        state.smokeClouds = (state.smokeClouds ?? []).filter((z) => z.until > ev.t);
+        state.smokeClouds.push({ id: `smoke:${ev.seq}`, team: caster?.team ?? "blue", x: ev.x, y: ev.y, r: ev.radius, until: ev.t + ev.duration_s });
+      }
+      break;
+    }
     case "shred_zone_spawn": {
       if (typeof ev.x === "number" && typeof ev.y === "number" && typeof ev.r === "number" && typeof ev.until === "number") {
         state.shredZones = (state.shredZones ?? []).filter((z) => z.until > ev.t);

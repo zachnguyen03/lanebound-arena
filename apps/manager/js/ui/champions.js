@@ -209,7 +209,7 @@ function abilityDesc(slug, slot, ab, st, L) {
   } else if (ab.wall_segment) {
     s1 = `${cName} raises a ${ab.wall_segment.length}-tile impassable barrier at the target location (up to ${ab.range} tiles away) lasting ${ab.wall_segment.duration_s}s to zone enemies and split teamfights.`;
   } else if (ab.swap) {
-    s1 = `${cName} locks onto a target within ${ab.range} tiles and swaps positions with them${dmg ? `, dealing ${dmg} ${sch} damage` : ''}, instantly displacing key carries or frontliners.`;
+    s1 = `${cName} locks onto a target within ${ab.range} tiles and swaps positions with them${dmg ? `, dealing ${dmg} ${sch} damage to an enemy` : ''}, instantly displacing key carries or frontliners.${ab.ally_dr ? ` On an ally it only swaps places: the ally takes ${Math.round(ab.ally_dr.pct * 100)}% less damage for ${ab.ally_dr.duration_s}s and is not rooted.` : ''}`;
   } else if (ab.decoy) {
     s1 = `${cName} plants a taunting decoy (${ab.decoy.hp} HP, ${ab.decoy.duration_s}s duration) that forces nearby enemies within ${ab.decoy.taunt_r} tiles to attack it for ${ab.decoy.taunt_s}s.`;
   } else if (ab.harvest_moon) {
@@ -237,7 +237,8 @@ function abilityDesc(slug, slot, ab, st, L) {
   } else if (ab.shape === 'target') {
     s1 = `${cName} locks directly onto an enemy within ${ab.range} tiles${dmg ? `, dealing ${dmg} ${sch} damage` : ''}.`;
   } else {
-    s1 = `${cName} activates ${ab.name} to empower their combat presence${ab.as_buff ? ` (+${Math.round(ab.as_buff.pct * 100)}% AS for ${ab.as_buff.duration_s}s)` : ''}${ab.self_dr ? ` (${Math.round(ab.self_dr.pct * 100)}% damage reduction)` : ''}.`;
+    const heal = ab.heal ? Math.round((ab.heal.base + ab.heal.pow * st.pow) * sc) : 0;
+    s1 = `${cName} activates ${ab.name} to ${heal ? `restore ${heal} health and ` : ''}empower their combat presence${ab.as_buff ? ` (+${Math.round(ab.as_buff.pct * 100)}% AS for ${ab.as_buff.duration_s}s)` : ''}${ab.self_dr ? ` (${Math.round(ab.self_dr.pct * 100)}% damage reduction)` : ''}.`;
   }
 
   // Sentence 2: Secondary CC / utility / scaling effects
@@ -260,7 +261,12 @@ function abilityDesc(slug, slot, ab, st, L) {
   if (ab.wall_segment) extras.push('enemies knocked, pulled or pushed into the barrier stop against it and are stunned for 1s');
   if (ab.phased) extras.push(`phases out for ${ab.phased.duration_s}s while slashing multiple times`);
   if (ab.spellward_s) extras.push(`grants Spellward for ${ab.spellward_s}s`);
-  if (ab.ally_dr) extras.push(`grants allies ${Math.round(ab.ally_dr.pct * 100)}% damage reduction for ${ab.ally_dr.duration_s}s`);
+  if (ab.carry_allies) extras.push(`allies standing in the wave ride it to its far end (${ab.carry_allies.flight_s}s) without taking damage`);
+  if (ab.smoke) extras.push(`leaves a ${ab.smoke.radius}-tile smoke cloud for ${ab.smoke.duration_s}s: allies inside cannot be targeted (skills or basic attacks) by enemies standing outside it, though area skills still hit`);
+  if (ab.mark_auto_bonus) extras.push(`basic attacks on a marked target deal +${Math.round(ab.mark_auto_bonus * 100)}% damage (the mark stays)`);
+  if (ab.as_scaling) extras.push(`damage scales with attack speed (current / starting AS, up to x${ab.as_scaling.cap})`);
+  if (ab.kill_refund) extras.push(`a champion kill refunds ${Math.round(ab.kill_refund * 100)}% of its cooldown`);
+  if (ab.ally_dr && !ab.swap) extras.push(`grants allies ${Math.round(ab.ally_dr.pct * 100)}% damage reduction for ${ab.ally_dr.duration_s}s`);
   if (ab.ally_ms_buff) extras.push(`boosts nearby ally move speed by +${Math.round(ab.ally_ms_buff.pct * 100)}%`);
   if (ab.cd_refund) extras.push(`refunds ${ab.cd_refund.seconds}s cooldown on ${ab.cd_refund.skill} on hit`);
 
@@ -291,6 +297,8 @@ function passiveDesc(p) {
   if (p.rust_as) parts.push(`Basic attacks shred enemy attack speed by ${Math.round(p.rust_as * 100)}% per stack (max ${p.rust_max}).`);
   if (p.salt_circle_dr) parts.push(`Gains ${Math.round(p.salt_circle_dr * 100)}% damage reduction while standing near her salt field.`);
   if (p.updraft_ms) parts.push(`Nearby allies within ${p.updraft_r} tiles gain +${Math.round(p.updraft_ms * 100)}% move speed.`);
+  if (p.trophy_atk) parts.push(`Each champion takedown permanently grants +${Math.round(p.trophy_atk * 100)}% ATK (max ${p.trophy_max} stacks, kept through death).`);
+  if (p.prism_q_cd_s) parts.push(`Every basic attack takes ${p.prism_q_cd_s}s off Q's remaining cooldown.`);
   if (p.lantern_lit_amp) parts.push(`Illuminated enemies take +${Math.round(p.lantern_lit_amp * 100)}% bonus damage for ${p.lantern_lit_dur_s}s.`);
   if (p.notes) parts.push(p.notes);
   return parts.join(' ') || 'Passive innate trait active from Level 1.';

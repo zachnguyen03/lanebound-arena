@@ -813,6 +813,24 @@ export function renderArena(
       ctx.setLineDash([]);
       ctx.restore();
     }
+    // Smoke Drink: grey cloud; allies inside cannot be targeted from outside.
+    if (state.smokeClouds?.length) {
+      for (const z of state.smokeClouds) {
+        if (state.t >= z.until) continue;
+        const left = Math.min(1, (z.until - state.t) / 0.5);
+        ctx.save();
+        ctx.fillStyle = `rgba(148, 152, 160, ${0.28 * left})`;
+        ctx.beginPath();
+        ctx.ellipse(z.x * TILE_W, z.y * TILE_H, z.r * TILE_W, z.r * TILE_H, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(200, 204, 210, ${0.6 * left})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.lineDashOffset = -state.t * 20;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     // 28-Card Revamp: Armor/MR Shred Zones (corrosive purple-green pulsing ground rings!)
     if (state.shredZones?.length) {
       for (const z of state.shredZones) {
