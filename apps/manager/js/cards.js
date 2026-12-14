@@ -57,7 +57,7 @@ export const CARDS = {
   'dead-heat': { name: 'Dead Heat', cost: 2, tags: ['scale', 'fight'], art: 'crosshair', sky: 'teal',
     trigger: { on: 'close', t: 120, x: 3 }, effects: [{ stat: 'pit_storm', v: 0.1, ...T('team', 30) }, { stat: 'as', v: 0.2, ...T('team', 30) }] },
   'duelists-wager': { name: "Duelist's Wager", cost: 3, gamble: true, tags: ['gamble'], art: 'ward', sky: 'forest',
-    trigger: { on: 'duel_won' }, effects: [{ stat: 'atk', v: 1, target: 'owner' }], fail: { on: 'duel_lost', effects: [{ stat: 'respawn_add', v: 8, target: 'owner' }] } },
+    trigger: { on: 'highest_damage', t: 60, by: 60 }, effects: [{ stat: 'atk', v: 1, target: 'owner' }, { stat: 'as', v: 1, target: 'owner' }], fail: { on: 'deadline', effects: [{ stat: 'respawn_add', v: 8, target: 'owner' }] } },
   'closing-argument': { name: 'Closing Argument', cost: 2, tags: ['early', 'fight'], art: 'bounty', sky: 'olive',
     trigger: { on: 'ahead', x: 6 }, effects: [{ stat: 'score', v: 1, target: 'team' }, { stat: 'execute', v: 0.12, ...T('team', 45) }, { stat: 'ms', v: 0.2, ...T('team', 45) }] },
   'glass-cannon': { name: 'Glass Cannon', cost: 3, gamble: true, tags: ['gamble'], art: 'shield', sky: 'dusk',
@@ -325,15 +325,13 @@ export const GLOSSARY = {
   'claim window': 'While we hold the zone, each scoring tick is a claim window (1 point per tick by default).',
   deny: 'Prevent the enemy from flipping the zone during their capture attempt before the bar fills.',
   'peel save': 'A peel action that keeps our Carry alive through imminent lethal damage.',
-  'solo kill': 'The killing blow, with no assists on the kill.',
   'solo capture': 'Holder is the only ally on the point, and an enemy stood on it within the last 10 s.',
-  duel: 'The first death involving the holder where neither side had an assist. Killing the enemy wins it, dying loses it. It resolves once.',
   credited: 'Counted on the takedown (damage or assist threshold met when the enemy dies).',
 };
-const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const pct = v => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
 const ROLE_OF = { top: 'Top', jungle: 'Jungle', mid: 'Mid', adc: 'Carry', support: 'Support' };
-const whenText = t => whenBase(t) + (t.by != null ? ` before ${clock(t.by)}` : '');
+const whenText = t => whenBase(t) + (t.by != null && t.by !== t.t ? ` before ${clock(t.by)}` : '');
 function whenBase(t) {
   switch (t.on) {
     case 'first_capture': return t.enemy ? 'The enemy makes the first capture' : 'We make the first capture';
@@ -374,10 +372,9 @@ function whenBase(t) {
     case 'median_level': return `Our median level reaches ${t.n} while theirs is below ${t.n}`;
     case 'score_pressure': return `The enemy reaches ${t.x} points while we have ${t.y} or fewer`;
     case 'highest_level': return `At ${clock(t.t)} Holder is the highest-level champion on the map (ties count)`;
-    case 'solo_kill': return 'Holder scores a [[solo kill]]';
     case 'kills_before_death': return `Holder reaches ${t.n} kills before dying`;
     case 'fight_takedowns': return `Holder gets ${t.n} takedowns in one [[teamfight]]`;
-    case 'duel_won': return 'Holder wins their first [[duel]]';
+    case 'highest_damage': return `At ${clock(t.t ?? 60)} Holder has the highest damage dealt on the map (ties count)`;
     case 'slot_kills': return `Holder kills the enemy ${ROLE_OF[t.role]} ${t.n} times`;
     case 'solo_capture': return 'Holder makes a [[solo capture]] of a contested point';
     case 'claim_deny': return 'We [[deny]] an enemy [[claim window]]';
@@ -475,7 +472,7 @@ function thenText(effects) {
 }
 
 // Gamble cards: what goes wrong. fail.on names the condition; fail.effects (if any) land when it does.
-const FAIL_IF = { deadline: f => `not met before ${clock(f.by)}`, holder_death: f => `the holder dies${f.until != null ? ` before ${clock(f.until)}` : ''}`, duel_lost: () => 'the holder loses the duel' };
+const FAIL_IF = { deadline: f => `not met at ${clock(f.by)}`, holder_death: f => `the holder dies${f.until != null ? ` before ${clock(f.until)}` : ''}` };
 function failText(d) {
   const f = d.fail, up = d.upfront;
   if (!f && !up) return '';

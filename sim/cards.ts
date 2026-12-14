@@ -53,10 +53,9 @@ export interface CardTrigger {
     | "claim_deny" //    we deny an enemy claim window
     | "enemy_hold" //   enemy has owned zone/majority for s seconds straight
     // Gamble
-    | "solo_kill" //          the holder kills with no assists
     | "kills_before_death" // the holder reaches n kills before dying
     | "fight_takedowns" //    the holder's kills + assists in one teamfight reach n
-    | "duel_won" //           the holder's first unassisted kill-or-death is a kill
+    | "highest_damage" //     at t, holder has the highest total damage dealt on the map (ties count)
     | "slot_kills" //         the holder kills the enemy `role` unit n times
     | "solo_capture" //       we capture a point with the holder alone on it, an enemy there in the last 10 s
     // Wild Cards 2.0
@@ -193,7 +192,7 @@ export interface CardSpec {
   repeat?: boolean;
   /** Gamble: closes the card on `on` (deadline = trigger's `by`) and applies `effects`. Closed stops the reward
    * trigger only; `repeat` keeps applying the fail on each such event until `until` (s). */
-  fail?: { on: "deadline" | "holder_death" | "duel_lost"; effects: CardEffect[]; repeat?: boolean; until?: number };
+  fail?: { on: "deadline" | "holder_death"; effects: CardEffect[]; repeat?: boolean; until?: number };
   /** Gamble: applied at tick 1, whatever happens. */
   upfront?: CardEffect[];
 }
@@ -262,8 +261,8 @@ export interface CardRuntime {
   zoneDwell: Record<string, number>;
   denied: Record<Team, boolean>;
   markTarget: Record<Team, UnitId | null>;
-  /** Gamble: a unit's first unassisted kill ("won") or death ("lost"); resolves once. */
-  duel: Record<string, "won" | "lost" | null>;
+  /** Gamble: cumulative damage dealt (mitigated + shield absorbed) per unit across the match. */
+  dmgDealt: Record<string, number>;
   /** Gamble: kills + assists per unit since the current teamfight began. */
   fightTk: Record<string, number>;
   /** Gamble: kills by `killer>victim`, so a slot trigger reads `${holder}>${enemy}:${role}`. */
@@ -324,7 +323,7 @@ export function createCardRuntime(state: MatchState): CardRuntime {
     zoneDwell: {},
     denied: { blue: false, red: false },
     markTarget: { blue: null, red: null },
-    duel: {},
+    dmgDealt: {},
     fightTk: {},
     slotKills: {},
     enemySeenAt: {},
@@ -388,8 +387,6 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
   let tfEnded: { blue: number; red: number } | null = null;
   let tfStarted = false;
   const died = new Set<UnitId>(),
-    solo = new Set<UnitId>(),
-    duel: Record<string, "won" | "lost"> = {},
     soloCap = new Set<UnitId>();
   rt.denied = { blue: false, red: false };
   for (const p of state.objectives ?? []) {
@@ -398,7 +395,11 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
   }
 
   for (const e of events.slice(rt.seen)) {
-    if (e.type === "point_capture" || e.type === "zone_capture") {
+    if (e.type === "hit") {
+      const src = e.source_id as UnitId | undefined;
+      const amt = Number(e.mitigated ?? 0) + Number(e.shield_absorbed ?? 0);
+      if (src && amt > 0) rt.dmgDealt[src] = (rt.dmgDealt[src] ?? 0) + amt;
+    } else if (e.type === "point_capture" || e.type === "zone_capture") {
       const team = e.team as Team;
       const prev =
         e.type === "point_capture" ? rt.owner[e.point as string] : state.zone ? other(team) : undefined;
@@ -440,13 +441,6 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
           }
         }
         const assists = (e.assists as UnitId[]) ?? [];
-        if (!assists.length) {
-          solo.add(k);
-          for (const [id, res] of [[k, "won"], [v, "lost"]] as const) {
-            if (rt.duel[id]) continue;
-            rt.duel[id] = duel[id] = res;
-          }
-        }
         rt.slotKills[`${k}>${v}`] = (rt.slotKills[`${k}>${v}`] ?? 0) + 1;
         if (rt.inFight) for (const id of [k, ...assists]) rt.fightTk[id] = (rt.fightTk[id] ?? 0) + 1;
         const ks = (rt.kills[k] ??= []);
@@ -521,7 +515,7 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
   }
 
   rt.seen = events.length;
-  return { lost, multi, tfEnded, tfStarted, died, solo, duel, soloCap };
+  return { lost, multi, tfEnded, tfStarted, died, soloCap };
 }
 
 function holds(
@@ -651,14 +645,17 @@ function holds(
       const s = rt.enemyHoldSince[team];
       return s !== null && state.t - s >= (tr.s ?? 0) - 1e-9;
     }
-    case "solo_kill":
-      return f.solo.has(owner);
     case "kills_before_death":
       return !rt.deaths[owner] && (rt.kills[owner]?.length ?? 0) >= (tr.n ?? 1);
     case "fight_takedowns":
       return (rt.fightTk[owner] ?? 0) >= (tr.n ?? 1);
-    case "duel_won":
-      return f.duel[owner] === "won";
+    case "highest_damage": {
+      if (state.t < (tr.t ?? 60) - 1e-9 || state.t >= (tr.t ?? 60) + 0.05) return false;
+      const mine = rt.dmgDealt[owner] ?? 0;
+      if (mine <= 0) return false;
+      const max = Math.max(...state.units.map((u) => rt.dmgDealt[u.id] ?? 0));
+      return mine >= max - 1e-9;
+    }
     case "slot_kills":
       return (rt.slotKills[`${owner}>${other(team)}:${tr.role}`] ?? 0) >= (tr.n ?? 1);
     case "solo_capture":
@@ -1246,20 +1243,11 @@ export function tickCards(
       // Gamble: a deadline or fail shuts the reward trigger; a repeating fail keeps applying until `until`.
       const tr = card.trigger,
         fail = card.fail;
-      const failNow =
-        (fail?.on === "holder_death" && f.died.has(owner)) ||
-        (fail?.on === "duel_lost" && f.duel[owner] === "lost");
+      const failNow = fail?.on === "holder_death" && f.died.has(owner);
       const failOpen = failNow && (fail!.until == null || state.t < fail!.until - 1e-9);
       const failFx = (): void => {
         const g = applyEffects(state, rt, team, card, fail!.effects);
         if (g.score + g.enemyScore > 0) scored = true;
-        // The duel-losing death set respawn_at before cards ran, so lengthen it here.
-        if (fail!.on === "duel_lost") {
-          const u = state.units.find((x) => x.id === owner);
-          if (u && !u.alive) {
-            for (const e of fail!.effects) if (e.stat === "respawn_add" && e.target === "owner") u.respawn_at += e.v ?? 0;
-          }
-        }
         emit("card_fail", { team, card_id: card.id, owner, ...(g.enemyScore ? { enemy_score: g.enemyScore } : {}) });
       };
       if (rt.closed[team][i]) {
@@ -1267,6 +1255,11 @@ export function tickCards(
         return;
       }
       if (tr.by != null && state.t >= tr.by - 1e-9) {
+        if (tr.t != null && Math.abs(tr.by - tr.t) < 1e-9 && holds(state, c, rt, team, owner, tr, f)) {
+          rt.fired[team][i] = true;
+          if (fire(state, rt, team, card, emit)) scored = true;
+          return;
+        }
         rt.closed[team][i] = true;
         if (fail?.on === "deadline") failFx();
         else emit("card_fail", { team, card_id: card.id, owner });

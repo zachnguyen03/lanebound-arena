@@ -24,7 +24,7 @@ for (const id of GAMBLE) assert.ok(named.includes(id), `${id} is owned by nobody
 const epic = cardSpec({ id: 'glass-cannon', rarity: 'epic', slot: 2, pid: 'x' }), common = cardSpec({ id: 'glass-cannon', rarity: 'common', slot: 2, pid: 'x' });
 assert.deepEqual(epic.effects, common.effects);
 assert.deepEqual(epic.upfront, [{ stat: 'max_hp', v: -0.3, target: 'owner' }]);
-assert.equal(cardSpec({ id: 'duelists-wager', rarity: 'rare', slot: 2, pid: 'x' }).fail.on, 'duel_lost');
+assert.equal(cardSpec({ id: 'duelists-wager', rarity: 'rare', slot: 2, pid: 'x' }).fail.on, 'deadline');
 assert.equal(cardSpec({ id: 'clean-sheet', rarity: 'common', slot: 2, pid: 'x' }).fail, undefined);
 assert.equal(costOf({ id: 'glass-cannon', rarity: 'epic' }), 3);
 
