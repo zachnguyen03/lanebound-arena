@@ -1,5 +1,5 @@
 /**
- * Gamble v2 Overclock + Overload ability mods (qw_amp, ability_dmg, r_cd, r_stun) and the Overload inert rule.
+ * Gamble v2 Overclock + Overload ability mods (skill_amp, ability_dmg, r_cd, r_stun) and the Overload inert rule.
  */
 import { describe, expect, it } from "vitest";
 import { simulate } from "../sim/index.js";
@@ -25,28 +25,49 @@ const patched = <T,>(f: () => T) => withKitPatch(SANDBOX_KIT_PATCH, f);
 const champs = Object.keys(KITS);
 
 describe("ability mods", () => {
-  it("qw_amp scales Q/W radius and hard-CC duration by 1.5, not slows", () => {
-    let hard = 0,
-      radii = 0;
+  it("skill_amp scales every skill's radius, all CC/slow/buff durations, damage, heal and shield by 1.5, not CD", () => {
+    let cc = 0,
+      radii = 0,
+      dmg = 0,
+      heals = 0,
+      shields = 0,
+      slows = 0;
     for (const c of champs)
-      for (const s of ["Q", "W"] as const) {
+      for (const s of ["Q", "W", "R"] as const) {
         const base = KITS[c]![s],
-          ab = abilityFor(withAbil(c, { qw_amp: 0.5 }), s);
+          ab = abilityFor(withAbil(c, { skill_amp: 0.5 }), s);
         if (base.radius != null) {
           expect(ab.radius).toBeCloseTo(base.radius * 1.5, 9);
           radii++;
         }
-        base.cc?.forEach((cc, i) => {
-          const want = cc.kind === "slow" ? cc.duration_s : cc.duration_s * 1.5;
-          expect(ab.cc![i]!.duration_s).toBeCloseTo(want, 9);
-          if (cc.kind !== "slow") hard++;
+        base.cc?.forEach((x, i) => {
+          expect(ab.cc![i]!.duration_s).toBeCloseTo(x.duration_s * 1.5, 9);
+          cc++;
         });
-        expect(ab.slow).toEqual(base.slow);
+        if (base.damage && base.damage !== "none") {
+          const d = ab.damage as typeof base.damage;
+          expect(d.base).toBeCloseTo(base.damage.base * 1.5, 9);
+          if (base.damage.atk != null) expect(d.atk).toBeCloseTo(base.damage.atk * 1.5, 9);
+          if (base.damage.pow != null) expect(d.pow).toBeCloseTo(base.damage.pow * 1.5, 9);
+          dmg++;
+        }
+        if (base.slow) {
+          expect(ab.slow!.duration_s).toBeCloseTo(base.slow.duration_s * 1.5, 9);
+          expect(ab.slow!.pct).toBe(base.slow.pct);
+          slows++;
+        }
+        if (base.heal) {
+          expect(ab.heal!.base).toBeCloseTo(base.heal.base * 1.5, 9);
+          heals++;
+        }
+        if (base.shield) {
+          expect(ab.shield!.base).toBeCloseTo(base.shield.base * 1.5, 9);
+          expect(ab.shield!.duration_s).toBeCloseTo(base.shield.duration_s * 1.5, 9);
+          shields++;
+        }
         expect(ab.CD_s).toBe(base.CD_s);
       }
-    expect(hard).toBeGreaterThan(0);
-    expect(radii).toBeGreaterThan(0);
-    expect(KITS.tolle!.Q.cc?.[0]?.duration_s).not.toBe(abilityFor(withAbil("tolle", { qw_amp: 0.5 }), "Q").cc?.[0]?.duration_s);
+    for (const n of [cc, radii, dmg, heals, shields, slows]) expect(n).toBeGreaterThan(0);
   });
   it("ability_dmg -0.15 scales damage base and pow for Q/W/R", () => {
     for (const s of ["Q", "W", "R"] as const) {
@@ -133,7 +154,7 @@ describe("Overload / Overclock in sim", () => {
       id: "overclock",
       owner: "mid",
       trigger: { on: "time", t: 40 },
-      effects: [{ stat: "qw_amp", v: 0.5, target: "owner", dur: 1e9 }],
+      effects: [{ stat: "skill_amp", v: 0.5, target: "owner", dur: 1e9 }],
     };
     const r = simulate(cfg(3, oc, "tolle"));
     const fire = r.events.find((e) => e.type === "card_fire" && e.card_id === "overclock")!;

@@ -23,7 +23,7 @@ export const CARDS = {
   'island-lord': { name: 'Island Lord', cost: 1, role: 'Top', tags: ['early', 'scale'], art: 'shield', sky: 'forest',
     trigger: { on: 'time', t: 0 }, effects: [{ stat: 'nth_hit', n: 4, procKind: 'colossus_slam', v: 0.08, target: 'owner' }] },
   overclock: { name: 'Overclock', cost: 3, gamble: true, role: 'Top', tags: ['gamble'], art: 'shield', sky: 'ember', upfront_until_fire: true,
-    trigger: { on: 'cc_dealt', s: 30 }, effects: [{ stat: 'qw_amp', v: 0.5, target: 'owner' }], upfront: [{ stat: 'ability_dmg', v: -0.15, target: 'owner' }] },
+    trigger: { on: 'cc_dealt', s: 30 }, effects: [{ stat: 'skill_amp', v: 0.5, target: 'owner' }], upfront: [{ stat: 'ability_dmg', v: -0.15, target: 'owner' }] },
   'clear-speed': { name: 'Clear Speed', cost: 1, role: 'Jungle', tags: ['early', 'objective'], art: 'boot', sky: 'moss',
     trigger: { on: 'first_capture' }, effects: [{ stat: 'ms', v: 0.15, ...T('team', 45) }, { stat: 'cap', v: 0.7, ...T('team', 45) }, { stat: 'dmg', v: 0.05, ...T('team', 45) }] },
   'rivals-claim': { name: "Rival's Claim", cost: 3, gamble: true, role: 'Jungle', tags: ['gamble'], art: 'bounty', sky: 'olive',
@@ -463,7 +463,7 @@ function effText(e) {
     case 'called_shot_mark': return `marks enemy Carry (+${Math.round(e.v * 100)}% dmg taken; killing them grants team +30% MS & 50% CD refund)`;
     case 'peel_save': return `shields Carry for ${Math.round(e.v * 100)}% max HP and stuns nearby enemies for 1 s`;
     case 'hold_fortress': return `gains ${Math.round(e.v * 100)}% max-HP shield, -25% dmg taken, and slows enemies`;
-    case 'qw_amp': return `${pct(e.v)} Q and W area and crowd-control duration`;
+    case 'skill_amp': return `${pct(e.v)} to every skill: damage, area, healing, shields and effect durations`;
     case 'ability_dmg': return `${pct(e.v)} ability damage`;
     case 'r_cd': return `Ultimate cooldown ${pct(e.v)}`;
     case 'r_stun': return `Ultimate stuns enemies it hits for ${e.v} s`;

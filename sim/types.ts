@@ -331,8 +331,8 @@ export interface UnitState {
     mirror_support?: number;
     /** Gamble v2 Selfless Pact: holder's R casts a 2nd time (100% power, 0.8 s later) at/for the lowest-HP ally. */
     ally_recast?: boolean;
-    /** Gamble v2 ability mods read by abilityFor: Q/W size + hard-CC ×(1+qw_amp), Q/W/R damage ×(1+ability_dmg), R CD ×(1+r_cd), R stun seconds. */
-    abil?: { qw_amp?: number; ability_dmg?: number; r_cd?: number; r_stun?: number };
+    /** Gamble v2 ability mods read by abilityFor: all-skill numbers ×(1+skill_amp), Q/W/R damage ×(1+ability_dmg), R CD ×(1+r_cd), R stun seconds. */
+    abil?: { skill_amp?: number; ability_dmg?: number; r_cd?: number; r_stun?: number };
     /** Gamble v2 Rival's Claim: Q holds one extra charge (recast lock instead of full CD). */
     q_charge?: boolean;
     /** Gamble v2 Rival's Claim: a takedown (kill or assist) resets W cooldown. */

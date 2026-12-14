@@ -10,11 +10,20 @@ const memo = new WeakMap<UnitState, Partial<Record<Skill, { base: AbilityDef; ke
 
 function modded(ab: AbilityDef, skill: Skill, m: NonNullable<NonNullable<UnitState["card"]>["abil"]>): AbilityDef {
   const out: AbilityDef = { ...ab };
-  if (skill !== "R" && m.qw_amp) {
-    const k = 1 + m.qw_amp;
+  if (m.skill_amp) {
+    // Overclock payoff: every number of every skill ×(1+skill_amp) — area, all CC/slow/buff durations, damage, heal, shield. Not CD.
+    const k = 1 + m.skill_amp;
+    const dur = <T extends { duration_s: number }>(o: T | undefined): T | undefined => (o ? { ...o, duration_s: o.duration_s * k } : o);
     if (out.radius != null) out.radius *= k;
     else if (out.shape.startsWith("circle_")) out.range *= k;
-    if (out.cc) out.cc = out.cc.map((c) => (c.kind === "slow" ? c : { ...c, duration_s: c.duration_s * k }));
+    if (out.cc) out.cc = out.cc.map((c) => ({ ...c, duration_s: c.duration_s * k }));
+    if (out.damage && out.damage !== "none") {
+      const d = out.damage;
+      out.damage = { ...d, base: d.base * k, ...(d.atk != null ? { atk: d.atk * k } : {}), ...(d.pow != null ? { pow: d.pow * k } : {}) };
+    }
+    for (const f of ["slow", "enemy_slow", "self_dr", "ally_dr", "as_buff", "ally_ms_buff"] as const) if (out[f]) (out as any)[f] = dur((out as any)[f]);
+    if (out.heal) out.heal = { ...out.heal, base: out.heal.base * k, pow: out.heal.pow * k };
+    if (out.shield) out.shield = { ...out.shield, base: out.shield.base * k, pow: out.shield.pow * k, duration_s: out.shield.duration_s * k, ...(out.shield.max_hp != null ? { max_hp: out.shield.max_hp * k } : {}) };
   }
   if (m.ability_dmg && out.damage && out.damage !== "none") {
     const k = 1 + m.ability_dmg;
@@ -37,7 +46,7 @@ export function abilityFor(u: UnitState, skill: Skill): AbilityDef {
   // Memoized per unit: called every tick; recomputed only when the kit object, mod values or the base values they read change.
   // The key also carries the base values the mods read: withKitPatch mutates ability objects in place and restores them.
   const d = base.damage === "none" ? undefined : base.damage;
-  const key = `${stolen ?? ""}|${m.qw_amp ?? 0}|${m.ability_dmg ?? 0}|${m.r_cd ?? 0}|${m.r_stun ?? 0}|${base.CD_s}|${base.radius}|${base.range}|${d?.base}|${d?.pow}|${base.school}|${base.cc?.map((c) => c.duration_s).join(",")}`;
+  const key = `${stolen ?? ""}|${m.skill_amp ?? 0}|${m.ability_dmg ?? 0}|${m.r_cd ?? 0}|${m.r_stun ?? 0}|${base.CD_s}|${base.radius}|${base.range}|${d?.base}|${d?.pow}|${base.school}|${base.cc?.map((c) => c.duration_s).join(",")}|${d?.atk}`;
   const slot = memo.get(u) ?? {};
   memo.set(u, slot);
   const hit = slot[skill];

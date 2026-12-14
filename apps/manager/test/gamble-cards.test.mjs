@@ -51,7 +51,7 @@ assert.ok(ATTR_CARDS.execution.includes('overload') && ATTR_CARDS.decision.inclu
 for (const id of ['overclock', 'overload']) assert.equal(cardSpec({ id, rarity: 'common', slot: 0, pid: 'x' }).upfront_until_fire, true);
 assert.equal(cardSpec({ id: 'tilt-proof', rarity: 'common', slot: 0, pid: 'x' }).upfront_until_fire, undefined);
 assert.equal(cardView({ id: 'tilt-proof', rarity: 'common' }).then, 'Holder respawn time −50% for the game, respawns with its Ultimate ready and 4 s of free skill casts');
-assert.equal(cardView({ id: 'overclock', rarity: 'common' }).then, 'Holder +50% Q and W area and crowd-control duration for the game');
+assert.equal(cardView({ id: 'overclock', rarity: 'common' }).then, 'Holder +50% to every skill: damage, area, healing, shields and effect durations for the game');
 assert.equal(CARDS.overload.art, 'crosshair'); assert.equal(CARDS.overload.sky, 'teal');
 
 // rules text

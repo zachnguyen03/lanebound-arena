@@ -144,7 +144,7 @@ export interface CardEffect {
     | "echo_ult"
     | "mirror_support"
     | "ally_recast"
-    | "qw_amp"
+    | "skill_amp"
     | "ability_dmg"
     | "r_cd"
     | "r_stun"
@@ -1188,7 +1188,7 @@ function apply(state: MatchState, rt: CardRuntime): void {
         const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
         m.taken_range = { r: a.r ?? 5, v: a.v };
       }
-    } else if (a.stat === "qw_amp" || a.stat === "ability_dmg" || a.stat === "r_cd" || a.stat === "r_stun") {
+    } else if (a.stat === "skill_amp" || a.stat === "ability_dmg" || a.stat === "r_cd" || a.stat === "r_stun") {
       for (const u of state.units) {
         if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
         const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
