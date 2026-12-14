@@ -8,17 +8,17 @@ describe("M1-13 Brannoch R petrify: stun + 25% damage-taken reduction on the pet
   const sc = (): Scenario => ({ T: 6, units: { [BR]: { champ: "brannoch", level: 7, x: 6, y: 8 }, [V]: { champ: "torun", level: 7, x: 7.5, y: 8 }, [H]: { champ: "huntress", level: 7, x: 6, y: 9 }, [M]: { champ: "maelis", level: 7, x: 6, y: 7 } },
     casts: [{ tick: 5, by: BR, key: "R", aim: [6, 8] }, { tick: 15, by: H, key: "Q", aim: [7.5, 8] }, { tick: 40, by: M, key: "Q", aim: [7.5, 8] }] });
   const RR = lazy(() => run(sc()));
-  it("stun 1.6 s (Lock) is applied", () => { const r = RR();
-    const a = r.status(V, ["stun", "petrify"]); expect(a.length).toBe(1); expect(a[0]!.applied_duration).toBeCloseTo(1.6, 6); expect(a[0]!.category).toBe("lock");
+  it("stun 3.2 s (Lock) is applied", () => { const r = RR();
+    const a = r.status(V, ["stun", "petrify"]); expect(a.length).toBe(1); expect(a[0]!.applied_duration).toBeCloseTo(3.2, 6); expect(a[0]!.category).toBe("lock");
   });
   it("a third party's Huntress Q during the petrify deals ×0.75 (raw 190 → 142.5 before resist; mitigated = 142.5×100/166 = 85.84)", () => { const r = RR();
     const h = r.skillHits(H, V)[0]!; const a = r.status(V, ["stun", "petrify"])[0]!;
-    expect(h.t).toBeGreaterThan(a.t); expect(h.t).toBeLessThan(a.t + 1.6);
+    expect(h.t).toBeGreaterThan(a.t); expect(h.t).toBeLessThan(a.t + 3.2);
     expect(Math.abs(h.mitigated - 190 * 0.75 * mit(66))).toBeLessThanOrEqual(0.02);
   });
   it("after the stun ends the reduction is gone (Maelis Q 273.4 raw → 170.9 vs 60 MRes)", () => { const r = RR();
     const h = r.skillHits(M, V)[0]!; const a = r.status(V, ["stun", "petrify"])[0]!;
-    expect(h.t).toBeGreaterThan(a.t + 1.6);
+    expect(h.t).toBeGreaterThan(a.t + 3.2);
     expect(Math.abs(h.mitigated - (160 + 1.35 * 84) * mit(60))).toBeLessThanOrEqual(0.02);
   });
   it("Brannoch R's OWN damage is NOT cut by its own petrify: damage resolves in phase 8, the new CC lands in phase 9 (spec L143-144; interpretation, see README open question OQ-2)", () => { const r = RR();

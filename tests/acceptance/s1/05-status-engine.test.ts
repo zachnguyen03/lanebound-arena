@@ -16,12 +16,12 @@ describe("M1-18 DR: three stuns in 5 s apply d, 0.70d, 0.49d (spec L466-475, L17
     expect(a[0]!.applied_duration).toBeCloseTo(2.0, 6); expect(a[1]!.applied_duration).toBeCloseTo(1.4, 6); expect(a[2]!.applied_duration).toBeCloseTo(0.98, 6);
     expect(a.every((e) => e.category === "lock")).toBe(true);
   });
-  it("real casts: Tolle Q (stun 0.9) → Torun R (stun 1.25) → Brannoch R (stun 1.6) within 5 s: 1.0, 0.70, 0.49 × raw", () => {
+  it("real casts: Tolle Q (stun 0.9) → Torun R (stun 1.25) → Brannoch R (stun 3.2) within 5 s: 1.0, 0.70, 0.49 × raw", () => {
     const mk = (id: UId, champ: string, x: number, y: number) => ({ champ, level: 7, x, y });
     const r = run({ T: 8, units: { [V]: mk(V, "huntress", 12, 8), "blue:jungle": mk("blue:jungle", "tolle", 10.4, 8), "blue:top": mk("blue:top", "torun", 9, 8), "blue:support": mk("blue:support", "brannoch", 11, 9.2) },
       casts: [{ tick: 5, by: "blue:jungle", key: "Q", target: V }, { tick: 15, by: "blue:top", key: "R", aim: [12, 8] }, { tick: 25, by: "blue:support", key: "R", aim: [12, 8] }] });
     const a = applies(r, ["stun", "petrify"]); expect(a.length).toBe(3);
-    const raws = [0.9, 1.25, 1.6], f = [1, 0.7, 0.49];
+    const raws = [0.9, 1.25, 3.2], f = [1, 0.7, 0.49];
     a.forEach((e, i) => { expect(e.raw_duration).toBeCloseTo(raws[i]!, 6); expect(e.applied_duration).toBeCloseTo(raws[i]! * f[i]!, 6); });
   });
   it("DR is per category: Lock, Bind, Handicap each start at factor 1 (L466)", () => {

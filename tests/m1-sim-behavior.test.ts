@@ -298,8 +298,9 @@ describe("M1-12 Saelo R time-stop (sim)", () => {
 });
 
 describe("M1-13 Brannoch R petrify (sim)", () => {
-  it("applies stun+petrify 1.6s and 25% damage taken reduction", () => {
-    expect(KITS.brannoch!.R.cc![0]!.duration_s).toBe(1.6);
+  // Brannoch R stun 1.6 -> 3.2 s via the 2026-12-14 Top CC buff (R CC x2).
+  it("applies stun+petrify 3.2s and 25% damage taken reduction", () => {
+    expect(KITS.brannoch!.R.cc![0]!.duration_s).toBe(3.2);
     expect(KITS.brannoch!.R.cc![0]!.petrify).toBe(true);
     const bran = "blue:top" as UnitId;
     const victim = "red:adc" as UnitId;
@@ -320,7 +321,7 @@ describe("M1-13 Brannoch R petrify (sim)", () => {
         (e.kind === "stun" || e.kind === "petrify"),
     );
     expect(pet).toBeDefined();
-    expect(pet!.applied_duration as number).toBeCloseTo(1.6, 5);
+    expect(pet!.applied_duration as number).toBeCloseTo(3.2, 5);
     expect(pet!.category).toBe("lock");
   });
 });

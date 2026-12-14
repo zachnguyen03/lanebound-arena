@@ -51,7 +51,7 @@ describe("M2-38 Wave-1 damage formulas L7", () => {
   it("Ivo / Mott / Pell / Hobb / Wenna kit numbers", () => {
     const ivo = statsAtLevel("ivo", 7);
     expect(kitBase("ivo", "R", ivo.atk, ivo.pow)).toBeCloseTo(188 + 0.7 * ivo.atk, 10);
-    expect(KITS.ivo!.R.cc![0]!.duration_s).toBe(0.9);
+    expect(KITS.ivo!.R.cc![0]!.duration_s).toBe(1.8);
     expect(KITS.ivo!.R.CD_s).toBe(55);
     expect(KITS.ivo!.R.range).toBe(6.0);
 
@@ -140,7 +140,7 @@ describe("M2-38 (a) Vashti Floodgate ends on Lock; Undertow heals skills", () =>
 });
 
 describe("M2-38 (b) Ivo Turncoat swap + R8-2 no windup cancel", () => {
-  it("swaps positions, roots 0.9 s, sanctuary target illegal, does not cancel windup", () => {
+  it("swaps positions, roots 1.8 s, sanctuary target illegal, does not cancel windup", () => {
     const ivo = "blue:top" as UnitId;
     const victim = "red:adc" as UnitId;
     const r = simulate(
@@ -168,7 +168,7 @@ describe("M2-38 (b) Ivo Turncoat swap + R8-2 no windup cancel", () => {
     expect(r.events.some((e) => e.type === "twofaces_start")).toBe(true);
     const root = r.events.find((e) => e.type === "status_apply" && e.kind === "root" && e.target_id === victim);
     expect(root).toBeDefined();
-    expect(root!.raw_duration as number).toBeCloseTo(0.9, 5);
+    expect(root!.raw_duration as number).toBeCloseTo(1.8, 5);
     // Victim's cast should not have been cancelled by the swap (R8-2).
     const cancel = r.events.find((e) => e.type === "cast_cancel" && e.unit_id === victim);
     expect(cancel).toBeUndefined();

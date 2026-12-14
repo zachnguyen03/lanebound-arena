@@ -75,12 +75,12 @@ describe("Wave-2 damage formulas + CC/CD at L7", () => {
     expect(KITS.ostra!.W.CD_s).toBe(15);
   });
 
-  it("Garrow kit numbers (Breach slow 3.0 s)", () => {
+  it("Garrow kit numbers (Breach slow 6.0 s)", () => {
     const s = statsAtLevel("garrow", 7);
     expect(kitBase("garrow", "Q", s.atk, s.pow)).toBeCloseTo(98 + 0.45 * s.atk, 10);
     expect(kitBase("garrow", "W", s.atk, s.pow)).toBeCloseTo(105 + 0.3 * s.atk, 10);
     expect(kitBase("garrow", "R", s.atk, s.pow)).toBeCloseTo(165 + 0.5 * s.atk, 10);
-    expect(KITS.garrow!.R.slow?.duration_s).toBe(3.0);
+    expect(KITS.garrow!.R.slow?.duration_s).toBe(6.0);
     expect(KITS.garrow!.R.slow?.pct).toBe(0.3);
     expect(KITS.garrow!.R.CD_s).toBe(60);
     expect(KITS.garrow!.Q.CD_s).toBe(7);
@@ -132,14 +132,14 @@ describe("Wave-2 damage formulas + CC/CD at L7", () => {
     expect(KITS.yarrow!.W.CD_s).toBe(13);
   });
 
-  it("Teodric kit numbers (Corrode disarm 2.4 s)", () => {
+  it("Teodric kit numbers (Corrode disarm 4.8 s)", () => {
     const s = statsAtLevel("teodric", 7);
     expect(kitBase("teodric", "Q", s.atk, s.pow)).toBeCloseTo(180 + 0.95 * s.atk, 10);
     expect(kitBase("teodric", "R", s.atk, s.pow)).toBeCloseTo(285 + 1.05 * s.atk, 10);
     expect(KITS.teodric!.R.cc![0]!.kind).toBe("disarm");
-    expect(KITS.teodric!.R.cc![0]!.duration_s).toBe(2.4);
+    expect(KITS.teodric!.R.cc![0]!.duration_s).toBe(4.8);
     expect(KITS.teodric!.Q.cc![0]!.kind).toBe("disarm");
-    expect(KITS.teodric!.Q.cc![0]!.duration_s).toBe(1.0);
+    expect(KITS.teodric!.Q.cc![0]!.duration_s).toBe(1.5);
     expect(KITS.teodric!.R.CD_s).toBe(55);
     expect(KITS.teodric!.W.slow_strip_only).toBe(true);
   });
@@ -552,7 +552,7 @@ describe("Quill R hit times", () => {
 });
 
 describe("Ult CC durations in sim (v1.3)", () => {
-  it("Garrow R slow 3.0 s", () => {
+  it("Garrow R slow 6.0 s", () => {
     const g = "blue:top" as UnitId;
     const foe = "red:adc" as UnitId;
     const r = simulate(
@@ -566,10 +566,10 @@ describe("Ult CC durations in sim (v1.3)", () => {
       }),
     );
     const slow = r.events.find((e) => e.type === "status_apply" && e.kind === "slow" && e.target_id === foe);
-    expect(slow?.raw_duration).toBeCloseTo(3.0, 5);
+    expect(slow?.raw_duration).toBeCloseTo(6.0, 5);
   });
 
-  it("Teodric R disarm 2.4 s", () => {
+  it("Teodric R disarm 4.8 s", () => {
     const teo = "blue:top" as UnitId;
     const foe = "red:adc" as UnitId;
     const r = simulate(
@@ -583,7 +583,7 @@ describe("Ult CC durations in sim (v1.3)", () => {
       }),
     );
     const disarm = r.events.find((e) => e.type === "status_apply" && e.kind === "disarm");
-    expect(disarm?.raw_duration).toBeCloseTo(2.4, 5);
+    expect(disarm?.raw_duration).toBeCloseTo(4.8, 5);
   });
 
   it("Tavi R cage 2.4 s", () => {

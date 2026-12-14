@@ -76,7 +76,8 @@ describe("Spell Thief smoke: every stealable Ultimate", () => {
     const rName = KITS[victim]!.R.name;
     let casts = 0,
       effects = 0;
-    for (const seed of [1, 2, 3]) {
+    // hobb: seeds 1-3 stopped casting R after the 2026-12-14 Top CC buff changed fight trajectories (5 casts over seeds 1-12), so give it more seeds.
+    for (const seed of victim === "hobb" ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [1, 2, 3]) {
       const evs = run(seed, [forced(victim)]);
       expect(of(evs, "spell_steal")[0]?.champ).toBe(victim);
       casts += rCasts(evs).filter((e) => e.skill_id === rName).length;

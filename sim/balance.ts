@@ -17,14 +17,14 @@ export type KitPatch = Record<string, { l1?: Partial<L1Stats> } & Partial<Record
  */
 export const SANDBOX_KIT_PATCH: KitPatch = {
   brannoch: {
-    Q: { pierce: "first", damage: { base: 105, atk: 0.65 }, slow: { pct: 0.35, duration_s: 1.0, school: "physical" } },
-    W: { cc: [{ kind: "knockup", category: "Lock", duration_s: 0.5, school: "physical" }] },
-    R: { cc: [{ kind: "stun", category: "Lock", duration_s: 1.3, school: "magic", petrify: true }] },
+    Q: { pierce: "first", damage: { base: 105, atk: 0.65 }, slow: { pct: 0.35, duration_s: 1.5, school: "physical" } },
+    W: { cc: [{ kind: "knockup", category: "Lock", duration_s: 0.75, school: "physical" }] },
+    R: { cc: [{ kind: "stun", category: "Lock", duration_s: 2.6, school: "magic", petrify: true }] },
   },
   rhedan: {
     l1: { hp: 1200 },
     Q: { damage: { base: 105, atk: 0.75 } },
-    W: { cc: [{ kind: "root", category: "Bind", duration_s: 0.9, school: "physical" }] },
+    W: { cc: [{ kind: "root", category: "Bind", duration_s: 1.35, school: "physical" }] },
   },
   calder: {
     Q: { range: 5.8, damage: { base: 105, pow: 0.95 }, CD_s: 8 },
