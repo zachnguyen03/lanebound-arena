@@ -16,8 +16,10 @@ const arena = (seed: number): MatchConfig => ({
   kit_patch: SANDBOX_KIT_PATCH,
 });
 
-// Re-recorded 2026-12-14: Top CC buff + Retreat→HoldZone dwell fix (§9.2) legitimately changed the seed-7 trajectory.
-const BASELINE_DIGEST_SEED7 = "9c903095f3faeab60ab102870fdc8e9f8b4d2d5a13cb0700afd08d5e6be0673b";
+// Re-recorded 2026-12-14 (champion-setups): Cairn Toss / Updraft / Seawall pull-in / wall pin legitimately changed the seed-7 trajectory.
+// Re-recorded: wall-pin AI aim + Reed Curtain 6.0 tiles / 5.0 s (exp/champion-setups).
+// Re-recorded: champion-setups batch 2 (Lock-Tide carry, Turncoat ally swap, Smoke Drink, Trophies, Prism Charge, new AI rules).
+const BASELINE_DIGEST_SEED7 = "8428d1ecd99b589266b6d10738b36ae7eb7e6a7d1c9ff1da6ab4871af94ab970";
 
 const unitOf = (champ: string) => ({ champ, card: undefined }) as unknown as UnitState;
 

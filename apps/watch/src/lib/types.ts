@@ -391,6 +391,8 @@ export interface MatchViewState {
   timeFreezeUntil?: number;
   sanctuary?: { team: Team; until: number } | null;
   lightningBolts?: Array<{ id: string; x: number; y: number; startedAt: number; endsAt: number }>;
+  /** Smoke Drink clouds (sim `smoke_start`). */
+  smokeClouds?: Array<{ id: string; team: Team; x: number; y: number; r: number; until: number }>;
   shredZones?: Array<{ id: string; team: Team; x: number; y: number; r: number; shred: number; until: number }>;
   /** Gamble v2: timed link lines (Rival's Claim tether on fail, Selfless Pact beam to the mirrored ally). */
   cardLinks?: Array<{ id: string; kind: "claim" | "pact"; fromId: UnitId; toId?: UnitId; toX?: number; toY?: number; startedAt: number; endsAt: number }>;

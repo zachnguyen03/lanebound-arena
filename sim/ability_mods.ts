@@ -36,7 +36,28 @@ function modded(ab: AbilityDef, skill: Skill, m: NonNullable<NonNullable<UnitSta
   return out;
 }
 
+/** Dash / leap skills (Tailwind's boost applies to these). */
+export function isLeapSkill(ab: AbilityDef): boolean {
+  return ab.shape === "streak" || ab.shape === "self_dash" || ab.dash_to_point === true;
+}
+
+const boostMemo = new WeakMap<AbilityDef, { k: number; range: number; dash?: number; out: AbilityDef }>();
+function boosted(ab: AbilityDef, k: number): AbilityDef {
+  const hit = boostMemo.get(ab);
+  if (hit && hit.k === k && hit.range === ab.range && hit.dash === ab.dash_tiles) return hit.out;
+  const out: AbilityDef = { ...ab, range: ab.range * k, ...(ab.dash_tiles !== undefined ? { dash_tiles: ab.dash_tiles * k } : {}) };
+  boostMemo.set(ab, { k, range: ab.range, dash: ab.dash_tiles, out });
+  return out;
+}
+
+/** Effective ability incl. card mods and an active leap boost (Tailwind: dash / range x dist_mult). */
 export function abilityFor(u: UnitState, skill: Skill): AbilityDef {
+  const ab = abilityForBase(u, skill);
+  const b = u.leap_boost;
+  return b && isLeapSkill(ab) ? boosted(ab, b.dist_mult) : ab;
+}
+
+function abilityForBase(u: UnitState, skill: Skill): AbilityDef {
   const kit = KITS[u.champ];
   if (!kit) throw new Error(`no kit for ${u.champ}`);
   const stolen = skill === "R" ? u.stolen_r?.champ : undefined;

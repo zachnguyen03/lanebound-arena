@@ -15,6 +15,7 @@ import type { RngBank } from "../rng.js";
 import { isBanished } from "../status.js";
 import type { MatchConfig, MatchState, Team, UnitId } from "../types.js";
 import { retreatImmobile } from "../retreat_combat.js";
+import { smokeBlocks } from "../wave2.js";
 import { hystS, mistakeBand, regroupS } from "./attributes.js";
 import { brainDecide, type ChaseState } from "./brain.js";
 import {
@@ -426,6 +427,11 @@ export function tickAi(
 
     ai.intent_target[u.id] = targetId;
     u.ai_target_id = targetId;
+    // Smoke Drink: the old target went into a cloud this unit stands outside of.
+    if (prevTarget && prevTarget !== targetId) {
+      const pt = state.units.find((x) => x.id === prevTarget);
+      if (pt && pt.alive && smokeBlocks(state, u, pt)) emit("smoke_retarget", { unit_id: u.id, from_id: prevTarget, to_id: targetId });
+    }
     // R #4 supersedes L1044 "Teamwork 50+ always-follow". Block freestyle autos
     // only when the call's focus is dead/cleared and the brain named no target.
     u.ai_no_freelance =

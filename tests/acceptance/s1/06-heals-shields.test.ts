@@ -15,9 +15,9 @@ describe("M1-16 shield cap: total shield ≤ 25% of current max HP; new shields 
     expect(Math.abs(s[1]!.capped_to - 225)).toBeLessThanOrEqual(0.02);
     expect(s[0]!.capped_to).toBeLessThanOrEqual(225 + 1e-6);
   });
-  it("the pool really is 225: a Maelis R (492.8 raw → 397.4 mitigated vs Huntress L1 MRes 24) absorbs exactly 225", () => {
+  it("the pool really is 225: a Maelis R (565.1 raw → 455.7 mitigated vs Huntress L1 MRes 24; batch 2: R scales with ATK 76) absorbs exactly 225", () => {
     const r = run(mk()); const h = r.skillHits("red:mid", "blue:adc")[0]!;
-    const raw = 350 + 1.7 * 84; const mitigated = raw * mit(statAt("huntress", 1).mres);
+    const raw = 350 + 2.83 * 76; const mitigated = raw * mit(statAt("huntress", 1).mres);
     expect(Math.abs(h.mitigated - mitigated)).toBeLessThanOrEqual(0.02);
     expect(Math.abs(h.shield_absorbed - 225)).toBeLessThanOrEqual(0.02);
     expect(floorsTo(h.hp_after, 900 - (mitigated - 225)), `hp_after ${h.hp_after} = floor(900 - (${mitigated} - 225)) (spec L124)`).toBe(true);

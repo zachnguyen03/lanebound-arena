@@ -14,6 +14,26 @@ export function kitPassive(champ: string) {
   return KITS[champ]?.passive;
 }
 
+/** Trophies: ATK multiplier from takedown stacks (1 for champions without the passive). */
+export function trophyMult(u: UnitState): number {
+  const k = kitPassive(u.champ)?.trophy_atk;
+  return k ? 1 + k * (u.trophies ?? 0) : 1;
+}
+
+/** Trophies: +1 stack (capped); ATK is updated in place by the ratio so card / level multipliers stay intact. */
+export function grantTrophy(
+  u: UnitState,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): boolean {
+  const p = kitPassive(u.champ);
+  if (!p?.trophy_atk || !p.trophy_max || (u.trophies ?? 0) >= p.trophy_max) return false;
+  const before = trophyMult(u);
+  u.trophies = (u.trophies ?? 0) + 1;
+  u.stats.atk *= trophyMult(u) / before;
+  emit("trophy", { unit_id: u.id, stacks: u.trophies });
+  return true;
+}
+
 /** Long Sight kit amp for a packet from `source` into `target`. */
 export function longSightAmp(source: UnitState, target: UnitState, now: number): number {
   const p = kitPassive(source.champ);

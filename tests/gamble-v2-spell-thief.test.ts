@@ -65,7 +65,9 @@ const rEffects = (evs: SimEvent[], rName: string) => {
   return evs.filter(
     (e) =>
       e.source_id === HOLDER &&
-      ((["hit", "heal", "channel_volley"].includes(e.type) && e.skill_id === rName) ||
+      // batch 2: an ally Turncoat is a swap + damage reduction with no hit / status, so a swap counts as an effect.
+      (e.type === "swap" ||
+        (["hit", "heal", "channel_volley"].includes(e.type) && e.skill_id === rName) ||
         (["status_apply", "shield_apply"].includes(e.type) && near(e.t))),
   );
 };
@@ -77,7 +79,8 @@ describe("Spell Thief smoke: every stealable Ultimate", () => {
     let casts = 0,
       effects = 0;
     // hobb: seeds 1-3 stopped casting R after the 2026-12-14 Top CC buff changed fight trajectories (5 casts over seeds 1-12), so give it more seeds.
-    for (const seed of victim === "hobb" ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [1, 2, 3]) {
+    // kerrig, ivo: same after champion-setups batch 2 shifted fight trajectories (ally-aware Calder / Ivo / Torun AI).
+    for (const seed of ["hobb", "kerrig", "ivo"].includes(victim) ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [1, 2, 3]) {
       const evs = run(seed, [forced(victim)]);
       expect(of(evs, "spell_steal")[0]?.champ).toBe(victim);
       casts += rCasts(evs).filter((e) => e.skill_id === rName).length;

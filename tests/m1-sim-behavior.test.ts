@@ -73,10 +73,11 @@ describe("M1-07 Huntress R mark consume (sim)", () => {
 
     // Absolute L7 unmarked raw from kits
     const s = statsAtLevel("huntress", 7);
+    const asK = Math.min(2, s.as / 0.84); // batch 2: Horizon Volley scales with AS (x current / L1 base, cap 2)
     const base = kitBase("huntress", "R", s.atk, s.pow);
     expect(base).toBeCloseTo(230 + 1.05 * 100, 10);
-    expect(hitUn.raw as number).toBeCloseTo(base, 6);
-    expect(hitMarked.raw as number).toBeCloseTo(base * 1.35, 6);
+    expect(hitUn.raw as number).toBeCloseTo(base * asK, 6);
+    expect(hitMarked.raw as number).toBeCloseTo(base * asK * 1.35, 6);
     void cfg;
   });
 });
@@ -85,7 +86,7 @@ describe("M1-08 finishers absolute (helper + kits)", () => {
   it("Maelis R absolute L7 values within 0.02", () => {
     const s = statsAtLevel("maelis", 7);
     const base = kitBase("maelis", "R", s.atk, s.pow);
-    expect(base).toBeCloseTo(350 + 1.7 * s.pow, 10);
+    expect(base).toBeCloseTo(350 + 2.83 * s.atk, 10); // batch 2: Duskburst scales with ATK
     const miss = 0.4;
     const raw = base * (1 + 0.2 * miss);
     const mitigated = raw * mit(34);

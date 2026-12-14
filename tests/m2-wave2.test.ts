@@ -178,7 +178,7 @@ describe("Wave-2 damage formulas + CC/CD at L7", () => {
     expect(KITS.fenwick!.W.reed_ring_snap?.delay_s).toBe(0.6);
     expect(KITS.fenwick!.W.CD_s).toBe(14);
     expect(KITS.fenwick!.R.CD_s).toBe(60);
-    expect(KITS.fenwick!.R.wall_segment?.duration_s).toBe(3.0);
+    expect(KITS.fenwick!.R.wall_segment?.duration_s).toBe(5.0);
   });
 });
 

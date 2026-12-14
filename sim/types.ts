@@ -517,6 +517,25 @@ export interface UnitState {
   breach_travel_until?: number;
   /** Wave 2: Quill phased untargetable window. */
   phased_until?: number;
+  /** Cairn Toss: airborne flight (position is interpolated each tick; phased_until blocks acting/displacement). */
+  thrown?: {
+    source_id: UnitId;
+    skill_id: string;
+    from_x: number;
+    from_y: number;
+    to_x: number;
+    to_y: number;
+    t0: number;
+    t1: number;
+    /** Lock-Tide ride: no landing hit. */
+    carry?: boolean;
+  };
+  /** Trophies: champion takedowns counted (permanent ATK stacks, kept through death). */
+  trophies?: number;
+  /** Skill (or "auto") behind the most recent HP loss; Duskburst reads it for its kill refund. */
+  last_hit_skill?: string;
+  /** Tailwind: next dash/leap travels further and knocks up on landing; cleared on use or expiry. */
+  leap_boost?: { source_id: UnitId; until: number; dist_mult: number; knockup_r: number; knockup_s: number };
   /** Wave 2: Corvan Links amp window on this victim. */
   links_from?: UnitId;
   links_until?: number;
@@ -556,6 +575,10 @@ export interface Displacement {
   return_dx?: number;
   return_dy?: number;
   return_delay_ticks?: number;
+  /** Leap boost carried by a delayed self-dash: knock up on landing, CC credited to this unit. */
+  boost_source_id?: UnitId;
+  boost_knockup_r?: number;
+  boost_knockup_s?: number;
 }
 
 export interface PendingDamage {

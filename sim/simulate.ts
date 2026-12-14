@@ -1,5 +1,6 @@
 import { abilityFor } from "./ability_mods.js";
 import { constantsHash, digestEvents } from "./canonical.js";
+import { grantTrophy, trophyMult } from "./passives.js";
 import { withKitPatch } from "./balance.js";
 import {
   cancelAutoWindup,
@@ -30,6 +31,8 @@ import {
   tickChannels,
   tickDecoys,
   tickPulseAuras,
+  tickThrows,
+  landLeapBoost,
   type PendingSkillLand,
 } from "./cast.js";
 import { fireConeVolley, isDecoyUnit, pushDrBuff } from "./wave1.js";
@@ -53,6 +56,7 @@ import {
   ensureWave2State,
   hasShieldOrWard,
   startHarvestMoon,
+  withWallPin,
   pruneWave2Fields,
   tickCageLeashes,
   tickGroundFieldPulses,
@@ -182,6 +186,7 @@ function applyChampStats(u: UnitState, level: number): void {
   u.stats = { ...s };
   u.max_hp = s.hp;
   reapplyCardStats(u);
+  u.stats.atk *= trophyMult(u);
   if (u.hp > u.max_hp) u.hp = u.max_hp;
 }
 
@@ -637,7 +642,9 @@ function landReedSnaps(
       });
       const n = normalize(v.x - cx, v.y - cy);
       if (n.len > 1e-12) {
-        applyDisplacementGuarded(v, n.x * snap.knockback, n.y * snap.knockback, c, state.t);
+        withWallPin(state, v, source.id, c, emit, () =>
+          applyDisplacementGuarded(v, n.x * snap.knockback, n.y * snap.knockback, c, state.t),
+        );
       }
       state.pending_status.push({
         seq: state.event_seq,
@@ -834,6 +841,10 @@ function simulateInner(config: MatchConfig): SimulateResult {
     scoredThisTick = false;
     snapshotLevels(state.units, arena);
     for (const u of state.units) {
+      // Tailwind leap boost lapses after its window.
+      if (u.leap_boost && state.t >= u.leap_boost.until - 1e-9) u.leap_boost = undefined;
+    }
+    for (const u of state.units) {
       u.flank_buff_until = arena.buff_until[u.id] ?? 0;
     }
     // Phase label — tied at MATCH_T enters sudden_death on that tick (§5.8 L313).
@@ -971,6 +982,9 @@ function simulateInner(config: MatchConfig): SimulateResult {
           skill_id: d.skill_id,
           reason: "dash",
         });
+      }
+      if (d.boost_source_id !== undefined) {
+        landLeapBoost(state, u, d.boost_source_id, d.boost_knockup_r ?? 1.5, d.boost_knockup_s ?? 0.5, c, emit);
       }
       if (
         d.return_delay_ticks !== undefined &&
@@ -1197,6 +1211,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
     });
     tickSaltTether(state, state.t, emit);
     landBallisticMissiles(state, c, emit);
+    tickThrows(state, c, emit);
     landReedSnaps(state, c, emit);
     landPhasedHits(state, c, emit);
     tickPairLeashes(state, c, state.t);
@@ -1369,6 +1384,15 @@ function simulateInner(config: MatchConfig): SimulateResult {
             const bi = state.units.find((x) => x.id === b)?.index ?? 0;
             return ai - bi;
           });
+
+          // Trophies: the last-hitter takes a stack (kills only, no assists; kept through death).
+          grantTrophy(killer, emit);
+          // Duskburst: a kill with the skill refunds part of its cooldown.
+          const rAb = abilityFor(killer, "R");
+          if (rAb.kill_refund && u.last_hit_skill === rAb.name) {
+            killer.cd_r = Math.max(0, killer.cd_r - rAb.kill_refund * rAb.CD_s);
+            emit("kill_refund", { unit_id: killer.id, skill_id: rAb.name, cd_r: killer.cd_r });
+          }
 
           const bm = (l: number) => (state.milestones ? bountyMult(u.level - l, state.milestones.k) : 1);
           grantXp(killer, c.KILL_XP * bm(killer.level), "kill", emit);

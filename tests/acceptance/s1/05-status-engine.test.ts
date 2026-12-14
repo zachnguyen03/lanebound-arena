@@ -18,7 +18,7 @@ describe("M1-18 DR: three stuns in 5 s apply d, 0.70d, 0.49d (spec L466-475, L17
   });
   it("real casts: Tolle Q (stun 0.9) → Torun R (stun 1.25) → Brannoch R (stun 3.2) within 5 s: 1.0, 0.70, 0.49 × raw", () => {
     const mk = (id: UId, champ: string, x: number, y: number) => ({ champ, level: 7, x, y });
-    const r = run({ T: 8, units: { [V]: mk(V, "huntress", 12, 8), "blue:jungle": mk("blue:jungle", "tolle", 10.4, 8), "blue:top": mk("blue:top", "torun", 9, 8), "blue:support": mk("blue:support", "brannoch", 11, 9.2) },
+    const r = run({ T: 8, units: { [V]: mk(V, "huntress", 12, 8), "blue:jungle": mk("blue:jungle", "tolle", 10.4, 8), "blue:top": mk("blue:top", "torun", 9, 8), "blue:support": mk("blue:support", "brannoch", 11, 10.4) },
       casts: [{ tick: 5, by: "blue:jungle", key: "Q", target: V }, { tick: 15, by: "blue:top", key: "R", aim: [12, 8] }, { tick: 25, by: "blue:support", key: "R", aim: [12, 8] }] });
     const a = applies(r, ["stun", "petrify"]); expect(a.length).toBe(3);
     const raws = [0.9, 1.25, 3.2], f = [1, 0.7, 0.49];

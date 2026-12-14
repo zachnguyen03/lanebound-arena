@@ -6,10 +6,12 @@
  * A test `table` override keeps the old Q→W→R stub evaluator so plumbing
  * fixtures stay stable. Production calls omit `table` and use CAST_POLICIES.
  */
-import { abilityFor } from "../ability_mods.js";
+import { abilityFor, isLeapSkill } from "../ability_mods.js";
 import { CHAMPIONS } from "../../data/champions/defs.js";
 import { KITS, type AbilityDef } from "../../data/champions/kits.js";
 import { canCastSkill } from "../cast.js";
+import { rMinLevel } from "../teamfight.js";
+import { castReach, garrowBallastActive, isPhased, smokeBlocks } from "../wave2.js";
 import type { Constants } from "../constants.js";
 import { abilityBaseRaw } from "../formula.js";
 import {
@@ -18,6 +20,7 @@ import {
   lineHitsUnit,
   lineLengthUntilPillar,
 } from "../geometry.js";
+import { distPointToSegment } from "../geometry.js";
 import { clipMove, inOwnSanctuary } from "../map.js";
 import { hasMark } from "../marks.js";
 import { dist as distPts, normalize } from "../math.js";
@@ -791,6 +794,37 @@ function landDelay(u: UnitState, skill: SkillKey): number {
   return ab.cast_s + (ab.land_delay_s ?? 0);
 }
 
+/**
+ * Skills with a land delay (Isra Q/R, Tolle R) are only worth throwing where the delay will not
+ * let the target walk out: disabled/bound for at least the delay, held in place (stationary / slowed),
+ * or a point where 2+ enemies are bunched. Isra R and Tolle R already gate on a bunched, held set;
+ * this extends the same rule to single-target land-delay skills.
+ */
+function landWindowOk(ctx: Ctx, skill: SkillKey, who: UnitState): boolean {
+  const ab = abil(ctx.u, skill);
+  if (!ab?.land_delay_s) return true;
+  const delay = landDelay(ctx.u, skill);
+  if (remTicks(disableRemaining(who)) >= Math.round(delay * 10)) return true;
+  if (Math.hypot(who.vx, who.vy) < 0.05 || strongestSlow(who.status) >= 0.3 - 1e-9) return true;
+  const p = predict(who, delay);
+  const r = ab.radius ?? 0;
+  return ctx.perceived.filter((e) => circleHitsUnit(p.x, p.y, r, predict(e, delay), ctx.c.BODY_RADIUS)).length >= 2;
+}
+
+/** Ally has a dash/leap skill off cooldown (a Tailwind boost carries into it). */
+function leapReady(ctx: Ctx, a: UnitState): boolean {
+  if (!KITS[a.champ]) return false;
+  for (const sk of ["Q", "W", "R"] as const) {
+    const ab = abilityFor(a, sk);
+    if (!isLeapSkill(ab)) continue;
+    const cd = sk === "Q" ? a.cd_q : sk === "W" ? a.cd_w : a.cd_r;
+    if (cd > 1e-9) continue;
+    if (sk === "R" && a.level < rMinLevel(ctx.state)) continue;
+    return true;
+  }
+  return false;
+}
+
 function holdRBlocks(ctx: Ctx, target: UnitState): boolean {
   if (ctx.comboStyle !== "hold_R") return false;
   const focus = ctx.F && ctx.F.team !== ctx.u.team ? ctx.F : target;
@@ -1414,6 +1448,7 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
     }
     if (tier === "P4" && T && inRange(ctx.u, T, ab.range) && !bad(T)) {
       if (p4BlockedByComboFollow(ctx, "Q", T)) return null;
+      if (!landWindowOk(ctx, "Q", T)) return null;
       return prop("Q", "P4", T.id, predict(T, delay));
     }
   }
@@ -2046,20 +2081,22 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
   }
 
   if (champ === "brannoch" && skill === "W") {
+    // Cairn Toss reach grows to 6 while an ally can be thrown (the sim picks the same ally).
+    const reach = castReach(ctx.state, ctx.u, ab, ctx.c);
     if (tier === "P1a") {
-      const e = interruptOf(ctx, "W", 3.5);
+      const e = interruptOf(ctx, "W", reach);
       if (e) return prop("W", "P1a", e.id);
     }
-    if (tier === "P1b" && pair && inRange(ctx.u, pair.diver, 3.5) && ccOk(ctx, pair.diver, "W", tier)) {
+    if (tier === "P1b" && pair && inRange(ctx.u, pair.diver, reach) && ccOk(ctx, pair.diver, "W", tier)) {
       return prop("W", "P1b", pair.diver.id);
     }
     if (tier === "P2c") {
-      const x = ctx.perceived.find((e) => inRange(ctx.u, e, 3.5) && inChainWindow(ctx, e, "W") && ccOk(ctx, e, "W", tier));
+      const x = ctx.perceived.find((e) => inRange(ctx.u, e, reach) && inChainWindow(ctx, e, "W") && ccOk(ctx, e, "W", tier));
       if (x) return prop("W", "P2c", x.id);
     }
     if (tier === "P3" && engageOk(ctx, true)) {
       const pool = ctx.perceived.filter(
-        (e) => inRange(ctx.u, e, 3.5) && openerClean(ctx, e) && ccOk(ctx, e, "W", tier) && (e.id === ctx.F?.id || isBackliner(e)),
+        (e) => inRange(ctx.u, e, reach) && openerClean(ctx, e) && ccOk(ctx, e, "W", tier) && (e.id === ctx.F?.id || isBackliner(e)),
       );
       pool.sort((a, b) => {
         const aF = ctx.F && a.id === ctx.F.id ? 0 : 1;
@@ -2741,7 +2778,10 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
         if (ally) return prop("W", "P1c", ally.id);
       }
       if (tier === "P3" && engageOk(ctx, true)) {
-        const dive = ctx.allies.find((a) => a.id !== ctx.u.id && inRange(ctx.u, a, 6.5) && !isCarry(a));
+        // Prefer an engaging ally with a dash/leap off cooldown (Tailwind's boost rides the next one).
+        const inReach = ctx.allies.filter((a) => a.id !== ctx.u.id && inRange(ctx.u, a, 6.5));
+        const leaper = inReach.find((a) => a.intent === "Engage" && leapReady(ctx, a));
+        const dive = leaper ?? inReach.find((a) => !isCarry(a));
         if (dive) return prop("W", "P3", dive.id);
       }
     }
@@ -2889,7 +2929,7 @@ function buildCtx(state: MatchState, u: UnitState, opts: CastPolicyOpts): Ctx {
   const seenAt = opts.seenAt;
   const ignore = opts.ignorePerception === true;
   const perceived = state.units.filter(
-    (e) => legalEnemy(u, e, opts.c) && perceivedBy(u, e, state.t, seenAt, ignore),
+    (e) => legalEnemy(u, e, opts.c) && !smokeBlocks(state, u, e) && perceivedBy(u, e, state.t, seenAt, ignore),
   );
   const allies = state.units.filter((a) => a.alive && a.team === u.team && !isBanished(a.status));
   const fightIds = opts.fightIds ?? [];
@@ -2954,17 +2994,157 @@ function buildCtx(state: MatchState, u: UnitState, opts: CastPolicyOpts): Ctx {
   };
 }
 
+/**
+ * Generic wall-pin aim: with an allied wall (state.reed_curtains, own team) active, a ready displacing
+ * skill (knockback away from the caster, or pull toward it) is aimed at an enemy whose displacement path
+ * ends inside the wall band, so the displacement pins it. Nearest such enemy wins (ties: unit index).
+ * ponytail: knock_aside / push-out are not aimed (direction depends on the dash path / ring centre).
+ */
+function wallPinProposal(ctx: Ctx): CastProposal | null {
+  const { u, state, c } = ctx;
+  const walls = (state.reed_curtains ?? []).filter((w) => w.team === u.team && state.t < w.end_t - 1e-12);
+  if (walls.length === 0) return null;
+  for (const skill of ["Q", "W", "R"] as const) {
+    if (!CAST_POLICIES[u.champ]?.some((r) => r.skill === skill)) continue;
+    const ab = abil(u, skill);
+      if (!ab || !(ab.knockback || ab.pull) || !can(ctx, skill)) continue;
+    let best: UnitState | null = null;
+    let bestD = Infinity;
+    for (const e of ctx.perceived) {
+      if (inOwnSanctuary(e.team, e.x, e.y, c)) continue;
+      const dd = d(u, e);
+      if (dd > ab.range + 1e-9 || dd < 1e-9) continue;
+      if (best && (dd > bestD + 1e-9 || (dd >= bestD - 1e-9 && e.index > best.index))) continue;
+      const n = normalize(e.x - u.x, e.y - u.y);
+      const k = ab.knockback ? ab.knockback : -Math.min(ab.pull ?? 0, dd);
+      const ex = e.x + n.x * k;
+      const ey = e.y + n.y * k;
+      const pins = walls.some((w) => {
+        const band = w.thickness / 2 + c.BODY_RADIUS;
+        if (distPointToSegment(e.x, e.y, w.x0, w.y0, w.x1, w.y1) <= band) return false;
+        for (let i = 1; i <= 16; i++) {
+          const f = i / 16;
+          if (distPointToSegment(e.x + (ex - e.x) * f, e.y + (ey - e.y) * f, w.x0, w.y0, w.x1, w.y1) <= band) return true;
+        }
+        return false;
+      });
+          if (!pins) continue;
+      if ((ab.shape === "line" || ab.shape === "streak") && !lineHits(ctx, e, skill).some((h) => h.id === e.id)) continue;
+      if ((ab.pull || ab.shape === "streak") && firstOnLine(ctx, e, skill)?.id !== e.id) continue;
+      best = e;
+      bestD = dd;
+    }
+    if (best) return prop(skill, "P4", best.id, { x: best.x, y: best.y });
+  }
+  return null;
+}
+
+/** Perceived enemies currently aimed at `who` (own target pick or the team's intent map). */
+function focusersOf(ctx: Ctx, who: UnitState): UnitState[] {
+  return ctx.perceived.filter((e) => e.ai_target_id === who.id || ctx.intentTarget[e.id] === who.id);
+}
+
+function nearestEnemyDist(ctx: Ctx, who: { x: number; y: number }): number {
+  let best = Infinity;
+  for (const e of ctx.perceived) best = Math.min(best, d(who, e));
+  return best;
+}
+
+/**
+ * Generic support rules for skills that can help an ally (data-driven, no champion pairs):
+ * - rescue (`swap` skill): an ally under 35 % HP, focused, standing closer to the enemy than the caster is swapped back
+ *   (caster must be at 50 %+ HP). Otherwise the skill keeps its enemy use.
+ * - smoke (`smoke` skill): cast when an ally inside the cloud radius is being focused from outside it, or when the team engages
+ *   with 2+ allies inside the radius and an enemy near.
+ */
+function supportProposal(ctx: Ctx): CastProposal | null {
+  const { u } = ctx;
+  for (const skill of ["Q", "W", "R"] as const) {
+    if (!CAST_POLICIES[u.champ]?.some((r) => r.skill === skill) && !(skill === "R" && u.stolen_r)) continue;
+    const ab = abil(u, skill);
+    if (!ab || !(ab.swap || ab.smoke) || !can(ctx, skill)) continue;
+    if (ab.swap && u.hp / u.max_hp >= 0.5 - 1e-9) {
+      const myDist = nearestEnemyDist(ctx, u);
+      let pick: UnitState | null = null;
+      for (const a of ctx.allies) {
+        if (a.id === u.id || a.is_decoy || a.hp / a.max_hp >= 0.35 - 1e-9) continue;
+        if (!inRange(u, a, castReach(ctx.state, u, ab, ctx.c)) || inOwnSanctuary(a.team, a.x, a.y, ctx.c)) continue;
+        if (a.thrown || isPhased(a, ctx.state.t) || garrowBallastActive(a, ctx.state.t)) continue;
+        if (focusersOf(ctx, a).length === 0 || !(nearestEnemyDist(ctx, a) < myDist - 1e-9)) continue;
+        if (!pick || a.hp / a.max_hp < pick.hp / pick.max_hp - 1e-9) pick = a;
+      }
+      if (pick) return prop(skill, "P1b", pick.id, { x: pick.x, y: pick.y });
+    }
+    if (ab.smoke) {
+      const r = ab.smoke.radius;
+      const inCloud = ctx.allies.filter((a) => d(a, u) <= r + 1e-9);
+      const focused = inCloud.some((a) => focusersOf(ctx, a).some((e) => d(e, u) > r + 1e-9 && d(e, a) <= e.stats.range + 2));
+      const engage = ctx.commit === "engage" && inCloud.length >= 2 && ctx.perceived.some((e) => d(e, u) <= 10);
+      if (focused || engage) return prop(skill, "P1d", u.id);
+    }
+  }
+  return null;
+}
+
+/** Allies of `ctx.u` standing in a wave (line skill) fired toward `aim`. */
+function lineRiders(ctx: Ctx, aim: { x: number; y: number }, ab: AbilityDef): UnitState[] {
+  const n = normalize(aim.x - ctx.u.x, aim.y - ctx.u.y);
+  if (n.len < 1e-12) return [];
+  const len = lineLengthUntilPillar(ctx.u.x, ctx.u.y, n.x, n.y, ab.length ?? ab.range, ctx.c);
+  return ctx.allies.filter(
+    (a) =>
+      a.id !== ctx.u.id &&
+      !a.is_decoy &&
+      !a.thrown &&
+      !isPhased(a, ctx.state.t) &&
+      lineHitsUnit(ctx.u, n.x, n.y, len, ab.width ?? 0.5, a, ctx.c.BODY_RADIUS),
+  );
+}
+
+/**
+ * Generic carry aim: a `carry_allies` line skill that was going to fire anyway is re-aimed at whichever enemy gives a wave
+ * that carries the most allies, as long as it still hits the original target and at least as many enemies.
+ */
+function reaimCarry(ctx: Ctx, p: CastProposal): CastProposal {
+  const ab = abil(ctx.u, p.skill);
+  if (!ab?.carry_allies || ab.shape !== "line" || p.aim_x === undefined || p.aim_y === undefined) return p;
+  const base = { x: p.aim_x, y: p.aim_y };
+  const baseHits = lineHits(ctx, base, p.skill);
+  const baseRiders = lineRiders(ctx, base, ab).length;
+  let best: { x: number; y: number } | null = null;
+  let bestRiders = baseRiders;
+  let bestHits = baseHits.length;
+  for (const e of ctx.perceived) {
+    if (!inRange(ctx.u, e, ab.range)) continue;
+    const hits = lineHits(ctx, e, p.skill);
+    if (hits.length < baseHits.length || (p.target_id && !hits.some((h) => h.id === p.target_id) && baseHits.some((h) => h.id === p.target_id))) continue;
+    const riders = lineRiders(ctx, e, ab).length;
+    if (riders > bestRiders || (riders === bestRiders && riders > baseRiders && hits.length > bestHits)) {
+      best = { x: e.x, y: e.y };
+      bestRiders = riders;
+      bestHits = hits.length;
+    }
+  }
+  return best ? { ...p, aim_x: best.x, aim_y: best.y } : p;
+}
+
 function evaluateFull(state: MatchState, u: UnitState, opts: CastPolicyOpts): CastProposal | null {
   if (!castGatesClear(u, opts.c)) return null;
   if (!CAST_POLICIES[u.champ]) return null;
   const ctx = buildCtx(state, u, opts);
   const blockWind = windupBlocks(u);
+  if (!blockWind && !opts.p1Only) {
+    const pin = wallPinProposal(ctx);
+    if (pin) return pin;
+    const help = supportProposal(ctx);
+    if (help) return help;
+  }
   for (const tier of TIERS) {
     if (opts.p1Only && !tier.startsWith("P1")) continue;
     if (blockWind && !tier.startsWith("P1")) continue;
     for (const skill of skillOrder(u, tier)) {
       const got = trySkill(ctx, tier, skill);
-      if (got) return got;
+      if (got) return reaimCarry(ctx, got);
     }
   }
   return null;
