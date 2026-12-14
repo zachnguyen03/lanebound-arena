@@ -151,7 +151,7 @@ export function aiTransfers(W, moneyFn, joinFn, removeFn) {
     // Look for listed players, cash-strapped sellers, or lower-tier stars better than our weakest starter
     const cands = Object.values(W.players).filter(p => {
       if (p.retired || !p.teamId || p.teamId === buyer.id || p.teamId === W.userTeamId || p.loan) return false;
-      if (p.role !== role && p.role2 !== role) return false;
+      if (p.role !== role) return false;
       if (overall(p, role) < weakest.ov + 3) return false;
       const seller = team(W, p.teamId);
       if (!seller || seller.players.length <= ROSTER_MIN) return false;
@@ -382,7 +382,6 @@ export function interestedClubs(W, p, limit = 5) {
   }
 
   const roleIdx = ROLES.indexOf(p.role);
-  const role2Idx = ROLES.indexOf(p.role2);
 
   for (const t of W.teams ?? []) {
     if (t.id === p.teamId || t.id === W.userTeamId || seen.has(t.id)) continue;
@@ -406,12 +405,10 @@ export function interestedClubs(W, p, limit = 5) {
     if (estWage > wageRoom * 1.15) continue;
     if (needFee > 0 && (needFee > bud * 1.15 || needFee > t.cash * 0.85)) continue;
 
-    // Evaluate roster upgrade vs current starter in role / role2.
+    // Evaluate roster upgrade vs current starter in the player's role.
     const cur1 = roleIdx >= 0 && t.starters?.[roleIdx] ? W.players[t.starters[roleIdx]] : null;
-    const cur2 = role2Idx >= 0 && t.starters?.[role2Idx] ? W.players[t.starters[role2Idx]] : null;
     const gap1 = cur1 ? overall(p, p.role) - overall(cur1, p.role) : 0;
-    const gap2 = cur2 ? overall(p, p.role2) - overall(cur2, p.role2) : -99;
-    const bestGap = Math.max(gap1, gap2);
+    const bestGap = gap1;
 
     const youthAppeal = p.age <= 20 && p.potential >= 76 ? (p.potential - 70) * 0.9 : 0;
     if (bestGap < 2 && youthAppeal < 8 && !p.listed && !isFree) continue;

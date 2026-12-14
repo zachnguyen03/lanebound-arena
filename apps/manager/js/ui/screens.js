@@ -1341,7 +1341,7 @@ export function player(el, [pid]) {
         <div class="row" style="gap:14px;align-items:center">
           ${sprite(p.id, t?.color ?? '#556', 68)}
           <div>
-            <div class="row wrap small" style="gap:8px;align-items:baseline"><h1 class="disp xxl">${esc(p.name)}</h1> ${tLink(t)} <span class="caps dim">${p.role} (${p.role2}) · Age ${p.age} · <span title="${esc(p.region)}">${flagIcon(nationalityOf(p), 18)} ${esc(nationalityOf(p))}</span></span></div>
+            <div class="row wrap small" style="gap:8px;align-items:baseline"><h1 class="disp xxl">${esc(p.name)}</h1> ${tLink(t)} <span class="caps dim">${p.role} · Age ${p.age} · <span title="${esc(p.region)}">${flagIcon(nationalityOf(p), 18)} ${esc(nationalityOf(p))}</span></span></div>
             <div class="row wrap small" style="gap:6px;margin-top:4px">${pills}</div>
           </div>
         </div>

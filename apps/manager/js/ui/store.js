@@ -88,7 +88,8 @@ export async function deleteSave(slot) {
 // v6 -> v7: eight card ids were replaced by gamble cards.
 // v7 -> v8: head coach styles; AI plans follow them.
 // v8 -> v9: finance overhaul (budgets, fanbase, loans, crisis; existing cash preserved).
-const MIGRATIONS = { 6: W => ({ ...renameCardIds(W), v: 7 }), 7: migrateV7, 8: migrateV8, 9: migrateV10, 10: W => ({ ...renameCardIds(W), v: 11 }) };
+// v11 -> v12: players keep one preferred role (role2 dropped).
+const MIGRATIONS = { 6: W => ({ ...renameCardIds(W), v: 7 }), 7: migrateV7, 8: migrateV8, 9: migrateV10, 10: W => ({ ...renameCardIds(W), v: 11 }), 11: W => { for (const p of Object.values(W.players ?? {})) delete p.role2; return { ...W, v: 12 }; } };
 // Import a downloaded .json save; returns { W } or { error }.
 export function importSave(text) {
   try { const W = migrate(JSON.parse(text)); return W ? { W } : { error: 'That save is too old to load.' }; } catch { return { error: 'Not a Lanebreak save file.' }; }

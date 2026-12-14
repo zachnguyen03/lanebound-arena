@@ -137,7 +137,7 @@ function bestFiveAssignment(players, scoreFn) {
   return { starters: best, totalScore: bestSc };
 }
 
-const baseRoleFit = (p, role) => overall(p, role) * (p.role === role ? 1 : p.role2 === role ? 0.95 : 0.85);
+const baseRoleFit = (p, role) => overall(p, role) * (p.role === role ? 1 : 0.85);
 
 /** All active, non-retired, available players grouped by nationality. Nations with >= 5 players are eligible. */
 export function eligibleNations(W) {

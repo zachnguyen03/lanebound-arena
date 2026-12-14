@@ -18,7 +18,7 @@ assert.deepEqual(recruitmentRecommendations(W, u)[0].recommendations.map(x => x.
 const young = saveBrief(W, u, { name: 'Young tops', roles: ['Top'], regions: [u.region], age: [15, 17], potential: [80, 99], budget: 0, priority: 'upside' });
 const groups = recruitmentRecommendations(W, u);
 assert.equal(groups.length, 2);
-assert.ok(groups[1].recommendations.every(x => (x.p.role === 'Top' || x.p.role2 === 'Top') && x.p.age <= 17 && x.p.region === u.region));
+assert.ok(groups[1].recommendations.every(x => x.p.role === 'Top' && x.p.age <= 17 && x.p.region === u.region));
 assert.ok(groups[1].nearMatches.every(x => x.dims.length === 1));
 
 // Brief storage is capped and deletion works.

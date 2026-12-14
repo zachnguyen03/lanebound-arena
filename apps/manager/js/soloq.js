@@ -240,7 +240,7 @@ function pickSoloqChamp(p, role, taken, patchMods, rng) {
 }
 
 function soloqEnginePlayer(p, slot, champ) {
-  const pos = p.role === ROLES[slot] ? 1 : p.role2 === ROLES[slot] ? 0.95 : 0.88;
+  const pos = p.role === ROLES[slot] ? 1 : 0.88;
   const m = (0.9 + (p.condition ?? 100) * 0.001) * pos * (1 + healthAttrPenalty(p));
   const out = {
     id: p.id,
@@ -383,8 +383,7 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
               if (j !== ri && activeByRole[j].length > bestLen) { bestLen = activeByRole[j].length; donor = j; }
             }
             if (donor < 0) break;
-            const prefIdx = activeByRole[donor].findIndex(x => x.p.role2 === ROLES[ri]);
-            const moved = activeByRole[donor].splice(prefIdx >= 0 ? prefIdx : activeByRole[donor].length - 1, 1)[0];
+            const moved = activeByRole[donor].pop();
             activeByRole[ri].push(moved);
           }
         }

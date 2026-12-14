@@ -6,7 +6,7 @@ import TEAMS_DATA from '../data/lol-2026/teams.json';
 import PLAYERS_DATA from '../data/lol-2026/players.json';
 import COACHES_DATA from '../data/lol-2026/coaches.json';
 
-export const SAVE_VERSION = 11; // v11: gamble v2 cards replace 5 ids; v10: agent relationships (P9); v9: finance overhaul (budgets, fanbase, revenue/operating streams, loans, cash crisis); v8: head coaches have a style and AI plans follow it; v7: gamble cards replace 8 card ids; v6: real LoL 2026 clubs and players
+export const SAVE_VERSION = 12; // v12: players have one preferred role (role2 dropped); v11: gamble v2 cards replace 5 ids; v10: agent relationships (P9); v9: finance overhaul (budgets, fanbase, revenue/operating streams, loans, cash crisis); v8: head coaches have a style and AI plans follow it; v7: gamble cards replace 8 card ids; v6: real LoL 2026 clubs and players
 export const START_YEAR = 2027;
 export const FIRST_TEAM_MAX = 10, ACADEMY_MAX = 10, ROSTER_MIN = 5;
 // Per-tier wage caps sized for real 2026 payrolls: max club in tier + ~15% headroom, rounded clean.
@@ -158,7 +158,7 @@ export function nationalityOf(p) {
 export function makePlayer(W, level, role, age = randInt(17, 27), region = pick(REGIONS)) {
   const nationality = pick(REGION_NATIONALITIES[region] ?? REGION_NATIONALITIES['Eastern Crown']);
   const p = {
-    id: `p${W.nextPid++}`, name: newName(W), region, nationality, age, role, role2: pick(ROLES.filter(r => r !== role)),
+    id: `p${W.nextPid++}`, name: newName(W), region, nationality, age, role,
     teamId: null, squad: null, morale: 70, condition: 90, form: [], focus: null, prof: {}, traits: [],
     professionalism: randInt(5, 20), listed: false,
   };
@@ -179,7 +179,7 @@ export function makeRealPlayer(W, row, fallbackRegion) {
   const attrs = attrsFromRating(row.rating, role, row.ign);
   const p = {
     id: `p${W.nextPid++}`, name: row.ign, realName: row.real_name ?? null, nationality: row.nationality ?? null,
-    region, age, role, role2: pick(ROLES.filter(r => r !== role)),
+    region, age, role,
     teamId: null, squad: null, morale: 70, condition: 90, form: [], focus: null, prof: {}, traits: [],
     professionalism: 5 + Math.floor(rng() * 16), listed: false,
     status: row.status, rating: row.rating, real: true,
@@ -532,7 +532,7 @@ export const payroll = (W, t) => allPlayers(W, t).reduce((n, p) => n + p.wage, 0
 export const wageCap = t => Math.round(WAGE_CAP[t.tier] * (1 + (t.capBonus ?? 0)));
 
 const fit = (p, role) => {
-  const base = overall(p, role) * (p.role === role ? 1 : p.role2 === role ? 0.95 : 0.85) * (0.85 + 0.15 * (p.condition ?? 100) / 100);
+  const base = overall(p, role) * (p.role === role ? 1 : 0.85) * (0.85 + 0.15 * (p.condition ?? 100) / 100);
   return p?.health?.unavailable && (p.health.daysLeft ?? 0) > 0 ? base - 1000 : base;
 };
 export { fit };

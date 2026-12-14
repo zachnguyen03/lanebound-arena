@@ -64,7 +64,7 @@ function known(W, p, u) {
 
 function scoreOf(W, p, brief, u) {
   const k = known(W, p, u), pri = PRIORITIES[brief.priority];
-  const role = brief.roles.includes(p.role) ? p.role : brief.roles.find(r => r === p.role2);
+  const role = brief.roles.includes(p.role) ? p.role : undefined;
   const roleFit = role ? overall(p, role) : overall(p) * 0.82;
   const ageFit = 1 - Math.min(1, Math.abs(p.age - pri.age) / 18);
   const potFit = clamp((k.potential - 50) / 49, 0, 1);
@@ -81,7 +81,7 @@ function scoreOf(W, p, brief, u) {
 function matchDimension(W, p, brief, u) {
   const k = known(W, p, u);
   const dims = [];
-  if (p.teamId !== u?.id && !brief.roles.includes(p.role) && !brief.roles.includes(p.role2)) dims.push('role');
+  if (p.teamId !== u?.id && !brief.roles.includes(p.role)) dims.push('role');
   if (p.age < brief.age[0] || p.age > brief.age[1]) dims.push('age');
   if (k.potential < brief.potential[0] || k.potential > brief.potential[1]) dims.push('potential');
   const price = p.teamId ? valueOf(p) : 0;
