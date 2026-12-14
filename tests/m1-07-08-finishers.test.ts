@@ -23,11 +23,11 @@ describe("M1-07 Huntress R absolute packets (kits.ts)", () => {
 describe("M1-08 Maelis R and Kerrig R absolute finishers", () => {
   it("Maelis R absolute L7 within 0.02", () => {
     const s = statsAtLevel("maelis", 7);
-    expect(KITS.maelis!.R.damage).toEqual({ base: 350, pow: 1.7 });
+    expect(KITS.maelis!.R.damage).toEqual({ base: 350, atk: 2.83 });
     const base = kitBase("maelis", "R", s.atk, s.pow);
-    expect(base).toBeCloseTo(350 + 1.7 * s.pow, 10);
+    expect(base).toBeCloseTo(350 + 2.83 * s.atk, 10);
     const miss = 0.4;
-    const p = maelisRPacket(7, s.pow, 34, miss);
+    const p = maelisRPacket(7, s.atk, 34, miss);
     expect(p.base_raw).toBeCloseTo(base, 10);
     expect(p.raw).toBeCloseTo(base * (1 + 0.2 * miss), 6);
     expect(Math.abs(p.mitigated - p.raw * mit(34))).toBeLessThanOrEqual(0.02);

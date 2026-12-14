@@ -55,6 +55,8 @@ export interface Ability {
   school?: School;
   /** L7 base and ratios (L383-405 §6.3: authored numbers are L7 bases) */
   base?: number; atk?: number; pow?: number;
+  /** Champion-setups batch 2: damage x min(cap, AS(L) / AS(1)) (Huntress R). */
+  asScale?: number;
   cd: number; cast: number; land_delay?: number;
   cc?: CcSpec[];
   /** slow as separate handicap: pct of speed removed, seconds */
@@ -78,11 +80,11 @@ export const ABILITIES: Ability[] = [
   // 7.1 Huntress
   A({ champ: "huntress", key: "Q", name: "Keen Bolt", line: 552, unlock: 1, shape: "line", range: 8, width: 0.5, pierce: "all", school: "physical", base: 110, atk: 0.8, cd: 8, cast: 0.33, markDur: 4 }),
   A({ champ: "huntress", key: "W", name: "Switchback", line: 554, unlock: 1, shape: "self_dash", range: 0, dash: 2, cd: 11, cast: 0.15 }),
-  A({ champ: "huntress", key: "R", name: "Horizon Volley", line: 556, unlock: 5, shape: "cone_skill", range: 8.5, angle: 56, pierce: "all", school: "physical", base: 230, atk: 1.05, cd: 55, cast: 0.6, markBonus: 1.35 }),
+  A({ champ: "huntress", key: "R", name: "Horizon Volley", line: 556, unlock: 5, shape: "cone_skill", range: 8.5, angle: 56, pierce: "all", school: "physical", base: 230, atk: 1.05, asScale: 2, cd: 55, cast: 0.6, markBonus: 1.35 }),
   // 7.2 Maelis
-  A({ champ: "maelis", key: "Q", name: "Prism Split", line: 573, unlock: 1, shape: "line", range: 7.8, width: 0.55, pierce: "all", school: "magic", base: 160, pow: 1.35, cd: 7, cast: 0.3 }),
+  A({ champ: "maelis", key: "Q", name: "Prism Split", line: 573, unlock: 1, shape: "line", range: 7.8, width: 0.55, pierce: "all", school: "magic", base: 160, atk: 2.25, cd: 7, cast: 0.3 }),
   A({ champ: "maelis", key: "W", name: "Glass Veil", line: 575, unlock: 1, shape: "self_dash", range: 0, dash: 2.5, cd: 11, cast: 0.15, shield: { base: 80, pow: 0.4, dur: 2.5 } }),
-  A({ champ: "maelis", key: "R", name: "Duskburst", line: 577, unlock: 5, shape: "line", range: 9.5, width: 1.5, pierce: "all", school: "magic", base: 350, pow: 1.7, cd: 55, cast: 0.55, finisher: 0.2 }),
+  A({ champ: "maelis", key: "R", name: "Duskburst", line: 577, unlock: 5, shape: "line", range: 9.5, width: 1.5, pierce: "all", school: "magic", base: 350, atk: 2.83, cd: 55, cast: 0.55, finisher: 0.2 }),
   // 7.3 Isra
   A({ champ: "isra", key: "Q", name: "Fuse Shot", line: 594, unlock: 1, shape: "circle_point", range: 8.5, radius: 1.4, school: "physical", base: 90, atk: 0.7, cd: 8, cast: 0.3, land_delay: 1.0 }),
   A({ champ: "isra", key: "W", name: "Recoil Step", line: 596, unlock: 1, shape: "self_dash", range: 0, dash: 2.5, cd: 12, cast: 0.15 }),
@@ -139,7 +141,8 @@ export const ab = (champ: string, key: Key): Ability => ABILITIES.find((a) => a.
 /** raw = (base + ratio_atk*ATK(L) + ratio_pow*POW(L)) * skill_scale(L)   (§6.3 raw formula). Finishers/marks handled by the caller. */
 export function rawDamage(a: Ability, casterLevel: number): number {
   const s = statAt(a.champ, casterLevel);
-  return ((a.base ?? 0) + (a.atk ?? 0) * s.atk + (a.pow ?? 0) * s.pow) * skillScale(casterLevel);
+  const asK = a.asScale ? Math.min(a.asScale, s.as_ / statAt(a.champ, 1).as_) : 1;
+  return ((a.base ?? 0) + (a.atk ?? 0) * s.atk + (a.pow ?? 0) * s.pow) * skillScale(casterLevel) * asK;
 }
 export function healAmount(a: Ability, casterLevel: number): number {
   const s = statAt(a.champ, casterLevel);

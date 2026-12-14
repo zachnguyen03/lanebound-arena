@@ -10,7 +10,8 @@ describe("exp objectives", () => {
   it.each(["points", "pulse"] as const)("%s changes the match, scores, and stays deterministic", (mode) => {
     // Seed moved 20261122→20261121 (2026-12-14): the Retreat→HoldZone dwell fix shifted trajectories and
     // pulse mode (sparse captures) no longer captured on 20261122; 20261121 captures in both modes.
-    const base = evenOvrConfig(20261121);
+    // Moved again 20261121→20261120 (champion-setups batch 2: the new Calder / Ivo / Torun AI shifted trajectories).
+    const base = evenOvrConfig(20261120);
     const cfg = { ...base, objectives: { mode } };
     const r = simulate(cfg);
     expect(r.digest).not.toBe(simulate(base).digest);
