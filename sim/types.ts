@@ -321,7 +321,46 @@ export interface UnitState {
     skill_crit?: boolean;
     /** Gamble: seconds added to this unit's own respawn timer. */
     respawn_add?: number;
+    /** Wild Cards 2.0: Echo Chamber 2nd R cast damage multiplier. */
+    echo_ult?: number;
+    /** Wild Cards 2.0: Undying Will duration (s) when refusing death at 1 HP. */
+    undying?: number;
+    /** Wild Cards 2.0: Martyr's Detonation max-HP fraction explosion on death. */
+    martyr?: number;
+    /** Wild Cards 2.0: Domino Effect per-kill damage stack + Q/W reset. */
+    domino?: number;
+    /** Wild Cards 2.0: Crown the Monarch (+3 enemy bounty on death, 1v5 funnel). */
+    monarch?: boolean;
+    /** Wild Cards 2.0: Soulstealer infinite per-kill stacking (+v dmg, +v/2 lifesteal per stack). */
+    soulstealer?: number;
+    /** Wild Cards 2.0: Bounty Theft (steal 50% stacks + 2 points on marked enemy kill). */
+    bounty_theft?: boolean;
+    /** Signature: Pillar of the Split — Ascended MVP (shield fraction on ally death + Q/W reset + MS). */
+    ascended_mvp?: number;
+    /** Signature: Convergence Crown — extra enemy respawn seconds on kill by holder. */
+    convergence_crown?: number;
+    /** 28-Card Revamp: on-hit % target max HP, N-th hit procs, Armor/MR shred, thorns, aura, burn. */
+    onhit_hp_pct?: number;
+    onhit_tank_pct?: number;
+    nth_hit?: Array<{
+      n: number;
+      kind: "colossus_slam" | "chain_lightning" | "kraken_burst" | "thunderstrike" | "crushing_shock";
+      v: number;
+      vsCls?: string;
+    }>;
+    resist_shred?: number;
+    reflect?: number;
+    ranged_reflect?: { r: number; v: number };
+    sunfire_aura?: number;
+    frostbite_burn?: number;
+    called_shot_bonus?: boolean;
   };
+  /** Wild Cards 2.0 runtime per-unit timers, snowball stacks & on-hit proc counter. */
+  undying_until?: number;
+  undying_cd_until?: number;
+  echo_cd_until?: number;
+  snowball_stacks?: number;
+  hit_count?: number;
   /** Gamble: card multipliers currently baked into `stats` (atk/as/max_hp multiply, crit adds); absent = none. */
   card_stat?: { atk: number; as: number; crit: number; max_hp: number };
   /** exp/milestones: on-fire damage and anchor damage-taken multipliers (absent = none). */
@@ -612,6 +651,14 @@ export interface MatchState {
   rng_counters?: Record<string, number>;
   /** exp/cards runtime (only when MatchConfig.cards is set). */
   cards?: import("./cards.js").CardRuntime;
+  /** Active objective points (exposed for Lockdown Protocol / Royal Sanctuary cards). */
+  obj_points?: import("./objectives.js").ObjPoint[];
+  /** Signature: Crown of the Split — active Royal Sanctuary over Center Pit. */
+  sanctuary?: { team: Team; until: number; heal_pct: number; burn_pct: number } | null;
+  /** 28-Card Revamp: active Armor/MR Shred Zones on the map. */
+  shred_zones?: Array<{ id: string; team: Team; x: number; y: number; r: number; shred: number; slow?: number; until: number }>;
+  /** 28-Card Revamp: Dead Heat Center Pit lightning storm. */
+  pit_storm?: { team: Team; until: number; next_at: number; pct: number } | null;
   /** exp/milestones runtime (only when MatchConfig.milestones is set). */
   milestones?: import("./milestones.js").MilestoneRuntime;
   /** exp/strategy runtime (only when MatchConfig.strategy is set). */

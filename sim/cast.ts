@@ -174,8 +174,8 @@ export function canCastSkill(
   if (skill === "R" && unit.level < rMinLevel(state)) return false;
   const cd = skill === "Q" ? unit.cd_q : skill === "W" ? unit.cd_w : unit.cd_r;
   if (cd > 1e-9) return false;
-  // Pell Brace: only with an enemy in auto range.
-  if (ab.as_buff) {
+  // Pell Brace: only with an enemy in auto range (self_dash abilities with post-dash AS buff can still dash freely).
+  if (ab.as_buff && ab.shape !== "self_dash") {
     const inRange = state.units.some(
       (e) =>
         e.alive &&
@@ -1149,6 +1149,44 @@ function resolveOnTargets(
         if (hit && base > 0) {
           queueDamage(state, source, best, `${skill_id}:ricochet`, base, physical, 1, c);
         }
+      }
+    }
+  }
+
+  // Multi-target chain bounce (e.g. Mirren R Kiln Chorus): bounces from primary hit to nearest unvisited enemies.
+  if (ab.chain && ab.chain.bounces > 0) {
+    let curr = resolvedHits.find((h) => h.alive && h.team !== source.team);
+    if (curr) {
+      const visited = new Set<string>([curr.id]);
+      const dmgPct = ab.chain.damage_pct ?? 0.85;
+      const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * dmgPct;
+      for (let hop = 0; hop < ab.chain.bounces; hop++) {
+        let best: UnitState | null = null;
+        let bestD = Infinity;
+        for (const e of state.units) {
+          if (!e.alive || e.is_decoy || e.team === source.team || visited.has(e.id)) continue;
+          if (isBanished(e.status)) continue;
+          if (inOwnSanctuary(e.team, e.x, e.y, c)) continue;
+          const d = dist(curr.x, curr.y, e.x, e.y);
+          if (d <= ab.chain.range + 1e-9 && d < bestD - 1e-12) {
+            best = e;
+            bestD = d;
+          } else if (Math.abs(d - bestD) <= 1e-12 && best && e.index < best.index) {
+            best = e;
+          }
+        }
+        if (!best) break;
+        visited.add(best.id);
+        if (base > 0) {
+          queueDamage(state, source, best, `${skill_id}:chain`, base, physical, 1, c);
+        }
+        if (ab.chain.apply_cc && (ab.cc || ab.slow)) {
+          queueStatus(state, source, best, ab, {
+            petrify: ab.cc?.some((x) => x.petrify),
+            hex_from: ab.hex_from_caster ? source.id : undefined,
+          });
+        }
+        curr = best;
       }
     }
   }

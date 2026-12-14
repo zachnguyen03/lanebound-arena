@@ -58,8 +58,18 @@ export interface CardTrigger {
     | "fight_takedowns" //    the holder's kills + assists in one teamfight reach n
     | "duel_won" //           the holder's first unassisted kill-or-death is a kill
     | "slot_kills" //         the holder kills the enemy `role` unit n times
-    | "solo_capture"; //      we capture a point with the holder alone on it, an enemy there in the last 10 s
+    | "solo_capture" //       we capture a point with the holder alone on it, an enemy there in the last 10 s
+    // Wild Cards 2.0
+    | "team_score" //         our team's score reaches n
+    | "enemy_card_fire" //    an enemy card fires (for Mirror Heist)
+    // Signature 2.0
+    | "clutch_window" //      trailing by x+ points OR clock >= t in close/trailing game (60s CD)
+    | "time_multi" //         clock hits any timestamp in `times`
+    // 28-Card Revamp
+    | "carry_low_hp"; //      our Carry drops below 30% HP (60s CD)
   n?: number;
+  /** time_multi: list of timestamps (s) at which to fire. */
+  times?: number[];
   /** Gamble: deadline in seconds; if the trigger has not fired by then the card closes (a fail). */
   by?: number;
   t?: number;
@@ -121,10 +131,53 @@ export interface CardEffect {
     | "as"
     | "crit"
     | "skill_crit"
-    | "max_hp";
+    | "max_hp"
+    // Wild Cards 2.0
+    | "echo_ult"
+    | "undying"
+    | "martyr"
+    | "domino"
+    | "ambush_blink"
+    | "monarch"
+    | "soulstealer"
+    | "bounty_theft"
+    | "lockdown"
+    | "mirror_heist"
+    // Signature 2.0
+    | "ascended_mvp"
+    | "time_freeze"
+    | "royal_sanctuary"
+    | "convergence_judgment"
+    | "convergence_crown"
+    // 28-Card Revamp
+    | "onhit_hp_pct"
+    | "onhit_tank_pct"
+    | "nth_hit"
+    | "shred_zone"
+    | "resist_shred"
+    | "reflect"
+    | "ranged_reflect"
+    | "sunfire_aura"
+    | "frostbite"
+    | "frostbite_burn"
+    | "heal_cleanse"
+    | "reset_ults"
+    | "shatter_shields"
+    | "orbital_barrage"
+    | "pit_storm"
+    | "called_shot_mark"
+    | "called_shot_bonus"
+    | "peel_save"
+    | "hold_fortress"
+    | "vengeance_spike";
   v?: number;
   cls?: string;
   r?: number;
+  n?: number;
+  procKind?: "colossus_slam" | "chain_lightning" | "kraken_burst" | "thunderstrike" | "crushing_shock";
+  shred?: number;
+  slow?: number;
+  atPit?: boolean;
   slot?: Slot;
   target?: "owner" | "team" | "enemy";
   dur?: number;
@@ -160,6 +213,8 @@ interface Active {
   tactic?: Partial<Tactics>;
   cls?: string;
   r?: number;
+  n?: number;
+  procKind?: "colossus_slam" | "chain_lightning" | "kraken_burst" | "thunderstrike" | "crushing_shock";
   slot?: Slot;
   mark?: UnitId;
 }
@@ -215,6 +270,16 @@ export interface CardRuntime {
   slotKills: Record<string, number>;
   /** Gamble: last time (s) each team had a living unit inside a point. */
   enemySeenAt: Record<string, Record<Team, number>>;
+  /** Wild Cards 2.0: last card fired by each team (for Mirror Heist). */
+  lastFired: Record<Team, CardSpec | null>;
+  /** Wild Cards 2.0: Phantom Ambush per-unit cooldown. */
+  ambushCd: Record<string, number>;
+  /** Signature 2.0: Finals Poise clutch window cooldown per team. */
+  clutchCd: Record<Team, number>;
+  /** 28-Card Revamp: Peel Guardian Angel cooldown per team + transient event payloads. */
+  peelCd: Record<Team, number>;
+  pendingZoneEmits: Array<{ id: string; team: Team; x: number; y: number; r: number; shred: number; until: number }>;
+  pendingProcEmits: Array<Record<string, unknown>>;
 }
 
 const other = (t: Team): Team => (t === "blue" ? "red" : "blue");
@@ -263,6 +328,12 @@ export function createCardRuntime(state: MatchState): CardRuntime {
     fightTk: {},
     slotKills: {},
     enemySeenAt: {},
+    lastFired: { blue: null, red: null },
+    ambushCd: {},
+    clutchCd: { blue: 0, red: 0 },
+    peelCd: { blue: 0, red: 0 },
+    pendingZoneEmits: [],
+    pendingProcEmits: [],
   };
 }
 
@@ -592,6 +663,25 @@ function holds(
       return (rt.slotKills[`${owner}>${other(team)}:${tr.role}`] ?? 0) >= (tr.n ?? 1);
     case "solo_capture":
       return f.soloCap.has(owner);
+    case "team_score":
+      return us >= (tr.n ?? 10);
+    case "enemy_card_fire":
+      return rt.lastFired[other(team)] != null;
+    case "clutch_window": {
+      if (state.t < rt.clutchCd[team] - 1e-9) return false;
+      const trail = them - us;
+      if (trail >= (tr.x ?? 3)) return true;
+      return state.t >= (tr.t ?? 135) - 1e-9 && trail >= -2;
+    }
+    case "time_multi": {
+      const ts = tr.times ?? [60, 135];
+      return ts.some((mark) => state.t >= mark - 1e-9 && state.t < mark + 0.05);
+    }
+    case "carry_low_hp": {
+      if (state.t < rt.peelCd[team] - 1e-9) return false;
+      const carry = state.units.find((u) => u.team === team && u.slot === "adc" && u.alive);
+      return !!carry && carry.hp / Math.max(1, carry.max_hp) < (tr.x ?? 0.3);
+    }
   }
   return false;
 }
@@ -632,6 +722,258 @@ function applyEffects(
     } else if (e.stat === "next_score") {
       rt.team[team].next_score = v;
       rt.team[team].next_score_until = state.t + (e.dur ?? 25);
+    } else if (e.stat === "ambush_blink") {
+      const holder = state.units.find((u) => u.id === owner && u.alive);
+      if (holder && state.t >= (rt.ambushCd[owner] ?? 0)) {
+        const enemyAdc =
+          state.units.find((u) => u.team === other(team) && u.slot === "adc" && u.alive) ??
+          state.units.find((u) => u.team === other(team) && u.alive);
+        if (enemyAdc) {
+          const sideOff = enemyAdc.team === "red" ? 1.2 : -1.2;
+          holder.x = Math.max(1.5, Math.min(22.5, enemyAdc.x + sideOff));
+          holder.y = Math.max(1.5, Math.min(14.5, enemyAdc.y));
+          holder.waypoint = null;
+          addShield(holder.status, (v || 0.25) * holder.max_hp, holder.max_hp, 1, e.dur ?? 5);
+          rt.ambushCd[owner] = state.t + 45;
+        }
+      }
+    } else if (e.stat === "monarch") {
+      // Funnel: Monarch gains +20% ATK/POW & +15% max HP; Support & Jungle give -10% ATK
+      rt.active.push(
+        { team, unit: owner, stat: "atk", v: v || 0.2, until: state.t + 1e9 },
+        { team, unit: owner, stat: "dmg", v: v || 0.2, until: state.t + 1e9 },
+        { team, unit: owner, stat: "max_hp", v: 0.15, until: state.t + 1e9 },
+        { team, unit: owner, stat: "monarch", v: 1, until: state.t + 1e9 },
+        { team, unit: `${team}:support` as UnitId, stat: "atk", v: -0.1, until: state.t + 1e9 },
+        { team, unit: `${team}:jungle` as UnitId, stat: "atk", v: -0.1, until: state.t + 1e9 },
+      );
+    } else if (e.stat === "lockdown") {
+      // Shut down an enemy-owned side point (north or south), else north, for 45s
+      const pts = state.obj_points ?? [];
+      const sides = pts.filter((p) => p.id === "north" || p.id === "south");
+      const pick = sides.find((p) => p.owner === other(team)) ?? sides[0];
+      if (pick) {
+        pick.locked_until = state.t + (e.dur ?? 45);
+        pick.owner = null;
+        pick.bar_blue = 0;
+        pick.bar_red = 0;
+      }
+    } else if (e.stat === "mirror_heist") {
+      // Steal a copy of the last fired enemy card's effects at +30% strength (+1 rarity tier)
+      const stolen = rt.lastFired[other(team)];
+      if (stolen && stolen.id !== "mirror-heist") {
+        const boosted: CardEffect[] = stolen.effects
+          .filter((x) => x.stat !== "mirror_heist")
+          .map((x) => ({
+            ...x,
+            v: x.v != null && x.stat !== "score" ? Math.round(x.v * 1.3 * 1000) / 1000 : x.v,
+          }));
+        const g = applyEffects(state, rt, team, card, boosted);
+        score += g.score;
+        enemyScore += g.enemyScore;
+      }
+    } else if (e.stat === "ascended_mvp") {
+      // Pillar of the Split: permanent +dmg, +lifesteal, and Last Man Standing shield/reset
+      const dmgV = v || 0.3;
+      rt.active.push(
+        { team, unit: owner, stat: "dmg", v: dmgV, until: state.t + 1e9 },
+        { team, unit: owner, stat: "lifesteal", v: Math.round(dmgV * 0.67 * 1000) / 1000, until: state.t + 1e9 },
+        { team, unit: owner, stat: "ascended_mvp", v: Math.round(dmgV * 0.83 * 1000) / 1000, until: state.t + 1e9 },
+      );
+    } else if (e.stat === "time_freeze") {
+      // Finals Poise: freeze all 5 enemies in Time-Stop stasis + team +35% MS & +30% DMG
+      const freezeDur = v || 1.5;
+      const buffDur = e.dur ?? 10;
+      const scale = freezeDur / 1.5;
+      for (const u of state.units) {
+        if (u.team !== other(team) || !u.alive) continue;
+        state.pending_status.push({
+          seq: state.event_seq,
+          source_id: owner,
+          target_id: u.id,
+          skill_id: "Finals Poise",
+          kind: "timestop",
+          category: "lock",
+          raw_duration: freezeDur,
+          school: "magic",
+        });
+      }
+      rt.active.push(
+        { team, unit: null, stat: "ms", v: Math.round(0.35 * scale * 1000) / 1000, until: state.t + buffDur },
+        { team, unit: null, stat: "dmg", v: Math.round(0.3 * scale * 1000) / 1000, until: state.t + buffDur },
+      );
+      rt.clutchCd[team] = state.t + 60;
+    } else if (e.stat === "royal_sanctuary") {
+      // Crown of the Split: hijack Center Pit, 2x cap + capture-through-contest, Royal Sanctuary aura
+      const dur = e.dur ?? 25;
+      const pts = state.obj_points ?? [];
+      const centre = pts.find((p) => p.id === "centre");
+      if (centre) {
+        centre.owner = team;
+        centre.bar_blue = 0;
+        centre.bar_red = 0;
+        centre.locked_until = undefined;
+      }
+      rt.active.push(
+        { team, unit: null, stat: "contest", v: 1, until: state.t + dur },
+        { team, unit: null, stat: "cap", v: 1.0, until: state.t + dur },
+      );
+      const healPct = v || 0.05;
+      state.sanctuary = { team, until: state.t + dur, heal_pct: healPct, burn_pct: healPct * 0.8 };
+    } else if (e.stat === "convergence_judgment") {
+      // Convergence Crown: orbital lightning on all 5 enemies + permanent Echo Ult + +6s respawn on kill
+      const pct = v || 0.18;
+      const scale = pct / 0.18;
+      for (const u of state.units) {
+        if (u.team !== other(team) || !u.alive) continue;
+        state.pending_damage.push({
+          seq: state.event_seq,
+          source_id: owner,
+          target_id: u.id,
+          skill_id: "Convergence Crown",
+          raw: u.max_hp * pct,
+          physical: false,
+          crit: false,
+        });
+        state.pending_status.push({
+          seq: state.event_seq,
+          source_id: owner,
+          target_id: u.id,
+          skill_id: "Convergence Crown",
+          kind: "stun",
+          category: "lock",
+          raw_duration: 1.0,
+          school: "magic",
+        });
+      }
+      rt.active.push(
+        { team, unit: owner, stat: "echo_ult", v: 0.6, until: state.t + 1e9 },
+        { team, unit: owner, stat: "convergence_crown", v: Math.round(6 * scale * 10) / 10, until: state.t + 1e9 },
+      );
+    } else if (e.stat === "shred_zone") {
+      // Drop an Armor/MR Shred Zone on Center Pit or enemy centroid!
+      let zx = 12,
+        zy = 8;
+      if (!e.atPit) {
+        const foes = state.units.filter((u) => u.team === other(team) && u.alive);
+        if (foes.length) {
+          zx = foes.reduce((s, u) => s + u.x, 0) / foes.length;
+          zy = foes.reduce((s, u) => s + u.y, 0) / foes.length;
+        }
+      }
+      const dur = e.dur ?? 20;
+      const z = {
+        id: `shred:${state.event_seq}:${card.id}`,
+        team,
+        x: Math.round(zx * 100) / 100,
+        y: Math.round(zy * 100) / 100,
+        r: e.r ?? 4.0,
+        shred: e.shred ?? (v || 0.35),
+        slow: e.slow,
+        until: state.t + dur,
+      };
+      (state.shred_zones ??= []).push(z);
+      rt.pendingZoneEmits.push({ id: z.id, team: z.team, x: z.x, y: z.y, r: z.r, shred: z.shred, until: z.until });
+    } else if (e.stat === "shatter_shields") {
+      for (const u of state.units) {
+        if (u.team === other(team) && u.alive) {
+          u.status.shield_pool = 0;
+          u.status.shield_remaining = 0;
+        }
+      }
+    } else if (e.stat === "heal_cleanse") {
+      for (const u of state.units) {
+        if (u.team !== team || !u.alive) continue;
+        u.hp = Math.min(u.max_hp, u.hp + u.max_hp * (v || 0.35));
+        u.status.effects = u.status.effects.filter(
+          (ef) => ef.category !== "lock" && ef.category !== "bind" && ef.category !== "handicap",
+        );
+      }
+    } else if (e.stat === "reset_ults") {
+      for (const u of state.units) {
+        if (u.team === team && u.alive) u.cd_r = 0;
+      }
+    } else if (e.stat === "orbital_barrage") {
+      const foes = state.units.filter((u) => u.team === other(team) && u.alive).slice(0, 3);
+      const pts: Array<{ x: number; y: number }> = [];
+      for (const u of foes) {
+        state.pending_damage.push({
+          seq: state.event_seq,
+          source_id: owner,
+          target_id: u.id,
+          skill_id: "Artillery Barrage",
+          raw: u.max_hp * (v || 0.12),
+          physical: false,
+          crit: false,
+          mirror: true,
+        });
+        rt.active.push({ team: other(team), unit: u.id, stat: "resist_shred", v: 0.25, until: state.t + (e.dur ?? 15) });
+        pts.push({ x: Math.round(u.x * 100) / 100, y: Math.round(u.y * 100) / 100 });
+      }
+      if (pts.length) rt.pendingProcEmits.push({ kind: "orbital_barrage", team, targets: pts });
+    } else if (e.stat === "pit_storm") {
+      state.pit_storm = { team, until: state.t + (e.dur ?? 30), next_at: state.t + 0.1, pct: v || 0.1 };
+    } else if (e.stat === "frostbite") {
+      // Freeze the hottest enemy carry: -40% AS, -35% MS, 3% max HP/s burn
+      const hotId =
+        rt.markTarget[team] ??
+        state.units
+          .filter((u) => u.team === other(team) && u.alive)
+          .sort((a, b) => (rt.kills[b.id]?.length ?? 0) - (rt.kills[a.id]?.length ?? 0))[0]?.id;
+      if (hotId) {
+        const dur = e.dur ?? 20;
+        rt.active.push(
+          { team: other(team), unit: hotId, stat: "as", v: -0.4, until: state.t + dur },
+          { team: other(team), unit: hotId, stat: "ms", v: -0.35, until: state.t + dur },
+          { team: other(team), unit: hotId, stat: "frostbite_burn", v: v || 0.03, until: state.t + dur },
+        );
+      }
+    } else if (e.stat === "called_shot_mark") {
+      const enemyAdc = `${other(team)}:adc` as UnitId;
+      const dur = e.dur ?? 30;
+      rt.mark[team] = { unit: enemyAdc, until: state.t + dur, v: v || 0.35 };
+      rt.active.push({ team, unit: null, stat: "called_shot_bonus", v: 1, until: state.t + dur });
+    } else if (e.stat === "peel_save") {
+      const carry = state.units.find((u) => u.team === team && u.slot === "adc" && u.alive);
+      if (carry) {
+        addShield(carry.status, (v || 0.4) * carry.max_hp, carry.max_hp, 1, 6);
+        for (const foe of state.units) {
+          if (foe.team !== other(team) || !foe.alive) continue;
+          if (Math.hypot(foe.x - carry.x, foe.y - carry.y) <= 3.2) {
+            state.pending_status.push({
+              seq: state.event_seq,
+              source_id: owner,
+              target_id: foe.id,
+              skill_id: "Peel",
+              kind: "stun",
+              category: "lock",
+              raw_duration: 1.0,
+              school: "magic",
+            });
+          }
+        }
+        rt.peelCd[team] = state.t + 60;
+        rt.pendingProcEmits.push({ kind: "colossus_slam", team, x: carry.x, y: carry.y, r: 3.2 });
+      }
+    } else if (e.stat === "hold_fortress") {
+      const dur = e.dur ?? 10;
+      for (const u of state.units) {
+        if (u.team === team && u.alive) addShield(u.status, (v || 0.2) * u.max_hp, u.max_hp, 1, dur);
+      }
+      rt.active.push(
+        { team, unit: null, stat: "taken", v: -0.25, until: state.t + dur },
+        { team: other(team), unit: null, stat: "ms", v: -0.25, until: state.t + 6 },
+      );
+    } else if (e.stat === "vengeance_spike") {
+      const holder = state.units.find((u) => u.id === owner);
+      if (holder && !holder.alive && holder.respawn_at > state.t) {
+        holder.respawn_at = state.t + (holder.respawn_at - state.t) * 0.5;
+      }
+      rt.active.push(
+        { team, unit: owner, stat: "as", v: v || 0.35, until: state.t + 1e9 },
+        { team, unit: owner, stat: "lifesteal", v: 0.2, until: state.t + 1e9 },
+        { team, unit: owner, stat: "crit", v: 0.2, until: state.t + 1e9 },
+      );
     } else {
       if (e.stat === "respawn") for (const u of units) if (!u.alive) u.respawn_at = state.t + (u.respawn_at - state.t) * (1 + v);
       rt.active.push({
@@ -643,6 +985,8 @@ function applyEffects(
         tactic: e.tactic,
         cls: e.cls,
         r: e.r,
+        n: e.n,
+        procKind: e.procKind,
         slot: e.slot,
       });
     }
@@ -667,13 +1011,27 @@ function fire(
 ): boolean {
   const owner = `${team}:${card.owner}` as UnitId;
   const { score, enemyScore } = applyEffects(state, rt, team, card, card.effects);
+  if (card.id !== "mirror-heist") rt.lastFired[team] = card;
+  const extraPayload: Record<string, unknown> = {};
+  if (card.effects.some((e) => e.stat === "convergence_judgment")) {
+    extraPayload.targets = state.units
+      .filter((u) => u.team !== team && u.alive)
+      .map((u) => ({ id: u.id, x: Math.round(u.x * 100) / 100, y: Math.round(u.y * 100) / 100 }));
+  }
+  const freezeEff = card.effects.find((e) => e.stat === "time_freeze");
+  if (freezeEff) extraPayload.freeze_dur = freezeEff.v ?? 1.5;
+  const sancEff = card.effects.find((e) => e.stat === "royal_sanctuary");
+  if (sancEff) extraPayload.dur = sancEff.dur ?? 25;
   emit("card_fire", {
     team,
     card_id: card.id,
     owner,
+    ...extraPayload,
     ...(score ? { score, score_after: team === "blue" ? state.score_blue : state.score_red } : {}),
     ...(enemyScore ? { enemy_score: enemyScore } : {}),
   });
+  while (rt.pendingZoneEmits.length) emit("shred_zone_spawn", rt.pendingZoneEmits.shift()!);
+  while (rt.pendingProcEmits.length) emit("card_proc", rt.pendingProcEmits.shift()!);
   return score + enemyScore > 0;
 }
 
@@ -746,12 +1104,56 @@ function apply(state: MatchState, rt: CardRuntime): void {
         if (a.stat === "crit") w.crit += a.v;
         else w[a.stat] *= 1 + a.v;
       }
-    } else if (a.stat === "skill_crit" || a.stat === "respawn_add") {
+    } else if (a.stat === "ranged_reflect") {
+      for (const u of state.units) {
+        if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
+        const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+        m.ranged_reflect = { r: a.r ?? 5, v: a.v };
+      }
+    } else if (a.stat === "nth_hit" && a.procKind) {
+      for (const u of state.units) {
+        if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
+        const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+        (m.nth_hit ??= []).push({ n: a.n ?? 3, kind: a.procKind, v: a.v, vsCls: a.cls });
+      }
+    } else if (
+      a.stat === "onhit_hp_pct" ||
+      a.stat === "onhit_tank_pct" ||
+      a.stat === "resist_shred" ||
+      a.stat === "reflect" ||
+      a.stat === "sunfire_aura" ||
+      a.stat === "frostbite_burn" ||
+      a.stat === "called_shot_bonus"
+    ) {
+      for (const u of state.units) {
+        if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
+        const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+        if (a.stat === "called_shot_bonus") m.called_shot_bonus = true;
+        else if (a.stat === "resist_shred" || a.stat === "sunfire_aura" || a.stat === "frostbite_burn")
+          m[a.stat] = Math.max(m[a.stat] ?? 0, a.v);
+        else m[a.stat] = (m[a.stat] ?? 0) + a.v;
+      }
+    } else if (
+      a.stat === "skill_crit" ||
+      a.stat === "respawn_add" ||
+      a.stat === "echo_ult" ||
+      a.stat === "undying" ||
+      a.stat === "martyr" ||
+      a.stat === "domino" ||
+      a.stat === "monarch" ||
+      a.stat === "soulstealer" ||
+      a.stat === "bounty_theft" ||
+      a.stat === "ascended_mvp" ||
+      a.stat === "convergence_crown"
+    ) {
       for (const u of state.units) {
         if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
         const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
         if (a.stat === "skill_crit") m.skill_crit = true;
-        else m.respawn_add = (m.respawn_add ?? 0) + a.v;
+        else if (a.stat === "monarch") m.monarch = true;
+        else if (a.stat === "bounty_theft") m.bounty_theft = true;
+        else if (a.stat === "respawn_add") m.respawn_add = (m.respawn_add ?? 0) + a.v;
+        else m[a.stat] = Math.max(m[a.stat] ?? 0, a.v);
       }
     } else
       for (const u of state.units) {
@@ -767,6 +1169,15 @@ function apply(state: MatchState, rt: CardRuntime): void {
       }
   }
   for (const u of state.units) if (u.card_stat || want[u.id]) moveCardStats(u, want[u.id]);
+  // Apply infinite snowball stacks (Soulstealer / Bounty Theft): +12% dmg & +6% lifesteal per stack!
+  for (const u of state.units) {
+    const stk = u.snowball_stacks ?? 0;
+    if (stk <= 0) continue;
+    const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+    const per = m.soulstealer ?? 0.12;
+    m.dmg *= 1 + stk * per;
+    m.lifesteal = (m.lifesteal ?? 0) + stk * (per * 0.5);
+  }
   // Apply active marks: team deals +v to the marked unit (never stacks).
   for (const team of ["blue", "red"] as Team[]) {
     const mk = rt.mark[team];
@@ -778,6 +1189,20 @@ function apply(state: MatchState, rt: CardRuntime): void {
     }
   }
   for (const u of state.units) if (u.card?.tenacity || u.status.tenacity) u.status.tenacity = Math.min(0.9, u.card?.tenacity ?? 0);
+  // Prune expired Shred Zones & apply Gravity Shred Zone slow to enemies inside!
+  if (state.shred_zones?.length) {
+    state.shred_zones = state.shred_zones.filter((z) => z.until > state.t + 1e-9);
+    for (const z of state.shred_zones) {
+      if (!z.slow) continue;
+      for (const u of state.units) {
+        if (!u.alive || u.team === z.team) continue;
+        if (Math.hypot(u.x - z.x, u.y - z.y) <= z.r) {
+          const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+          m.ms *= Math.max(0.25, 1 - z.slow);
+        }
+      }
+    }
+  }
 }
 
 /** One tick of the card runtime. Returns true when a card scored. */

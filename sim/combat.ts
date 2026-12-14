@@ -40,6 +40,7 @@ import {
 } from "./wave2.js";
 import { unitsInCircle } from "./geometry.js";
 import { abilityBaseRaw } from "./formula.js";
+import { CHAMPIONS } from "../data/champions/defs.js";
 import { KITS } from "../data/champions/kits.js";
 
 /** Default MatchConfig.attr_scaling coefficients (tuned with apps/manager/test/attr-fit.mjs). */
@@ -475,7 +476,17 @@ export function resolvePendingDamage(
       continue;
     }
 
-    const resist = effectiveResist(target, p.physical, state.t);
+    let resist = effectiveResist(target, p.physical, state.t);
+    // 28-Card Revamp: Armor/MR Shred (unit debuff + active enemy Shred Zones)
+    let shredFrac = target.card?.resist_shred ?? 0;
+    if (state.shred_zones?.length) {
+      for (const z of state.shred_zones) {
+        if (z.team !== target.team && state.t < z.until - 1e-9 && Math.hypot(target.x - z.x, target.y - z.y) <= z.r) {
+          shredFrac = Math.max(shredFrac, z.shred);
+        }
+      }
+    }
+    if (shredFrac > 0) resist *= Math.max(0.1, 1 - Math.min(0.85, shredFrac));
     let amp = 1;
     let mitigated: number;
     const isAuto = p.skill_id === "auto";
@@ -534,6 +545,14 @@ export function resolvePendingDamage(
     if (source.strategy || target.strategy) {
       const vsSlot = target.slot ? (source.strategy?.vs_slot?.[target.slot] ?? 0) : 0;
       mitigated *= (source.strategy?.dmg ?? 1) * (target.strategy?.taken ?? 1) * (1 + vsSlot);
+    }
+    // 28-Card Revamp: On-hit % Target Max-HP bonus damage (Can Opener, Blow for Blow, Clean Sheet, First Claim)
+    if (!p.mirror && source.card && target.team !== source.team) {
+      let hpPct = source.card.onhit_hp_pct ?? 0;
+      if (source.card.onhit_tank_pct && CHAMPIONS[target.champ]?.class === "Tank") {
+        hpPct += source.card.onhit_tank_pct;
+      }
+      if (hpPct > 0) mitigated += target.max_hp * hpPct * mit(resist);
     }
     const abs = absorbDamage(target.status, mitigated, state.t, {
       pierceSpawnShield: scriptedPierce,
@@ -619,7 +638,9 @@ export function resolvePendingDamage(
       shield_absorbed: abs.shieldAbsorbed,
       hp_after: Math.floor(exactHp),
     });
-    if (source.card) cardOnHit(state, source, target, abs.hpLoss + abs.shieldAbsorbed, emit);
+    if (source.card || target.card) {
+      cardOnHit(state, source, target, abs.hpLoss + abs.shieldAbsorbed, !!p.mirror, c, emit);
+    }
 
     // Decoy death.
     if (isDecoyUnit(target) && target.hp <= 0) {
@@ -643,8 +664,17 @@ export function resolvePendingDamage(
 
 /** exp/cards holder effects after a hit: lifesteal heals the source, execute drops a target left under the threshold
  * (last_hit_by = source, so the death phase credits the kill normally). */
-function cardOnHit(state: MatchState, source: UnitState, target: UnitState, dealt: number, emit: (type: string, payload: Record<string, unknown>) => void): void {
-  const ls = source.card!.lifesteal ?? 0, ex = source.card!.execute ?? 0;
+function cardOnHit(
+  state: MatchState,
+  source: UnitState,
+  target: UnitState,
+  dealt: number,
+  isMirror: boolean,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  const ls = source.card?.lifesteal ?? 0,
+    ex = source.card?.execute ?? 0;
   if (ls > 0 && dealt > 0 && source.alive && source.hp > 0) {
     const applied = Math.min(source.max_hp - source.hp, ls * dealt);
     source.hp += applied;
@@ -654,6 +684,139 @@ function cardOnHit(state: MatchState, source: UnitState, target: UnitState, deal
     emit("execute", { source_id: source.id, target_id: target.id, hp_before: Math.floor(target.hp) });
     target.hp = 0;
     target.last_hit_by = source.id;
+  }
+  if (isMirror || target.team === source.team || isDecoyUnit(target)) return;
+
+  // Thorns / Ranged Reflect (Dig In, Under the Arc)
+  if (dealt > 0 && source.alive && target.card) {
+    let refFrac = target.card.reflect ?? 0;
+    if (target.card.ranged_reflect) {
+      const d = Math.hypot(source.x - target.x, source.y - target.y);
+      if (d >= target.card.ranged_reflect.r - 1e-9) refFrac += target.card.ranged_reflect.v;
+    }
+    if (refFrac > 0) {
+      state.pending_damage.push({
+        seq: state.event_seq,
+        source_id: target.id,
+        target_id: source.id,
+        skill_id: "Thorns",
+        raw: dealt * refFrac,
+        physical: false,
+        crit: false,
+        pre_mitigated: dealt * refFrac,
+        mirror: true,
+      });
+    }
+  }
+
+  // N-th Hit Milestone Procs (Island Lord, Mage Hunter, Shell Cracker, Shake It Off, First In, Highest Rung, Tempo)
+  const procs = source.card?.nth_hit;
+  if (procs?.length && source.alive) {
+    source.hit_count = (source.hit_count ?? 0) + 1;
+    const hc = source.hit_count;
+    for (const pr of procs) {
+      if (hc % pr.n !== 0) continue;
+      if (pr.vsCls && CHAMPIONS[target.champ]?.class !== pr.vsCls) continue;
+      if (pr.kind === "colossus_slam") {
+        const dmg = source.max_hp * pr.v;
+        const hits = unitsInCircle(
+          state.units,
+          source.x,
+          source.y,
+          2.8,
+          c.BODY_RADIUS,
+          (x) => x.alive && x.team !== source.team && !isDecoyUnit(x),
+          c,
+          source.team,
+        );
+        for (const v of hits) {
+          state.pending_damage.push({
+            seq: state.event_seq,
+            source_id: source.id,
+            target_id: v.id,
+            skill_id: "Colossus Slam",
+            raw: dmg,
+            physical: false,
+            crit: false,
+            mirror: true,
+          });
+        }
+        const gain = source.max_hp * 0.05;
+        source.max_hp += gain;
+        source.stats.hp += gain;
+        source.hp = Math.min(source.max_hp, source.hp + gain);
+        emit("card_proc", { kind: "colossus_slam", team: source.team, x: source.x, y: source.y, r: 2.8 });
+      } else if (pr.kind === "chain_lightning") {
+        const enemies = state.units
+          .filter((x) => x.alive && x.team !== source.team && !isDecoyUnit(x) && Math.hypot(x.x - target.x, x.y - target.y) <= 4.5)
+          .sort((a, b) => Math.hypot(a.x - target.x, a.y - target.y) - Math.hypot(b.x - target.x, b.y - target.y))
+          .slice(0, 3);
+        const pts: Array<{ x: number; y: number }> = [];
+        for (const v of enemies) {
+          state.pending_damage.push({
+            seq: state.event_seq,
+            source_id: source.id,
+            target_id: v.id,
+            skill_id: "Chain Lightning",
+            raw: v.max_hp * pr.v,
+            physical: false,
+            crit: false,
+            mirror: true,
+          });
+          pts.push({ x: Math.round(v.x * 100) / 100, y: Math.round(v.y * 100) / 100 });
+        }
+        if (pts.length) emit("card_proc", { kind: "chain_lightning", team: source.team, targets: pts });
+      } else if (pr.kind === "kraken_burst") {
+        state.pending_damage.push({
+          seq: state.event_seq,
+          source_id: source.id,
+          target_id: target.id,
+          skill_id: "Kraken Burst",
+          raw: target.max_hp * pr.v,
+          physical: false,
+          crit: false,
+          pre_mitigated: target.max_hp * pr.v,
+          mirror: true,
+        });
+        emit("card_proc", { kind: "kraken_burst", team: source.team, x: target.x, y: target.y });
+      } else if (pr.kind === "thunderstrike" || pr.kind === "crushing_shock") {
+        const hits = unitsInCircle(
+          state.units,
+          target.x,
+          target.y,
+          2.8,
+          c.BODY_RADIUS,
+          (x) => x.alive && x.team !== source.team && !isDecoyUnit(x),
+          c,
+          source.team,
+        );
+        for (const v of hits) {
+          state.pending_damage.push({
+            seq: state.event_seq,
+            source_id: source.id,
+            target_id: v.id,
+            skill_id: pr.kind === "thunderstrike" ? "Thunderstrike" : "Crushing Shockwave",
+            raw: v.max_hp * pr.v,
+            physical: false,
+            crit: false,
+            mirror: true,
+          });
+          if (pr.kind === "crushing_shock") {
+            state.pending_status.push({
+              seq: state.event_seq,
+              source_id: source.id,
+              target_id: v.id,
+              skill_id: "Crushing Shockwave",
+              kind: "stun",
+              category: "lock",
+              raw_duration: 0.8,
+              school: "magic",
+            });
+          }
+        }
+        emit("card_proc", { kind: pr.kind, team: source.team, x: target.x, y: target.y, r: 2.8 });
+      }
+    }
   }
 }
 

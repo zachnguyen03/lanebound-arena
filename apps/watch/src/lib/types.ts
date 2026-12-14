@@ -50,6 +50,23 @@ export interface UnitView {
   /** HP before the current burst of hits and when the last one landed (HP bar damage chunk). */
   chipHp?: number;
   chipAt?: number;
+  /** View-only animation sync: exact aim target for current/upcoming attack or cast. */
+  attackAimX?: number;
+  attackAimY?: number;
+  /** Sim t when Ultimate (R) comes off cooldown; undefined = ready once level >= 5. */
+  rReadyAt?: number;
+  /** Wild Cards 2.0 & Signature 2.0 live visual states. */
+  snowballStacks?: number;
+  undyingUntil?: number;
+  monarch?: boolean;
+  ascendedMvp?: boolean;
+  convergenceCrown?: boolean;
+  /** View-only lookahead: exact sim t of an imminent projectile_spawn or melee hit (<= 0.16s away). */
+  upcomingAttackAt?: number | null;
+  castAimX?: number;
+  castAimY?: number;
+  /** Sim t when the last spell cast released (cast_end) for snappy release follow-through. */
+  castReleasedAt?: number | null;
 }
 
 export interface OrbView {
@@ -170,6 +187,8 @@ export interface ProjectileFx {
   toY: number;
   /** Cleared early if a matching hit lands before land_t. */
   endedAt: number;
+  /** Pre-resolved target unit for live homing flight (auto-attacks & targeted spells). */
+  targetId?: UnitId | null;
 }
 
 /** Brief skill-hit flash + impact burst on a target. */
@@ -309,6 +328,8 @@ export interface PointView {
   by?: "blue" | "red" | null;
   progress?: number;
   contested?: boolean;
+  /** Lockdown Protocol card: sim t until which this point is shut down. */
+  lockedUntil?: number;
 }
 
 export interface TacticView {
@@ -359,6 +380,12 @@ export interface MatchViewState {
   streaks: Record<string, number>;
   /** Last kill time per killer (multi-kill read). */
   lastKillT: Record<string, number>;
+  /** Signature 2.0 & 28-Card Revamp arena-wide visual effects. */
+  timeFreezeUntil?: number;
+  sanctuary?: { team: Team; until: number } | null;
+  lightningBolts?: Array<{ id: string; x: number; y: number; startedAt: number; endsAt: number }>;
+  shredZones?: Array<{ id: string; team: Team; x: number; y: number; r: number; shred: number; until: number }>;
+  procBursts?: Array<{ id: string; kind: string; team: Team; x: number; y: number; r: number; startedAt: number; endsAt: number }>;
 }
 
 export type Speed = 0.5 | 1 | 2 | 4 | 8;

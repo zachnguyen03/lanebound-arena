@@ -13,13 +13,14 @@ import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, 
 import * as S from './screens.js';
 import * as C from './comps.js';
 import * as M from './matchday.js';
+import { championsView } from './champions.js';
 import { devCards } from './cards.js';
 import { CHAMPS } from '../data.js';
 
 const app = document.getElementById('app');
 const TABS = [
   ['home', 'Home'], ['squad', 'Squad'], ['training', 'Training'], ['tactics', 'Tactics'], ['transfers', 'Transfers'],
-  ['soloq', 'Solo Queue'], ['competitions', 'Competitions'], ['stats', 'Stats'], ['club', 'Club'],
+  ['soloq', 'Solo Queue'], ['competitions', 'Competitions'], ['champions', 'Champions'], ['stats', 'Stats'], ['club', 'Club'],
 ];
 const SUBS = {
   squad: [['players', 'Players'], ['lineup', 'Lineup'], ['contracts', 'Contracts'], ['academy', 'Academy']],
@@ -30,7 +31,7 @@ const SUBS = {
 };
 const VIEWS = {
   home: S.home, squad: S.squad, training: S.training, tactics: S.tactics, transfers: S.transfers, soloq: S.soloqScreen, club: S.club, player: S.player, team: S.teamView, coach: S.coachView, negotiate: S.negotiate,
-  competitions: C.competitions, stats: C.stats, inbox, settings,
+  competitions: C.competitions, champions: championsView, stats: C.stats, inbox, settings,
 };
 
 // ---------- Router ----------

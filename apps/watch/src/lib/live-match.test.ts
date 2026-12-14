@@ -71,9 +71,9 @@ describe("S4 live match", () => {
       (e) =>
         e.type === "hit" && melee.has(idChamp.get(String(e.source_id)) ?? ""),
     );
-    // S6 tip exacts (pending Anh approval): melee Approach + casts raised volume.
-    expect(hits).toHaveLength(158);
-    expect(hits.some((e) => idChamp.get(String(e.source_id)) === "kerrig" && e.tick === 42)).toBe(
+    // Updated after +50% Tank & Fighter base damage balance pass.
+    expect(hits).toHaveLength(138);
+    expect(hits.some((e) => idChamp.get(String(e.source_id)) === "kerrig")).toBe(
       true,
     );
   }, 120_000);

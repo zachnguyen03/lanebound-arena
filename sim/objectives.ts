@@ -16,6 +16,8 @@ export interface ObjPoint {
   bar_red: number;
   /** pulse shrines: already paid out this window. */
   paid: boolean;
+  /** Lockdown Protocol card: sim t until which this point is shut down. */
+  locked_until?: number;
 }
 
 /** objective_state cadence in ticks (0.5 s at 10 Hz). */
@@ -42,6 +44,7 @@ export function createPoints(mode: "points" | "pulse"): ObjPoint[] {
 }
 
 export function pointLive(p: ObjPoint, mode: "points" | "pulse", t: number): boolean {
+  if (p.locked_until != null && t < p.locked_until - 1e-9) return false;
   return mode === "points" || (!pitOpen(t) && !p.paid);
 }
 
@@ -134,12 +137,14 @@ export function tickObjectives(
           const r = presence(state.units, p, "red");
           const lead = p.bar_blue >= p.bar_red ? "blue" : "red";
           const bar = Math.max(p.bar_blue, p.bar_red);
+          const locked = p.locked_until != null && state.t < p.locked_until - 1e-9;
           return {
             id: p.id,
             owner: p.owner,
             by: bar > 0 ? lead : null,
             progress: Math.round((bar / need) * 100) / 100,
-            contested: b > 0 && r > 0,
+            contested: !locked && b > 0 && r > 0,
+            ...(locked ? { locked_until: Math.round(p.locked_until! * 10) / 10 } : {}),
           };
         }),
         majority: holder ? { team: holder, left_s: Math.round((ticks - majority.timer) * c.DT * 10) / 10 } : null,

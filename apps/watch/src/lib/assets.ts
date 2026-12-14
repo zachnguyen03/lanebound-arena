@@ -63,6 +63,14 @@ export interface TeamPortraits {
 
 export interface WatchAssets {
   terrain: HTMLImageElement;
+  /** Optional Option-B 2.5D sculpted basalt terrain (1056×580, smooth rendering). */
+  hdTerrain?: HTMLImageElement | null;
+  /** Optional Option-B 2.5D sculpted basalt pillar sprite (176×150 transparent). */
+  hdPillar?: HTMLImageElement | null;
+  /** Optional Option-B 2.5D champion miniature sprites (128×128 transparent, facing right). */
+  mini25d?: Record<string, HTMLImageElement>;
+  /** Optional 4-pose keyframe strips (512×128: [idle, windup, strike, cast]). */
+  mini25dPoses?: Record<string, HTMLImageElement>;
   pillarsSheet: HTMLImageElement;
   propsSheet: HTMLImageElement;
   pillars: PillarDef[];
@@ -131,6 +139,70 @@ const EXTRA_SLUGS = [
   "ves",
   "fenwick",
 ] as const;
+
+const MINI_25D_SLUGS = new Set([
+  // Core 10 (complete)
+  "brannoch",
+  "rhedan",
+  "tolle",
+  "sedge",
+  "ysol",
+  "kerrig",
+  "helvar",
+  "huntress",
+  "maelis",
+  "saelo",
+  // Wave 1 & 2 (all 20 complete — 30/30 full roster!)
+  "calder",
+  "corvan",
+  "fenwick",
+  "garrow",
+  "hobb",
+  "isra",
+  "ivo",
+  "mirren",
+  "mott",
+  "ostra",
+  "pell",
+  "quill",
+  "tarq",
+  "tavi",
+  "teodric",
+  "torun",
+  "vashti",
+  "ves",
+  "wenna",
+  "yarrow",
+]);
+
+/** Champions that ship an articulated 4-pose keyframe strip (`mini-25d-poses.png`). */
+export const MINI_25D_POSE_SLUGS = new Set<string>([
+  // Batch 1 & 2 (7)
+  "brannoch",
+  "pell",
+  "huntress",
+  "saelo",
+  "isra",
+  "ostra",
+  "maelis",
+  // Batch 3 (16 — 23/30 total!)
+  "calder",
+  "corvan",
+  "fenwick",
+  "garrow",
+  "helvar",
+  "hobb",
+  "ivo",
+  "kerrig",
+  "mirren",
+  "mott",
+  "quill",
+  "tarq",
+  "tavi",
+  "teodric",
+  "torun",
+  "vashti",
+]);
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -204,6 +276,7 @@ async function loadChampion(slug: string): Promise<{
   atlas: ChampAtlas;
   sheet: HTMLImageElement;
   portraits: TeamPortraits;
+  mini25d: HTMLImageElement | null;
   artImages: Record<string, HTMLImageElement>;
   vfx: Record<string, VfxEntry>;
   wave1: Record<string, Wave1StripDef>;
@@ -251,27 +324,30 @@ async function loadChampion(slug: string): Promise<{
     }),
   );
 
-  const [painted, blue, red, compact, wave1Pack] = await Promise.all([
+  const [painted, blue, red, compact, mini25d, wave1Pack] = await Promise.all([
     loadImageOptional(publicUrl(`/champions/portraits/painted/${slug}/${slug}-64.png`)),
     loadImageOptional(publicUrl(`/champions/${slug}/portrait.png`)),
     loadImageOptional(publicUrl(`/champions/${slug}/portrait/portrait-red.png`)),
     loadImageOptional(publicUrl(`/champions/${slug}/portrait/portrait-24.png`)),
+    MINI_25D_SLUGS.has(slug) ? loadImageOptional(publicUrl(`/champions/${slug}/mini-25d.png`)) : Promise.resolve(null),
     loadWave1Strips(slug),
   ]);
   const portraits: TeamPortraits = {};
   if (painted || blue) portraits.blue = painted ?? blue ?? undefined;
-  if (red || portraits.blue) portraits.red = red ?? portraits.blue;
+  if (painted || red || portraits.blue) portraits.red = painted ?? red ?? portraits.blue;
   if (compact) portraits.compact = compact;
   Object.assign(artImages, wave1Pack.images);
   const vfx = { ...parseVfxBlock(raw), ...wave1Pack.atlasExtras };
-  return { atlas, sheet, portraits, artImages, vfx, wave1: wave1Pack.strips };
+  return { atlas, sheet, portraits, mini25d, artImages, vfx, wave1: wave1Pack.strips };
 }
 
 export async function loadWatchAssets(): Promise<WatchAssets> {
   const champSlugs = [...WATCH_CHAMP_SLUGS, ...EXTRA_SLUGS];
-  const [terrain, pillarsSheet, propsSheet, tilesJson, propsJson, dummySheet, dummyAtlas, champs, ults] =
+  const [terrain, hdTerrain, hdPillar, pillarsSheet, propsSheet, tilesJson, propsJson, dummySheet, dummyAtlas, champs, ults] =
     await Promise.all([
       loadImage(`${BASE}/terrain/layoutB-terrain-2x.png`),
+      loadImageOptional(`${BASE}/terrain/layoutB-terrain-hd.png`),
+      loadImageOptional(`${BASE}/terrain/pillar-hd.png`),
       loadImage(`${BASE}/terrain/layoutB-pillars-2x.png`),
       loadImage(`${BASE}/props/world-props.png`),
       fetch(`${BASE}/terrain/layoutB-tiles.json`).then((r) => r.json()),
@@ -304,6 +380,7 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
   };
   const sheetScale: Record<string, number> = { dummy: 2 };
   const portraits: Record<string, TeamPortraits> = {};
+  const mini25d: Record<string, HTMLImageElement> = {};
   const artImages: Record<string, HTMLImageElement> = {};
   const vfxAtlases: Record<string, Record<string, VfxEntry>> = {};
   const wave1Strips: Record<string, Record<string, Wave1StripDef>> = {};
@@ -314,10 +391,34 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
     bodyAtlases[slug] = loaded.atlas;
     sheetScale[slug] = 1;
     portraits[slug] = loaded.portraits;
+    if (loaded.mini25d) mini25d[slug] = loaded.mini25d;
     Object.assign(artImages, loaded.artImages);
     vfxAtlases[slug] = loaded.vfx;
     if (Object.keys(loaded.wave1).length) wave1Strips[slug] = loaded.wave1;
   });
+
+  // Ensure every registered 2.5D miniature loads even if a Wave-2 champ lacks a pixel atlas.json
+  const missingMinis = [...MINI_25D_SLUGS].filter((s) => !mini25d[s]);
+  if (missingMinis.length) {
+    const imgs = await Promise.all(
+      missingMinis.map((s) => loadImageOptional(publicUrl(`/champions/${s}/mini-25d.png`))),
+    );
+    imgs.forEach((img, i) => {
+      if (img) mini25d[missingMinis[i]!] = img;
+    });
+  }
+
+  // Load optional 4-pose articulated strips (512×128: [idle, windup, strike, cast])
+  const mini25dPoses: Record<string, HTMLImageElement> = {};
+  if (MINI_25D_POSE_SLUGS.size) {
+    const slugs = [...MINI_25D_POSE_SLUGS];
+    const imgs = await Promise.all(
+      slugs.map((s) => loadImageOptional(publicUrl(`/champions/${s}/mini-25d-poses.png`))),
+    );
+    imgs.forEach((img, i) => {
+      if (img) mini25dPoses[slugs[i]!] = img;
+    });
+  }
 
   // Hobb Straw Double decoy body (champ id "decoy" in the view tape).
   try {
@@ -357,6 +458,10 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
 
   return {
     terrain,
+    hdTerrain,
+    hdPillar,
+    mini25d,
+    mini25dPoses,
     pillarsSheet,
     propsSheet,
     pillars,

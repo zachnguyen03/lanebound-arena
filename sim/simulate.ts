@@ -789,6 +789,17 @@ function simulateInner(config: MatchConfig): SimulateResult {
   const maxTick = Math.round(endT / c.DT);
   const ai = config.ai_enabled === true ? createAiRuntime() : null;
   const arena: ArenaRuntime = createArenaRuntime(c, config);
+  if (arena.points) state.obj_points = arena.points;
+  const pendingEchoes: Array<{
+    at: number;
+    unitId: UnitId;
+    skillId: string;
+    aimX: number;
+    aimY: number;
+    targetId: UnitId | null;
+    mult: number;
+  }> = [];
+  let echoScanIdx = 0;
   let deathThisTick = false;
   /** Fight kill tallies for production claim opens: fight_id → team → kills. */
   const fightKills: Partial<Record<string, { blue: number; red: number }>> = {};
@@ -1012,6 +1023,86 @@ function simulateInner(config: MatchConfig): SimulateResult {
     processScriptedCasts(state, config.scripted_casts, c, emit);
     pendingLands = landPendingSkills(state, pendingLands, c, rng, emit);
 
+    // Wild Cards 2.0: Echo Chamber — detect R cast_end and fire a 60%-power 2nd cast 0.8s later!
+    if (cardRt) {
+      while (echoScanIdx < events.length) {
+        const ev = events[echoScanIdx++]!;
+        if (ev.type !== "cast_end") continue;
+        const u = state.units.find((x) => x.id === ev.unit_id);
+        if (!u || !u.alive || !u.card?.echo_ult) continue;
+        const rName = KITS[u.champ]?.R.name;
+        if (!rName || ev.skill_id !== rName) continue;
+        if (ev.echo === true) continue;
+        if (state.t < (u.echo_cd_until ?? 0)) continue;
+        u.echo_cd_until = state.t + 60;
+        const aimTgt = state.units
+          .filter((x) => x.alive && x.team !== u.team)
+          .sort((a, b) => dist(u.x, u.y, a.x, a.y) - dist(u.x, u.y, b.x, b.y))[0];
+        pendingEchoes.push({
+          at: state.t + 0.8,
+          unitId: u.id,
+          skillId: rName,
+          aimX: aimTgt ? aimTgt.x : u.x + (u.team === "blue" ? 4 : -4),
+          aimY: aimTgt ? aimTgt.y : u.y,
+          targetId: aimTgt ? aimTgt.id : null,
+          mult: u.card.echo_ult,
+        });
+      }
+      for (let ei = pendingEchoes.length - 1; ei >= 0; ei--) {
+        const ec = pendingEchoes[ei]!;
+        if (state.t < ec.at - 1e-9) continue;
+        pendingEchoes.splice(ei, 1);
+        const u = state.units.find((x) => x.id === ec.unitId);
+        if (!u || !u.alive) continue;
+        const ab = KITS[u.champ]?.R;
+        if (!ab) continue;
+        emit("card_fire", { team: u.team, card_id: "echo-chamber", owner: u.id });
+        emit("cast_start", {
+          unit_id: u.id,
+          skill_id: ec.skillId,
+          cast_time: 0.15,
+          x: ec.aimX,
+          y: ec.aimY,
+          target_id: ec.targetId ?? undefined,
+          echo: true,
+        });
+        emit("cast_end", {
+          unit_id: u.id,
+          skill_id: ec.skillId,
+          x: ec.aimX,
+          y: ec.aimY,
+          target_id: ec.targetId ?? undefined,
+          echo: true,
+        });
+        if (ab.damage && ab.damage !== "none") {
+          const base = abilityBaseRaw(ab, u.stats.atk, u.stats.pow) * skillScale(u.level) * ec.mult;
+          const phys = ab.school === "physical";
+          const rad = Math.max(3.2, ab.radius ?? 3.2);
+          const hits = unitsInCircle(
+            state.units,
+            ec.aimX,
+            ec.aimY,
+            rad,
+            c.BODY_RADIUS,
+            (x) => x.alive && x.team !== u.team && !isDecoyUnit(x),
+            c,
+            u.team,
+          );
+          for (const v of hits) {
+            state.pending_damage.push({
+              seq: state.event_seq,
+              source_id: u.id,
+              target_id: v.id,
+              skill_id: `${ec.skillId}:echo`,
+              raw: base,
+              physical: phys,
+              crit: false,
+            });
+          }
+        }
+      }
+    }
+
     // Wave 1: channels / pulse auras / decoy expiry (after cast_end can start them).
     tickPulseAuras(state, c, emit, (source, ab, hits) => {
       queueFloodgatePulse(state, source, ab, hits, c);
@@ -1140,6 +1231,26 @@ function simulateInner(config: MatchConfig): SimulateResult {
         u.hp = 0;
         continue;
       }
+      // Wild Cards 2.0: Undying Will (Tryndamere Mode) — refuse death at 1 HP for 3.5s + 50% AS!
+      if (u.undying_until != null && state.t < u.undying_until - 1e-9) {
+        u.hp = 1;
+        continue;
+      }
+      if (cardRt && u.card?.undying && state.t >= (u.undying_cd_until ?? 0)) {
+        const dur = u.card.undying;
+        u.hp = 1;
+        u.undying_until = state.t + dur;
+        u.undying_cd_until = state.t + 60;
+        cardRt.active.push({
+          team: u.team,
+          unit: u.id,
+          stat: "as",
+          v: 0.5,
+          until: state.t + dur,
+        });
+        emit("card_fire", { team: u.team, card_id: "undying-will", owner: u.id, dur });
+        continue;
+      }
       u.alive = false;
       deathThisTick = true;
       u.hp = 0;
@@ -1230,6 +1341,143 @@ function simulateInner(config: MatchConfig): SimulateResult {
         assists,
         respawn_at: respawnAt,
       });
+
+      // Wild Cards 2.0 death triggers: Martyr's Detonation, Monarch Bounty, Soulstealer, Domino, Bounty Theft
+      if (cardRt) {
+        const prevVictimStacks = u.snowball_stacks ?? 0;
+        if (prevVictimStacks > 0) {
+          u.snowball_stacks = Math.floor(prevVictimStacks / 2);
+          emit("snowball_update", { unit_id: u.id, stacks: u.snowball_stacks });
+        }
+        // Martyr's Detonation: explode for 25% max HP magic AoE + 1.2s stun
+        if (u.card?.martyr) {
+          const dmg = u.max_hp * u.card.martyr;
+          const nearby = unitsInCircle(
+            state.units,
+            u.x,
+            u.y,
+            3.2,
+            c.BODY_RADIUS,
+            (x) => x.alive && x.team !== u.team && !isDecoyUnit(x),
+            c,
+            u.team,
+          );
+          for (const v of nearby) {
+            state.pending_damage.push({
+              seq: state.event_seq,
+              source_id: u.id,
+              target_id: v.id,
+              skill_id: "Martyr's Detonation",
+              raw: dmg,
+              physical: false,
+              crit: false,
+            });
+            state.pending_status.push({
+              seq: state.event_seq,
+              source_id: u.id,
+              target_id: v.id,
+              skill_id: "Martyr's Detonation",
+              kind: "stun",
+              category: "lock",
+              raw_duration: 1.2,
+              school: "magic",
+            });
+          }
+          emit("card_fire", { team: u.team, card_id: "martyrs-detonation", owner: u.id, x: u.x, y: u.y });
+        }
+        // Crown the Monarch: enemy scores +3 bonus points on killing the Monarch!
+        if (u.card?.monarch) {
+          const enemyTeam = u.team === "blue" ? "red" : "blue";
+          if (enemyTeam === "blue") state.score_blue += 3;
+          else state.score_red += 3;
+          scoredThisTick = true;
+          emit("card_fire", {
+            team: u.team,
+            card_id: "crown-the-monarch",
+            owner: u.id,
+            enemy_score: 3,
+            score_after: enemyTeam === "blue" ? state.score_blue : state.score_red,
+          });
+        }
+        const killer = killerId ? state.units.find((x) => x.id === killerId) : null;
+        if (killer && killer.team !== u.team) {
+          // Soulstealer: +1 permanent stack per kill (+12% dmg, +6% lifesteal)
+          if (killer.card?.soulstealer) {
+            killer.snowball_stacks = (killer.snowball_stacks ?? 0) + 1;
+            emit("snowball_update", { unit_id: killer.id, stacks: killer.snowball_stacks });
+            emit("card_fire", { team: killer.team, card_id: "soulstealer", owner: killer.id, stacks: killer.snowball_stacks });
+          }
+          // Domino Effect: reset Q & W immediately + stack +25% dmg for 6s!
+          if (killer.card?.domino) {
+            killer.cd_q = 0;
+            killer.cd_w = 0;
+            cardRt.active.push({
+              team: killer.team,
+              unit: killer.id,
+              stat: "dmg",
+              v: killer.card.domino,
+              until: state.t + 6,
+            });
+            emit("card_fire", { team: killer.team, card_id: "domino-effect", owner: killer.id });
+          }
+          // Convergence Crown: +6s enemy respawn penalty on kills by the World Champion
+          if (killer.card?.convergence_crown) {
+            u.respawn_at += killer.card.convergence_crown;
+          }
+          // Called Shot kill payoff: killing the marked Carry grants team +30% MS + 50% CD refund!
+          const hasCalledShot = state.units.some((x) => x.team === killer.team && x.card?.called_shot_bonus);
+          if (hasCalledShot && cardRt.mark[killer.team]?.unit === u.id) {
+            cardRt.active.push({ team: killer.team, unit: null, stat: "ms", v: 0.3, until: state.t + 8 });
+            for (const ally of state.units) {
+              if (ally.team !== killer.team || !ally.alive) continue;
+              ally.cd_q *= 0.5;
+              ally.cd_w *= 0.5;
+              ally.cd_r *= 0.5;
+            }
+            emit("card_fire", { team: killer.team, card_id: "called-shot", owner: killer.id, burst: "assassinated" });
+          }
+          // Bounty Theft: killing the marked enemy steals 50% stacks (min +2) + +2 bonus points!
+          const hasBounty = state.units.some((x) => x.team === killer.team && x.card?.bounty_theft);
+          if (hasBounty && cardRt.mark[killer.team]?.unit === u.id) {
+            const stolen = Math.max(2, Math.ceil(prevVictimStacks * 0.5));
+            killer.snowball_stacks = (killer.snowball_stacks ?? 0) + stolen;
+            if (killer.team === "blue") state.score_blue += 2;
+            else state.score_red += 2;
+            scoredThisTick = true;
+            emit("snowball_update", { unit_id: killer.id, stacks: killer.snowball_stacks });
+            emit("card_fire", {
+              team: killer.team,
+              card_id: "bounty-theft",
+              owner: killer.id,
+              score: 2,
+              score_after: killer.team === "blue" ? state.score_blue : state.score_red,
+            });
+          }
+        }
+        // Pillar of the Split (Last Man Standing): when an ally dies, the Ascended MVP gets shield + Q/W reset + +30% MS
+        for (const mvp of state.units) {
+          if (mvp.team !== u.team || mvp.id === u.id || !mvp.alive || !mvp.card?.ascended_mvp) continue;
+          mvp.cd_q = 0;
+          mvp.cd_w = 0;
+          state.pending_shields.push({
+            seq: state.event_seq,
+            source_id: mvp.id,
+            target_id: mvp.id,
+            skill_id: "Pillar of the Split",
+            raw: mvp.max_hp * mvp.card.ascended_mvp,
+            duration_s: 5,
+            skip_skill_scale: true,
+          });
+          cardRt.active.push({
+            team: mvp.team,
+            unit: mvp.id,
+            stat: "ms",
+            v: 0.3,
+            until: state.t + 5,
+          });
+          emit("card_fire", { team: mvp.team, card_id: "pillar-of-the-split", owner: mvp.id, burst: "last_stand" });
+        }
+      }
     }
 
     const timeXpBase = c.TIME_XP_PER_S * c.DT;
@@ -1251,6 +1499,62 @@ function simulateInner(config: MatchConfig): SimulateResult {
         if (!auraActiveFor(arena, u)) continue;
         if (isTimeStopped(u.status)) continue;
         u.hp = Math.min(u.max_hp, u.hp + c.ZONE_AURA_HPS * c.DT);
+      }
+      // Signature: Crown of the Split — Royal Sanctuary over Center Pit (heal allies, burn enemies)
+      if (state.sanctuary && state.t < state.sanctuary.until - 1e-9) {
+        const s = state.sanctuary;
+        for (const u of state.units) {
+          if (!u.alive || isDecoyUnit(u)) continue;
+          if (Math.hypot(u.x - 12, u.y - 8) > 2.4) continue;
+          if (u.team === s.team) {
+            if (!isTimeStopped(u.status)) u.hp = Math.min(u.max_hp, u.hp + u.max_hp * s.heal_pct * c.DT);
+          } else {
+            u.hp = Math.max(1, u.hp - u.max_hp * s.burn_pct * c.DT);
+          }
+        }
+      } else if (state.sanctuary && state.t >= state.sanctuary.until - 1e-9) {
+        state.sanctuary = null;
+      }
+      // 28-Card Revamp: Sunfire Aura (Pit Sitter) & Frostbite Burn (Cold Water)
+      for (const u of state.units) {
+        if (!u.alive || isDecoyUnit(u)) continue;
+        if (u.card?.sunfire_aura) {
+          const burn = u.max_hp * u.card.sunfire_aura * c.DT;
+          for (const foe of state.units) {
+            if (!foe.alive || foe.team === u.team || isDecoyUnit(foe)) continue;
+            if (Math.hypot(foe.x - u.x, foe.y - u.y) <= 3.2) {
+              foe.hp = Math.max(1, foe.hp - burn);
+            }
+          }
+        }
+        if (u.card?.frostbite_burn) {
+          u.hp = Math.max(1, u.hp - u.max_hp * u.card.frostbite_burn * c.DT);
+        }
+      }
+      // 28-Card Revamp: Dead Heat Center Pit Lightning Storm (every 5s)
+      if (state.pit_storm && state.t < state.pit_storm.until - 1e-9) {
+        if (state.t >= state.pit_storm.next_at - 1e-9) {
+          state.pit_storm.next_at = state.t + 5;
+          const ps = state.pit_storm;
+          for (const foe of state.units) {
+            if (!foe.alive || foe.team === ps.team || isDecoyUnit(foe)) continue;
+            if (Math.hypot(foe.x - 12, foe.y - 8) <= 3.2) {
+              state.pending_damage.push({
+                seq: state.event_seq,
+                source_id: `${ps.team}:mid` as UnitId,
+                target_id: foe.id,
+                skill_id: "Lightning Storm",
+                raw: foe.max_hp * ps.pct,
+                physical: false,
+                crit: false,
+                mirror: true,
+              });
+            }
+          }
+          emit("card_proc", { kind: "thunderstrike", team: ps.team, x: 12, y: 8, r: 3.2 });
+        }
+      } else if (state.pit_storm && state.t >= state.pit_storm.until - 1e-9) {
+        state.pit_storm = null;
       }
 
       const ar = tickArenaPhase11(state, arena, c, config, emit);

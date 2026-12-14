@@ -101,13 +101,16 @@ export class ReplayEngine {
     while (cursor < this.events.length) {
       const ev = this.events[cursor]!;
       if (ev.tick > t) break;
-      applyEvent(state, ev, this.knownArt);
+      applyEvent(state, ev, this.knownArt, this.events, cursor);
       cursor += 1;
     }
     state.tick = t;
     state.t = t / 10;
     this.cache = { tick: t, state: cloneState(state), cursor };
-    return state;
+    // Apply non-cached view-only anticipation lookahead (next 160ms) so wind-ups peak on exact release/hit!
+    const view = cloneState(state);
+    applyAnticipationLookahead(view, this.events, cursor, t);
+    return view;
   }
 
   eventsUpTo(tick: number): SimEvent[] {
@@ -301,10 +304,114 @@ function addSplit(state: MatchViewState, ev: SimEvent, kind: "kills" | "obj"): v
   if (kind === "obj" && d > 0) state.split[ev.team].objAt = ev.t;
 }
 
+/**
+ * View-only anticipation lookahead (next 2 ticks = 0.2s):
+ * Peeks ahead in the immutable event tape for imminent projectile_spawn or melee auto hits
+ * so champions coil back BEFORE release and snap to peak strike/recoil at the exact release/hit tick!
+ */
+function applyAnticipationLookahead(
+  state: MatchViewState,
+  events: readonly SimEvent[],
+  cursor: number,
+  tick: number,
+): void {
+  const maxTick = tick + 2; // 0.20s max lookahead window
+  for (const u of Object.values(state.units)) {
+    u.upcomingAttackAt = null;
+  }
+  const rangedSpawned = new Set<string>();
+  for (let i = cursor; i < events.length; i++) {
+    const ev = events[i]!;
+    if (ev.tick > maxTick) break;
+    if (ev.tick <= tick) continue;
+    if (ev.type === "projectile_spawn") {
+      const u = getUnit(state, ev.unit_id);
+      if (!u || !u.alive || u.upcomingAttackAt != null) continue;
+      // Don't interrupt an active cast wind-up (casts already have cast_start..cast_end anticipation!)
+      if (u.castStartedAt != null && state.t - u.castStartedAt < u.castDur) continue;
+      rangedSpawned.add(u.id);
+      u.upcomingAttackAt = ev.t;
+      const aim = resolveUpcomingAim(state, events, i, u, ev);
+      if (aim) {
+        u.attackAimX = aim.x;
+        u.attackAimY = aim.y;
+        if (Math.abs(aim.x - u.x) > 0.05) u.facing = aim.x >= u.x ? "right" : "left";
+      }
+    } else if (ev.type === "hit" && (ev.skill_id === "auto" || ev.skill_id === "attack")) {
+      const src = getUnit(state, ev.source_id);
+      const tgt = getUnit(state, ev.target_id);
+      if (!src || !src.alive || !tgt || src.upcomingAttackAt != null) continue;
+      if (rangedSpawned.has(src.id)) continue;
+      // Skip ranged autos whose projectile is already in flight!
+      const inFlight = state.effects.projectiles.some(
+        (p) => p.unitId === src.id && p.isAuto && p.spawnT <= state.t && p.endedAt >= ev.t - 0.15,
+      );
+      if (inFlight) continue;
+      if (src.castStartedAt != null && state.t - src.castStartedAt < src.castDur) continue;
+      src.upcomingAttackAt = ev.t;
+      src.attackAimX = tgt.x;
+      src.attackAimY = tgt.y;
+      if (Math.abs(tgt.x - src.x) > 0.05) src.facing = tgt.x >= src.x ? "right" : "left";
+    }
+  }
+}
+
+function resolveUpcomingAim(
+  state: MatchViewState,
+  events: readonly SimEvent[],
+  spawnIdx: number,
+  u: UnitView,
+  ev: SimEvent,
+): { x: number; y: number } | null {
+  const skillId = typeof ev.skill_id === "string" ? ev.skill_id : "auto";
+  const isAuto = skillId === "auto" || skillId === "attack";
+  if (!isAuto && typeof ev.x === "number" && typeof ev.y === "number") {
+    return { x: ev.x, y: ev.y };
+  }
+  const match = findMatchingHitTarget(events, spawnIdx, u.id, skillId, ev.t);
+  if (match) {
+    const tgt = getUnit(state, match.targetId);
+    if (tgt) return { x: tgt.x, y: tgt.y };
+  }
+  if (u.targetId) {
+    const tgt = getUnit(state, u.targetId);
+    if (tgt) return { x: tgt.x, y: tgt.y };
+  }
+  return null;
+}
+
+/** Look ahead in the event tape to bind a launched projectile to its exact hit target & arrival tick. */
+function findMatchingHitTarget(
+  events: readonly SimEvent[] | undefined,
+  fromIdx: number,
+  sourceId: UnitId,
+  skillId: string,
+  spawnT: number,
+): { targetId: UnitId; hitT: number } | null {
+  if (!events) return null;
+  const maxT = spawnT + 1.5;
+  for (let i = fromIdx + 1; i < events.length; i++) {
+    const e = events[i]!;
+    if (e.t > maxT) break;
+    if (
+      e.type === "hit" &&
+      e.source_id === sourceId &&
+      (e.skill_id === skillId || (skillId === "auto" && e.skill_id === "attack"))
+    ) {
+      if (typeof e.target_id === "string") {
+        return { targetId: e.target_id as UnitId, hitT: e.t };
+      }
+    }
+  }
+  return null;
+}
+
 function applyEvent(
   state: MatchViewState,
   ev: SimEvent,
   knownArt: ReadonlySet<string>,
+  allEvents?: readonly SimEvent[],
+  eventIdx = 0,
 ): void {
   switch (ev.type) {
     case "match_start": {
@@ -371,7 +478,18 @@ function applyEvent(
       }
       const src = getUnit(state, ev.source_id);
       if (src?.alive && (ev.skill_id === "auto" || ev.skill_id === "attack")) {
-        src.attackStartedAt = ev.t;
+        // Only trigger attack anim on hit if NO ranged projectile already triggered it on spawn!
+        const fromProj = state.effects.projectiles.some(
+          (p) => p.unitId === src.id && p.isAuto && p.spawnT <= ev.t && p.endedAt >= ev.t - 0.15,
+        );
+        if (!fromProj) {
+          src.attackStartedAt = ev.t;
+          if (u) {
+            src.attackAimX = u.x;
+            src.attackAimY = u.y;
+            if (Math.abs(u.x - src.x) > 0.05) src.facing = u.x >= src.x ? "right" : "left";
+          }
+        }
       }
       applyHitFx(state, ev);
       break;
@@ -382,6 +500,12 @@ function applyEvent(
       u.castStartedAt = ev.t;
       u.castSkill = typeof ev.skill_id === "string" ? ev.skill_id : "";
       u.castDur = typeof ev.cast_time === "number" ? ev.cast_time : 0.4;
+      const tgt = getUnit(state, ev.target_id);
+      const aimX = typeof ev.x === "number" ? ev.x : (tgt?.x ?? u.x);
+      const aimY = typeof ev.y === "number" ? ev.y : (tgt?.y ?? u.y);
+      u.castAimX = aimX;
+      u.castAimY = aimY;
+      if (Math.abs(aimX - u.x) > 0.05) u.facing = aimX >= u.x ? "right" : "left";
       applyCastStartFx(state, u, ev);
       applyUltCastStart(state, u, ev);
       break;
@@ -397,13 +521,25 @@ function applyEvent(
       break;
     }
     case "cast_end": {
+      const u = getUnit(state, ev.unit_id);
+      if (u && u.alive) {
+        u.castReleasedAt = ev.t;
+        if (u.castAimX != null && Math.abs(u.castAimX - u.x) > 0.05) {
+          u.facing = u.castAimX >= u.x ? "right" : "left";
+        }
+        const sid = typeof ev.skill_id === "string" ? ev.skill_id : (u.castSkill ?? "");
+        const meta = sid ? skillMetaByName(sid) : undefined;
+        if (meta?.key === "R") {
+          u.rReadyAt = ev.t + meta.cd_s;
+        }
+      }
       applyUltCastEnd(state, ev);
       applyCastEndFx(state, ev);
       break;
     }
     case "projectile_spawn": {
       applyUltLand(state, ev);
-      applyProjectileSpawnFx(state, ev);
+      applyProjectileSpawnFx(state, ev, allEvents, eventIdx);
       break;
     }
     case "status_apply": {
@@ -612,6 +748,7 @@ function applyEvent(
         p.by = q.by === "blue" || q.by === "red" ? q.by : null;
         p.progress = typeof q.progress === "number" ? q.progress : 0;
         p.contested = q.contested === true;
+        p.lockedUntil = typeof q.locked_until === "number" ? q.locked_until : undefined;
       }
       const m = ev.majority as { team?: unknown; left_s?: unknown } | null | undefined;
       state.majority =
@@ -623,6 +760,113 @@ function applyEvent(
     case "point_capture": {
       const p = state.points.find((x) => x.id === ev.point);
       if (p && (ev.team === "blue" || ev.team === "red")) p.owner = ev.team;
+      break;
+    }
+    case "snowball_update": {
+      const u = getUnit(state, ev.unit_id);
+      if (u && typeof ev.stacks === "number") u.snowballStacks = ev.stacks;
+      break;
+    }
+    case "shred_zone_spawn": {
+      if (typeof ev.x === "number" && typeof ev.y === "number" && typeof ev.r === "number" && typeof ev.until === "number") {
+        state.shredZones = (state.shredZones ?? []).filter((z) => z.until > ev.t);
+        state.shredZones.push({
+          id: typeof ev.id === "string" ? ev.id : `sz:${ev.seq}`,
+          team: ev.team === "blue" ? "blue" : "red",
+          x: ev.x,
+          y: ev.y,
+          r: ev.r,
+          shred: typeof ev.shred === "number" ? ev.shred : 0.35,
+          until: ev.until,
+        });
+      }
+      break;
+    }
+    case "card_proc": {
+      const kind = typeof ev.kind === "string" ? ev.kind : "";
+      const team: Team = ev.team === "blue" ? "blue" : "red";
+      if ((kind === "chain_lightning" || kind === "orbital_barrage") && Array.isArray(ev.targets)) {
+        state.lightningBolts = (state.lightningBolts ?? []).filter((b) => b.endsAt > ev.t);
+        const tgts = ev.targets as Array<{ x: number; y: number }>;
+        for (let i = 0; i < tgts.length; i++) {
+          const pt = tgts[i];
+          if (!pt || typeof pt.x !== "number" || typeof pt.y !== "number") continue;
+          state.lightningBolts.push({
+            id: `proc:${ev.seq}:${i}`,
+            x: pt.x,
+            y: pt.y,
+            startedAt: ev.t,
+            endsAt: ev.t + 0.55,
+          });
+        }
+      } else if (typeof ev.x === "number" && typeof ev.y === "number") {
+        if (kind === "thunderstrike") {
+          state.lightningBolts = (state.lightningBolts ?? []).filter((b) => b.endsAt > ev.t);
+          state.lightningBolts.push({
+            id: `ts:${ev.seq}`,
+            x: ev.x,
+            y: ev.y,
+            startedAt: ev.t,
+            endsAt: ev.t + 0.6,
+          });
+        }
+        state.procBursts = (state.procBursts ?? []).filter((b) => b.endsAt > ev.t);
+        state.procBursts.push({
+          id: `pb:${ev.seq}`,
+          kind,
+          team,
+          x: ev.x,
+          y: ev.y,
+          r: typeof ev.r === "number" ? ev.r : 2.2,
+          startedAt: ev.t,
+          endsAt: ev.t + 0.55,
+        });
+      }
+      break;
+    }
+    case "card_fire": {
+      const u = getUnit(state, ev.owner);
+      const cid = typeof ev.card_id === "string" ? ev.card_id : "";
+      if (u && cid === "undying-will") {
+        const dur = typeof ev.dur === "number" ? ev.dur : 3.5;
+        u.undyingUntil = ev.t + dur;
+      } else if (u && cid === "crown-the-monarch") {
+        u.monarch = true;
+      } else if (u && cid === "pillar-of-the-split") {
+        u.ascendedMvp = true;
+      } else if (cid === "finals-poise") {
+        const fd = typeof ev.freeze_dur === "number" ? ev.freeze_dur : 1.5;
+        state.timeFreezeUntil = ev.t + fd;
+      } else if (cid === "crown-of-the-split") {
+        const dur = typeof ev.dur === "number" ? ev.dur : 25;
+        state.sanctuary = { team: ev.team === "blue" ? "blue" : "red", until: ev.t + dur };
+      } else if (cid === "convergence-crown") {
+        if (u) u.convergenceCrown = true;
+        const targets = Array.isArray(ev.targets) ? (ev.targets as Array<{ id: string; x: number; y: number }>) : [];
+        if (targets.length) {
+          state.lightningBolts = (state.lightningBolts ?? []).filter((b) => b.endsAt > ev.t);
+          for (const tgt of targets) {
+            state.lightningBolts.push({
+              id: `bolt:${ev.seq}:${tgt.id}`,
+              x: tgt.x,
+              y: tgt.y,
+              startedAt: ev.t,
+              endsAt: ev.t + 0.85,
+            });
+          }
+        }
+      } else if (cid === "martyrs-detonation" && typeof ev.x === "number" && typeof ev.y === "number") {
+        state.effects.killBursts.push({
+          id: `martyr:${ev.seq}`,
+          victimId: u?.id ?? "red:top",
+          x: ev.x,
+          y: ev.y,
+          team: u?.team ?? "red",
+          shutdown: true,
+          startedAt: ev.t,
+          endsAt: ev.t + 0.9,
+        });
+      }
       break;
     }
     case "zone_capture": {
@@ -1090,23 +1334,43 @@ function wave2StripSpawn(
   return strip;
 }
 
+/** Anchor rule for Wave 1/2 champions that use procedural HD 2.5D signature Ults. */
+const HD_ULT_ANCHOR: Record<string, "aim" | "target" | "caster"> = {
+  ostra: "caster",
+  hobb: "caster",
+  vashti: "caster",
+  quill: "caster",
+  yarrow: "caster",
+  pell: "caster",
+  teodric: "caster",
+  ivo: "target",
+  corvan: "target",
+  mott: "aim",
+  garrow: "aim",
+  tarq: "aim",
+  tavi: "aim",
+  ves: "aim",
+  wenna: "aim",
+  fenwick: "aim",
+};
+
 /** Signature ult: open an instance at cast_start (handoff anchor rules). */
 function applyUltCastStart(
   state: MatchViewState,
   u: UnitView,
   ev: SimEvent,
 ): void {
-  const rule = ULT_RULES[u.champ];
-  if (!rule) return;
+  const anchorKind = ULT_RULES[u.champ]?.anchor ?? HD_ULT_ANCHOR[u.champ];
+  if (!anchorKind) return;
   const skillId = typeof ev.skill_id === "string" ? ev.skill_id : "";
   if (skillMetaByName(skillId)?.key !== "R") return;
   const target = getUnit(state, ev.target_id);
   const aimX = typeof ev.x === "number" ? ev.x : (target?.x ?? u.x);
   const aimY = typeof ev.y === "number" ? ev.y : (target?.y ?? u.y);
   const anchor =
-    rule.anchor === "caster"
+    anchorKind === "caster"
       ? { x: u.x, y: u.y }
-      : rule.anchor === "target" && target
+      : anchorKind === "target" && target
         ? { x: target.x, y: target.y }
         : { x: aimX, y: aimY };
   const dirX = aimX - u.x;
@@ -1142,13 +1406,13 @@ function applyUltCastEnd(state: MatchViewState, ev: SimEvent): void {
   if (!fx) return;
   const skillId = typeof ev.skill_id === "string" ? ev.skill_id : "";
   if (skillId && skillMetaByName(skillId)?.key !== "R") return;
-  const rule = ULT_RULES[fx.champ];
+  const anchorKind = ULT_RULES[fx.champ]?.anchor ?? HD_ULT_ANCHOR[fx.champ];
   const caster = getUnit(state, fx.unitId);
   const target = getUnit(state, fx.targetId);
-  if (rule?.anchor === "caster" && caster) {
+  if (anchorKind === "caster" && caster) {
     fx.anchorX = caster.x;
     fx.anchorY = caster.y;
-  } else if (rule?.anchor === "target" && target) {
+  } else if (anchorKind === "target" && target) {
     fx.anchorX = target.x;
     fx.anchorY = target.y;
   }
@@ -1282,38 +1546,74 @@ function applyCastEndFx(state: MatchViewState, ev: SimEvent): void {
     toX,
     toY,
     endedAt: ev.t + travel,
+    targetId: target?.id ?? null,
   });
 }
 
-function applyProjectileSpawnFx(state: MatchViewState, ev: SimEvent): void {
+function applyProjectileSpawnFx(
+  state: MatchViewState,
+  ev: SimEvent,
+  allEvents?: readonly SimEvent[],
+  eventIdx = 0,
+): void {
   const unit = getUnit(state, ev.unit_id);
   if (!unit) return;
   const skillId = typeof ev.skill_id === "string" ? ev.skill_id : "auto";
   const isAuto = skillId === "auto" || skillId === "attack";
   const spawnT = ev.t;
-  const landT =
+  let landT =
     typeof ev.land_t === "number" ? ev.land_t : spawnT + 0.2;
   const fromX = typeof ev.x === "number" ? ev.x : unit.x;
   const fromY = typeof ev.y === "number" ? ev.y : unit.y;
   let toX = fromX;
   let toY = fromY;
+  let targetId: UnitId | null = null;
   const recipe = isAuto
     ? null
     : skillVfxRecipe(unit.champ, skillId);
+
+  // Pre-resolve the exact hit target & arrival tick from the replay tape for live homing sync!
+  const hitMatch = findMatchingHitTarget(allEvents, eventIdx, unit.id, skillId, spawnT);
   if (isAuto) {
     const tgt =
-      (unit.targetId ? getUnit(state, unit.targetId) : null) ?? null;
+      (hitMatch ? getUnit(state, hitMatch.targetId) : null) ??
+      (unit.targetId ? getUnit(state, unit.targetId) : null) ??
+      null;
     if (tgt) {
+      targetId = tgt.id;
       toX = tgt.x;
       toY = tgt.y;
     }
+    if (hitMatch && hitMatch.hitT > spawnT) {
+      landT = Math.min(landT, hitMatch.hitT);
+    }
   } else if (typeof ev.x === "number" && typeof ev.y === "number") {
     // Delayed skill land: event x,y is the aim / land point.
-    // Travel from caster at spawn toward that point.
     toX = ev.x;
     toY = ev.y;
-    // from = caster feet at spawn
+  } else if (hitMatch) {
+    const tgt = getUnit(state, hitMatch.targetId);
+    if (tgt) {
+      targetId = tgt.id;
+      toX = tgt.x;
+      toY = tgt.y;
+    }
   }
+
+  // Trigger synchronized attack/release animation & face exact launch vector right at spawnT!
+  if (unit.alive) {
+    if (isAuto) {
+      unit.attackStartedAt = spawnT;
+    } else {
+      unit.castReleasedAt = spawnT;
+    }
+    unit.attackAimX = toX;
+    unit.attackAimY = toY;
+    if (Math.abs(toX - unit.x) > 0.05) {
+      unit.facing = toX >= unit.x ? "right" : "left";
+    }
+  }
+
   const fromCasterX = unit.x;
   const fromCasterY = unit.y;
   const artKey = isAuto
@@ -1337,11 +1637,12 @@ function applyProjectileSpawnFx(state: MatchViewState, ev: SimEvent): void {
     trail: recipe?.trail,
     spawnT,
     landT,
-    fromX: isAuto ? fromX : fromCasterX,
-    fromY: isAuto ? fromY : fromCasterY,
+    fromX: isAuto ? fromCasterX : fromCasterX,
+    fromY: isAuto ? fromCasterY : fromCasterY,
     toX,
     toY,
     endedAt: landT,
+    targetId,
   });
 }
 
