@@ -32,9 +32,47 @@
 .watch-stage { font-family: var(--font-sans); color: var(--color-paper); line-height: 1.5; }
 .watch-stage *, .watch-stage *::before, .watch-stage *::after { box-sizing: border-box; }
 .watch-stage .pixelated { image-rendering: pixelated; }
-.watch-name { position: absolute; top: 12px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px var(--font-condensed); text-transform: uppercase; }
+.watch-name { position: absolute; top: 12px; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px var(--font-condensed); text-transform: uppercase; }
 .watch-name.blue { left: 16px; color: var(--color-team-blue); }
 .watch-name.red { right: 16px; color: var(--color-team-red); }
+.watch-cards { position: absolute; top: 7px; z-index: 60; display: flex; align-items: center; gap: 6px; }
+.watch-cards.blue { right: calc(50% + 266px); }
+.watch-cards.red { left: calc(50% + 266px); }
+.watch-card-chip { position: relative; width: 30px; height: 30px; border-radius: 5px; border: 1.5px solid var(--color-line-2); background: var(--color-panel); cursor: pointer; transition: transform .14s ease, border-color .18s ease, box-shadow .18s ease, opacity .18s ease; outline: none; }
+.watch-card-chip > img { width: 100%; height: 100%; object-fit: cover; border-radius: 3.5px; display: block; image-rendering: pixelated; }
+.watch-card-chip.pending { opacity: .55; border-color: #3a4660; }
+.watch-card-chip.pending > img { filter: grayscale(1) brightness(.72); }
+.watch-card-chip.triggered.blue { border-color: var(--color-team-blue); box-shadow: 0 0 9px rgba(77, 163, 255, .48); }
+.watch-card-chip.triggered.red { border-color: var(--color-team-red); box-shadow: 0 0 9px rgba(245, 71, 122, .48); }
+.watch-card-chip.triggered.sig { border-color: var(--color-gold); box-shadow: 0 0 11px rgba(242, 193, 78, .62); }
+.watch-card-chip.failed { opacity: .7; border-color: #8f2d42; }
+.watch-card-chip.failed > img { filter: grayscale(.85) brightness(.5); }
+.watch-card-chip.pulse { animation: watch-chip-pulse .7s ease-out; }
+.watch-card-chip:hover, .watch-card-chip:focus-visible { opacity: 1; transform: translateY(-1px); z-index: 90; }
+.watch-card-chip .chip-badge { position: absolute; right: -4px; bottom: -4px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--color-gold); color: #0b0e14; font: 800 9px/14px var(--font-numeric); text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+.watch-card-chip .chip-badge.fail { background: #c93b55; color: #fff; }
+@keyframes watch-chip-pulse { 0% { transform: scale(1.26); box-shadow: 0 0 18px rgba(242, 193, 78, .9); } 100% { transform: scale(1); } }
+.watch-card-tip { position: absolute; top: 36px; width: 268px; padding: 9px 10px; border-radius: 7px; background: rgba(11, 14, 20, .96); border: 1.5px solid var(--color-line-2); box-shadow: 0 10px 28px rgba(0, 0, 0, .72); pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .12s ease, transform .12s ease, visibility .12s ease; text-align: left; }
+.watch-card-tip.blue { left: 0; border-color: rgba(77, 163, 255, .65); }
+.watch-card-tip.red { right: 0; border-color: rgba(245, 71, 122, .65); }
+.watch-card-chip:hover .watch-card-tip, .watch-card-chip:focus-visible .watch-card-tip { opacity: 1; visibility: visible; transform: translateY(0); }
+.watch-card-tip .tip-head { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.watch-card-tip .tip-head img { width: 38px; height: 38px; object-fit: cover; border-radius: 4px; image-rendering: pixelated; flex-shrink: 0; border: 1px solid var(--color-line-2); }
+.watch-card-tip .tip-name { font: 700 13px/1.15 var(--font-condensed); text-transform: uppercase; color: var(--color-paper); }
+.watch-card-tip .tip-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-top: 2px; font-size: 10px; color: var(--color-dim); }
+.watch-card-tip .tip-rar { font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.watch-card-tip .tip-rar.common { color: #cbd5e1; }
+.watch-card-tip .tip-rar.rare { color: #60a5fa; }
+.watch-card-tip .tip-rar.epic { color: #c084fc; }
+.watch-card-tip .tip-rar.signature { color: var(--color-gold); }
+.watch-card-tip .tip-gamble { padding: 0 4px; border-radius: 3px; background: rgba(245, 71, 122, .2); color: #ff8aa8; font-weight: 700; text-transform: uppercase; font-size: 9px; }
+.watch-card-tip .tip-status { display: inline-block; margin-bottom: 6px; padding: 1px 6px; border-radius: 4px; font: 700 10px/1.4 var(--font-condensed); text-transform: uppercase; letter-spacing: .04em; }
+.watch-card-tip .tip-status.pending { background: rgba(148, 163, 184, .16); color: #94a3b8; }
+.watch-card-tip .tip-status.triggered { background: rgba(242, 193, 78, .2); color: #fde68a; }
+.watch-card-tip .tip-status.failed { background: rgba(201, 59, 85, .22); color: #fda4af; }
+.watch-card-tip .tip-row { font-size: 11px; line-height: 1.32; color: var(--color-paper); margin-top: 3px; }
+.watch-card-tip .tip-row b { color: var(--color-dim); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
+.watch-card-tip .tip-fail { color: #fca5a5; }
 .watch-card { position: absolute; top: 52px; left: 118px; z-index: 50; pointer-events: none; display: flex; gap: 8px; align-items: center; padding: 5px 10px 5px 6px; background: rgba(11, 14, 20, .86); border: 1.5px solid var(--color-gold); max-width: 280px; border-radius: 6px; animation: watch-card-in .22s ease-out; }
 .watch-card.blue { border-color: var(--color-team-blue); } .watch-card.red { border-color: var(--color-team-red); }
 .watch-card img { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; image-rendering: pixelated; flex-shrink: 0; }

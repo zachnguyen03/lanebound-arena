@@ -12,6 +12,7 @@ import { TopHud } from '@watch/components/TopHud';
 import { TeamRail } from '@watch/components/TeamRail';
 import { KillBanner } from '@watch/components/KillBanner';
 import { cardView } from '../cards.js';
+import { ROLE_LABEL } from '../data.js';
 import { cardArt } from './cards.js';
 import { DOCTRINES, SHOUTS } from '../strategy.js';
 import './watch.css';
@@ -19,17 +20,82 @@ import './watch.css';
 export const STAGE = { w: 1280, h: 572 };
 let assetsP = null;
 const L = HUD_720, [mx, my, mw, mh] = L.arena_map;
+const fmtClk = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const cleanTxt = s => (s ? s.replace(/\[\[|\]\]/g, '') : '');
+const SLOT_ROLE_KEY = { top: 'Top', jungle: 'Jungle', mid: 'Mid', adc: 'Carry', support: 'Support' };
 
 // Tactic Card reveal: shown for 4 s after a card_fire (the card's art, owner side, rules text).
 function CardBanner({ fires, tick, config, names }) {
   const f = fires.findLast(e => e.tick <= tick && e.tick > tick - 40);
   if (!f) return null;
-  const spec = config.cards?.[f.team]?.find(c => c.id === f.card_id), v = cardView({ id: f.card_id, rarity: spec?.rarity ?? 'common', champ: spec?.trigger?.champ });
+  const spec = config.cards?.[f.team]?.find(c => c.id === f.card_id), v = cardView({ id: f.card_id, rarity: spec?.rarity ?? 'common', lv: spec?.lv, champ: spec?.trigger?.champ });
   if (!v) return null; // card removed since the replay was saved
   return (
     <div className={`watch-card ${f.team}`} role="status">
       <img src={cardArt(v.id, v.sky, v.art)} alt="" />
-      <div><span>{names[f.team === 'blue' ? 0 : 1]} reveal</span><b>{v.name}</b><span>{v.then.replace(/\[\[|\]\]/g, '')}</span></div>
+      <div><span>{names[f.team === 'blue' ? 0 : 1]} reveal</span><b>{v.name}</b><span>{cleanTxt(v.then)}</span></div>
+    </div>
+  );
+}
+
+// Persistent Top-HUD indicator of both teams' selected cards:
+// gray = not triggered yet, full color + glow = triggered, crimson X = gamble failed; hover shows full card info.
+function TeamCardsHud({ side, specs, fires, fails, tick, players }) {
+  if (!specs?.length) return null;
+  return (
+    <div className={`watch-cards ${side}`} aria-label={`${side} selected cards`}>
+      {specs.map((spec, idx) => {
+        const v = cardView({ id: spec.id, rarity: spec.rarity ?? 'common', lv: spec.lv, champ: spec.trigger?.champ });
+        if (!v) return null;
+        const unitId = `${side}:${spec.owner}`;
+        const cardFires = fires.filter(e => e.tick <= tick && e.team === side && e.card_id === spec.id && (!e.owner || e.owner === unitId));
+        const cardFails = fails.filter(e => e.tick <= tick && e.team === side && e.card_id === spec.id && (!e.owner || e.owner === unitId));
+        const fired = cardFires.length > 0;
+        const failed = !fired && cardFails.length > 0;
+        const justFired = fired && tick - cardFires[cardFires.length - 1].tick < 15;
+        const slotIdx = SLOTS.indexOf(spec.owner);
+        const holderName = slotIdx >= 0 ? players?.[slotIdx] : null;
+        const roleName = ROLE_LABEL?.[SLOT_ROLE_KEY[spec.owner]] ?? SLOT_ROLE_KEY[spec.owner] ?? spec.owner;
+        const rarityText = v.rarity === 'signature' ? `Signature Lv${v.lv ?? 1}` : v.R?.label ?? v.rarity;
+        const statusText = fired
+          ? cardFires.length > 1
+            ? `Triggered ×${cardFires.length} · last ${fmtClk(cardFires[cardFires.length - 1].t)}`
+            : `Triggered at ${fmtClk(cardFires[0].t)}`
+          : failed
+            ? `Failed at ${fmtClk(cardFails[0].t)}`
+            : 'Not triggered yet';
+        const stateCls = fired ? 'triggered' : failed ? 'failed' : 'pending';
+        return (
+          <div
+            key={`${spec.id}:${spec.owner}:${idx}`}
+            className={`watch-card-chip ${side} ${stateCls}${v.rarity === 'signature' ? ' sig' : ''}${justFired ? ' pulse' : ''}`}
+            tabIndex={0}
+            data-testid={`hud-card-${side}-${spec.id}`}
+            data-state={stateCls}
+          >
+            <img src={cardArt(v.id, v.sky, v.art)} alt={v.name} />
+            {fired && cardFires.length > 1 ? <span className="chip-badge">{cardFires.length}</span> : null}
+            {failed ? <span className="chip-badge fail">✕</span> : null}
+            <div className={`watch-card-tip ${side}`} role="tooltip">
+              <div className="tip-head">
+                <img src={cardArt(v.id, v.sky, v.art)} alt="" />
+                <div className="tip-title">
+                  <div className="tip-name">{v.name}</div>
+                  <div className="tip-meta">
+                    <span className={`tip-rar ${v.rarity}`}>{rarityText}</span>
+                    {v.gamble ? <span className="tip-gamble">Gamble</span> : null}
+                    {holderName ? <span>{holderName} · {roleName}</span> : <span>{roleName}</span>}
+                  </div>
+                </div>
+              </div>
+              <div className={`tip-status ${stateCls}`}>{statusText}</div>
+              <div className="tip-row"><b>When</b> {cleanTxt(v.when)}</div>
+              <div className="tip-row"><b>Then</b> {cleanTxt(v.then)}</div>
+              {v.fail ? <div className="tip-row tip-fail"><b>Risk</b> {cleanTxt(v.fail)}</div> : null}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -61,7 +127,7 @@ function StrategyBanner({ stratEvents, tick, names }) {
   );
 }
 
-function Stage({ assets, engine, tick, next, subTick, names, tags, players, fires, stratEvents, config }) {
+function Stage({ assets, engine, tick, next, subTick, names, tags, players, fires, fails, stratEvents, config }) {
   const [focusedId, setFocusedId] = useState(null);
   const [showNames, setShowNames] = useState(true);
   const state = engine.stateAt(tick);
@@ -76,21 +142,22 @@ function Stage({ assets, engine, tick, next, subTick, names, tags, players, fire
       <div className="absolute inset-x-0 top-0 z-40" style={{ height: L.top_bar[3] }}>
         <div className="absolute inset-x-0" style={{ top: 7 }}><TopHud state={state} compact tags={tags} /></div>
         <span className="watch-name blue">{names[0]}</span><span className="watch-name red">{names[1]}</span>
-        <button
-          type="button"
-          onClick={() => setShowNames(v => !v)}
-          className="absolute right-3 top-2.5 z-50 rounded border border-line-2 bg-panel/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-dim hover:border-gold hover:text-paper"
-          style={{ right: 170 }}
-          title="Toggle on-arena player nameplates"
-        >
-          {showNames ? 'Names: ON' : 'Names: OFF'}
-        </button>
+        <TeamCardsHud side="blue" specs={config.cards?.blue} fires={fires} fails={fails} tick={tick} players={players.blue} />
+        <TeamCardsHud side="red" specs={config.cards?.red} fires={fires} fails={fails} tick={tick} players={players.red} />
       </div>
       <TeamRail side="blue" state={state} layout={L} portraits={assets?.portraits} names={players.blue} focusedId={focusedId} onFocus={toggleFocus} />
       <TeamRail side="red" state={state} layout={L} portraits={assets?.portraits} names={players.red} focusedId={focusedId} onFocus={toggleFocus} />
       <div className="absolute overflow-hidden border border-line bg-field" style={{ left: mx, top: my, width: mw, height: mh }}>
         {assets ? <ArenaCanvas assets={assets} state={state} mode="720" vfx subTick={subTick} next={next} playerNames={playerNames} showNames={showNames} focusedId={focusedId} /> : <div className="p-4 text-dim">Loading arena…</div>}
         <KillBanner events={engine.events} currentTick={tick} state={state} portraits={assets?.portraits} />
+        <button
+          type="button"
+          onClick={() => setShowNames(v => !v)}
+          className="absolute bottom-2 right-2 z-30 rounded border border-line-2 bg-panel/85 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-dim hover:border-gold hover:text-paper"
+          title="Toggle on-arena player nameplates"
+        >
+          {showNames ? 'Names: ON' : 'Names: OFF'}
+        </button>
       </div>
       <CardBanner fires={fires} tick={tick} config={config} names={names} />
       <StrategyBanner stratEvents={stratEvents} tick={tick} names={names} />
@@ -107,6 +174,7 @@ export function mountMatch(el, config, opts = {}) {
     return {
       events: evs,
       fires: evs.filter(e => e.type === 'card_fire'),
+      fails: evs.filter(e => e.type === 'card_fail'),
       stratEvents: evs.filter(e => e.type === 'strategy_shout' || e.type === 'strategy_shift'),
       engine: new ReplayEngine(evs, new Set([...CHAMP_ART, ...cfg.blue.picks, ...cfg.red.picks])),
     };
@@ -119,7 +187,7 @@ export function mountMatch(el, config, opts = {}) {
   const draw = () => {
     const playing = speed > 0 && tick < sim.engine.maxTick;
     root.render(<div style={opts.scale ? { transform: `scale(${opts.scale})`, transformOrigin: 'top left' } : undefined}>
-      <Stage assets={assets} engine={sim.engine} tick={tick} next={playing ? sim.engine.stateAt(tick + 1) : null} subTick={playing ? subTick : undefined} names={opts.names ?? ['Blue', 'Red']} tags={opts.tags && { blue: opts.tags[0], red: opts.tags[1] }} players={players} fires={sim.fires} stratEvents={sim.stratEvents} config={curConfig} />
+      <Stage assets={assets} engine={sim.engine} tick={tick} next={playing ? sim.engine.stateAt(tick + 1) : null} subTick={playing ? subTick : undefined} names={opts.names ?? ['Blue', 'Red']} tags={opts.tags && { blue: opts.tags[0], red: opts.tags[1] }} players={players} fires={sim.fires} fails={sim.fails} stratEvents={sim.stratEvents} config={curConfig} />
     </div>);
     opts.onTick?.(tick / 10);
     if (tick >= sim.engine.maxTick && !ended) { ended = true; opts.onEnd?.(); }
