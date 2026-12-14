@@ -292,3 +292,30 @@ describe("determinism with all four champions in play", () => {
     expect(types.has("cast_start")).toBe(true);
   });
 });
+
+describe("AI aims displacement into an allied Reed Curtain", () => {
+  // Blue Fenwick's wall stands at x=16 (y 5..11). Blue Ves's Gust (cone, 1.5 knockback) is ready;
+  // red:mid (x about 14 by the time the wall stands) would be shoved into it, red:jungle (nearer) would not reach it.
+  const kb = "blue:top" as UnitId;
+  const near = "red:jungle" as UnitId;
+  const pinnable = "red:mid" as UnitId;
+  const spots = {
+    [kb]: { champ: "ves", x: 12.5, y: 8.6 },
+    "blue:support": { champ: "fenwick", x: 11, y: 8 },
+    [near]: { champ: "huntress", x: 12, y: 9.8, level: 1 },
+    [pinnable]: { champ: "huntress", x: 13.4, y: 8, level: 1 },
+  } as Record<UnitId, Spot>;
+  // Seed 1: the AI Gust passes its skillshot roll (a miss would not displace anyone).
+  const base = { ai_enabled: true, seed: 1, teamfight: { ...TEAMFIGHT_R3 } } as Partial<MatchConfig>;
+  it("with an active allied wall the knockback is aimed at the enemy it pins", () => {
+    const t = run(spots, [{ tick: 1, src: "blue:support" as UnitId, skill: "R", aim: [16, 8] }], 6, base);
+    expect(t.of("cast_start").find((e) => e.unit_id === kb && e.skill_id === "Gust")).toMatchObject({ target_id: pinnable });
+    expect(t.of("wall_pin")[0]).toMatchObject({ unit_id: pinnable, source_id: kb });
+  });
+
+  it("without a wall no pin happens (behaviour as before)", () => {
+    const t = run(spots, [], 6, base);
+    expect(t.of("wall_pin").length).toBe(0);
+    expect(t.of("cast_start").some((e) => e.unit_id === kb && e.skill_id === "Gust")).toBe(true); // still casts Gust, just unaimed
+  });
+});

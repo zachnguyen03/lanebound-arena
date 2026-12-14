@@ -20,6 +20,7 @@ import {
   lineHitsUnit,
   lineLengthUntilPillar,
 } from "../geometry.js";
+import { distPointToSegment } from "../geometry.js";
 import { clipMove, inOwnSanctuary } from "../map.js";
 import { hasMark } from "../marks.js";
 import { dist as distPts, normalize } from "../math.js";
@@ -2993,11 +2994,60 @@ function buildCtx(state: MatchState, u: UnitState, opts: CastPolicyOpts): Ctx {
   };
 }
 
+/**
+ * Generic wall-pin aim: with an allied wall (state.reed_curtains, own team) active, a ready displacing
+ * skill (knockback away from the caster, or pull toward it) is aimed at an enemy whose displacement path
+ * ends inside the wall band, so the displacement pins it. Nearest such enemy wins (ties: unit index).
+ * ponytail: knock_aside / push-out are not aimed (direction depends on the dash path / ring centre).
+ */
+function wallPinProposal(ctx: Ctx): CastProposal | null {
+  const { u, state, c } = ctx;
+  const walls = (state.reed_curtains ?? []).filter((w) => w.team === u.team && state.t < w.end_t - 1e-12);
+  if (walls.length === 0) return null;
+  for (const skill of ["Q", "W", "R"] as const) {
+    if (!CAST_POLICIES[u.champ]?.some((r) => r.skill === skill)) continue;
+    const ab = abil(u, skill);
+      if (!ab || !(ab.knockback || ab.pull) || !can(ctx, skill)) continue;
+    let best: UnitState | null = null;
+    let bestD = Infinity;
+    for (const e of ctx.perceived) {
+      if (inOwnSanctuary(e.team, e.x, e.y, c)) continue;
+      const dd = d(u, e);
+      if (dd > ab.range + 1e-9 || dd < 1e-9) continue;
+      if (best && (dd > bestD + 1e-9 || (dd >= bestD - 1e-9 && e.index > best.index))) continue;
+      const n = normalize(e.x - u.x, e.y - u.y);
+      const k = ab.knockback ? ab.knockback : -Math.min(ab.pull ?? 0, dd);
+      const ex = e.x + n.x * k;
+      const ey = e.y + n.y * k;
+      const pins = walls.some((w) => {
+        const band = w.thickness / 2 + c.BODY_RADIUS;
+        if (distPointToSegment(e.x, e.y, w.x0, w.y0, w.x1, w.y1) <= band) return false;
+        for (let i = 1; i <= 16; i++) {
+          const f = i / 16;
+          if (distPointToSegment(e.x + (ex - e.x) * f, e.y + (ey - e.y) * f, w.x0, w.y0, w.x1, w.y1) <= band) return true;
+        }
+        return false;
+      });
+          if (!pins) continue;
+      if ((ab.shape === "line" || ab.shape === "streak") && !lineHits(ctx, e, skill).some((h) => h.id === e.id)) continue;
+      if ((ab.pull || ab.shape === "streak") && firstOnLine(ctx, e, skill)?.id !== e.id) continue;
+      best = e;
+      bestD = dd;
+    }
+    if (best) return prop(skill, "P4", best.id, { x: best.x, y: best.y });
+  }
+  return null;
+}
+
 function evaluateFull(state: MatchState, u: UnitState, opts: CastPolicyOpts): CastProposal | null {
   if (!castGatesClear(u, opts.c)) return null;
   if (!CAST_POLICIES[u.champ]) return null;
   const ctx = buildCtx(state, u, opts);
   const blockWind = windupBlocks(u);
+  if (!blockWind && !opts.p1Only) {
+    const pin = wallPinProposal(ctx);
+    if (pin) return pin;
+  }
   for (const tier of TIERS) {
     if (opts.p1Only && !tier.startsWith("P1")) continue;
     if (blockWind && !tier.startsWith("P1")) continue;

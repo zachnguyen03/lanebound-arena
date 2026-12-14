@@ -17,7 +17,8 @@ const arena = (seed: number): MatchConfig => ({
 });
 
 // Re-recorded 2026-12-14 (champion-setups): Cairn Toss / Updraft / Seawall pull-in / wall pin legitimately changed the seed-7 trajectory.
-const BASELINE_DIGEST_SEED7 = "3f85dd3feb4fedd50d41364b723b0f330cb546b5fff0d14252279632b6f0fb42";
+// Re-recorded: wall-pin AI aim + Reed Curtain 6.0 tiles / 5.0 s (exp/champion-setups).
+const BASELINE_DIGEST_SEED7 = "36695e86e6280d33a6c97694ff40164a95d5f0fee512e7e87f6555bd7cbc5356";
 
 const unitOf = (champ: string) => ({ champ, card: undefined }) as unknown as UnitState;
 

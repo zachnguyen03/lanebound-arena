@@ -1340,8 +1340,8 @@ function wave2StripSpawn(
     strip.y = base.aimY;
     strip.sourceId = u.id;
     strip.radius = 0;
-    strip.authoredLengthTiles = 4.0;
-    // Match sim/registerReedCurtain: perp to Fenwick→point, length 4.0.
+    strip.authoredLengthTiles = 6.0;
+    // Match sim/registerReedCurtain: perp to Fenwick→point, length 6.0.
     const dx = base.aimX - u.x;
     const dy = base.aimY - u.y;
     const len = Math.hypot(dx, dy);
@@ -1349,7 +1349,7 @@ function wave2StripSpawn(
     const fy = len < 1e-12 ? 0 : dy / len;
     const px = -fy;
     const py = fx;
-    const half = 2.0;
+    const half = 3.0;
     strip.wallX0 = base.aimX - px * half;
     strip.wallY0 = base.aimY - py * half;
     strip.wallX1 = base.aimX + px * half;
