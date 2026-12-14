@@ -205,6 +205,11 @@ export function TeamRail({ side, state, layout, portraits, names, focusedId, onF
                 <div className="flex items-baseline justify-between gap-1 leading-3">
                   <span className="truncate text-[9px] text-dim">
                     {u.convergenceCrown ? "⚡ " : u.ascendedMvp ? "⭐ " : u.monarch ? "👑 " : ""}
+                    {u.claimTransferred ? (
+                      <span className="mr-1 font-bold text-[#facc15]" title="Rival's Claim (stolen)">
+                        🃏
+                      </span>
+                    ) : null}
                     {champLabel}
                     {(u.snowballStacks ?? 0) > 0 ? (
                       <span className="ml-1 font-numeric font-bold text-[#ff9b26]">

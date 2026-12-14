@@ -231,3 +231,45 @@ describe("ReplayEngine skill VFX intervals", () => {
     expect(auto.hitFlashes.every((h) => h.skillId !== "auto")).toBe(true);
   });
 });
+
+describe("ReplayEngine gamble v2 card VFX", () => {
+  const e = (type: string, tick: number, seq: number, p: Record<string, unknown> = {}) =>
+    ev({ type, tick, seq, ...p });
+  const end = e("xp_gain", 700, 99, { unit_id: "blue:mid", amount: 1 });
+
+  it("one VFX entry per card event; transferred claim lands on the enemy rail", () => {
+    const events = [
+      lineup,
+      e("card_fire", 10, 1, { team: "blue", card_id: "overclock", owner: "blue:top" }),
+      e("card_fire", 20, 2, { team: "blue", card_id: "overload", owner: "blue:adc" }),
+      e("card_fail", 30, 3, { team: "blue", card_id: "rivals-claim", owner: "blue:jungle" }),
+      e("card_fire", 30, 4, { team: "red", card_id: "rivals-claim", owner: "red:jungle", transferred: true }),
+      e("card_fire", 40, 5, { team: "blue", card_id: "selfless-pact", owner: "blue:support", ally_id: "blue:adc", ally_x: 5, ally_y: 6 }),
+      e("card_fire", 50, 6, { team: "blue", card_id: "tilt-proof", owner: "blue:top" }),
+      e("death", 60, 7, { unit_id: "blue:top", respawn_at: 7 }),
+      e("respawn", 70, 8, { unit_id: "blue:top", x: 3, y: 3 }),
+      end,
+    ];
+    const s = new ReplayEngine(events).stateAt(75);
+    expect(s.units["blue:top"]!.overclock).toBe(true);
+    expect(s.units["blue:adc"]!.overload).toBe(true);
+    expect(s.units["red:jungle"]!.claimTransferred).toBe(true);
+    expect(s.units["blue:jungle"]!.claimTransferred).toBeUndefined();
+    expect(s.cardLinks!.map((l) => l.kind).sort()).toEqual(["claim", "pact"]);
+    expect(s.units["blue:top"]!.tiltGlowUntil).toBeCloseTo(11, 5);
+    const eng = new ReplayEngine(events);
+    expect(eng.stateAt(21).procBursts!.map((b) => b.kind)).toEqual(["overload"]);
+    expect(eng.stateAt(31).procBursts!.map((b) => b.kind)).toEqual(["claim_steal"]);
+    expect(s.procBursts!.map((b) => b.kind)).toEqual(["tilt_respawn"]);
+  });
+
+  it("spell_steal overlay carries the stolen champ until `until`", () => {
+    const events = [
+      lineup,
+      e("spell_steal", 10, 1, { owner: "blue:adc", victim: "red:mid", champ: "tolle", until: 61 }),
+      end,
+    ];
+    const s = new ReplayEngine(events).stateAt(20);
+    expect(s.units["blue:adc"]!.stolenR).toEqual({ champ: "tolle", until: 61 });
+  });
+});

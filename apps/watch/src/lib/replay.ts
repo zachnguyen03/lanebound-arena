@@ -705,6 +705,10 @@ function applyEvent(
       u.vy = 0;
       if (typeof ev.x === "number") u.x = ev.x;
       if (typeof ev.y === "number") u.y = ev.y;
+      if (u.tiltProof) {
+        u.tiltGlowUntil = ev.t + 4;
+        pushBurst(state, ev, "tilt_respawn", u.x, u.y, 2.2);
+      }
       break;
     }
     case "takedown_score":
@@ -855,6 +859,29 @@ function applyEvent(
             });
           }
         }
+      } else if (u && cid === "overclock") {
+        u.overclock = true;
+      } else if (u && cid === "overload") {
+        u.overload = true;
+        pushBurst(state, ev, "overload", u.x, u.y, 2.6);
+      } else if (u && cid === "tilt-proof") {
+        u.tiltProof = true;
+      } else if (u && cid === "rivals-claim") {
+        if (ev.transferred === true) {
+          u.claimTransferred = true;
+          pushBurst(state, ev, "claim_steal", u.x, u.y, 2.4);
+        }
+      } else if (u && cid === "selfless-pact") {
+        const ally = getUnit(state, ev.ally_id);
+        state.cardLinks = (state.cardLinks ?? []).filter((l) => l.endsAt > ev.t);
+        state.cardLinks.push({
+          id: `pact:${ev.seq}`,
+          kind: "pact",
+          fromId: u.id,
+          ...(ally ? { toId: ally.id } : { toX: Number(ev.ally_x), toY: Number(ev.ally_y) }),
+          startedAt: ev.t,
+          endsAt: ev.t + 1.2,
+        });
       } else if (cid === "martyrs-detonation" && typeof ev.x === "number" && typeof ev.y === "number") {
         state.effects.killBursts.push({
           id: `martyr:${ev.seq}`,
@@ -866,6 +893,29 @@ function applyEvent(
           startedAt: ev.t,
           endsAt: ev.t + 0.9,
         });
+      }
+      break;
+    }
+    case "card_fail": {
+      // Rival's Claim failed (rival jungler killed the holder): flash the rival tether.
+      const u = getUnit(state, ev.owner);
+      if (u && ev.card_id === "rivals-claim") {
+        state.cardLinks = (state.cardLinks ?? []).filter((l) => l.endsAt > ev.t);
+        state.cardLinks.push({
+          id: `claim:${ev.seq}`,
+          kind: "claim",
+          fromId: u.id,
+          toId: `${u.team === "blue" ? "red" : "blue"}:jungle` as UnitId,
+          startedAt: ev.t,
+          endsAt: ev.t + 1.5,
+        });
+      }
+      break;
+    }
+    case "spell_steal": {
+      const u = getUnit(state, ev.owner);
+      if (u && typeof ev.champ === "string" && typeof ev.until === "number") {
+        u.stolenR = { champ: ev.champ, until: ev.until };
       }
       break;
     }
@@ -2090,6 +2140,28 @@ function applyLineup(
     u.deathStartedAt = null;
   }
   state.fallbackChamps = [...fallbacks].sort();
+}
+
+function pushBurst(
+  state: MatchViewState,
+  ev: SimEvent,
+  kind: string,
+  x: number,
+  y: number,
+  r: number,
+): void {
+  const u = getUnit(state, ev.unit_id ?? ev.owner);
+  state.procBursts = (state.procBursts ?? []).filter((b) => b.endsAt > ev.t);
+  state.procBursts.push({
+    id: `pb:${ev.seq}`,
+    kind,
+    team: u?.team ?? "red",
+    x,
+    y,
+    r,
+    startedAt: ev.t,
+    endsAt: ev.t + 0.7,
+  });
 }
 
 function getUnit(

@@ -853,7 +853,13 @@ export function renderArena(
               ? "#F59E0B"
               : b.kind === "thunderstrike"
                 ? "#7DF9FF"
-                : "#F97316";
+                : b.kind === "overload"
+                  ? "#38E8FF"
+                  : b.kind === "claim_steal"
+                    ? "#FACC15"
+                    : b.kind === "tilt_respawn"
+                      ? "#FB7185"
+                      : "#F97316";
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         ctx.globalAlpha = Math.max(0, 1 - u);
@@ -864,6 +870,27 @@ export function renderArena(
         ctx.stroke();
         ctx.restore();
       }
+    }
+    // Gamble v2: Rival's Claim tether / Selfless Pact beam
+    for (const l of state.cardLinks ?? []) {
+      if (state.t < l.startedAt || state.t > l.endsAt) continue;
+      const a = state.units[l.fromId];
+      const bu = l.toId ? state.units[l.toId] : null;
+      const tx = bu ? bu.x : l.toX;
+      const ty = bu ? bu.y : l.toY;
+      if (!a || tx == null || ty == null || Number.isNaN(tx) || Number.isNaN(ty)) continue;
+      const u = (state.t - l.startedAt) / Math.max(0.01, l.endsAt - l.startedAt);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = Math.max(0, 1 - u);
+      ctx.strokeStyle = l.kind === "claim" ? "#F43F5E" : "#6EE7B7";
+      ctx.lineWidth = 3;
+      if (l.kind === "claim") ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(a.x * TILE_W, a.y * TILE_H - 20);
+      ctx.lineTo(tx * TILE_W, ty * TILE_H - 20);
+      ctx.stroke();
+      ctx.restore();
     }
     if (state.lightningBolts?.length) {
       for (const b of state.lightningBolts) {
@@ -1705,6 +1732,49 @@ function drawUnitHd(
       ctx.beginPath();
       ctx.ellipse(px + offX, py + offY - 22, 24, 30, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.restore();
+    }
+    // Gamble v2: Overclock amped ring, Overload electric ring, Tilt-Proof glow, Spell Thief stolen R tag
+    if (unit.alive && (unit.overclock || unit.overload || (unit.tiltGlowUntil ?? 0) > state.t)) {
+      const pulse = 0.6 + 0.4 * Math.sin(state.t * 9);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = pulse;
+      if (unit.overclock) {
+        ctx.strokeStyle = "#FB923C";
+        ctx.lineWidth = 3.4;
+        ctx.beginPath();
+        ctx.ellipse(px + offX, py + offY + 2, 24, 10, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (unit.overload) {
+        ctx.strokeStyle = "#7DF9FF";
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.ellipse(px + offX, py + offY + 2, 30, 13, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if ((unit.tiltGlowUntil ?? 0) > state.t) {
+        ctx.strokeStyle = "#FB7185";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(px + offX, py + offY - 22, 22, 28, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (unit.alive && unit.stolenR && state.t < unit.stolenR.until) {
+      ctx.save();
+      ctx.font = '800 8px "Oxanium", "Segoe UI", sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = "rgba(7, 10, 16, 0.92)";
+      const tag = `R: ${unit.stolenR.champ}`;
+      ctx.strokeText(tag, px + offX, py + offY - 66);
+      ctx.fillStyle = "#C4B5FD";
+      ctx.fillText(tag, px + offX, py + offY - 66);
       ctx.restore();
     }
     // Signature: Pillar of the Split (Golden Halo) & Convergence Crown (Prismatic World Champion Aura)

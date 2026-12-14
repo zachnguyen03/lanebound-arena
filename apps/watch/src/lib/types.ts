@@ -61,6 +61,13 @@ export interface UnitView {
   monarch?: boolean;
   ascendedMvp?: boolean;
   convergenceCrown?: boolean;
+  /** Gamble v2 cards: Overclock / Overload fired, Tilt-Proof armed, Spell Thief stolen R, Rival's Claim received. */
+  overclock?: boolean;
+  overload?: boolean;
+  tiltProof?: boolean;
+  tiltGlowUntil?: number;
+  stolenR?: { champ: string; until: number };
+  claimTransferred?: boolean;
   /** View-only lookahead: exact sim t of an imminent projectile_spawn or melee hit (<= 0.16s away). */
   upcomingAttackAt?: number | null;
   castAimX?: number;
@@ -385,6 +392,8 @@ export interface MatchViewState {
   sanctuary?: { team: Team; until: number } | null;
   lightningBolts?: Array<{ id: string; x: number; y: number; startedAt: number; endsAt: number }>;
   shredZones?: Array<{ id: string; team: Team; x: number; y: number; r: number; shred: number; until: number }>;
+  /** Gamble v2: timed link lines (Rival's Claim tether on fail, Selfless Pact beam to the mirrored ally). */
+  cardLinks?: Array<{ id: string; kind: "claim" | "pact"; fromId: UnitId; toId?: UnitId; toX?: number; toY?: number; startedAt: number; endsAt: number }>;
   procBursts?: Array<{ id: string; kind: string; team: Team; x: number; y: number; r: number; startedAt: number; endsAt: number }>;
 }
 
