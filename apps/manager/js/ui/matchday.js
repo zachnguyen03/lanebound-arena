@@ -14,6 +14,7 @@ import { champSprite } from './screens.js';
 import { mountMatch } from './watch.jsx';
 
 let md = null; // the game in progress (survives re-renders, not reloads)
+let replaySpeed = 2; // persists across replay games (1x / 2x / 4x)
 const CLOCK = 30;
 
 /** One-line post-game summary of the passive bonuses: training sharpness and coach fit. */
@@ -403,7 +404,7 @@ export function report(app, gid, startT = null) {
     <div class="row between"><div><span class="caps">${esc(W.comps[r.comp]?.name ?? '')} ${s ? `· ${esc(s.label)}` : ''}</span><h1 class="disp xxl"><span class="blue">${esc(names[0])}</span> ${r.score[0]} – ${r.score[1]} <span class="red">${esc(names[1])}</span></h1><span class="dim">${esc(names[r.winner])} win · ${fmt(r.duration)} · ${howEnded(r)}${r.fast ? ' · statistical sim (no replay)' : ''}</span>${gameSummary(W, +gid) ? `<p class="small aw-recap">${esc(gameSummary(W, +gid))}</p>` : ''}</div>
       <nav class="seg">${others.map((id, i) => `<a href="#/report/${id}"><span class="${id === +gid ? 'on' : ''}">Game ${s ? s.games.indexOf(id) + 1 : i + 1}</span></a>`).join('')}</nav></div>
     <div class="r-body mt">
-      <section class="card r-watch">${replay ? `<div id="rstage"></div><div class="row pad-s"><button class="btn btn-ghost" id="play">▶ Play</button><input type="range" id="scrub" min="0" max="${Math.ceil(r.duration)}" step="1" value="${t}" aria-label="Game time"><b class="num" id="tm">${fmt(t)}</b></div>
+      <section class="card r-watch">${replay ? `<div id="rstage"></div><div class="row pad-s"><button class="btn btn-ghost" id="play">▶ Play</button><span class="seg">${[[1, '1×'], [2, '2×'], [4, '4×']].map(([v, l]) => `<span role="button" tabindex="0" data-rspeed="${v}" class="${replaySpeed === v ? 'on' : ''}" aria-label="Replay speed ${l}">${l}</span>`).join('')}</span><input type="range" id="scrub" min="0" max="${Math.ceil(r.duration)}" step="1" value="${t}" aria-label="Game time"><b class="num" id="tm">${fmt(t)}</b></div>
         ${hl.length ? `<div class="chips">${hl.map(h => `<button class="chip" data-seek="${Math.max(0, Math.round(h.t) - 5)}" title="${esc(h.text)}">${fmt(h.t)} ${esc(h.text)}</button>`).join('')}</div>` : ''}` : `<div class="pad-s">${empty('No replay', 'Games played on the statistical engine record results only.')}</div>`}
         <div class="pad-s" id="rgold">${scoreGraph(r.timeline, 340, 70, replay ? t : null)}</div></section>
       <div class="stack r-side">${[0, 1].map(side => card(`<span class="${side ? 'red' : 'blue'}">${esc(names[side])}</span>`, `${r.split[side].kills} kill + ${r.split[side].obj} objective points · ${r.caps[side]} caps · ban ${(r.bans?.[side] ?? []).map(id => CHAMPS[id]?.name).join(', ') || '–'}`, statTable(r, side, true))).join('')}
@@ -416,8 +417,14 @@ export function report(app, gid, startT = null) {
     onTick: x => { t = x; if (Math.floor(x) === sec) return; sec = Math.floor(x); $('#scrub', app).value = Math.floor(t); $('#tm', app).textContent = fmt(t); $('#rgold', app).innerHTML = scoreGraph(r.timeline, 340, 70, t); },
     onEnd: () => setPlaying(false),
   });
-  const setPlaying = v => { playing = v; ctl.setSpeed(v ? 4 : 0); $('#play', app).textContent = v ? '❚❚ Pause' : '▶ Play'; };
+  const setPlaying = v => { playing = v; ctl.setSpeed(v ? replaySpeed : 0); $('#play', app).textContent = v ? '❚❚ Pause' : '▶ Play'; };
   $('#play', app).onclick = () => { if (!playing && t >= ctl.maxT - 0.1) ctl.seek(0); setPlaying(!playing); };
+  on(app, '[data-rspeed]', 'click', b => {
+    replaySpeed = +b.dataset.rspeed;
+    app.querySelectorAll('[data-rspeed]').forEach(x => x.classList.toggle('on', x === b));
+    if (playing) ctl.setSpeed(replaySpeed);
+    else { if (t >= ctl.maxT - 0.1) ctl.seek(0); setPlaying(true); }
+  });
   $('#scrub', app).oninput = e => ctl.seek(+e.target.value);
   on(app, '[data-seek]', 'click', b => { ctl.seek(+b.dataset.seek); setPlaying(true); });
   $('.r-feed', app).addEventListener('click', e => { const row = e.target.closest('[data-jump]'); if (row) { ctl.seek(Math.max(0, +row.dataset.jump - 4)); setPlaying(true); } });
