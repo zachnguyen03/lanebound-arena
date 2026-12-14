@@ -58,27 +58,60 @@ describe("Rival's Claim effects", () => {
     expect(withCard).toBeGreaterThan(0);
   });
 
-  it("transferred card gives the effects to red:jungle", () => {
-    const c: CardSpec = {
-      id: "rc",
-      owner: "jungle",
-      trigger: { on: "rival_kill", role: "jungle" },
-      effects: FX(),
-      fail: { on: "rival_kills_holder", transfer: true, effects: [] },
-    };
-    let n = 0;
-    for (const seed of SEEDS) {
-      const r = run(seed, [c]);
+  const rivalCard = (): CardSpec => ({
+    id: "rc",
+    owner: "jungle",
+    trigger: { on: "rival_kill", role: "jungle" },
+    effects: FX(),
+    fail: { on: "rival_kills_holder", transfer: true, effects: [] },
+  });
+
+  it("transferred card gives working Q charge to red:jungle", () => {
+    let transfers = 0,
+      pairsAfter = 0;
+    for (const seed of Array.from({ length: 60 }, (_, i) => i + 1)) {
+      const r = run(seed, [rivalCard()]);
       const fire = r.events.find((e) => e.type === "card_fire" && e.card_id === "rc");
       if (!fire) continue;
       const who = String(fire.owner);
-      n++;
       const m = r.state.units.find((u) => u.id === who)!.card;
       expect(m?.q_charge).toBe(true);
       expect(m?.w_reset).toBe(true);
       const other = who === "blue:jungle" ? "red:jungle" : "blue:jungle";
       expect(r.state.units.find((u) => u.id === other)!.card?.q_charge).toBeUndefined();
-      if (fire.transferred) expect(who).toBe("red:jungle");
+      if (!fire.transferred) continue;
+      transfers++;
+      expect(who).toBe("red:jungle");
+      pairsAfter += pairs(qCasts(r, who).filter((t) => t >= fire.t));
+    }
+    expect(transfers).toBeGreaterThan(0);
+    expect(pairsAfter).toBeGreaterThan(0);
+  });
+
+  it("mirror match: first jungler kill decides both cards, one payout", () => {
+    let n = 0;
+    for (const seed of SEEDS) {
+      const r = simulate({ ...arena(seed), cards: { blue: [rivalCard()], red: [rivalCard()] } });
+      const first = r.events.find(
+        (e) =>
+          e.type === "death" &&
+          ((e.unit_id === "blue:jungle" && e.killer_id === "red:jungle") ||
+            (e.unit_id === "red:jungle" && e.killer_id === "blue:jungle")),
+      );
+      const fires = r.events.filter((e) => e.type === "card_fire" && e.card_id === "rc");
+      const fails = r.events.filter((e) => e.type === "card_fail" && e.card_id === "rc");
+      if (!first) {
+        expect(fires.length + fails.length).toBe(0);
+        continue;
+      }
+      n++;
+      const winner = String(first.killer_id).split(":")[0];
+      const loser = String(first.unit_id).split(":")[0];
+      expect(fires).toHaveLength(1);
+      expect(fires[0]).toMatchObject({ team: winner });
+      expect(fires[0]!.t).toBeCloseTo(first.t, 5);
+      expect(fails.some((e) => e.team === loser)).toBe(true);
+      expect(fails.every((e) => e.t === first.t)).toBe(true);
     }
     expect(n).toBeGreaterThan(0);
   });

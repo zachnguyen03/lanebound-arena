@@ -1568,10 +1568,11 @@ export function beginCast(
   const cdKey = cast.skill === "Q" ? "cd_q" : cast.skill === "W" ? "cd_w" : "cd_r";
   source[cdKey] = cast.skill === "R" ? ab.CD_s * (state.config?.teamfight?.r_cd_mult ?? 1) : ab.CD_s;
   if (cast.skill === "Q" && source.card?.q_charge) {
-    // Rival's Claim: a stored charge leaves a 0.5 s recast lock; the next Q pays full CD and restocks the charge.
+    // Rival's Claim: a stored charge leaves a 0.5 s recast lock; the charge refills once a full Q cooldown has elapsed.
     if (source.q_charges === 0) source.q_charges = undefined;
     else {
       source.q_charges = 0;
+      source.q_refill = ab.CD_s;
       source.cd_q = Math.min(source.cd_q, 0.5);
     }
   }
@@ -1691,6 +1692,7 @@ export function tickCasts(
     if (!paused) {
       const dt = c.DT * (u.card?.cd ?? 1) * (u.milestone?.cd ?? 1) * (u.strategy?.cd ?? 1);
       if (u.cd_q > 0) u.cd_q = Math.max(0, u.cd_q - dt);
+      if (u.q_charges === 0 && u.q_refill != null && (u.q_refill -= dt) <= 0) u.q_charges = undefined;
       if (u.cd_w > 0) u.cd_w = Math.max(0, u.cd_w - dt);
       if (u.cd_r > 0) u.cd_r = Math.max(0, u.cd_r - dt);
     }

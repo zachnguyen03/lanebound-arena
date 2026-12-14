@@ -404,8 +404,10 @@ export interface UnitState {
   last_dealt_t: number;
   marks: import("./marks.js").MarkInstance[];
   cd_q: number;
-  /** q_charge card: 0 = charge spent (recast lock running); undefined = charge ready once off cooldown. */
+  /** q_charge card: 0 = charge spent; undefined = charge ready once off cooldown. */
   q_charges?: number;
+  /** q_charge card: seconds (cooldown-scaled) until the spent charge refills (a full Q cooldown from the charged cast). */
+  q_refill?: number;
   cd_w: number;
   cd_r: number;
   cast_left: number;
