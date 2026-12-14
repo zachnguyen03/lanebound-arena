@@ -401,11 +401,11 @@ export type Speed = 0.5 | 1 | 2 | 4 | 8;
 
 export const SLOTS: Slot[] = ["top", "jungle", "mid", "adc", "support"];
 export const SLOT_LABEL: Record<Slot, string> = {
-  top: "Top",
-  jungle: "Jungle",
-  mid: "Mid",
+  top: "Vanguard",
+  jungle: "Rover",
+  mid: "Striker",
   adc: "Carry",
-  support: "Support",
+  support: "Warden",
 };
 
 /** Events the shell cannot render yet — listed in lab/s4/unrendered.md. */

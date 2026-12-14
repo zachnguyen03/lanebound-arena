@@ -13,7 +13,7 @@ export const money = n => { const a = Math.abs(n), s = n < 0 ? '−' : ''; retur
 export const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
 export const num = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '–');
 export const kfmt = v => `${(v / 1000).toFixed(1)}k`;
-export const ROLE_SHORT = { Top: 'TOP', Jungle: 'JGL', Mid: 'MID', Carry: 'ADC', Support: 'SUP' };
+export const ROLE_SHORT = { Top: 'VAN', Jungle: 'ROV', Mid: 'STR', Carry: 'CAR', Support: 'WAR' };
 export { ROLES };
 
 // ---------- Crest: procedural esports shield & emblem ----------

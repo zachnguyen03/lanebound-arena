@@ -1,6 +1,6 @@
 // Club history: trophy cabinet, all-time club records, legends, retired jerseys,
 // and retired players returning to the coaching market. Additive, lazily initialized.
-import { clamp, overall } from './data.js';
+import { clamp, overall, roleLabel } from './data.js';
 import { team, userTeam, mail, randInt, roleRating, STAFF_ROLES } from './world.js';
 import { coachStyle } from './coach.js';
 
@@ -330,7 +330,7 @@ export function maybeReturnAsCoach(W, p, formerTeamId = null, rng = Math.random)
     mail(
       W,
       `${p.name} enters coaching`,
-      `Former ${formerTeam.name} ${p.role} ${p.name} has retired from playing and joined the coaching market (rating ${rating}/20). You can hire them from the Club screen.`,
+      `Former ${formerTeam.name} ${roleLabel(p.role)} ${p.name} has retired from playing and joined the coaching market (rating ${rating}/20). You can hire them from the Club screen.`,
       'news',
     );
   }

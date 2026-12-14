@@ -1,6 +1,9 @@
 // Static game data: roles, champions, regions, names. No DOM, so tests and the worker can import it.
 
 export const ROLES = ['Top', 'Jungle', 'Mid', 'Carry', 'Support'];
+// Display-only zone-era names; ids above stay the data keys (saves, sim slots, ROLE_CARDS).
+export const ROLE_LABEL = { Top: 'Vanguard', Jungle: 'Rover', Mid: 'Striker', Carry: 'Carry', Support: 'Warden' };
+export const roleLabel = r => ROLE_LABEL[r] ?? r;
 
 // The 14 Lanebound champions (data/champions/defs.ts): role = default_slot, cls = class. The sim owns every stat.
 const C = (name, role, cls, color) => ({ name, roles: [role], cls, color });

@@ -1,7 +1,7 @@
 // Tactic Cards (CARD_PLAN.md, translated to points mode). Definitions, ownership from standing, loadout rules,
 // AI loadouts, rules text. The sim runs them (sim/cards.ts, MatchConfig.cards); the fast engine uses CARD_STATS.
 // Values are Common; rarity scales every numeric effect except score, and never scales Gamble cards (fixed rewards). Card text is always generated from the data.
-import { CHAMPS, ATTRS, overall } from './data.js';
+import { CHAMPS, ATTRS, overall, roleLabel } from './data.js';
 
 export const RARITY = {
   common: { label: 'Common', mult: 1, pips: 1, cost: 0, rest: 1 },
@@ -237,7 +237,7 @@ export function loadoutError(cards, used = []) {
     const locks = cardRoleLocks(c.id);
     if (!locks) continue;
     const hold = SLOT_ROLE[c.slot];
-    if (hold && !locks.includes(hold)) return `${CARDS[c.id].name} is locked to ${locks.join(' / ')}`;
+    if (hold && !locks.includes(hold)) return `${CARDS[c.id].name} is locked to ${locks.map(roleLabel).join(" / ")}`;
   }
   return null;
 }
@@ -336,7 +336,7 @@ export const GLOSSARY = {
 };
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const pct = v => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
-const ROLE_OF = { top: 'Top', jungle: 'Jungle', mid: 'Mid', adc: 'Carry', support: 'Support' };
+const ROLE_OF = { top: roleLabel('Top'), jungle: roleLabel('Jungle'), mid: roleLabel('Mid'), adc: roleLabel('Carry'), support: roleLabel('Support') };
 const whenText = t => whenBase(t) + (t.by != null && t.by !== t.t ? ` before ${clock(t.by)}` : '');
 function whenBase(t) {
   switch (t.on) {
@@ -429,7 +429,7 @@ function effText(e) {
     case 'martyr': return `detonates on death for ${Math.round(e.v * 100)}% max HP AoE magic damage + 1.2 s Stun`;
     case 'domino': return `resets Q & W on every kill and stacks +${Math.round(e.v * 100)}% damage for 6 s`;
     case 'ambush_blink': return `blinks behind the enemy Carry with a ${Math.round(e.v * 100)}% max-HP shield`;
-    case 'monarch': return `siphons +${Math.round(e.v * 100)}% ATK/dmg & +15% max HP from Support & Jungle (enemy gains +3 pts on kill)`;
+    case 'monarch': return `siphons +${Math.round(e.v * 100)}% ATK/dmg & +15% max HP from Warden & Rover (enemy gains +3 pts on kill)`;
     case 'soulstealer': return `gains +${Math.round(e.v * 100)}% dmg & +${Math.round(e.v * 50)}% lifesteal per kill (halves on death)`;
     case 'bounty_theft': return `steals 50% of the marked enemy's snowball stacks + +2 points on shutdown`;
     case 'lockdown': return `shuts down an enemy side objective for ${e.dur ?? 45} s`;
@@ -499,7 +499,7 @@ function failText(d) {
   if (!f && !up) return '';
   const parts = [];
   if (up) parts.push(d.upfront_until_fire ? `Risk: ${thenText(up).replace(' for the game', '').replace(/^./, c => c.toLowerCase())} until it fires` : `Risk: ${thenText(up).replace(/^./, c => c.toLowerCase())}, met or not`);
-  if (f?.transfer) parts.push('If the enemy jungler kills the holder first, they get the reward');
+  if (f?.transfer) parts.push('If the enemy rover kills the holder first, they get the reward');
   else if (f) parts.push(`Fails if ${FAIL_IF[f.on]({ ...f, by: d.trigger.by })}${f.effects.length ? `: ${thenText(f.effects).replace(/^./, c => c.toLowerCase())}${f.repeat ? ' each time' : ''}` : ''}`);
   return parts.join('. ');
 }

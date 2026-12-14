@@ -1,6 +1,6 @@
 // Champions Spotlight tab: filterable 30-champion roster, live L1-L7 stats,
 // structured P/Q/W/R breakdown, and interactive 2.5D arena ability preview canvas.
-import { CHAMPS, CHAMP_IDS, ROLES } from '../data.js';
+import { CHAMPS, CHAMP_IDS, ROLES, roleLabel } from '../data.js';
 import { tierList } from '../meta.js';
 import { champRows, compKeys } from '../stats.js';
 import { state, go } from './state.js';
@@ -885,7 +885,7 @@ export function championsView(el, args) {
       <div class="cs-filters">
         <input type="search" id="cs-search" class="cs-search" placeholder="Search champion or class..." value="${esc(ui.q)}" />
         <div class="cs-role-bar">
-          ${[['', 'All'], ...ROLES.map(r => [r, r.slice(0, 3)])].map(([v, l]) =>
+          ${[['', 'All'], ...ROLES.map(r => [r, roleLabel(r).slice(0, 3)])].map(([v, l]) =>
             `<button type="button" class="cs-rbtn ${ui.role === v ? 'on' : ''}" data-role="${esc(v)}">${esc(l)}</button>`
           ).join('')}
         </div>
@@ -899,7 +899,7 @@ export function championsView(el, args) {
             <img class="cs-thumb" src="./champions/${esc(id)}/portrait.png" alt="${esc(x.name)}" loading="lazy" />
             <div class="cs-imeta">
               <div class="cs-iname">${esc(x.name)}</div>
-              <div class="dim small">${esc(x.roles[0])} · ${esc(x.cls)}</div>
+              <div class="dim small">${esc(roleLabel(x.roles[0]))} · ${esc(x.cls)}</div>
             </div>
             ${t ? `<span class="cs-tier t-${esc(t.tier)}">${esc(t.tier)}</span>` : ''}
           </button>`;
@@ -917,7 +917,7 @@ export function championsView(el, args) {
               ${tr ? `<span class="cs-tier-lg t-${esc(tr.tier)}">Tier ${esc(tr.tier)}</span>` : ''}
             </div>
             <div class="cs-sub-pills">
-              <span class="pill">${esc(c.roles.join(' / '))}</span>
+              <span class="pill">${esc(c.roles.map(roleLabel).join(' / '))}</span>
               <span class="pill">${esc(c.cls)}</span>
               <span class="pill">${isMelee ? 'Melee' : 'Ranged'} (${def?.l1.range}t)</span>
               ${modBadge(tr?.mod)}
@@ -997,7 +997,7 @@ export function championsView(el, args) {
           </div>
 
           <div class="cs-ssec">
-            <div class="cs-ssec-h"><span>Defense &amp; Tempo</span><span>${isMelee ? 'Melee' : 'Ranged'} ${esc(c.roles[0])}</span></div>
+            <div class="cs-ssec-h"><span>Defense &amp; Tempo</span><span>${isMelee ? 'Melee' : 'Ranged'} ${esc(roleLabel(c.roles[0]))}</span></div>
             <div class="cs-sgrid">
               ${defenseTiles.map(t => `<div class="cs-stile">
                 <div class="cs-st-top"><span class="cs-st-name">${t.name}</span><span class="cs-st-rank ${rankCls(t.rank)}">#${t.rank}/30</span></div>

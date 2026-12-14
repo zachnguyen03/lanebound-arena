@@ -1,6 +1,6 @@
 // Regional Solo Queue ladders, amateur prospect pool, daily MMR matchmaking, and offseason reset.
 // Additive & lazily initialized on W.soloq (no save-version break). Pure data logic (no DOM).
-import { ROLES, ATTRS, CHAMPS, CHAMP_IDS, REGIONS, REGION_INFO, overall, clamp } from './data.js';
+import { ROLES, ATTRS, CHAMPS, CHAMP_IDS, REGIONS, REGION_INFO, overall, clamp, roleLabel } from './data.js';
 import { makePlayer, team, userTeam, mail, TRAITS, rand, randInt, coachAttr } from './world.js';
 import { isUnavailable, healthAttrPenalty } from './health.js';
 import { fastMatch } from './fastsim.js';
@@ -592,7 +592,7 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
       mail(
         W,
         `SoloQ Scout Tip: ${p.name}`,
-        `Our scouts flagged ${p.age}-year-old amateur ${p.role} ${p.name}, who is climbing the ${REGION_INFO[uTeam.region].league} ladder (${prodigy.lp} LP, ${wr}% WR over ${prodigy.gp} games). Check the SoloQ Leaderboard to scout or approach them.`,
+        `Our scouts flagged ${p.age}-year-old amateur ${roleLabel(p.role)} ${p.name}, who is climbing the ${REGION_INFO[uTeam.region].league} ladder (${prodigy.lp} LP, ${wr}% WR over ${prodigy.gp} games). Check the SoloQ Leaderboard to scout or approach them.`,
         'scouting',
         { pid: p.id }
       );

@@ -1,5 +1,5 @@
 // Club-side screens: Home (03), Squad (02/18/18b), Training (08), Tactics (09), Transfers (10/10b), Club (11), player and team pages.
-import { ROLES, ROLE_WEIGHTS, CHAMPS, CHAMP_IDS, ATTRS, ATTR_LABEL, ATTR_SHORT, REGIONS, PLAN_PRESETS, clonePlan } from '../data.js';
+import { ROLES, roleLabel, ROLE_WEIGHTS, CHAMPS, CHAMP_IDS, ATTRS, ATTR_LABEL, ATTR_SHORT, REGIONS, PLAN_PRESETS, clonePlan } from '../data.js';
 import { DOCTRINES, DOCTRINE_IDS, ROLE_DUTIES, RULE_TEMPLATES, compFit, doctrineOfPlan } from '../strategy.js';
 import {
   userTeam, team, teamPlayers, academyPlayers, allPlayers, overall, strength, payroll, wageCap, capRoom, valueOf, wageFor, MASTERY, potentialStars, fmtDate, weekday, nationalityOf,
@@ -176,7 +176,7 @@ function openHomeStory(W, u, newsId) {
       <div class="inb-body">${fmtNewsBody(n.body)}</div>
       ${(clubs.length || players.length) ? `<div class="inb-entities">
         ${clubs.map(t => `<a class="inb-ent" href="#/team/${t.id}" data-close>${crest(t, 24)}<div><b>${esc(t.name)}</b><span class="dim small">${esc(tierName(t.region, t.tier))}</span></div></a>`).join('')}
-        ${players.map(p => `<a class="inb-ent" href="#/player/${p.id}" data-close>${sprite(p.id, team(W, p.teamId)?.color ?? '#556', 24)}<div><b>${esc(p.name)}</b><span class="dim small">${p.role} · OVR ${overall(p)}</span></div></a>`).join('')}
+        ${players.map(p => `<a class="inb-ent" href="#/player/${p.id}" data-close>${sprite(p.id, team(W, p.teamId)?.color ?? '#556', 24)}<div><b>${esc(p.name)}</b><span class="dim small">${roleLabel(p.role)} · OVR ${overall(p)}</span></div></a>`).join('')}
       </div>` : ''}
     </div>
     <div class="mfoot">
@@ -281,7 +281,7 @@ function playerPanel(W, p, u) {
     <div class="sq-pp-head">
       ${sprite(p.id, u?.color ?? '#556', 54)}
       <div class="sq-pp-id">
-        <span class="caps">${p.role} · ${u?.starters.includes(p.id) ? 'Starter' : p.squad === 'academy' ? 'Academy' : 'Substitute'}</span>
+        <span class="caps">${roleLabel(p.role)} · ${u?.starters.includes(p.id) ? 'Starter' : p.squad === 'academy' ? 'Academy' : 'Substitute'}</span>
         <h2 class="disp xl">${esc(p.name)}</h2>
       </div>
       <div class="sq-pp-ovr">
@@ -315,8 +315,8 @@ function playerPanel(W, p, u) {
 function lineup(el) {
   const W = state.W, u = userTeam(W), pool = teamPlayers(W, u);
   el.innerHTML = `<div class="pad"><div class="row between mb"><p class="dim">Pick who starts in each role. Playing off-role costs about 5–12% of their attributes.</p><button class="btn btn-secondary" id="auto">Auto-pick best five</button></div>
-    <div class="lineup">${ROLES.map((role, i) => { const p = W.players[u.starters[i]]; return `<section class="card slot-card"><span class="caps">${role}</span>${sprite(p.id, u.color, 64)}
-      ${select(`slot="${i}"`, pool.map(q => [q.id, `${q.name} · ${q.role} · ${overall(q, role)}`]), p.id, 'aria-label="Player"')}
+    <div class="lineup">${ROLES.map((role, i) => { const p = W.players[u.starters[i]]; return `<section class="card slot-card"><span class="caps">${roleLabel(role)}</span>${sprite(p.id, u.color, 64)}
+      ${select(`slot="${i}"`, pool.map(q => [q.id, `${q.name} · ${roleLabel(q.role)} · ${overall(q, role)}`]), p.id, 'aria-label="Player"')}
       <div class="kv"><span>In this role</span><b>${overall(p, role)}</b></div><div class="kv"><span>Condition</span><b style="color:${condColor(p.condition)}">${Math.round(p.condition)}</b></div></section>`; }).join('')}</div></div>`;
   on(el, 'select[data-slot]', 'change', s => { const e = setStarter(W, +s.dataset.slot, s.value); if (e) toast(e, true); rr(); });
   $('#auto', el).onclick = () => { autoStarters(W, u); rr(); };
@@ -326,7 +326,7 @@ function contracts(el, args) {
   const W = state.W, u = userTeam(W);
   const rows = allPlayers(W, u).map(p => ({ p, id: p.id, name: p.name, squad: p.squad, role: p.role, age: p.age, ovr: overall(p), wage: p.wage, end: p.contractEnd, value: valueOf(p), ask: playerAsk(p, u), like: termsLikelihood(W, p, u, { wage: p.wage, years: 2 }) }));
   el.innerHTML = `<div class="pad">${card('Contracts', `Payroll ${money(payroll(W, u))} · cap ${money(wageCap(u))} · room <b class="${capRoom(W, u) < 0 ? 'bad' : ''}">${money(capRoom(W, u))}</b>`, `<div class="scroll">${table('contracts', [
-    { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, u.color, 24)} ${pLink(r.p)}</span>` }, { key: 'squad', label: 'Squad' }, { key: 'role', label: 'Role' }, { key: 'age', label: 'Age', n: 1 }, { key: 'ovr', label: 'OVR', n: 1 },
+    { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, u.color, 24)} ${pLink(r.p)}</span>` }, { key: 'squad', label: 'Squad' }, { key: 'role', label: 'Role', fmt: r => roleLabel(r.role) }, { key: 'age', label: 'Age', n: 1 }, { key: 'ovr', label: 'OVR', n: 1 },
     { key: 'wage', label: 'Wage / yr', n: 1, fmt: r => money(r.wage) }, { key: 'end', label: 'Ends', n: 1, fmt: r => `<span class="${r.end <= W.year ? 'warn' : ''}">${r.end}</span>` }, { key: 'ask', label: 'Asks', n: 1, fmt: r => money(r.ask) },
     { key: 'value', label: 'Value', n: 1, fmt: r => money(r.value) }, { key: 'act', label: '', fmt: r => `<button class="btn btn-secondary" data-renew="${r.id}">Renew</button> <button class="btn btn-ghost" data-list="${r.id}">${r.p.listed ? 'Unlist' : 'List'}</button>${!u.starters.includes(r.id) ? ` <button class="btn btn-ghost" data-loan="${r.id}">Loan</button>` : ''} <button class="btn btn-ghost" data-release="${r.id}">Release</button>` },
   ], rows, { defaultSort: { key: 'end', dir: 1 } })}</div>`)}</div>`;
@@ -366,8 +366,8 @@ function renewDrawer(W, p) {
 }
 function academy(el) {
   const W = state.W, u = userTeam(W), ac = academyPlayers(W, u);
-  el.innerHTML = `<div class="pad split-wide">${card('Academy', `${ac.length}/${ACADEMY_MAX} · academy facility level ${u.facilities.academy}`, ac.length ? `<table><thead><tr><th>Player</th><th>Role</th><th class="n">Age</th><th class="n">OVR</th><th class="n">POT</th><th>Contract</th><th></th></tr></thead><tbody>${ac.map(p => `<tr><td><span class="tm">${sprite(p.id, u.color, 24)} ${pLink(p)}</span></td><td>${p.role}</td><td class="n">${p.age}</td><td class="n">${overall(p)}</td><td class="n">${p.potential}</td><td>${p.contractEnd}</td><td><button class="btn btn-secondary" data-up="${p.id}">Promote</button></td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No academy players', 'Sign young free agents from the market or wait for newgens after the season review.', '<a class="btn btn-secondary" href="#/transfers/market">Find prospects</a>')}</div>`)}
-    ${card('First team', `${u.players.length}/${FIRST_TEAM_MAX}`, `<table><tbody>${teamPlayers(W, u).map(p => `<tr><td>${pLink(p)}</td><td>${p.role}</td><td class="n">${overall(p)}</td><td>${u.starters.includes(p.id) ? '<span class="pill hi">Starter</span>' : `<button class="btn btn-ghost" data-down="${p.id}">Send to academy</button>`}</td></tr>`).join('')}</tbody></table>`)}</div>`;
+  el.innerHTML = `<div class="pad split-wide">${card('Academy', `${ac.length}/${ACADEMY_MAX} · academy facility level ${u.facilities.academy}`, ac.length ? `<table><thead><tr><th>Player</th><th>Role</th><th class="n">Age</th><th class="n">OVR</th><th class="n">POT</th><th>Contract</th><th></th></tr></thead><tbody>${ac.map(p => `<tr><td><span class="tm">${sprite(p.id, u.color, 24)} ${pLink(p)}</span></td><td>${roleLabel(p.role)}</td><td class="n">${p.age}</td><td class="n">${overall(p)}</td><td class="n">${p.potential}</td><td>${p.contractEnd}</td><td><button class="btn btn-secondary" data-up="${p.id}">Promote</button></td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No academy players', 'Sign young free agents from the market or wait for newgens after the season review.', '<a class="btn btn-secondary" href="#/transfers/market">Find prospects</a>')}</div>`)}
+    ${card('First team', `${u.players.length}/${FIRST_TEAM_MAX}`, `<table><tbody>${teamPlayers(W, u).map(p => `<tr><td>${pLink(p)}</td><td>${roleLabel(p.role)}</td><td class="n">${overall(p)}</td><td>${u.starters.includes(p.id) ? '<span class="pill hi">Starter</span>' : `<button class="btn btn-ghost" data-down="${p.id}">Send to academy</button>`}</td></tr>`).join('')}</tbody></table>`)}</div>`;
   on(el, '[data-up]', 'click', b => { const e = promote(W, b.dataset.up); toast(e ?? 'Promoted to the first team.', !!e); rr(); });
   on(el, '[data-down]', 'click', b => { const e = demote(W, b.dataset.down); toast(e ?? 'Moved to the academy.', !!e); rr(); });
 }
@@ -386,8 +386,8 @@ export function training(el) {
       const active = activeLabPlayers(W, u), elig = eligibleLabPlayers(W, u);
       const progOpts = DEV_PROGRAM_IDS.map(id => [id, `${DEV_PROGRAMS[id].name} (${DEV_PROGRAMS[id].summary})`]);
       return card('Development Lab', `${active.length}/${DEV_LAB_MAX_ACTIVE} enrolled · age ≤ ${DEV_LAB_MAX_AGE} · 6-week intensive`, `<div class="pad-s">
-        ${active.length ? `<table><thead><tr><th>Player</th><th>Program</th><th class="n">Weeks left</th><th></th></tr></thead><tbody>${active.map(p => `<tr><td>${pLink(p)} <span class="dim small">${p.role} · ${p.age}y</span></td><td><b>${esc(DEV_PROGRAMS[p.devLab.id]?.name ?? p.devLab.id)}</b> <span class="dim small">${esc(DEV_PROGRAMS[p.devLab.id]?.summary ?? '')}</span></td><td class="n num">${p.devLab.weeksLeft}w</td><td><button class="btn btn-ghost btn-xs" data-labcancel="${p.id}">Withdraw</button></td></tr>`).join('')}</tbody></table>` : '<p class="dim small">No players enrolled in the Development Lab.</p>'}
-        ${active.length < DEV_LAB_MAX_ACTIVE && elig.length ? `<div class="row wrap mt">${select('labp', elig.map(p => [p.id, `${p.name} (${p.role}, ${p.age}y, OVR ${overall(p)}/${p.potential})`]), elig[0].id)}${select('labprog', progOpts, DEV_PROGRAM_IDS[0])}<button class="btn btn-secondary btn-xs" id="labgo">Enroll (6 wk)</button></div>` : ''}
+        ${active.length ? `<table><thead><tr><th>Player</th><th>Program</th><th class="n">Weeks left</th><th></th></tr></thead><tbody>${active.map(p => `<tr><td>${pLink(p)} <span class="dim small">${roleLabel(p.role)} · ${p.age}y</span></td><td><b>${esc(DEV_PROGRAMS[p.devLab.id]?.name ?? p.devLab.id)}</b> <span class="dim small">${esc(DEV_PROGRAMS[p.devLab.id]?.summary ?? '')}</span></td><td class="n num">${p.devLab.weeksLeft}w</td><td><button class="btn btn-ghost btn-xs" data-labcancel="${p.id}">Withdraw</button></td></tr>`).join('')}</tbody></table>` : '<p class="dim small">No players enrolled in the Development Lab.</p>'}
+        ${active.length < DEV_LAB_MAX_ACTIVE && elig.length ? `<div class="row wrap mt">${select('labp', elig.map(p => [p.id, `${p.name} (${roleLabel(p.role)}, ${p.age}y, OVR ${overall(p)}/${p.potential})`]), elig[0].id)}${select('labprog', progOpts, DEV_PROGRAM_IDS[0])}<button class="btn btn-secondary btn-xs" id="labgo">Enroll (6 wk)</button></div>` : ''}
       </div>`);
     })()}
     ${card('Individual focus', `<b class="${focusSpent(W, u) > FOCUS_POINTS ? 'bad' : ''}">${FOCUS_POINTS - focusSpent(W, u)}</b> of ${FOCUS_POINTS} focus points left`, `<div class="scroll"><table><thead><tr><th>Player</th><th class="n">OVR</th><th class="n">POT</th><th>Growth room</th><th>Focus</th><th>Condition · next 7 days</th></tr></thead><tbody>
@@ -435,7 +435,7 @@ export function tactics(el) {
       <label>Ult discipline ${seg('combo', [['auto', 'Auto'], ['hold_R', 'Hold R (Combo)']], plan.combo ?? 'auto')}<small class="dim">Hold R saves ultimates for multi-target CC combos and high-value fights.</small></label>
       <label>Scrim partner ${select('scrim', [['', 'None'], ...scrimPartners(W, u).map(t => [t.id, `${t.name} (rep ${t.rep})`])], u.scrim ?? '')}<small class="dim">Weekly: starters gain mastery on their best champions (more against stronger clubs), chemistry grows, and you learn the partner's comfort picks. Costs a little condition.</small></label></div>`)}
     <div class="stack">
-    ${card('Lanes, map duties & mastery', `Coach rating ${coachRating(u)}/20`, `<table><thead><tr><th>Lane</th><th>Player</th><th>Map duty</th><th>Best champions</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id], slot = SLOTS_EN[i], top = CHAMP_IDS.slice().sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 3); return `<tr><td>${select(`lane="${i}"`, ROLES.map((r, j) => [j, r]), i)}</td><td>${pLink(p)}</td><td>${select(`duty="${slot}"`, ROLE_DUTIES, plan.duties[slot] ?? 'auto')}</td><td class="mastery">${top.map(c => `<span title="${CHAMPS[c].name}">${champSprite(c, 24)}<b class="${MASTERY(p.prof[c]) === 'S' ? 'gold' : ''}">${MASTERY(p.prof[c])}</b></span>`).join('')}</td></tr>`; }).join('')}</tbody></table>
+    ${card('Lanes, map duties & mastery', `Coach rating ${coachRating(u)}/20`, `<table><thead><tr><th>Lane</th><th>Player</th><th>Map duty</th><th>Best champions</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id], slot = SLOTS_EN[i], top = CHAMP_IDS.slice().sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 3); return `<tr><td>${select(`lane="${i}"`, ROLES.map((r, j) => [j, roleLabel(r)]), i)}</td><td>${pLink(p)}</td><td>${select(`duty="${slot}"`, ROLE_DUTIES, plan.duties[slot] ?? 'auto')}</td><td class="mastery">${top.map(c => `<span title="${CHAMPS[c].name}">${champSprite(c, 24)}<b class="${MASTERY(p.prof[c]) === 'S' ? 'gold' : ''}">${MASTERY(p.prof[c])}</b></span>`).join('')}</td></tr>`; }).join('')}</tbody></table>
       <p class="pad-s dim small">Map duty overrides where a player operates out of fights (Auto follows the active doctrine; Roam hunts fights &amp; open points).</p>`)}
     ${card('Conditional auto-pivots', `${plan.rules.length}/3 active`, `<div class="pad-s rule-list">${RULE_TEMPLATES.map(r => {
       const onRule = plan.rules.includes(r.id);
@@ -473,7 +473,7 @@ const mf = { role: '', region: '', maxAge: 40, free: false, listed: false, bosma
 function recruitRow(W, x, kind) {
   const k = knowledge(W, x.p), seller = team(W, x.p.teamId);
   const dims = { role: 'role', age: 'age', potential: 'potential', budget: 'budget', region: 'league' };
-  return `<tr><td><span class="tm">${sprite(x.p.id, seller?.color ?? '#556', 22)} ${pLink(x.p)}</span></td><td class="dim small">${esc(x.p.role)} · age ${x.p.age}</td>
+  return `<tr><td><span class="tm">${sprite(x.p.id, seller?.color ?? '#556', 22)} ${pLink(x.p)}</span></td><td class="dim small">${esc(roleLabel(x.p.role))} · age ${x.p.age}</td>
     <td class="n">${k.exact ? k.ability[0] : `${k.ability[0]}–${k.ability[1]}`}</td><td class="n">${k.exact ? x.p.potential : `${k.potential[0]}–${k.potential[1]}`}</td>
     <td class="n">${x.p.teamId ? money(askingPrice(W, x.p)) : '<span class="good">Free</span>'}</td><td class="n">${money(x.p.wage)}</td>
     <td class="dim small">${kind === 'near' ? `near: ${esc(x.dims.map(d => dims[d] ?? d).join(', '))}` : esc(x.p.region)}</td></tr>`;
@@ -492,7 +492,7 @@ function wireRecruitment(el, W, u) {
   $('#add-brief', el)?.addEventListener('click', () => {
     modal(`<div class="ch"><h3>New Recruitment Focus</h3></div><div class="mbody form">
       <label>Name <input id="bname" value="New brief"></label>
-      <label>Roles <span class="chips">${ROLES.map(r => `<button type="button" class="chip on" data-brole="${r}">${r}</button>`).join('')}</span></label>
+      <label>Roles <span class="chips">${ROLES.map(r => `<button type="button" class="chip on" data-brole="${r}">${roleLabel(r)}</button>`).join('')}</span></label>
       <label>Leagues <span class="chips">${REGIONS.map(r => `<button type="button" class="chip" data-bregion="${r}">${REGION_INFO[r].tag}</button>`).join('')}</span></label>
       <label>Age <input id="bagemin" type="number" min="15" max="35" value="17">–<input id="bagemax" type="number" min="15" max="35" value="23"></label>
       <label>Minimum potential <input id="bpot" type="number" min="40" max="99" value="65"></label>
@@ -576,14 +576,14 @@ export function transfers(el, args, sub) {
   el.innerHTML = `<div class="pad">
     ${transferHeader(W, u)}
     ${sub === 'market' ? recruitmentPanel(W, u) : ''}
-    ${sub === 'market' ? `<div class="filters mt"><input type="search" id="q" placeholder="Search players" value="${esc(mf.q)}" aria-label="Search players">${select('frole', [['', 'All roles'], ...ROLES.map(r => [r, r])], mf.role)}${select('fregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], mf.region)}${select('fage', [[40, 'Any age'], [19, 'Age ≤ 19'], [22, 'Age ≤ 22'], [25, 'Age ≤ 25']], mf.maxAge)}
+    ${sub === 'market' ? `<div class="filters mt"><input type="search" id="q" placeholder="Search players" value="${esc(mf.q)}" aria-label="Search players">${select('frole', [['', 'All roles'], ...ROLES.map(r => [r, roleLabel(r)])], mf.role)}${select('fregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], mf.region)}${select('fage', [[40, 'Any age'], [19, 'Age ≤ 19'], [22, 'Age ≤ 22'], [25, 'Age ≤ 25']], mf.maxAge)}
       <button class="chip ${mf.free ? 'on' : ''}" id="ffree">Free agents</button>
       <button class="chip ${mf.listed ? 'on' : ''}" id="flisted">Listed</button>
       <button class="chip ${mf.bosman ? 'on' : ''}" id="fbosman">Bosman ($0)</button>
       ${weakest ? `<button class="chip ${mf.role === weakest.role ? 'on' : ''}" id="fneed">Need: ${ROLE_SHORT[weakest.role]}</button>` : ''}</div>` : '<div class="mt"></div>'}
     ${card(sub === 'shortlist' ? 'Shortlist' : 'Transfer market', `${rows.length} players · scouting ${money(SCOUT_COST)} (${scoutDays(u)}d)`, rows.length ? `<div class="scroll">${table(`mkt-${sub}`, [
       { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, r.seller?.color ?? '#556', 24)} ${flagIcon(nationalityOf(r.p), 18)} ${pLink(r.p)} ${r.p.listed ? '<span class="pill">Listed</span>' : ''}${r.p.sig ? `<span class="pill hi">Sig${sigLevel(r.p) > 1 ? ` ${['', 'I', 'II', 'III'][sigLevel(r.p)]}` : ''}</span>` : ''}${canPreContract(W, r.p, u) ? '<span class="pill">Bosman</span>' : ''}${r.seller && r.seller.cash < 0 ? '<span class="tag good">Sale</span>' : ''}${r.seller && isRivalry(W, u.id, r.seller.id) ? '<span class="tag bad">Rival</span>' : ''}</span>` },
-      { key: 'team', label: 'Club' }, { key: 'role', label: 'Role' }, { key: 'age', label: 'Age', n: 1 },
+      { key: 'team', label: 'Club' }, { key: 'role', label: 'Role', fmt: r => roleLabel(r.role) }, { key: 'age', label: 'Age', n: 1 },
       { key: 'ab', label: 'Ability', n: 1, fmt: r => `${r.abTxt}${r.k.scouting ? ' <span class="dim small">scouting</span>' : ''}` },
       { key: 'pot', label: 'Potential', n: 1, fmt: r => r.potTxt },
       { key: 'end', label: 'Ends', n: 1, fmt: r => (r.end ? `<span class="${r.end <= W.year ? 'warn' : 'dim'}">${r.end}</span>` : '<span class="good">FA</span>') },
@@ -613,12 +613,12 @@ function offersView(el, W, u) {
     ${transferHeader(W, u)}
     <div class="split-wide mt">
     <div class="stack">
-    ${card('Offers for your players', `${open.length} open · counter-offer to push fees higher`, open.length ? `<table><thead><tr><th>Player</th><th>From</th><th class="n">Fee</th><th class="n">Their wage</th><th>Expires</th><th></th></tr></thead><tbody>${open.map(o => { const p = W.players[o.pid]; return `<tr><td>${pLink(p)} <span class="dim">${p.role} · ${overall(p)}</span></td><td>${tLink(team(W, o.from))}</td><td class="n">${money(o.fee)}</td><td class="n">${money(o.wage)}</td><td class="warn">${o.expires - W.day}d</td><td class="row"><button class="btn btn-ghost btn-xs" data-rej="${o.id}">Reject</button><button class="btn btn-secondary btn-xs" data-cnt="${o.id}" data-mult="1.15" ${o.countered ? 'disabled' : ''}>+15%</button><button class="btn btn-secondary btn-xs" data-cnt="${o.id}" data-mult="1.30" ${o.countered ? 'disabled' : ''}>+30%</button><button class="btn btn-primary btn-xs" data-acc="${o.id}">Accept</button></td></tr>`; }).join('')}</tbody></table>` : `<div class="pad-s">${empty('No open offers', 'Transfer-list a player on the Contracts screen to draw bids.')}</div>`)}
+    ${card('Offers for your players', `${open.length} open · counter-offer to push fees higher`, open.length ? `<table><thead><tr><th>Player</th><th>From</th><th class="n">Fee</th><th class="n">Their wage</th><th>Expires</th><th></th></tr></thead><tbody>${open.map(o => { const p = W.players[o.pid]; return `<tr><td>${pLink(p)} <span class="dim">${roleLabel(p.role)} · ${overall(p)}</span></td><td>${tLink(team(W, o.from))}</td><td class="n">${money(o.fee)}</td><td class="n">${money(o.wage)}</td><td class="warn">${o.expires - W.day}d</td><td class="row"><button class="btn btn-ghost btn-xs" data-rej="${o.id}">Reject</button><button class="btn btn-secondary btn-xs" data-cnt="${o.id}" data-mult="1.15" ${o.countered ? 'disabled' : ''}>+15%</button><button class="btn btn-secondary btn-xs" data-cnt="${o.id}" data-mult="1.30" ${o.countered ? 'disabled' : ''}>+30%</button><button class="btn btn-primary btn-xs" data-acc="${o.id}">Accept</button></td></tr>`; }).join('')}</tbody></table>` : `<div class="pad-s">${empty('No open offers', 'Transfer-list a player on the Contracts screen to draw bids.')}</div>`)}
     ${recentClosed.length ? card('Recent', '', `<table><tbody>${recentClosed.map(o => `<tr><td>${esc(W.players[o.pid]?.name)}</td><td>${esc(team(W, o.from)?.name)}</td><td class="n">${money(o.fee)}</td><td class="${o.status === 'accepted' ? 'good' : 'dim'}">${o.status}</td></tr>`).join('')}</tbody></table>`) : ''}
     </div>
     <div class="stack">
     ${card('Transfer list', `${listed.length} listed`, listed.length ? `<table><tbody>${listed.map(p => `<tr><td>${pLink(p)}</td><td class="n">${money(marketValue(W, p))}</td><td><button class="btn btn-ghost btn-xs" data-unlist="${p.id}">Unlist</button></td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('Nobody listed', 'Listed players draw more and cheaper bids.')}</div>`)}
-    ${card('Loaned out', `${loaned.length} active · 70% wages covered · +25% dev`, loaned.length ? `<table><tbody>${loaned.map(p => `<tr><td>${pLink(p)} <span class="dim">${p.role}</span></td><td>${tLink(team(W, p.teamId))}</td><td class="dim small">to ${p.loan.untilYear}</td><td><button class="btn btn-ghost btn-xs" data-recall="${p.id}">Recall</button></td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No players out on loan', 'Loan non-starters from Squad › Contracts for stage time and wage relief.')}</div>`)}
+    ${card('Loaned out', `${loaned.length} active · 70% wages covered · +25% dev`, loaned.length ? `<table><tbody>${loaned.map(p => `<tr><td>${pLink(p)} <span class="dim">${roleLabel(p.role)}</span></td><td>${tLink(team(W, p.teamId))}</td><td class="dim small">to ${p.loan.untilYear}</td><td><button class="btn btn-ghost btn-xs" data-recall="${p.id}">Recall</button></td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No players out on loan', 'Loan non-starters from Squad › Contracts for stage time and wage relief.')}</div>`)}
     </div></div></div>`;
   on(el, '[data-acc]', 'click', b => { const e = acceptOffer(W, b.dataset.acc); toast(e ?? 'Transfer completed.', !!e); rr(); });
   on(el, '[data-rej]', 'click', b => { rejectOffer(W, b.dataset.rej); rr(); });
@@ -755,7 +755,7 @@ export function negotiate(el, [pid]) {
   const st = negState[pid] ??= { fee: seller ? Math.round(askingPrice(W, p) * 0.85 / 1000) * 1000 : 0, swap: '', wage: playerAsk(p, u), years: 2, bonus: 0, promises: [], msg: '' };
   const l = termsLikelihood(W, p, u, st);
   el.innerHTML = `<div class="pad split-wide">
-    <section class="card"><div class="pp-head">${sprite(p.id, seller?.color ?? '#556', 72)}<div><span class="caps">${p.role} · age ${p.age} · ${esc(p.region)}</span><h2 class="disp xl">${esc(p.name)}</h2>${tLink(seller)}</div></div>
+    <section class="card"><div class="pp-head">${sprite(p.id, seller?.color ?? '#556', 72)}<div><span class="caps">${roleLabel(p.role)} · age ${p.age} · ${esc(p.region)}</span><h2 class="disp xl">${esc(p.name)}</h2>${tLink(seller)}</div></div>
       <div class="pad-s"><div class="kv"><span>Ability</span><b>${k.exact ? k.ability[0] : `${k.ability[0]}–${k.ability[1]}`}</b></div><div class="kv"><span>Potential</span><b>${k.exact ? k.potential[0] : `${k.potential[0]}–${k.potential[1]}`}</b></div>
       <div class="kv"><span>Value</span><b>${money(valueOf(p))}</b></div>${seller ? `<div class="kv"><span>Asking price</span><b>${money(askingPrice(W, p))}</b></div>` : ''}<div class="kv"><span>Current wage</span><b>${money(p.wage)}</b></div><div class="kv"><span>Contract to</span><b>${p.contractEnd}</b></div>
       <div class="kv"><span>Traits</span><b>${p.traits.map(esc).join(', ') || '—'}</b></div>
@@ -763,7 +763,7 @@ export function negotiate(el, [pid]) {
     <section class="card"><div class="ch"><h3>${stage === 'fee' ? 'Step 1 · Fee' : 'Step 2 · Player terms'}</h3><span class="meta">${seller ? `Attempts left ${neg?.attempts ?? 3}` : 'Free agent: no fee'}</span></div>
       <div class="pad-s form">${stage === 'fee' ? `
         <label>Fee <b class="num">${money(st.fee)}</b><input type="range" id="fee" min="0" max="${Math.max(askingPrice(W, p) * 2, 10000)}" step="1000" value="${st.fee}"></label>
-        <label>Part-exchange (trade) ${select('swap', [['', 'None'], ...teamPlayers(W, u).filter(q => !u.starters.includes(q.id)).map(q => [q.id, `${q.name} · ${q.role} · ${money(valueOf(q))}`])], st.swap)}</label>
+        <label>Part-exchange (trade) ${select('swap', [['', 'None'], ...teamPlayers(W, u).filter(q => !u.starters.includes(q.id)).map(q => [q.id, `${q.name} · ${roleLabel(q.role)} · ${money(valueOf(q))}`])], st.swap)}</label>
         <div class="row wrap"><button class="btn btn-primary" id="bid">Submit bid</button>${canPreContract(W, p, u) ? '<button class="btn btn-secondary" id="bosman">Pre-contract ($0 · joins next year)</button>' : ''}<span class="dim small">Budget ${money(transferRoom(u))}${seller && isRivalry(W, u.id, seller.id) ? ' · <b class="bad">Rival (+25%)</b>' : ''}${seller && seller.cash < 0 ? ' · <b class="good">Cash-strapped seller</b>' : ''}</span></div>`
         : `<label>Length ${seg('years', [[1, '1 year'], [2, '2 years'], [3, '3 years']], st.years)}</label>
         <label>Wage per year <b class="num">${money(st.wage)}</b><input type="range" id="wage" min="5000" max="${playerAsk(p, u) * 2}" step="500" value="${st.wage}"></label>
@@ -1287,7 +1287,7 @@ export function player(el, [pid]) {
 
   const attrTier = v => (v >= 80 ? 'elite' : v >= 65 ? 'high' : v >= 50 ? 'mid' : v >= 35 ? 'low' : 'poor');
   const attrCard = k.exact || own
-    ? card('Attributes', `Key ${p.role} stats`, `<div class="pp-pad g3 pp-attr-groups">${ATTR_GROUPS.map(([title, keys]) => `<div>
+    ? card('Attributes', `Key ${roleLabel(p.role)} stats`, `<div class="pp-pad g3 pp-attr-groups">${ATTR_GROUPS.map(([title, keys]) => `<div>
         <h4 class="caps dim">${title}</h4>
         ${keys.map(a => {
           const val = Math.round(p[a]);
@@ -1341,7 +1341,7 @@ export function player(el, [pid]) {
         <div class="row" style="gap:14px;align-items:center">
           ${sprite(p.id, t?.color ?? '#556', 68)}
           <div>
-            <div class="row wrap small" style="gap:8px;align-items:baseline"><h1 class="disp xxl">${esc(p.name)}</h1> ${tLink(t)} <span class="caps dim">${p.role} · Age ${p.age} · <span title="${esc(p.region)}">${flagIcon(nationalityOf(p), 18)} ${esc(nationalityOf(p))}</span></span></div>
+            <div class="row wrap small" style="gap:8px;align-items:baseline"><h1 class="disp xxl">${esc(p.name)}</h1> ${tLink(t)} <span class="caps dim">${roleLabel(p.role)} · Age ${p.age} · <span title="${esc(p.region)}">${flagIcon(nationalityOf(p), 18)} ${esc(nationalityOf(p))}</span></span></div>
             <div class="row wrap small" style="gap:6px;margin-top:4px">${pills}</div>
           </div>
         </div>
@@ -1812,13 +1812,13 @@ export function teamView(el, [tid]) {
     </div>`;
   } else {
     // Roster table helper
-    const rosterRow = (p, roleLabel) => {
+    const rosterRow = (p, roleKey) => {
       const k = knowledge(W, p);
       const hb = healthBadge(p);
       const bosman = !own && u && canPreContract(W, p, u);
       const starred = (W.shortlist ?? []).includes(p.id);
       const ovCell = own || k.exact
-        ? `<b>${overall(p, ROLES.includes(roleLabel) ? roleLabel : p.role)}</b>`
+        ? `<b>${overall(p, ROLES.includes(roleKey) ? roleKey : p.role)}</b>`
         : `<span class="dim">${k.ability[0]}–${k.ability[1]}</span>`;
       const actCell = own ? '' : `<td class="n"><div class="row" style="justify-content:flex-end;gap:4px">
         <button class="btn btn-ghost btn-xs ${starred ? 'gold' : ''}" data-tpstar="${p.id}" title="${starred ? 'Remove from shortlist' : 'Add to shortlist'}">${starred ? '★' : '☆'}</button>
@@ -1826,7 +1826,7 @@ export function teamView(el, [tid]) {
         <a class="btn btn-secondary btn-xs" href="#/negotiate/${p.id}">${bosman ? 'Approach' : 'Bid'}</a>
       </div></td>`;
       return `<tr>
-        <td class="dim small">${esc(ROLE_SHORT[roleLabel] ?? roleLabel)}</td>
+        <td class="dim small">${esc(ROLE_SHORT[roleKey] ?? roleKey)}</td>
         <td><span class="tm">${sprite(p.id, t.color, 24)} ${flagIcon(nationalityOf(p), 18)} ${pLink(p)}${p.listed ? ' <span class="pill">Listed</span>' : ''}${bosman ? ' <span class="pill">Bosman</span>' : ''}${hb ? ` <span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : ''}</span></td>
         <td class="n num">${p.age}</td>
         <td class="n num">${ovCell}</td>
@@ -1966,7 +1966,7 @@ const SOLOQ_SERVERS = {
   'Frontier': 'NA',
   'Sunward': 'APAC',
 };
-const SOLOQ_ROLE_LABELS = [['', 'All'], ['Top', 'Top'], ['Jungle', 'Jng'], ['Mid', 'Mid'], ['Carry', 'ADC'], ['Support', 'Sup']];
+const SOLOQ_ROLE_LABELS = [['', 'All'], ['Top', 'Van'], ['Jungle', 'Rov'], ['Mid', 'Str'], ['Carry', 'Car'], ['Support', 'War']];
 const sqTierCls = tier => (tier === 'Challenger' ? 'sqq-tier-chall' : tier === 'Grandmaster' ? 'sqq-tier-gm' : tier === 'Master' ? 'sqq-tier-master' : 'sqq-tier-dia');
 const fmtSqDur = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const sqState = { region: null, pool: 'all', role: '', q: '', selMatch: null };

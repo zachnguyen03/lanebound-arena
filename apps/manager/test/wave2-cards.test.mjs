@@ -74,11 +74,11 @@ assert.ok([...ids].some(id => WAVE2_MANAGER.includes(id) || id === 'first-claim'
 assert.deepEqual(cardRoleLocks('clean-sheet'), ['Mid', 'Carry']);
 assert.deepEqual(cardRoleLocks('pit-sitter'), ['Top', 'Jungle', 'Support']);
 assert.deepEqual(cardRoleLocks('bodyguards-oath'), ['Support']);
-assert.equal(loadoutError([{ id: 'clean-sheet', rarity: 'common', slot: 1, pid: 'p1', key: 'p1:clean-sheet' }]), 'Clean Sheet is locked to Mid / Carry');
+assert.equal(loadoutError([{ id: 'clean-sheet', rarity: 'common', slot: 1, pid: 'p1', key: 'p1:clean-sheet' }]), 'Clean Sheet is locked to Striker / Carry');
 assert.equal(loadoutError([{ id: 'clean-sheet', rarity: 'common', slot: 2, pid: 'p1', key: 'p1:clean-sheet' }]), null);
-assert.equal(loadoutError([{ id: 'pit-sitter', rarity: 'common', slot: 3, pid: 'p1', key: 'p1:pit-sitter' }]), 'Pit Sitter is locked to Top / Jungle / Support');
+assert.equal(loadoutError([{ id: 'pit-sitter', rarity: 'common', slot: 3, pid: 'p1', key: 'p1:pit-sitter' }]), 'Pit Sitter is locked to Vanguard / Rover / Warden');
 assert.equal(loadoutError([{ id: 'bodyguards-oath', rarity: 'common', slot: 4, pid: 'p1', key: 'p1:bodyguards-oath' }]), null);
-assert.equal(loadoutError([{ id: 'bodyguards-oath', rarity: 'common', slot: 2, pid: 'p1', key: 'p1:bodyguards-oath' }]), "Bodyguard's Oath is locked to Support");
+assert.equal(loadoutError([{ id: 'bodyguards-oath', rarity: 'common', slot: 2, pid: 'p1', key: 'p1:bodyguards-oath' }]), "Bodyguard's Oath is locked to Warden");
 
 // No invented CARD_STATS / Likely% for Manager wave-2.
 for (const id of WAVE2_MANAGER) {

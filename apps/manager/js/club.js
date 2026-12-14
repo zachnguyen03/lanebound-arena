@@ -1,6 +1,6 @@
 // Squad, contracts, transfers, scouting, training, development, staff, facilities, sponsors and finances.
 // User actions return an error string (or null / a result object). No DOM.
-import { ROLE_WEIGHTS, ROLES, CHAMPS, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO } from './data.js';
+import { ROLE_WEIGHTS, ROLES, CHAMPS, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO, roleLabel } from './data.js';
 import { AI_WEEKS, moraleRules, planKeyOf, devFactor, recordCoachSpell, replaceCoach } from './coach.js';
 import { metaFit } from './meta.js';
 import { scrimWeekly } from './scrims.js';
@@ -215,7 +215,7 @@ export function ensureMinRoster(W, t, roleHint = null) {
     const trialist = makePlayer(W, rand(28, 38), role, randInt(17, 19), t.region);
     join(W, t, trialist, { wage: 5000, years: 1, squad: 'first' });
     recordTransfer(W, trialist, null, t.id, 0, 'free', 5000);
-    notes.push(`${trialist.name} (${role}) called up as $5k/yr emergency trialist`);
+    notes.push(`${trialist.name} (${roleLabel(role)}) called up as $5k/yr emergency trialist`);
   }
   if (notes.length) autoStarters(W, t);
   return notes;
@@ -299,7 +299,7 @@ export function scoutingTick(W) {
     if ((W.year - sc.year) * 365 + W.day - sc.start >= sc.days) {
       sc.done = true; const p = W.players[pid];
       if (p) { ensurePeople(W, p); p.personaKnown = true; }
-      if (p) mail(W, `Scouting report: ${p.name}`, `${p.role}, age ${p.age}. Ability ${overall(p)}, potential ${p.potential}. ${p.traits.length ? `Traits: ${p.traits.join(', ')}. ` : ''}Personality: ${p.persona.map(k => PERSONAS[k].split(':')[0]).join(', ')}.`, 'scouting', { pid });
+      if (p) mail(W, `Scouting report: ${p.name}`, `${roleLabel(p.role)}, age ${p.age}. Ability ${overall(p)}, potential ${p.potential}. ${p.traits.length ? `Traits: ${p.traits.join(', ')}. ` : ''}Personality: ${p.persona.map(k => PERSONAS[k].split(':')[0]).join(', ')}.`, 'scouting', { pid });
     }
   }
 }

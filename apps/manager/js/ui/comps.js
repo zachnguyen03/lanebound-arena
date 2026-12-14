@@ -1,5 +1,5 @@
 // Competitions (League pyramid 19, Bracket 06, International 20, Schedule 12, Awards 07) and the Stats centre (14, 14b, 14c, Teams, Games, Economy).
-import { ROLES, CHAMPS, REGIONS, REGION_INFO, TIERS, EVENTS, overall } from '../data.js';
+import { ROLES, roleLabel, CHAMPS, REGIONS, REGION_INFO, TIERS, EVENTS, overall } from '../data.js';
 import {
   userTeam, team, teamPlayers, allPlayers, strength, headOf, knowledge, sortedTable, currentSplit, fmtDate, dayOfDate, weekday, involvesUser, tierName, QUOTA, intlFormatOf, intlQuota, sortedSwiss,
   compKeys, archiveYears, playerRows, teamRows, champRows, cardRows, gameRows, ledger, toCSV, tierList,
@@ -36,8 +36,8 @@ function meta(el, W, u) {
   el.innerHTML = `<div class="pad split-wide">
     ${card(`Patch ${esc(p?.id ?? '—')}`, `${(W.patches ?? []).length} patches tracked`, `<div class="pad-s">${(W.patches ?? []).slice().reverse().slice(0, 4).map(x => `<div class="mb"><b>${esc(x.id)}</b> <span class="dim small">${fmtDate(x.year, x.day)} ${x.year}</span><ul class="small">${x.notes.map(n => `<li class="${n.dir > 0 ? 'good' : 'bad'}">${n.dir > 0 ? '▲' : '▼'} ${esc(n.text)}</li>`).join('')}</ul></div>`).join('') || '<p class="dim">No patches yet.</p>'}
       <p class="dim small">Patches land at the season start, the summer split and before the Grand Convergence. They nerf the most dominant champions and buff the weakest; older changes fade by 30% each patch.</p></div>`)}
-    ${card('Tier list', `${tl[0]?.games ?? 0} top-league games on this patch ${select('metarole', [['', 'All roles'], ...ROLES.map(r => [r, r])], role)}`, `<div class="scroll"><table><thead><tr><th>Tier</th><th>Champion</th><th>Class</th><th class="n">Presence</th><th class="n">Win%</th><th>Patch</th></tr></thead><tbody>
-      ${rows.map(r => `<tr><td><b class="${r.tier === 'S' ? 'gold' : ''}">${r.tier}</b></td><td><a class="tm" href="#/champions/${r.id}">${champSprite(r.id, 22)} ${esc(CHAMPS[r.id].name)}</a> <span class="dim small">${CHAMPS[r.id].roles.map(x => x.slice(0, 3)).join('/')}</span></td><td class="small">${CHAMPS[r.id].cls}</td><td class="n">${r.games ? `${Math.round(r.presence * 100)}%` : '–'}</td><td class="n">${r.picks ? num(r.win * 100, 0) : '–'}</td><td class="small">${modTxt(r.mod)}</td></tr>`).join('')}</tbody></table></div>
+    ${card('Tier list', `${tl[0]?.games ?? 0} top-league games on this patch ${select('metarole', [['', 'All roles'], ...ROLES.map(r => [r, roleLabel(r)])], role)}`, `<div class="scroll"><table><thead><tr><th>Tier</th><th>Champion</th><th>Class</th><th class="n">Presence</th><th class="n">Win%</th><th>Patch</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><b class="${r.tier === 'S' ? 'gold' : ''}">${r.tier}</b></td><td><a class="tm" href="#/champions/${r.id}">${champSprite(r.id, 22)} ${esc(CHAMPS[r.id].name)}</a> <span class="dim small">${CHAMPS[r.id].roles.map(x => roleLabel(x).slice(0, 3)).join('/')}</span></td><td class="small">${CHAMPS[r.id].cls}</td><td class="n">${r.games ? `${Math.round(r.presence * 100)}%` : '–'}</td><td class="n">${r.picks ? num(r.win * 100, 0) : '–'}</td><td class="small">${modTxt(r.mod)}</td></tr>`).join('')}</tbody></table></div>
       <p class="pad-s dim small">Tiers rank presence plus win rate on this patch.</p>`)}</div>`;
   $('select[data-metarole]', el).onchange = e => { ui.metaRole = e.target.value; rr(); };
 }
@@ -593,13 +593,13 @@ function international(el, W, u) {
         stBadge = `Swiss #${sel.swInfo.rank} (${sel.swInfo.w}-${sel.swInfo.l}${tl ? ` · ${tl}` : ''})`;
       } else if (sel.gInfo) stBadge = `${sel.gInfo.group} · #${sel.gInfo.rank} (${sel.gInfo.w}-${sel.gInfo.l})`;
 
-      const pRow = (p, roleLabel) => {
+      const pRow = (p, roleKey) => {
         const k = knowledge(W, p);
         const st = c ? intlPlayerStat(p, c.key) : null;
-        const ovRole = ROLES.includes(roleLabel) ? roleLabel : p.role;
+        const ovRole = ROLES.includes(roleKey) ? roleKey : p.role;
         const ovTxt = own || k.exact ? `<b>${overall(p, ovRole)}</b>` : `<span class="dim">${k.ability[0]}–${k.ability[1]}</span>`;
         return `<tr class="${own ? 'me' : ''}">
-          <td class="dim small">${ROLE_SHORT[roleLabel] ?? roleLabel}</td>
+          <td class="dim small">${ROLE_SHORT[roleKey] ?? roleKey}</td>
           <td><span class="tm">${sprite(p.id, t.color, 22)} ${flagIcon(nationalityOf(p), 16)} ${pLink(p)}</span></td>
           <td class="n num">${p.age}</td>
           <td class="n num">${ovTxt}</td>
@@ -736,7 +736,7 @@ function international(el, W, u) {
         <div class="ch">
           <div class="row wrap" style="gap:8px;align-items:center">
             <h3>Player statistics</h3>
-            ${select('intlsrole', [['', 'All roles'], ...ROLES.map(r => [r, r])], roleF)}
+            ${select('intlsrole', [['', 'All roles'], ...ROLES.map(r => [r, roleLabel(r)])], roleF)}
             ${select('intlsteam', clubOpts, teamF)}
           </div>
           <span class="meta">${filtPlayers.length} players</span>
@@ -1330,13 +1330,13 @@ export function worldcup(el, W, u) {
 
     let rosterHtml = '';
     if (n) {
-      const pRow = (pid, roleLabel) => {
+      const pRow = (pid, roleKey) => {
         const p = W.players[pid];
         if (!p) return '';
         const cl = clubOf(p), st = wcPlayerStat(p, year);
-        const ovRole = ROLES.includes(roleLabel) ? roleLabel : p.role;
+        const ovRole = ROLES.includes(roleKey) ? roleKey : p.role;
         return `<tr class="${u && p.teamId === u.id ? 'me' : ''}">
-          <td class="dim small">${ROLE_SHORT[roleLabel] ?? roleLabel}</td>
+          <td class="dim small">${ROLE_SHORT[roleKey] ?? roleKey}</td>
           <td><span class="tm">${sprite(p.id, color, 22)} ${pLink(p)}${u && p.teamId === u.id ? ' <span class="pill hi">Yours</span>' : ''}</span></td>
           <td>${cl ? tLink(cl) : '<span class="dim small">Free Agent</span>'}</td>
           <td class="n num">${p.age}</td>
@@ -1496,7 +1496,7 @@ export function worldcup(el, W, u) {
         <div class="ch">
           <div class="row wrap" style="gap:8px;align-items:center">
             <h3>Player statistics</h3>
-            ${select('wcsrole', [['', 'All roles'], ...ROLES.map(r => [r, r])], roleF)}
+            ${select('wcsrole', [['', 'All roles'], ...ROLES.map(r => [r, roleLabel(r)])], roleF)}
             ${select('wcsnat', [['', 'All nations'], ...natSet.map(c => [c, c])], natF)}
           </div>
           <span class="meta">${filtPlayers.length} players</span>
@@ -1880,7 +1880,7 @@ function awards(el, W, u) {
   }
   const champ = team(W, cup.champion), opp = cup.final && team(W, cup.final.loser);
   const roster = cup.final?.roster ?? champ.starters;
-  const mvpCard = (title, id, why) => card(title, '', id && P(id) ? `<div class="pad-s"><div class="row aw-mvp">${who(id, a, 64)}<div><h2 class="disp xl">${plink(id)}</h2><span class="dim">${P(id).role} · ${esc(tOf(a, id)?.name ?? '')}</span></div></div><p class="small">${esc(why ?? '')}</p></div>` : `<div class="pad-s">${empty('Not awarded')}</div>`);
+  const mvpCard = (title, id, why) => card(title, '', id && P(id) ? `<div class="pad-s"><div class="row aw-mvp">${who(id, a, 64)}<div><h2 class="disp xl">${plink(id)}</h2><span class="dim">${roleLabel(P(id).role)} · ${esc(tOf(a, id)?.name ?? '')}</span></div></div><p class="small">${esc(why ?? '')}</p></div>` : `<div class="pad-s">${empty('Not awarded')}</div>`);
   const sig = id => a?.sig?.[id] ?? Object.entries(P(id)?.champStats ?? {}).sort((x, y) => y[1].gp - x[1].gp)[0]?.[0];
   const L = a?.leaders ?? {};
   const lead = (k, title, fmt) => { const x = L[k]; return `<div class="aw-lead card">${x ? `${who(x.pid, { teams: { [x.pid]: x.team } }, 40)}<div><span class="caps dim">${title}</span><b>${plink(x.pid)}</b><span class="dim small">${esc(team(W, x.team)?.name ?? '')}</span></div><b class="disp xl">${fmt ? fmt(x.v) : ''}</b>` : `<div><span class="caps dim">${title}</span><span class="dim">—</span></div>`}</div>`; };
@@ -1891,7 +1891,7 @@ function awards(el, W, u) {
         <div class="row aw-roster">${roster.map(id => (P(id) ? `<a href="#/player/${id}" title="${esc(P(id).name)}">${sprite(id, champ.color, 40)}</a>` : '')).join('')}</div></div></section>
       ${mvpCard('Finals MVP', cup.finalsMvp, cup.finalsWhy)}
       ${mvpCard(intl ? 'Event MVP' : 'Season MVP', a?.mvp, a?.why)}</div>
-    ${a ? card(intl ? 'All-Event team' : 'All-Pro first team', 'Best average rating per role · signature champion', `<div class="aw-team">${ROLES.map((r, i) => { const id = a.allPro1[i]; return `<div class="aw-slot">${id ? `${who(id, a)}<div><span class="caps dim">${r}</span><b>${plink(id)}${id === a.mvp ? ' <span class="aw-tag">MVP</span>' : ''}</b>${mini(tOf(a, id))}</div><span class="sp"></span>${sig(id) ? `<span title="${esc(CHAMPS[sig(id)]?.name ?? '')}">${champSprite(sig(id), 36)}</span>` : ''}` : `<span class="caps dim">${r}</span><span class="dim">—</span>`}</div>`; }).join('')}</div>`, 'mt') : ''}
+    ${a ? card(intl ? 'All-Event team' : 'All-Pro first team', 'Best average rating per role · signature champion', `<div class="aw-team">${ROLES.map((r, i) => { const id = a.allPro1[i]; return `<div class="aw-slot">${id ? `${who(id, a)}<div><span class="caps dim">${roleLabel(r)}</span><b>${plink(id)}${id === a.mvp ? ' <span class="aw-tag">MVP</span>' : ''}</b>${mini(tOf(a, id))}</div><span class="sp"></span>${sig(id) ? `<span title="${esc(CHAMPS[sig(id)]?.name ?? '')}">${champSprite(sig(id), 36)}</span>` : ''}` : `<span class="caps dim">${roleLabel(r)}</span><span class="dim">—</span>`}</div>`; }).join('')}</div>`, 'mt') : ''}
     ${a ? `<div class="aw-leads mt">${lead('kda', 'KDA', v => v.toFixed(1))}${lead('share', 'DMG share', v => `${Math.round(v * 100)}%`)}${lead('objm', 'Point s / min', v => v.toFixed(1))}${lead('pool', 'Champ pool', v => v)}${lead('rookie', 'Rookie', null)}</div>` : ''}</div>`;
   wireAwards(el);
 }
@@ -1902,7 +1902,7 @@ function wireAwards(el) {
 
 // ================= Stats centre =================
 const PLAYER_COLS = [
-  { key: 'name', label: 'Player', fmt: r => `<a href="#/player/${r.id}">${esc(r.name)}</a>` }, { key: 'team', label: 'Team' }, { key: 'role', label: 'Role' },
+  { key: 'name', label: 'Player', fmt: r => `<a href="#/player/${r.id}">${esc(r.name)}</a>` }, { key: 'team', label: 'Team' }, { key: 'role', label: 'Role', fmt: r => roleLabel(r.role) },
   { key: 'gp', label: 'GP', n: 1 }, { key: 'winPct', label: 'Win%', n: 1, fmt: r => num(r.winPct, 0) }, { key: 'k', label: 'K', n: 1 }, { key: 'd', label: 'D', n: 1 }, { key: 'a', label: 'A', n: 1 },
   { key: 'kda', label: 'KDA', n: 1, fmt: r => num(r.kda, 2) }, { key: 'dpm', label: 'DMG/m', n: 1, fmt: r => Math.round(r.dpm) },
   { key: 'objm', label: 'Pts s/m', title: 'Seconds on capture points a minute', n: 1, fmt: r => num(r.objm) }, { key: 'rating', label: 'Rating', n: 1, fmt: r => num(r.rating, 2) }, { key: 'mvp', label: 'MVP', n: 1 },
@@ -2253,14 +2253,14 @@ export function stats(el, args, sub) {
     ${scope === 'archive' ? select('syear', (archiveYears(W).length ? archiveYears(W) : [W.year]).map(y => [y, y]), ui.year) : ''}
     ${scope !== 'series' ? `${select('sregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], ui.sregion)}${select('tier', [['', 'All tiers'], ['0', 'Top leagues'], ['1', TIERS[1]], ['2', TIERS[2]]], ui.tier)}` : `<span class="dim">${lastSeries ? `${esc(W.comps[lastSeries.comp].name)} · ${esc(lastSeries.label)}` : 'No series played yet'}</span>`}
     ${sub === 'champions' && scope !== 'series' ? select('pt', [['', 'All patches'], ...(W.patches ?? []).map(x => [x.id, `Patch ${x.id}`]).reverse()], ui.pt ?? '') : ''}
-    ${sub === 'players' || sub === 'overview' ? `${select('role', [['', 'All roles'], ...ROLES.map(r => [r, r])], ui.role)}${select('mingp', [[1, 'Min 1 game'], [3, 'Min 3'], [10, 'Min 10'], [20, 'Min 20']], ui.minGp)}` : ''}
+    ${sub === 'players' || sub === 'overview' ? `${select('role', [['', 'All roles'], ...ROLES.map(r => [r, roleLabel(r)])], ui.role)}${select('mingp', [[1, 'Min 1 game'], [3, 'Min 3'], [10, 'Min 10'], [20, 'Min 20']], ui.minGp)}` : ''}
     <span class="sp"></span>${['players', 'champions', 'cards', 'teams', 'games', 'economy'].includes(sub) ? '<button class="btn btn-secondary" id="csv">Export CSV</button>' : ''}</div>`;
   let body = '', csv = null;
   const nothing = scope === 'exhibitions' ? empty('No exhibition games', 'Exhibitions and scrims are not recorded yet.') : empty('No games in this scope', 'Play some games or widen the filters.');
   if (sub === 'overview') {
     const pr = playerRows(W, keys, { role: ui.role, minGp: scope === 'series' ? 1 : ui.minGp }), ch = champRows(W, keys), tr = teamRows(W, keys);
     const top = (rows, k, fmt, n = 5) => rows.slice().sort((a, b) => b[k] - a[k]).slice(0, n);
-    const lead = (title, k, fmt) => card(title, '', `<table><tbody>${top(pr, k).map((r, i) => `<tr><td class="dim">${i + 1}</td><td><a href="#/player/${r.id}">${esc(r.name)}</a> <span class="dim small">${esc(r.team)} · ${r.role}</span></td><td class="n">${fmt(r[k])}</td></tr>`).join('')}</tbody></table>`);
+    const lead = (title, k, fmt) => card(title, '', `<table><tbody>${top(pr, k).map((r, i) => `<tr><td class="dim">${i + 1}</td><td><a href="#/player/${r.id}">${esc(r.name)}</a> <span class="dim small">${esc(r.team)} · ${roleLabel(r.role)}</span></td><td class="n">${fmt(r[k])}</td></tr>`).join('')}</tbody></table>`);
     body = pr.length ? `<div class="g4">${lead('Rating', 'rating', v => num(v, 2))}${lead('KDA', 'kda', v => num(v, 2))}${lead('Damage / min', 'dpm', v => Math.round(v))}${lead('Point s / min', 'objm', v => num(v))}</div>
       <div class="g2 mt">${card('Most present champions', `${ch[0]?.games ?? 0} games`, `<table><tbody>${top(ch, 'presence').map(r => `<tr><td><a class="tm" href="#/champions/${r.id}">${champSprite(r.id, 22)} ${esc(r.name)}</a></td><td class="n">${num(r.presence, 0)}%</td><td class="n dim">${r.picks}P ${r.bans}B</td><td class="n">${r.picks ? num(r.winPct, 0) + '% W' : ''}</td></tr>`).join('')}</tbody></table>`)}
       ${card('Best teams', '', `<table><tbody>${top(tr.filter(t => t.gp >= 3), 'winPct').map(r => `<tr class="${r.id === u.id ? 'me' : ''}"><td><a href="#/team/${r.id}">${esc(r.name)}</a></td><td class="n">${r.w}-${r.gp - r.w}</td><td class="n">${num(r.winPct, 0)}%</td><td class="n">${r.sdpg >= 0 ? '+' : ''}${num(r.sdpg)} SD</td></tr>`).join('')}</tbody></table>`)}</div>` : nothing;

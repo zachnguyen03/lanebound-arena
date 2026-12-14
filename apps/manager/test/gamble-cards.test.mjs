@@ -62,7 +62,7 @@ for (const id of GAMBLE) {
   for (const k of id === 'overclock' ? ['when', 'then'] : ['when', 'then', 'fail']) { assert.ok(v[k], `${id}.${k} empty`); assert.ok(!/undefined|NaN/.test(v[k]), `${id}.${k}: ${v[k]}`); }
 }
 assert.ok(cardView({ id: 'overload', rarity: 'common' }).when.includes('Not for single-target, self or ally Ultimates'));
-assert.ok(cardView({ id: 'rivals-claim', rarity: 'common' }).fail.includes('If the enemy jungler kills the holder first, they get the reward'));
+assert.ok(cardView({ id: 'rivals-claim', rarity: 'common' }).fail.includes('If the enemy rover kills the holder first, they get the reward'));
 
 // Overload's ineligible list mirrors the sim
 assert.deepEqual([...OVERLOAD_INELIGIBLE].sort(), Object.keys(KITS).filter(c => !rShapeHitsMultipleEnemies(c)).sort());

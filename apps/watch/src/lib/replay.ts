@@ -897,7 +897,7 @@ function applyEvent(
       break;
     }
     case "card_fail": {
-      // Rival's Claim failed (rival jungler killed the holder): flash the rival tether.
+      // Rival's Claim failed (rival rover killed the holder): flash the rival tether.
       const u = getUnit(state, ev.owner);
       if (u && ev.card_id === "rivals-claim") {
         state.cardLinks = (state.cardLinks ?? []).filter((l) => l.endsAt > ev.t);

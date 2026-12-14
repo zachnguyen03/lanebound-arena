@@ -15,7 +15,7 @@ import * as C from './comps.js';
 import * as M from './matchday.js';
 import { championsView } from './champions.js';
 import { devCards } from './cards.js';
-import { CHAMPS } from '../data.js';
+import { CHAMPS, roleLabel } from '../data.js';
 
 const app = document.getElementById('app');
 const TABS = [
@@ -423,7 +423,7 @@ function newCareer(region) {
             <div class="kv"><span>Board expects</span><b>${esc(t.target)}</b></div><div class="kv"><span>Cash</span><b>${money(t.cash)}</b></div>
             <div class="kv"><span>Wage cap</span><b>${money(WAGE_CAP[t.tier])}</b></div>
             <h4 class="caps mt">Starting five</h4>
-            ${t.starters.map(id => W.players[id]).map(p => `<div class="kv"><span>${p.role} · ${esc(p.name)}</span><b>${overall(p)}</b></div>`).join('')}
+            ${t.starters.map(id => W.players[id]).map(p => `<div class="kv"><span>${roleLabel(p.role)} · ${esc(p.name)}</span><b>${overall(p)}</b></div>`).join('')}
           </div>
           <div class="mfoot" style="flex-wrap:wrap;gap:10px">
             <div class="stack" style="gap:6px;flex:1;min-width:260px">
@@ -572,7 +572,7 @@ function inbox(el) {
         ${m.data?.series ? seriesRecap(W, m.data.series) : ''}
         ${(clubs.length || players.length) ? `<div class="inb-entities">
           ${clubs.map(t => `<a class="inb-ent" href="#/team/${t.id}">${crest(t, 24)}<div><b>${esc(t.name)}</b><span class="dim small">${esc(tierName(t.region, t.tier))}</span></div></a>`).join('')}
-          ${players.map(p => `<a class="inb-ent" href="#/player/${p.id}">${sprite(p.id, team(W, p.teamId)?.color ?? '#556', 24)}<div><b>${esc(p.name)}</b><span class="dim small">${p.role} · OVR ${overall(p)}</span></div></a>`).join('')}
+          ${players.map(p => `<a class="inb-ent" href="#/player/${p.id}">${sprite(p.id, team(W, p.teamId)?.color ?? '#556', 24)}<div><b>${esc(p.name)}</b><span class="dim small">${roleLabel(p.role)} · OVR ${overall(p)}</span></div></a>`).join('')}
         </div>` : ''}
         ${m.data?.choices ? `<div class="row wrap inb-choices">${m.data.choices.map((c, i) => `<button class="btn ${m.data.chosen === i ? 'btn-primary' : 'btn-secondary'}" data-choice="${i}" ${m.data.chosen != null ? 'disabled' : ''}>${esc(c.label)}</button>`).join('')}</div>` : ''}
       </div>
@@ -658,7 +658,7 @@ function offerBox(W, o) {
   if (o.status !== 'open') return `<div class="notice">${o.status === 'expired' ? `This offer expired. ${o.kind === 'sponsor' ? '' : 'Transfer-list the player to draw new bids.'}` : `Offer ${o.status}.`}</div>`;
   if (o.kind === 'sponsor') return `<div class="offer"><div class="kv"><span>Weekly</span><b>${money(o.weekly)}</b></div><div class="kv"><span>Top-4 bonus</span><b>${money(o.bonus)}</b></div><div class="kv"><span>Expires</span><b class="warn">${days} days</b></div><div class="row"><button class="btn btn-secondary" data-reject>Decline</button><button class="btn btn-primary" data-accept>Accept</button></div></div>`;
   const p = W.players[o.pid];
-  return `<div class="offer"><div class="kv"><span>Player</span><b><a href="#/player/${p.id}">${esc(p.name)}</a> · ${p.role} · ${overall(p)}</b></div><div class="kv"><span>Fee</span><b>${money(o.fee)}</b></div><div class="kv"><span>From</span><b>${esc(team(W, o.from).name)}</b></div><div class="kv"><span>Expires</span><b class="warn">${days} days</b></div><div class="row"><button class="btn btn-secondary" data-reject>Reject</button><button class="btn btn-primary" data-accept>Accept ${money(o.fee)}</button></div></div>`;
+  return `<div class="offer"><div class="kv"><span>Player</span><b><a href="#/player/${p.id}">${esc(p.name)}</a> · ${roleLabel(p.role)} · ${overall(p)}</b></div><div class="kv"><span>Fee</span><b>${money(o.fee)}</b></div><div class="kv"><span>From</span><b>${esc(team(W, o.from).name)}</b></div><div class="kv"><span>Expires</span><b class="warn">${days} days</b></div><div class="row"><button class="btn btn-secondary" data-reject>Reject</button><button class="btn btn-primary" data-accept>Accept ${money(o.fee)}</button></div></div>`;
 }
 // Result mails: one recap and a small score-lead graph per game (blue side up).
 const seriesRecap = (W, sid) => {

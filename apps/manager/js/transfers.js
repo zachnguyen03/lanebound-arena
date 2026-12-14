@@ -1,6 +1,6 @@
 // Transfer Market Overhaul: transfer windows, dynamic valuation (cards/form/rivalry/desperation),
 // counter-offers on incoming AI bids, living AI-to-AI transfers + bidding wars, player loans, and Bosman pre-contracts.
-import { ROLES, clamp, overall } from './data.js';
+import { ROLES, clamp, overall, roleLabel } from './data.js';
 import {
   team, userTeam, teamPlayers, allPlayers, mail, payroll, wageCap, valueOf, wageFor,
   autoStarters, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, rand, randInt, pick,
@@ -422,11 +422,11 @@ export function interestedClubs(W, p, limit = 5) {
       score = bestGap * 4.5 + youthAppeal + (sameRegion ? 14 : -8)
         + (p.listed ? 16 : 0) + (p.wantsOut ? 12 : 0) + (isExpiring ? 14 : 0) + (isFree ? 10 : 0)
         + (seller && seller.tier > t.tier ? 8 : 0);
-      if (bestGap >= 5) reason = `Upgrade at ${p.role}`;
+      if (bestGap >= 5) reason = `Upgrade at ${roleLabel(p.role)}`;
       else if (isExpiring) reason = 'Monitoring expiring deal';
       else if (p.listed) reason = 'Tracking listed player';
       else if (youthAppeal >= 10) reason = 'High-potential prospect';
-      else reason = `Squad depth (${p.role})`;
+      else reason = `Squad depth (${roleLabel(p.role)})`;
     }
 
     if (score < 22) continue;

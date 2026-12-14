@@ -2,6 +2,7 @@
 // Systems queue stories during the week with story(); newsWeekly() adds computed stories (title races,
 // milestones), ranks them, sends the top 3 to the inbox and keeps everything in W.news (Home feed).
 import { mail, team, pick, userTeam, overall } from './world.js';
+import { roleLabel } from './data.js';
 
 const $k = n => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}k`);
 const INBOX_PER_WEEK = 3, KEEP = 60;
@@ -118,7 +119,7 @@ export function newsWeekly(W) {
     for (const key of ['k', 'gp']) {
       const hit = MILESTONES[key].filter(m => tot[key] >= m).at(-1) ?? 0;
       if (hit > ms[key]) {
-        if (ms[key] || hit === MILESTONES[key][0] || tot[key] < hit + 50) story(W, 'milestone', 30 + hit / 50, `${p.name} reaches ${hit.toLocaleString('en')} career ${key === 'k' ? 'kills' : 'games'}`, `The ${t.name} ${p.role.toLowerCase()} passed the mark this week.`, { clubs: [t.id], players: [p.id], tone: 1 });
+        if (ms[key] || hit === MILESTONES[key][0] || tot[key] < hit + 50) story(W, 'milestone', 30 + hit / 50, `${p.name} reaches ${hit.toLocaleString('en')} career ${key === 'k' ? 'kills' : 'games'}`, `The ${t.name} ${roleLabel(p.role).toLowerCase()} passed the mark this week.`, { clubs: [t.id], players: [p.id], tone: 1 });
         ms[key] = hit;
       }
     }
