@@ -779,6 +779,57 @@ function applyEvent(
       }
       break;
     }
+    case "throw_start":
+    case "carry_start": {
+      if (typeof ev.from_x === "number" && typeof ev.from_y === "number" && typeof ev.x === "number" && typeof ev.y === "number") {
+        const src = getUnit(state, ev.source_id);
+        const ends = typeof ev.land_t === "number" ? ev.land_t : ev.t + 0.55;
+        state.flightArcs = (state.flightArcs ?? []).filter((a) => a.endsAt > ev.t);
+        state.flightArcs.push({
+          id: `${ev.type}:${ev.seq}`,
+          kind: ev.type === "throw_start" ? "throw" : "carry",
+          team: src?.team ?? "blue",
+          fromX: ev.from_x,
+          fromY: ev.from_y,
+          toX: ev.x,
+          toY: ev.y,
+          startedAt: ev.t,
+          endsAt: ends + 0.25,
+        });
+      }
+      break;
+    }
+    case "throw_land":
+    case "updraft_land":
+    case "seawall_pull":
+    case "wall_pin": {
+      if (typeof ev.x === "number" && typeof ev.y === "number") {
+        const src = getUnit(state, ev.source_id ?? ev.unit_id);
+        if (ev.type === "updraft_land") {
+          const lander = getUnit(state, ev.unit_id);
+          if (lander) lander.updraftUntil = undefined;
+        }
+        const r = ev.type === "seawall_pull" ? 3.2 : ev.type === "wall_pin" ? 1.25 : 1.65;
+        const dur = ev.type === "seawall_pull" ? 0.65 : 0.55;
+        state.procBursts = (state.procBursts ?? []).filter((b) => b.endsAt > ev.t);
+        state.procBursts.push({
+          id: `setup:${ev.seq}`,
+          kind: ev.type,
+          team: src?.team ?? "blue",
+          x: ev.x,
+          y: ev.y,
+          r,
+          startedAt: ev.t,
+          endsAt: ev.t + dur,
+        });
+      }
+      break;
+    }
+    case "updraft_grant": {
+      const u = getUnit(state, ev.unit_id);
+      if (u && typeof ev.duration_s === "number") u.updraftUntil = ev.t + ev.duration_s;
+      break;
+    }
     case "shred_zone_spawn": {
       if (typeof ev.x === "number" && typeof ev.y === "number" && typeof ev.r === "number" && typeof ev.until === "number") {
         state.shredZones = (state.shredZones ?? []).filter((z) => z.until > ev.t);

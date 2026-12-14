@@ -813,20 +813,92 @@ export function renderArena(
       ctx.setLineDash([]);
       ctx.restore();
     }
-    // Smoke Drink: grey cloud; allies inside cannot be targeted from outside.
+    // Smoke Drink (Calder W): layered billowing volumetric smoke cloud with drifting puffs & warm ash embers
     if (state.smokeClouds?.length) {
       for (const z of state.smokeClouds) {
         if (state.t >= z.until) continue;
-        const left = Math.min(1, (z.until - state.t) / 0.5);
+        const left = Math.min(1, (z.until - state.t) / 0.6);
+        const zx = z.x * TILE_W;
+        const zy = z.y * TILE_H;
+        const rx = z.r * TILE_W;
+        const ry = z.r * TILE_H;
         ctx.save();
-        ctx.fillStyle = `rgba(148, 152, 160, ${0.28 * left})`;
+        ctx.globalAlpha = left;
+        // Dense charcoal core gradient
+        const grad = ctx.createRadialGradient(zx, zy, rx * 0.12, zx, zy, rx);
+        grad.addColorStop(0, "rgba(24, 28, 38, 0.72)");
+        grad.addColorStop(0.58, "rgba(68, 76, 92, 0.54)");
+        grad.addColorStop(0.88, "rgba(136, 146, 162, 0.30)");
+        grad.addColorStop(1, "rgba(148, 158, 174, 0)");
+        ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.ellipse(z.x * TILE_W, z.y * TILE_H, z.r * TILE_W, z.r * TILE_H, 0, 0, Math.PI * 2);
+        ctx.ellipse(zx, zy, rx * 1.06, ry * 1.06, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = `rgba(200, 204, 210, ${0.6 * left})`;
+        // Billowing drifting smoke puffs
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2 + state.t * (i % 2 === 0 ? 0.45 : -0.35);
+          const distF = 0.42 + 0.24 * Math.sin(state.t * 1.7 + i * 1.9);
+          const px = zx + Math.cos(ang) * rx * distF;
+          const py = zy + Math.sin(ang) * ry * distF;
+          const pr = (0.34 + 0.08 * Math.sin(state.t * 2.4 + i)) * rx;
+          const pg = ctx.createRadialGradient(px, py, 2, px, py, pr);
+          pg.addColorStop(0, i % 3 === 0 ? "rgba(186, 194, 206, 0.34)" : "rgba(92, 100, 116, 0.38)");
+          pg.addColorStop(1, "rgba(60, 68, 82, 0)");
+          ctx.fillStyle = pg;
+          ctx.beginPath();
+          ctx.ellipse(px, py, pr, pr * 0.78, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Subtle warm Calder ash embers inside the cloud
+        ctx.fillStyle = "rgba(255, 148, 77, 0.65)";
+        for (let i = 0; i < 5; i++) {
+          const ex = zx + Math.sin(state.t * 1.3 + i * 2.1) * rx * 0.55;
+          const ey = zy + Math.cos(state.t * 1.1 + i * 1.7) * ry * 0.45 - ((state.t * 14 + i * 9) % 14);
+          ctx.beginPath();
+          ctx.arc(ex, ey, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Crisp stealth perimeter ring + label
+        ctx.strokeStyle = z.team === "blue" ? "rgba(130, 196, 255, 0.62)" : "rgba(255, 142, 174, 0.62)";
         ctx.lineWidth = 2;
-        ctx.setLineDash([6, 6]);
-        ctx.lineDashOffset = -state.t * 20;
+        ctx.setLineDash([7, 5]);
+        ctx.lineDashOffset = -state.t * 22;
+        ctx.beginPath();
+        ctx.ellipse(zx, zy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = '800 8.5px "Oxanium", "Segoe UI", sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "rgba(226, 232, 240, 0.85)";
+        ctx.fillText("SMOKE", zx, zy - ry + 9);
+        ctx.restore();
+      }
+    }
+    // Champion setups: Brannoch W Cairn Toss parabolic arc & Torun R Lock-Tide surf wake
+    if (state.flightArcs?.length) {
+      for (const a of state.flightArcs) {
+        if (state.t < a.startedAt || state.t > a.endsAt) continue;
+        const u = Math.min(1, (state.t - a.startedAt) / Math.max(0.01, a.endsAt - a.startedAt));
+        const x0 = a.fromX * TILE_W, y0 = a.fromY * TILE_H;
+        const x1 = a.toX * TILE_W, y1 = a.toY * TILE_H;
+        const mx = (x0 + x1) * 0.5;
+        const my = (y0 + y1) * 0.5 - (a.kind === "throw" ? 42 : 12);
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = Math.max(0, 1 - u * 0.85);
+        ctx.strokeStyle = a.kind === "throw" ? "#F5B952" : "#5EEAD4";
+        ctx.lineWidth = a.kind === "throw" ? 3 : 4;
+        ctx.setLineDash(a.kind === "throw" ? [6, 4] : [10, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0 - 12);
+        ctx.quadraticCurveTo(mx, my, x1, y1 - 12);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = a.kind === "throw" ? "rgba(245, 185, 82, 0.8)" : "rgba(94, 234, 212, 0.75)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(x1, y1, 22 * (1 - u * 0.3), 12 * (1 - u * 0.3), 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -865,27 +937,61 @@ export function renderArena(
         const bx = b.x * TILE_W;
         const by = b.y * TILE_H;
         const col =
-          b.kind === "kraken_burst"
+          b.kind === "kraken_burst" || b.kind === "updraft_land"
             ? "#38BDF8"
-            : b.kind === "crushing_shock"
+            : b.kind === "crushing_shock" || b.kind === "throw_land"
               ? "#F59E0B"
-              : b.kind === "thunderstrike"
-                ? "#7DF9FF"
-                : b.kind === "overload"
-                  ? "#38E8FF"
-                  : b.kind === "claim_steal"
-                    ? "#FACC15"
-                    : b.kind === "tilt_respawn"
-                      ? "#FB7185"
-                      : "#F97316";
+              : b.kind === "seawall_pull"
+                ? "#0EA5E9"
+                : b.kind === "wall_pin"
+                  ? "#34D399"
+                  : b.kind === "thunderstrike"
+                    ? "#7DF9FF"
+                    : b.kind === "overload"
+                      ? "#38E8FF"
+                      : b.kind === "claim_steal"
+                        ? "#FACC15"
+                        : b.kind === "tilt_respawn"
+                          ? "#FB7185"
+                          : "#F97316";
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
         ctx.globalAlpha = Math.max(0, 1 - u);
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 4 * (1 - u) + 1.2;
-        ctx.beginPath();
-        ctx.ellipse(bx, by, b.r * TILE_W * (0.35 + 0.65 * u), b.r * TILE_H * (0.35 + 0.65 * u), 0, 0, Math.PI * 2);
-        ctx.stroke();
+        if (b.kind === "seawall_pull") {
+          const pullR = Math.max(0.2, 1 - u * 0.78);
+          ctx.strokeStyle = "#38BDF8";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.ellipse(bx, by, b.r * TILE_W * pullR, b.r * TILE_H * pullR, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let i = 0; i < 6; i++) {
+            const ang = (i / 6) * Math.PI * 2 + u * 1.4;
+            const rOut = pullR * 1.05;
+            const rIn = Math.max(0.12, pullR - 0.34);
+            ctx.beginPath();
+            ctx.moveTo(bx + Math.cos(ang) * b.r * TILE_W * rOut, by + Math.sin(ang) * b.r * TILE_H * rOut);
+            ctx.lineTo(bx + Math.cos(ang + 0.25) * b.r * TILE_W * rIn, by + Math.sin(ang + 0.25) * b.r * TILE_H * rIn);
+            ctx.stroke();
+          }
+        } else {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 4 * (1 - u) + 1.2;
+          ctx.beginPath();
+          ctx.ellipse(bx, by, b.r * TILE_W * (0.35 + 0.65 * u), b.r * TILE_H * (0.35 + 0.65 * u), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          if (b.kind === "wall_pin") {
+            ctx.strokeStyle = "#FDE68A";
+            ctx.lineWidth = 2.5;
+            for (let i = 0; i < 6; i++) {
+              const ang = (i / 6) * Math.PI * 2;
+              const len = 14 + 22 * u;
+              ctx.beginPath();
+              ctx.moveTo(bx, by - 14);
+              ctx.lineTo(bx + Math.cos(ang) * len, by - 14 + Math.sin(ang) * len * 0.65);
+              ctx.stroke();
+            }
+          }
+        }
         ctx.restore();
       }
     }
@@ -1796,6 +1902,19 @@ function drawUnitHd(
       ctx.restore();
     }
     // Signature: Pillar of the Split (Golden Halo) & Convergence Crown (Prismatic World Champion Aura)
+    if (unit.alive && unit.updraftUntil != null && state.t < unit.updraftUntil) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.85)";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = -state.t * 44;
+      ctx.beginPath();
+      ctx.ellipse(px + offX, py + offY + 2, 23, 10, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
     if (unit.alive && unit.ascendedMvp) {
       const gp = 0.55 + 0.35 * Math.sin(state.t * 7);
       ctx.save();

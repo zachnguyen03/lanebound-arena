@@ -33,9 +33,9 @@ function stopPreview() {
   }
 }
 
-// Skill scale matching sim formula: 1 + 0.12 * (L - 1)
+// Skill scale matching sim formula: 1 + 0.05 * (L - 1) (DEFAULT_CONSTANTS.SKILL_SCALE_PER_LV)
 function skillScale(L) {
-  return 1 + 0.12 * (L - 1);
+  return 1 + 0.05 * (L - 1);
 }
 
 function statsAt(slug, L) {
@@ -481,7 +481,7 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
 
     // Shape telegraph during windup (or subtle lingering guide)
     const teleAlpha = inCast ? 0.55 + 0.35 * (t / castS) : Math.max(0, 0.32 * (1 - hitU));
-    if (teleAlpha > 0.02) {
+    if (teleAlpha > 0.02 && !ab.smoke) {
       ctx.save();
       ctx.globalAlpha = teleAlpha;
       const col = slotKey === 'R' ? '#f5c451' : prof.primary;
@@ -489,7 +489,26 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
       ctx.fillStyle = slotKey === 'R' ? 'rgba(245, 196, 81, 0.14)' : `rgba(${prof.rgb}, 0.14)`;
       ctx.lineWidth = 2;
 
-      if (ab.shape === 'line') {
+      if (ab.wall_segment) {
+        const halfLen = (ab.wall_segment.length ?? 6) * TILE_H * 0.34;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty - halfLen);
+        ctx.lineTo(tx, ty + halfLen);
+        ctx.lineWidth = 5;
+        ctx.stroke();
+      } else if (ab.throw_ally) {
+        const ax = world(casterHomeX + 1.1, casterY + 0.45).px;
+        const ay = world(casterHomeX + 1.1, casterY + 0.45).py;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(ax, ay - 14);
+        ctx.quadraticCurveTo((ax + tx) * 0.5, Math.min(ay, ty) - 62, tx, ty - 14);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.ellipse(tx, ty, 1.5 * TILE_W * 0.72, 1.5 * TILE_H * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      } else if (ab.shape === 'line') {
         const len = Math.min(8.2, ab.length ?? ab.range) * TILE_W * 0.85;
         const hw = Math.max(14, (ab.width ?? 0.7) * TILE_H * 0.55);
         ctx.translate(ox, oy);
@@ -531,8 +550,176 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
       ctx.restore();
     }
 
+    // Reworked Setup Skill Custom Ground/Active VFX!
+    // 1. Calder W Smoke Drink: volumetric billowing smoke cloud + warm embers
+    if (ab.smoke && hitT > 0) {
+      const grow = Math.min(1, hitT / 0.25);
+      const rx = ab.smoke.radius * TILE_W * 0.85 * grow;
+      const ry = ab.smoke.radius * TILE_H * 0.78 * grow;
+      ctx.save();
+      const grad = ctx.createRadialGradient(ox, oy, rx * 0.1, ox, oy, Math.max(8, rx));
+      grad.addColorStop(0, 'rgba(22, 26, 36, 0.78)');
+      grad.addColorStop(0.58, 'rgba(72, 82, 98, 0.58)');
+      grad.addColorStop(0.88, 'rgba(148, 158, 174, 0.34)');
+      grad.addColorStop(1, 'rgba(148, 158, 174, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(ox, oy, rx * 1.08, ry * 1.08, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 8; i++) {
+        const pa = (i / 8) * Math.PI * 2 + t * (i % 2 === 0 ? 0.55 : -0.4);
+        const df = 0.4 + 0.25 * Math.sin(t * 1.9 + i * 1.7);
+        const px = ox + Math.cos(pa) * rx * df;
+        const py = oy + Math.sin(pa) * ry * df;
+        const pr = (0.36 + 0.08 * Math.sin(t * 2.5 + i)) * rx;
+        const pg = ctx.createRadialGradient(px, py, 2, px, py, Math.max(4, pr));
+        pg.addColorStop(0, i % 3 === 0 ? 'rgba(202, 210, 222, 0.38)' : 'rgba(98, 108, 124, 0.42)');
+        pg.addColorStop(1, 'rgba(60, 68, 82, 0)');
+        ctx.fillStyle = pg;
+        ctx.beginPath();
+        ctx.ellipse(px, py, pr, pr * 0.78, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255, 148, 77, 0.75)';
+      for (let i = 0; i < 6; i++) {
+        const ex = ox + Math.sin(t * 1.5 + i * 2.1) * rx * 0.55;
+        const ey = oy + Math.cos(t * 1.2 + i * 1.7) * ry * 0.45 - ((t * 18 + i * 7) % 18);
+        ctx.beginPath(); ctx.arc(ex, ey, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(130, 196, 255, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = -t * 26;
+      ctx.beginPath(); ctx.ellipse(ox, oy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = '800 9px "Oxanium", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillText('SMOKE · UNTARGETABLE', ox, oy - ry - 6);
+      ctx.restore();
+    }
+
+    // 2. Fenwick R Reed Curtain: 6-tile impassable glowing emerald wall + pin indicator
+    if (ab.wall_segment && hitT > 0) {
+      const grow = Math.min(1, hitT / 0.22);
+      const halfLen = (ab.wall_segment.length ?? 6) * TILE_H * 0.34 * grow;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const wg = ctx.createLinearGradient(tx - 10, ty, tx + 10, ty);
+      wg.addColorStop(0, 'rgba(52, 211, 153, 0)');
+      wg.addColorStop(0.5, 'rgba(52, 211, 153, 0.72)');
+      wg.addColorStop(1, 'rgba(52, 211, 153, 0)');
+      ctx.fillStyle = wg;
+      ctx.fillRect(tx - 11, ty - halfLen, 22, halfLen * 2);
+      ctx.strokeStyle = '#6ee7b7';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty - halfLen);
+      ctx.lineTo(tx, ty + halfLen);
+      ctx.stroke();
+      for (const endY of [ty - halfLen, ty + halfLen]) {
+        ctx.fillStyle = '#a7f3d0';
+        ctx.beginPath(); ctx.arc(tx, endY, 5.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.font = '800 9px "Oxanium", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#a7f3d0';
+      ctx.fillText(`${ab.wall_segment.length}t WALL · PIN STUN`, tx, ty - halfLen - 10);
+      ctx.restore();
+    }
+
+    // 3. Ostra R Seawall: inward tidal vortex suction streaks
+    if (ab.pull_in_r !== undefined && hitT > 0) {
+      const pu = Math.min(1, hitT / 0.55);
+      const pullR = Math.max(0.22, 1 - pu * 0.72);
+      const rx = (ab.radius ?? 3.2) * TILE_W * 0.72;
+      const ry = (ab.radius ?? 3.2) * TILE_H * 0.72;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.max(0.15, 1 - pu * 0.65);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(ox, oy, rx * pullR, ry * pullR, 0, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + pu * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(ox + Math.cos(a) * rx * Math.min(1, pullR + 0.25), oy + Math.sin(a) * ry * Math.min(1, pullR + 0.25));
+        ctx.lineTo(ox + Math.cos(a + 0.28) * rx * Math.max(0.12, pullR - 0.18), oy + Math.sin(a + 0.28) * ry * Math.max(0.12, pullR - 0.18));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 4. Ivo R Turncoat: twin curved swap arcs
+    if (ab.swap && hitT > 0) {
+      const su = Math.min(1, hitT / 0.45);
+      const ax = world(casterHomeX, casterY).px;
+      const ay = world(casterHomeX, casterY).py;
+      const bx = world(primary.x, primary.y).px;
+      const by = world(primary.x, primary.y).py;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.max(0, 1 - su * 0.85);
+      ctx.strokeStyle = '#c084fc';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.moveTo(ax, ay - 22); ctx.quadraticCurveTo((ax + bx) * 0.5, ay - 76, bx, by - 22); ctx.stroke();
+      ctx.strokeStyle = '#f5c451';
+      ctx.beginPath(); ctx.moveTo(bx, by - 16); ctx.quadraticCurveTo((ax + bx) * 0.5, ay + 34, ax, ay - 16); ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. Brannoch W Cairn Toss: airborne throw arc & earthen landing slam
+    if (ab.throw_ally && hitT > 0) {
+      const ax = world(casterHomeX + 1.1, casterY + 0.45).px;
+      const ay = world(casterHomeX + 1.1, casterY + 0.45).py;
+      const fu = Math.min(1, hitT / 0.5);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = '#f5b952';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 4]);
+      ctx.globalAlpha = Math.max(0.15, 1 - fu * 0.6);
+      ctx.beginPath(); ctx.moveTo(ax, ay - 16); ctx.quadraticCurveTo((ax + tx) * 0.5, Math.min(ay, ty) - 68, tx, ty - 16); ctx.stroke();
+      ctx.setLineDash([]);
+      if (hitT >= 0.48) {
+        const lu = Math.min(1, (hitT - 0.48) / 0.45);
+        ctx.globalAlpha = Math.max(0, 1 - lu);
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 4 * (1 - lu) + 1;
+        ctx.beginPath(); ctx.ellipse(tx, ty, (24 + lu * 52), (14 + lu * 30), 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 6. Ves W Tailwind Updraft: swirling cyan wind aura & boosted dash trail on ally
+    if (ab.leap_boost && hitT > 0) {
+      const a0 = world(allyDummy.x, allyDummy.y);
+      const du = Math.max(0, Math.min(1, (hitT - 0.25) / 0.35));
+      const endPx = a0.px + (tx - a0.px - 22) * du;
+      const endPy = a0.py + (ty - a0.py) * du;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = '#7dd3fc';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = -t * 48;
+      ctx.beginPath(); ctx.ellipse(endPx, endPy + 2, 26, 13, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      if (du > 0.05) {
+        ctx.globalAlpha = Math.max(0.15, 1 - du * 0.5);
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(a0.px, a0.py - 18); ctx.lineTo(endPx, endPy - 18); ctx.stroke();
+      }
+      if (du >= 0.95) {
+        const lu = Math.min(1, (hitT - 0.6) / 0.4);
+        ctx.globalAlpha = Math.max(0, 1 - lu);
+        ctx.beginPath(); ctx.ellipse(tx, ty, 22 + lu * 46, 13 + lu * 26, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Active Q/W impact/projectile VFX after windup
-    if (slotKey !== 'R' && hitT > 0) {
+    if (slotKey !== 'R' && hitT > 0 && !ab.smoke && !ab.throw_ally && !ab.leap_boost) {
       ctx.globalCompositeOperation = 'lighter';
       if (ab.shape === 'line' || ab.shape === 'target') {
         const travel = Math.min(1, hitT / 0.36);
@@ -553,6 +740,20 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
           ctx.strokeStyle = prof.primary;
           ctx.lineWidth = 3 * (1 - hitU);
           ctx.beginPath(); ctx.arc(tx, ty - 18, Math.min(44, burstR), 0, Math.PI * 2); ctx.stroke();
+          // Huntress Q: golden Hunter's Mark reticle (+15% AA)
+          if (ab.mark_auto_bonus) {
+            ctx.save();
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(tx, ty - 26, 16, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(tx - 22, ty - 26); ctx.lineTo(tx - 10, ty - 26);
+            ctx.moveTo(tx + 10, ty - 26); ctx.lineTo(tx + 22, ty - 26);
+            ctx.moveTo(tx, ty - 48); ctx.lineTo(tx, ty - 36);
+            ctx.moveTo(tx, ty - 16); ctx.lineTo(tx, ty - 4);
+            ctx.stroke();
+            ctx.restore();
+          }
         }
       } else if (ab.shape === 'cone' || ab.shape === 'cone_target') {
         const len = Math.min(7.0, ab.range) * TILE_W * 0.8 * Math.min(1, hitT / 0.25);
@@ -579,6 +780,17 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
         ctx.beginPath();
         ctx.ellipse(center.px, center.py, r, r * 0.62, 0, 0, Math.PI * 2);
         ctx.stroke();
+        // Maelis W / Isra W post-dash +50% AS overdrive ring
+        if (ab.shape === 'self_dash' && ab.as_buff) {
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([6, 4]);
+          ctx.lineDashOffset = -t * 48;
+          ctx.beginPath();
+          ctx.ellipse(ox, oy + 2, 28, 14, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
       }
     }
 
@@ -590,15 +802,19 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     const inCast = elapsed < castS;
     const hitT = elapsed - castS;
 
-    // Caster movement for dash/streak skills
+    // Caster movement for dash/streak/swap skills
     let cx = casterHomeX;
     let cy = casterY;
-    if ((ab?.shape === 'streak' || ab?.dash_to_point) && hitT > 0) {
+    if ((ab?.shape === 'streak' || ab?.dash_to_point) && !ab?.throw_ally && hitT > 0) {
       const dp = Math.min(1, hitT / 0.22);
       cx = casterHomeX + (primary.x - 1.1 - casterHomeX) * dp;
     } else if (ab?.shape === 'self_dash' && hitT > 0) {
       const dp = Math.min(1, hitT / 0.22);
       cx = casterHomeX + 2.2 * dp;
+    } else if (ab?.swap && hitT > 0.12) {
+      const sp = Math.min(1, (hitT - 0.12) / 0.16);
+      cx = casterHomeX + (primary.x - casterHomeX) * sp;
+      cy = casterY + (primary.y - casterY) * sp;
     }
 
     // Determine pose index: 0=idle, 1=windup, 2=strike, 3=cast
@@ -658,16 +874,45 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
       ctx.restore();
     }
 
-    // Draw Ally dummy if ally-targeted ability
-    if (ab && (ab.shape === 'ally_target' || ab.shape === 'circle_ally')) {
-      drawDummy(allyDummy, 'blue', 0);
+    // Draw Ally dummy for ally-targeted, Cairn Toss throw, Updraft leap boost, or Lock-Tide ally carry!
+    if (ab && (ab.shape === 'ally_target' || ab.shape === 'circle_ally' || ab.throw_ally || ab.carry_allies)) {
+      let ax = allyDummy.x, ay = allyDummy.y;
+      if (ab.throw_ally) {
+        ax = casterHomeX + 1.1; ay = casterY + 0.45;
+        if (hitT > 0) {
+          const fu = Math.min(1, hitT / 0.5);
+          ax = ax + (primary.x - 0.5 - ax) * fu;
+          ay = ay + (primary.y - ay) * fu - Math.sin(fu * Math.PI) * 1.65;
+        }
+      } else if (ab.carry_allies) {
+        ax = casterHomeX + 1.5; ay = casterY + 0.2;
+        if (hitT > 0) {
+          const cu = Math.min(1, hitT / 0.5);
+          ax = ax + (primary.x + 1.4 - ax) * cu;
+        }
+      } else if (ab.leap_boost && hitT > 0.25) {
+        const du = Math.min(1, (hitT - 0.25) / 0.35);
+        ax = allyDummy.x + (primary.x - 0.9 - allyDummy.x) * du;
+        ay = allyDummy.y + (primary.y - allyDummy.y) * du;
+      }
+      drawDummy({ ...allyDummy, x: ax, y: ay }, 'blue', 0);
     }
 
-    // Draw Target Dummies
+    // Draw Target Dummies (animated inward pull for Ostra Seawall, swap for Ivo Turncoat!)
     const hitFlash = hitT > 0.05 && hitT < 0.45 ? 1 - (hitT - 0.05) / 0.4 : 0;
     for (let i = 0; i < dummies.length; i++) {
-      const f = i === 0 ? hitFlash : (ab?.chain || ab?.shape === 'line' || ab?.shape === 'cone' || ab?.shape === 'circle_point' ? hitFlash * 0.85 : 0);
-      drawDummy(dummies[i], 'red', f);
+      let dx = dummies[i].x, dy = dummies[i].y;
+      if (ab?.pull_in_r !== undefined && hitT > 0) {
+        const pu = Math.min(1, hitT / 0.42);
+        dx = dx + (cx + 1.1 - dx) * pu * 0.72;
+        dy = dy + (cy - dy) * pu * 0.72;
+      } else if (ab?.swap && i === 0 && hitT > 0.12) {
+        const sp = Math.min(1, (hitT - 0.12) / 0.16);
+        dx = primary.x + (casterHomeX - primary.x) * sp;
+        dy = primary.y + (casterY - primary.y) * sp;
+      }
+      const f = i === 0 ? hitFlash : (ab?.chain || ab?.pull_in_r !== undefined || ab?.shape === 'line' || ab?.shape === 'cone' || ab?.shape === 'circle_point' ? hitFlash * 0.85 : 0);
+      drawDummy({ ...dummies[i], x: dx, y: dy }, 'red', f);
     }
 
     // Draw Champion 2.5D Sprite

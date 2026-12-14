@@ -61,6 +61,8 @@ export interface UnitView {
   monarch?: boolean;
   ascendedMvp?: boolean;
   convergenceCrown?: boolean;
+  /** Champion setups: Ves W Updraft boosted-dash aura expiry. */
+  updraftUntil?: number;
   /** Gamble v2 cards: Overclock / Overload fired, Tilt-Proof armed, Spell Thief stolen R, Rival's Claim received. */
   overclock?: boolean;
   overload?: boolean;
@@ -397,6 +399,8 @@ export interface MatchViewState {
   /** Gamble v2: timed link lines (Rival's Claim tether on fail, Selfless Pact beam to the mirrored ally). */
   cardLinks?: Array<{ id: string; kind: "claim" | "pact"; fromId: UnitId; toId?: UnitId; toX?: number; toY?: number; startedAt: number; endsAt: number }>;
   procBursts?: Array<{ id: string; kind: string; team: Team; x: number; y: number; r: number; startedAt: number; endsAt: number }>;
+  /** Champion setups: Brannoch W Cairn Toss & Torun R Lock-Tide ally flight arcs. */
+  flightArcs?: Array<{ id: string; kind: "throw" | "carry"; team: Team; fromX: number; fromY: number; toX: number; toY: number; startedAt: number; endsAt: number }>;
 }
 
 export type Speed = 0.5 | 1 | 2 | 4 | 8;
