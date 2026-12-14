@@ -39,7 +39,7 @@ export const CLASS_GROWTH: Record<
   ChampClass,
   { hp: number; atk: number; pow: number; pres: number; mres: number; as: number; crit: number; regen: number }
 > = {
-  Marksman: { hp: 200 / 6, atk: 28 / 6, pow: 4 / 6, pres: 10 / 6, mres: 8 / 6, as: 0.6 / 6, crit: 0.06 / 6, regen: 0.12 },
+  Marksman: { hp: 200 / 6, atk: 28 / 6, pow: 4 / 6, pres: 10 / 6, mres: 8 / 6, as: 0.9 / 6, crit: 0.06 / 6, regen: 0.12 },
   Mage: { hp: 180 / 6, atk: 6 / 6, pow: 30 / 6, pres: 8 / 6, mres: 10 / 6, as: 0.3 / 6, crit: 0, regen: 0.1 },
   Assassin: { hp: 180 / 6, atk: 26 / 6, pow: 12 / 6, pres: 8 / 6, mres: 8 / 6, as: 0.7 / 6, crit: 0.05 / 6, regen: 0.12 },
   Fighter: { hp: 260 / 6, atk: 22 / 6, pow: 4 / 6, pres: 16 / 6, mres: 12 / 6, as: 0.4 / 6, crit: 0.03 / 6, regen: 0.18 },
@@ -52,19 +52,19 @@ export const CHAMPIONS: Record<string, ChampDef> = {
     id: "huntress",
     class: "Marksman",
     default_slot: "adc",
-    l1: { hp: 900, regen: 4, atk: 72, pow: 8, pres: 26, mres: 24, as: 0.84, crit: 0.08, range: 6.25, ms: 2.31 },
+    l1: { hp: 900, regen: 4, atk: 72, pow: 8, pres: 26, mres: 24, as: 1.092, crit: 0.08, range: 6.25, ms: 2.31 },
   },
   maelis: {
     id: "maelis",
     class: "Marksman",
     default_slot: "adc",
-    l1: { hp: 880, regen: 3.6, atk: 48, pow: 80, pres: 24, mres: 26, as: 0.78, crit: 0.04, range: 6.5, ms: 2.28 },
+    l1: { hp: 880, regen: 3.6, atk: 48, pow: 80, pres: 24, mres: 26, as: 1.014, crit: 0.04, range: 6.5, ms: 2.28 },
   },
   isra: {
     id: "isra",
     class: "Marksman",
     default_slot: "adc",
-    l1: { hp: 860, regen: 3.6, atk: 70, pow: 10, pres: 24, mres: 24, as: 0.76, crit: 0.06, range: 7, ms: 2.24 },
+    l1: { hp: 860, regen: 3.6, atk: 70, pow: 10, pres: 24, mres: 24, as: 0.988, crit: 0.06, range: 7, ms: 2.24 },
   },
   sedge: {
     id: "sedge",
@@ -154,7 +154,7 @@ export const CHAMPIONS: Record<string, ChampDef> = {
     id: "pell",
     class: "Marksman",
     default_slot: "adc",
-    l1: { hp: 880, regen: 4, atk: 63, pow: 8, pres: 25, mres: 24, as: 0.88, crit: 0.06, range: 5.6, ms: 2.31 },
+    l1: { hp: 880, regen: 4, atk: 63, pow: 8, pres: 25, mres: 24, as: 1.144, crit: 0.06, range: 5.6, ms: 2.31 },
   },
   hobb: {
     id: "hobb",
@@ -184,7 +184,7 @@ export const CHAMPIONS: Record<string, ChampDef> = {
     id: "tarq",
     class: "Marksman",
     default_slot: "adc",
-    l1: { hp: 900, regen: 4, atk: 66, pow: 8, pres: 26, mres: 24, as: 0.84, crit: 0.06, range: 4.8, ms: 2.34 },
+    l1: { hp: 900, regen: 4, atk: 66, pow: 8, pres: 26, mres: 24, as: 1.092, crit: 0.06, range: 4.8, ms: 2.34 },
   },
   corvan: {
     id: "corvan",
@@ -202,7 +202,7 @@ export const CHAMPIONS: Record<string, ChampDef> = {
     id: "yarrow",
     class: "Marksman",
     default_slot: "adc",
-    l1: { hp: 900, regen: 4, atk: 70, pow: 8, pres: 26, mres: 24, as: 0.8, crit: 0.06, range: 5.8, ms: 2.3 },
+    l1: { hp: 900, regen: 4, atk: 70, pow: 8, pres: 26, mres: 24, as: 1.04, crit: 0.06, range: 5.8, ms: 2.3 },
   },
   teodric: {
     id: "teodric",
@@ -238,19 +238,19 @@ export const SNAPSHOT_TABLE: Record<
   Record<1 | 7 | 10, { hp: number; regen: number; atk: number; pow: number; pres: number; mres: number; as: number; crit_pct: number; range: number; ms: number; ehp_avg: number }>
 > = {
   huntress: {
-    1: { hp: 900, regen: 4, atk: 72, pow: 8, pres: 26, mres: 24, as: 0.84, crit_pct: 8.0, range: 6.25, ms: 2.31, ehp_avg: 1125 },
-    7: { hp: 1100, regen: 4.72, atk: 100, pow: 12, pres: 36, mres: 32, as: 1.44, crit_pct: 14.0, range: 6.25, ms: 2.31, ehp_avg: 1474 },
-    10: { hp: 1200, regen: 5.08, atk: 114, pow: 14, pres: 41, mres: 36, as: 1.74, crit_pct: 17.0, range: 6.25, ms: 2.31, ehp_avg: 1662 },
+    1: { hp: 900, regen: 4, atk: 72, pow: 8, pres: 26, mres: 24, as: 1.092, crit_pct: 8.0, range: 6.25, ms: 2.31, ehp_avg: 1125 },
+    7: { hp: 1100, regen: 4.72, atk: 100, pow: 12, pres: 36, mres: 32, as: 1.992, crit_pct: 14.0, range: 6.25, ms: 2.31, ehp_avg: 1474 },
+    10: { hp: 1200, regen: 5.08, atk: 114, pow: 14, pres: 41, mres: 36, as: 2.442, crit_pct: 17.0, range: 6.25, ms: 2.31, ehp_avg: 1662 },
   },
   maelis: {
-    1: { hp: 880, regen: 3.6, atk: 48, pow: 80, pres: 24, mres: 26, as: 0.78, crit_pct: 4.0, range: 6.5, ms: 2.28, ehp_avg: 1100 },
-    7: { hp: 1080, regen: 4.32, atk: 76, pow: 84, pres: 34, mres: 34, as: 1.38, crit_pct: 10.0, range: 6.5, ms: 2.28, ehp_avg: 1447.2 },
-    10: { hp: 1180, regen: 4.68, atk: 90, pow: 86, pres: 39, mres: 38, as: 1.68, crit_pct: 13.0, range: 6.5, ms: 2.28, ehp_avg: 1634.3 },
+    1: { hp: 880, regen: 3.6, atk: 48, pow: 80, pres: 24, mres: 26, as: 1.014, crit_pct: 4.0, range: 6.5, ms: 2.28, ehp_avg: 1100 },
+    7: { hp: 1080, regen: 4.32, atk: 76, pow: 84, pres: 34, mres: 34, as: 1.914, crit_pct: 10.0, range: 6.5, ms: 2.28, ehp_avg: 1447.2 },
+    10: { hp: 1180, regen: 4.68, atk: 90, pow: 86, pres: 39, mres: 38, as: 2.364, crit_pct: 13.0, range: 6.5, ms: 2.28, ehp_avg: 1634.3 },
   },
   isra: {
-    1: { hp: 860, regen: 3.6, atk: 70, pow: 10, pres: 24, mres: 24, as: 0.76, crit_pct: 6.0, range: 7, ms: 2.24, ehp_avg: 1066.4 },
-    7: { hp: 1060, regen: 4.32, atk: 98, pow: 14, pres: 34, mres: 32, as: 1.36, crit_pct: 12.0, range: 7, ms: 2.24, ehp_avg: 1409.8 },
-    10: { hp: 1160, regen: 4.68, atk: 112, pow: 16, pres: 39, mres: 36, as: 1.66, crit_pct: 15.0, range: 7, ms: 2.24, ehp_avg: 1595 },
+    1: { hp: 860, regen: 3.6, atk: 70, pow: 10, pres: 24, mres: 24, as: 0.988, crit_pct: 6.0, range: 7, ms: 2.24, ehp_avg: 1066.4 },
+    7: { hp: 1060, regen: 4.32, atk: 98, pow: 14, pres: 34, mres: 32, as: 1.888, crit_pct: 12.0, range: 7, ms: 2.24, ehp_avg: 1409.8 },
+    10: { hp: 1160, regen: 4.68, atk: 112, pow: 16, pres: 39, mres: 36, as: 2.338, crit_pct: 15.0, range: 7, ms: 2.24, ehp_avg: 1595 },
   },
   sedge: {
     1: { hp: 980, regen: 5, atk: 50, pow: 68, pres: 30, mres: 28, as: 0.72, crit_pct: 3.0, range: 5.25, ms: 2.42, ehp_avg: 1264.2 },
@@ -323,9 +323,9 @@ export const SNAPSHOT_TABLE: Record<
     10: { hp: 1150, regen: 5.08, atk: 111, pow: 38, pres: 38, mres: 36, as: 1.91, crit_pct: 14.5, range: 1.5, ms: 2.49, ehp_avg: 1575.5 },
   },
   pell: {
-    1: { hp: 880, regen: 4, atk: 63, pow: 8, pres: 25, mres: 24, as: 0.88, crit_pct: 6.0, range: 5.6, ms: 2.31, ehp_avg: 1095.6 },
-    7: { hp: 1080, regen: 4.72, atk: 91, pow: 12, pres: 35, mres: 32, as: 1.48, crit_pct: 12.0, range: 5.6, ms: 2.31, ehp_avg: 1441.8 },
-    10: { hp: 1180, regen: 5.08, atk: 105, pow: 14, pres: 40, mres: 36, as: 1.78, crit_pct: 15.0, range: 5.6, ms: 2.31, ehp_avg: 1628.4 },
+    1: { hp: 880, regen: 4, atk: 63, pow: 8, pres: 25, mres: 24, as: 1.144, crit_pct: 6.0, range: 5.6, ms: 2.31, ehp_avg: 1095.6 },
+    7: { hp: 1080, regen: 4.72, atk: 91, pow: 12, pres: 35, mres: 32, as: 2.044, crit_pct: 12.0, range: 5.6, ms: 2.31, ehp_avg: 1441.8 },
+    10: { hp: 1180, regen: 5.08, atk: 105, pow: 14, pres: 40, mres: 36, as: 2.494, crit_pct: 15.0, range: 5.6, ms: 2.31, ehp_avg: 1628.4 },
   },
   hobb: {
     1: { hp: 1280, regen: 8.2, atk: 75, pow: 30, pres: 42, mres: 42, as: 0.66, crit_pct: 2.0, range: 1.5, ms: 2.28, ehp_avg: 1817.6 },
@@ -348,9 +348,9 @@ export const SNAPSHOT_TABLE: Record<
     10: { hp: 1970, regen: 10.25, atk: 96, pow: 33, pres: 75, mres: 68, as: 0.98, crit_pct: 2.0, range: 1.5, ms: 2.31, ehp_avg: 3378.6 },
   },
   tarq: {
-    1: { hp: 900, regen: 4, atk: 66, pow: 8, pres: 26, mres: 24, as: 0.84, crit_pct: 6.0, range: 4.8, ms: 2.34, ehp_avg: 1125 },
-    7: { hp: 1100, regen: 4.72, atk: 94, pow: 12, pres: 36, mres: 32, as: 1.44, crit_pct: 12.0, range: 4.8, ms: 2.34, ehp_avg: 1474 },
-    10: { hp: 1200, regen: 5.08, atk: 108, pow: 14, pres: 41, mres: 36, as: 1.74, crit_pct: 15.0, range: 4.8, ms: 2.34, ehp_avg: 1662 },
+    1: { hp: 900, regen: 4, atk: 66, pow: 8, pres: 26, mres: 24, as: 1.092, crit_pct: 6.0, range: 4.8, ms: 2.34, ehp_avg: 1125 },
+    7: { hp: 1100, regen: 4.72, atk: 94, pow: 12, pres: 36, mres: 32, as: 1.992, crit_pct: 12.0, range: 4.8, ms: 2.34, ehp_avg: 1474 },
+    10: { hp: 1200, regen: 5.08, atk: 108, pow: 14, pres: 41, mres: 36, as: 2.442, crit_pct: 15.0, range: 4.8, ms: 2.34, ehp_avg: 1662 },
   },
   corvan: {
     1: { hp: 1060, regen: 6.2, atk: 105, pow: 14, pres: 38, mres: 32, as: 0.78, crit_pct: 5.0, range: 1.6, ms: 2.38, ehp_avg: 1431 },
@@ -363,9 +363,9 @@ export const SNAPSHOT_TABLE: Record<
     10: { hp: 1130, regen: 5.08, atk: 109, pow: 48, pres: 36, mres: 36, as: 1.93, crit_pct: 14.5, range: 1.5, ms: 2.45, ehp_avg: 1536.8 },
   },
   yarrow: {
-    1: { hp: 900, regen: 4, atk: 70, pow: 8, pres: 26, mres: 24, as: 0.8, crit_pct: 6.0, range: 5.8, ms: 2.3, ehp_avg: 1125 },
-    7: { hp: 1100, regen: 4.72, atk: 98, pow: 12, pres: 36, mres: 32, as: 1.4, crit_pct: 12.0, range: 5.8, ms: 2.3, ehp_avg: 1474 },
-    10: { hp: 1200, regen: 5.08, atk: 112, pow: 14, pres: 41, mres: 36, as: 1.7, crit_pct: 15.0, range: 5.8, ms: 2.3, ehp_avg: 1662 },
+    1: { hp: 900, regen: 4, atk: 70, pow: 8, pres: 26, mres: 24, as: 1.04, crit_pct: 6.0, range: 5.8, ms: 2.3, ehp_avg: 1125 },
+    7: { hp: 1100, regen: 4.72, atk: 98, pow: 12, pres: 36, mres: 32, as: 1.94, crit_pct: 12.0, range: 5.8, ms: 2.3, ehp_avg: 1474 },
+    10: { hp: 1200, regen: 5.08, atk: 112, pow: 14, pres: 41, mres: 36, as: 2.39, crit_pct: 15.0, range: 5.8, ms: 2.3, ehp_avg: 1662 },
   },
   teodric: {
     1: { hp: 1100, regen: 6.2, atk: 105, pow: 12, pres: 38, mres: 30, as: 0.82, crit_pct: 5.0, range: 1.6, ms: 2.34, ehp_avg: 1474 },
