@@ -145,6 +145,8 @@ export interface CardEffect {
     | "ability_dmg"
     | "r_cd"
     | "r_stun"
+    | "q_charge"
+    | "w_reset_on_takedown"
     | "undying"
     | "martyr"
     | "domino"
@@ -506,6 +508,7 @@ function scan(state: MatchState, rt: CardRuntime, events: SimEvent[], c: Constan
             u.cd_w *= 1 - r;
             u.cd_r *= 1 - r;
           }
+          if (u?.card?.w_reset) u.cd_w = 0;
         }
         const assists = (e.assists as UnitId[]) ?? [];
         const victim = state.units.find((u) => u.id === v);
@@ -1189,6 +1192,13 @@ function apply(state: MatchState, rt: CardRuntime): void {
         const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
         const ab = (m.abil ??= {});
         ab[a.stat] = (ab[a.stat] ?? 0) + a.v;
+      }
+    } else if (a.stat === "q_charge" || a.stat === "w_reset_on_takedown") {
+      for (const u of state.units) {
+        if (u.team !== a.team || (a.unit && u.id !== a.unit)) continue;
+        const m: UnitMods = (u.card ??= { dmg: 1, taken: 1, ms: 1, cd: 1 });
+        if (a.stat === "q_charge") m.q_charge = true;
+        else m.w_reset = true;
       }
     } else if (a.stat === "xp" || a.stat === "mark" || a.stat === "next_score") {
       /* handled at fire */

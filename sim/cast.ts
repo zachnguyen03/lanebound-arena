@@ -1567,6 +1567,14 @@ export function beginCast(
   if (cast.skill === "R") source.last_r_cast_at = state.t;
   const cdKey = cast.skill === "Q" ? "cd_q" : cast.skill === "W" ? "cd_w" : "cd_r";
   source[cdKey] = cast.skill === "R" ? ab.CD_s * (state.config?.teamfight?.r_cd_mult ?? 1) : ab.CD_s;
+  if (cast.skill === "Q" && source.card?.q_charge) {
+    // Rival's Claim: a stored charge leaves a 0.5 s recast lock; the next Q pays full CD and restocks the charge.
+    if (source.q_charges === 0) source.q_charges = undefined;
+    else {
+      source.q_charges = 0;
+      source.cd_q = Math.min(source.cd_q, 0.5);
+    }
+  }
 
   source.cast_left = ab.cast_s;
   source.cast_skill = cast.skill;
