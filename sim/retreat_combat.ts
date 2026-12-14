@@ -2,6 +2,7 @@
  * S2-R4-5 (Appendix R #4 L1974): combat legality while following a disengage
  * Retreat/Regroup. Shared by autos and casts so freestyle targeting cannot bypass.
  */
+import { abilityFor } from "./ability_mods.js";
 import { KITS, type AbilityDef } from "../data/champions/kits.js";
 import type { Constants } from "./constants.js";
 import { inOwnSanctuary } from "./map.js";
@@ -31,12 +32,6 @@ function dist(ax: number, ay: number, bx: number, by: number): number {
   const dx = ax - bx;
   const dy = ay - by;
   return Math.sqrt(dx * dx + dy * dy);
-}
-
-function abilityOf(champ: string, skill: "Q" | "W" | "R"): AbilityDef | null {
-  const kit = KITS[champ];
-  if (!kit) return null;
-  return kit[skill] ?? null;
 }
 
 /**
@@ -149,7 +144,7 @@ export function retreatCastAllowed(
 ): boolean {
   void c;
   if (!retreatSuppressesCombat(u, state, c)) return true;
-  const ab = abilityOf(u.champ, skill);
+  const ab = KITS[u.champ] ? abilityFor(u, skill) : null;
   if (!ab) return false;
   if (hasDefensiveSupport(ab)) return true;
   if (isDashOrBlink(ab) && dashAwayFromThreat(u, cast, state)) return true;

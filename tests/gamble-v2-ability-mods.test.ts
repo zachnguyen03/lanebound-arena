@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { simulate, digestEvents } from "../sim/index.js";
+import { evenOvrConfig } from "../sim/match_config.js";
+import { SANDBOX_KIT_PATCH, withKitPatch } from "../sim/balance.js";
+import { SANDBOX_CONSTANTS, TEAMFIGHT_R3 } from "../sim/cadence.js";
+import { KITS } from "../data/champions/kits.js";
+import { abilityFor, rShapeHitsMultipleEnemies } from "../sim/ability_mods.js";
+import type { MatchConfig, UnitState } from "../sim/types.js";
+
+const arena = (seed: number): MatchConfig => ({
+  ...evenOvrConfig(seed),
+  objectives: { mode: "points" },
+  teamfight: { ...TEAMFIGHT_R3 },
+  attr_scaling: true,
+  constants: { ...SANDBOX_CONSTANTS },
+  kit_patch: SANDBOX_KIT_PATCH,
+});
+
+const BASELINE_DIGEST_SEED7 = "1345c87c8b0b750fe95232a81e493fb9830f1cd78486c23b6c7946ecf1314270";
+
+const unitOf = (champ: string) => ({ champ }) as UnitState;
+
+describe("abilityFor", () => {
+  it("returns the kit ability with no card mods", () => {
+    for (const champ of Object.keys(KITS))
+      for (const s of ["Q", "W", "R"] as const) expect(abilityFor(unitOf(champ), s)).toEqual(KITS[champ]![s]);
+  });
+  it("reads kit_patch at call time", () => {
+    withKitPatch(SANDBOX_KIT_PATCH, () => {
+      const champ = Object.keys(SANDBOX_KIT_PATCH)[0]!;
+      expect(abilityFor(unitOf(champ), "Q")).toEqual(KITS[champ]!.Q);
+    });
+  });
+  it("rShapeHitsMultipleEnemies flags exactly the 5 ineligible champions", () => {
+    const no = Object.keys(KITS).filter((c) => !rShapeHitsMultipleEnemies(c)).sort();
+    expect(no).toEqual(["corvan", "ivo", "mirren", "wenna", "yarrow"]);
+  });
+  it("same seed, same digest after the refactor", () => {
+    expect(digestEvents(simulate(arena(7)).events)).toBe(BASELINE_DIGEST_SEED7);
+  });
+});

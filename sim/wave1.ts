@@ -2,6 +2,7 @@
  * Wave-1 kit runtime: channels, pulse auras, swaps, decoys, AS buffs, DR buffs.
  * Numbers stay in kits.ts; this module only interprets authored fields.
  */
+import { abilityFor } from "./ability_mods.js";
 import { KITS, type AbilityDef } from "../data/champions/kits.js";
 import type { Constants } from "./constants.js";
 import { abilityBaseRaw } from "./formula.js";
@@ -97,8 +98,8 @@ export function effectiveAs(u: UnitState, now: number): number {
   }
   if (u.brace_until !== undefined && now < u.brace_until - 1e-12) {
     // Pell Brace or Yarrow Harvest Moon (stores as_pct via harvest_moon / as_buff).
-    const ab = KITS[u.champ]?.W?.as_buff ?? KITS[u.champ]?.R?.as_buff;
-    const hm = KITS[u.champ]?.R?.harvest_moon;
+    const ab = abilityFor(u, "W").as_buff ?? abilityFor(u, "R").as_buff;
+    const hm = abilityFor(u, "R").harvest_moon;
     if (ab) bonus += ab.pct;
     else if (hm && u.harvest_moon_until !== undefined && now < u.harvest_moon_until - 1e-12) {
       bonus += hm.as_pct;
@@ -465,7 +466,7 @@ export function tickPulseAuras(
       continue;
     }
     while (u.pulse_aura && u.pulse_aura.pulses_left > 0 && state.t + 1e-12 >= u.pulse_aura.next_pulse_t) {
-      const ab = KITS[u.champ]?.R;
+      const ab = KITS[u.champ] ? abilityFor(u, "R") : undefined;
       if (!ab) {
         endFloodgate(u, "missing_kit", emit);
         break;
@@ -573,7 +574,7 @@ export function tickChannels(
       endChannel(u, isSilenced(u.status) ? "silence" : "lock", emit);
       continue;
     }
-    const ab = KITS[u.champ]?.[u.channel.skill];
+    const ab = KITS[u.champ] ? abilityFor(u, u.channel.skill) : undefined;
     if (!ab) {
       endChannel(u, "missing_kit", emit);
       continue;

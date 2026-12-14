@@ -2,6 +2,7 @@
  * Wave-2 kit runtime helpers (integration brief §8).
  * Numbers stay in kits.ts; this module interprets authored fields.
  */
+import { abilityFor } from "./ability_mods.js";
 import { KITS, type AbilityDef, type AbilityDamage } from "../data/champions/kits.js";
 import type { Constants } from "./constants.js";
 import { abilityBaseRaw } from "./formula.js";
@@ -866,7 +867,7 @@ export function tickGroundFieldPulses(
       f.pulses_left = 0;
       continue;
     }
-    const ab = KITS[source.champ]?.[f.skill_id === KITS[source.champ]?.W.name ? "W" : "R"];
+    const ab = abilityFor(source, f.skill_id === abilityFor(source, "W").name ? "W" : "R");
     // Resolve ability by name match.
     const kit = KITS[source.champ];
     let ability: AbilityDef | undefined;

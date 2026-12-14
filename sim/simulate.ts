@@ -1,3 +1,4 @@
+import { abilityFor } from "./ability_mods.js";
 import { constantsHash, digestEvents } from "./canonical.js";
 import { withKitPatch } from "./balance.js";
 import {
@@ -35,7 +36,6 @@ import { isSkillshotDisabled } from "./status.js";
 import { unitKeyFromId } from "./rng.js";
 import { dataHash } from "./data_hash.js";
 import { CHAMPIONS } from "../data/champions/defs.js";
-import { KITS } from "../data/champions/kits.js";
 import { inEnemySanctuary } from "./map.js";
 import { applyDisplacement, integrateSteering } from "./motor.js";
 import { pruneMarks } from "./marks.js";
@@ -525,7 +525,7 @@ function landBallisticMissiles(
     const source = state.units.find((u) => u.id === m.source_id);
     const target = state.units.find((u) => u.id === m.target_id);
     if (!source || !source.alive || !target || !target.alive) continue;
-    const ab = KITS[source.champ]?.R;
+    const ab = abilityFor(source, "R");
     if (!ab?.pair_chain) continue;
     const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * skillScale(source.level);
     // Primary + nearest other enemy within search_r (chosen on arrival).
@@ -595,7 +595,7 @@ function landReedSnaps(
   for (const s of due.sort((a, b) => a.land_t - b.land_t || a.spawn_seq - b.spawn_seq)) {
     const source = state.units.find((u) => u.id === s.source_id);
     if (!source || !source.alive) continue;
-    const ab = KITS[source.champ]?.W;
+    const ab = abilityFor(source, "W");
     if (!ab?.reed_ring_snap) continue;
     const ally = state.units.find((u) => u.id === s.ally_id);
     let cx = s.last_x;
@@ -660,7 +660,7 @@ function landPhasedHits(
   for (const h of due.sort((a, b) => a.land_t - b.land_t || a.spawn_seq - b.spawn_seq)) {
     const source = state.units.find((u) => u.id === h.source_id);
     if (!source || !source.alive) continue;
-    const ab = KITS[source.champ]?.R;
+    const ab = abilityFor(source, "R");
     if (!ab) continue;
     const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * skillScale(source.level);
     const hits = unitsInCircle(
@@ -1030,7 +1030,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
         if (ev.type !== "cast_end") continue;
         const u = state.units.find((x) => x.id === ev.unit_id);
         if (!u || !u.alive || !u.card?.echo_ult) continue;
-        const rName = KITS[u.champ]?.R.name;
+        const rName = abilityFor(u, "R").name;
         if (!rName || ev.skill_id !== rName) continue;
         if (ev.echo === true) continue;
         if (state.t < (u.echo_cd_until ?? 0)) continue;
@@ -1054,7 +1054,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
         pendingEchoes.splice(ei, 1);
         const u = state.units.find((x) => x.id === ec.unitId);
         if (!u || !u.alive) continue;
-        const ab = KITS[u.champ]?.R;
+        const ab = abilityFor(u, "R");
         if (!ab) continue;
         emit("card_fire", { team: u.team, card_id: "echo-chamber", owner: u.id });
         emit("cast_start", {

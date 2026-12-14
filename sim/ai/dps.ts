@@ -3,7 +3,7 @@
  * dps_est = (dummy 5 s damage including R if ready) / 5.
  * Delete the cheap ATK*AS fallback.
  */
-import { KITS } from "../../data/champions/kits.js";
+import { abilityFor } from "../ability_mods.js";
 import { CHAMPIONS } from "../../data/champions/defs.js";
 import { abilityBaseRaw } from "../formula.js";
 import { skillScale, mit } from "../stats.js";
@@ -27,7 +27,7 @@ export function dummy5sDamage(u: UnitState): number {
   const auto = u.stats.atk * u.stats.as * 5 * (1 + crit * 0.75);
   let r = 0;
   if (u.level >= 5 && u.cd_r <= 1e-9) {
-    const kit = KITS[u.champ]?.R;
+    const kit = abilityFor(u, "R");
     if (kit && kit.damage && kit.damage !== "none") {
       r = abilityBaseRaw(kit, u.stats.atk, u.stats.pow) * skillScale(u.level);
     }

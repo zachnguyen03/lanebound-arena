@@ -2,7 +2,8 @@
  * Generic ability effect interpreter (S1).
  * Reads AbilityDef from kits.ts — no per-champ numeric branches.
  */
-import { KITS, type AbilityDef, type AbilityShape } from "../data/champions/kits.js";
+import { abilityFor } from "./ability_mods.js";
+import { type AbilityDef, type AbilityShape } from "../data/champions/kits.js";
 import { rMinLevel } from "./teamfight.js";
 import type { Constants } from "./constants.js";
 import { cancelAutoWindup, recordAssistCredit } from "./combat.js";
@@ -105,12 +106,6 @@ import { kitPassive } from "./passives.js";
 export type { PendingSkillLand, PendingStatus, PendingHeal, PendingShield };
 export { tickChannels, tickDecoys, tickPulseAuras, endChannel, endFloodgate };
 
-function abilityOf(champ: string, skill: "Q" | "W" | "R"): AbilityDef {
-  const kit = KITS[champ];
-  if (!kit) throw new Error(`no kit for ${champ}`);
-  return kit[skill];
-}
-
 /** Shapes that use Aim-vs-Reflexes rolls (non-primary for targeted AoE). */
 function shapeRollsAim(shape: AbilityShape): boolean {
   return (
@@ -170,7 +165,7 @@ export function canCastSkill(
   if (isSilenced(unit.status)) return false;
   if (isTaunted(unit.status)) return false;
   if (isPhased(unit, state.t)) return false;
-  const ab = abilityOf(unit.champ, skill);
+  const ab = abilityFor(unit, skill);
   if (skill === "R" && unit.level < rMinLevel(state)) return false;
   const cd = skill === "Q" ? unit.cd_q : skill === "W" ? unit.cd_w : unit.cd_r;
   if (cd > 1e-9) return false;
@@ -203,7 +198,7 @@ export function canCast(
   // S2-R4-5 L1974: mobile Retreat/Regroup — no damage-only casts (defensive /
   // escape / peel-CC exceptions in retreatCastAllowed).
   if (!retreatCastAllowed(unit, skill, cast, state, c)) return false;
-  const ab = abilityOf(unit.champ, skill);
+  const ab = abilityFor(unit, skill);
   if (!shapeNeedsTarget(ab.shape)) return true;
   if (!cast.target_id) return false;
   const target = state.units.find((u) => u.id === cast.target_id);
@@ -893,7 +888,7 @@ function resolveOnTargets(
     )
   ) {
     const breakDur =
-      KITS[source.champ]?.Q.mark_dur_s ??
+      abilityFor(source, "Q").mark_dur_s ??
       ab.mark_dur_s ??
       0;
     if (breakDur > 0) {
@@ -1309,7 +1304,7 @@ function resolveCastEnd(
 ): void {
   const skill = source.cast_skill;
   if (!skill) return;
-  const ab = abilityOf(source.champ, skill);
+  const ab = abilityFor(source, skill);
   const skill_id = ab.name;
   const target = source.cast_target ? state.units.find((u) => u.id === source.cast_target) : null;
   const aim_x = source.cast_aim_x;
@@ -1565,7 +1560,7 @@ export function beginCast(
   if (!source || !source.alive) return;
   if (!canCast(source, cast.skill, state, cast, c)) return;
 
-  const ab = abilityOf(source.champ, cast.skill);
+  const ab = abilityFor(source, cast.skill);
   cancelAutoWindup(source);
   source.attack_reset_pending = true;
 
@@ -1629,7 +1624,7 @@ export function cancelCast(
   emit: (type: string, payload: Record<string, unknown>) => void,
 ): void {
   if (!u.cast_skill) return;
-  const ab = abilityOf(u.champ, u.cast_skill);
+  const ab = abilityFor(u, u.cast_skill);
   emit("cast_cancel", { unit_id: u.id, skill_id: ab.name, reason });
   u.cast_left = 0;
   u.cast_skill = null;
@@ -1730,7 +1725,7 @@ export function landPendingSkills(
   for (const p of due) {
     const source = state.units.find((u) => u.id === p.source_id);
     if (!source || !source.alive) continue;
-    const ab = abilityOf(source.champ, p.skill);
+    const ab = abilityFor(source, p.skill);
     const clip = clipPointAoE(source.team, p.aim_x, p.aim_y, c);
     if (clip.clipped) {
       emit("sanctuary_clip", { source_id: source.id, skill_id: p.skill_id, reason: "aoe" });

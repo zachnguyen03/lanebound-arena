@@ -2,7 +2,7 @@
  * exp/teamfight-r3 levers (not build spec). Each is off unless its
  * MatchConfig.teamfight flag is set; see lab/teamfight3/REPORT.md.
  */
-import { KITS } from "../../data/champions/kits.js";
+import { abilityFor } from "../ability_mods.js";
 import { isLocked } from "../status.js";
 import type { MatchState, UnitState } from "../types.js";
 import type { CastProposal } from "./cast_policy.js";
@@ -29,7 +29,7 @@ export function dodgeWaypoint(state: MatchState, u: UnitState): Pt | null {
   if (!state.config?.teamfight?.dodge) return null;
   for (const e of enemiesOf(state, u)) {
     if (e.cast_left <= 1e-9 || !e.cast_skill) continue;
-    const ab = KITS[e.champ]?.[e.cast_skill];
+    const ab = abilityFor(e, e.cast_skill);
     if (!ab || !(ab.radius ?? 0) || !ab.shape.startsWith("circle")) continue;
     const tgt = e.cast_target ? state.units.find((x) => x.id === e.cast_target) : null;
     // Targeted circles follow the target; we cannot outrun our own feet.
@@ -64,7 +64,7 @@ export function rangedHoldWaypoint(state: MatchState, u: UnitState, target: Unit
 export function ultWorthIt(state: MatchState, u: UnitState, p: CastProposal): boolean {
   if (!state.config?.teamfight?.ult_timing || p.skill !== "R") return true;
   if (u.hp / Math.max(1, u.max_hp) < 0.3) return true; // last chance
-  const ab = KITS[u.champ]?.R;
+  const ab = abilityFor(u, "R");
   const tgt = p.target_id ? state.units.find((x) => x.id === p.target_id) : null;
   const r = ab?.radius ?? 0;
   if (r > 0) {

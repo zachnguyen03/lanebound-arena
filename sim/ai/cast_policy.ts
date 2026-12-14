@@ -6,6 +6,7 @@
  * A test `table` override keeps the old Q→W→R stub evaluator so plumbing
  * fixtures stay stable. Production calls omit `table` and use CAST_POLICIES.
  */
+import { abilityFor } from "../ability_mods.js";
 import { CHAMPIONS } from "../../data/champions/defs.js";
 import { KITS, type AbilityDef } from "../../data/champions/kits.js";
 import { canCastSkill } from "../cast.js";
@@ -327,43 +328,43 @@ function d(a: { x: number; y: number }, b: { x: number; y: number }): number {
   return distPts(a.x, a.y, b.x, b.y);
 }
 
-function abil(champ: string, skill: SkillKey): AbilityDef | null {
-  return KITS[champ]?.[skill] ?? null;
+function abil(u: UnitState, skill: SkillKey): AbilityDef | null {
+  return KITS[u.champ] ? abilityFor(u, skill) : null;
 }
 
-function ccOf(champ: string, skill: SkillKey): Array<{ kind: string; category: string }> {
-  const ab = abil(champ, skill);
+function ccOf(u: UnitState, skill: SkillKey): Array<{ kind: string; category: string }> {
+  const ab = abil(u, skill);
   return (ab?.cc ?? []).map((c) => ({ kind: c.kind.toLowerCase(), category: c.category.toLowerCase() }));
 }
 
-function appliesLock(champ: string, skill: SkillKey): boolean {
-  return ccOf(champ, skill).some((c) => c.category === "lock");
+function appliesLock(u: UnitState, skill: SkillKey): boolean {
+  return ccOf(u, skill).some((c) => c.category === "lock");
 }
 
-function appliesBind(champ: string, skill: SkillKey): boolean {
-  return ccOf(champ, skill).some((c) => c.category === "bind");
+function appliesBind(u: UnitState, skill: SkillKey): boolean {
+  return ccOf(u, skill).some((c) => c.category === "bind");
 }
 
-function appliesDisable(champ: string, skill: SkillKey): boolean {
-  return appliesLock(champ, skill) || appliesBind(champ, skill);
+function appliesDisable(u: UnitState, skill: SkillKey): boolean {
+  return appliesLock(u, skill) || appliesBind(u, skill);
 }
 
-function hasPull(champ: string, skill: SkillKey): boolean {
-  return (abil(champ, skill)?.pull ?? 0) > 0;
+function hasPull(u: UnitState, skill: SkillKey): boolean {
+  return (abil(u, skill)?.pull ?? 0) > 0;
 }
 
-function hasKnock(champ: string, skill: SkillKey): boolean {
-  return (abil(champ, skill)?.knockback ?? 0) > 0;
+function hasKnock(u: UnitState, skill: SkillKey): boolean {
+  return (abil(u, skill)?.knockback ?? 0) > 0;
 }
 
-function hasTaunt(champ: string, skill: SkillKey): boolean {
-  return ccOf(champ, skill).some((c) => c.kind === "taunt");
+function hasTaunt(u: UnitState, skill: SkillKey): boolean {
+  return ccOf(u, skill).some((c) => c.kind === "taunt");
 }
 
 function isInterruptibleCast(e: UnitState): boolean {
   if (!e.cast_skill || e.cast_left <= 1e-12) return false;
   if (e.cast_skill === "R") return true;
-  return appliesDisable(e.champ, e.cast_skill) || ccOf(e.champ, e.cast_skill).some((c) => c.kind === "silence");
+  return appliesDisable(e, e.cast_skill) || ccOf(e, e.cast_skill).some((c) => c.kind === "silence");
 }
 
 function isSpill(champ: string, skill: SkillKey): boolean {
@@ -382,8 +383,8 @@ export function notePolicyCast(
     caster: u.id,
     skill,
     target,
-    disable: appliesDisable(u.champ, skill) || ccOf(u.champ, skill).some((c) => c.kind === "silence"),
-    lock: appliesLock(u.champ, skill),
+    disable: appliesDisable(u, skill) || ccOf(u, skill).some((c) => c.kind === "silence"),
+    lock: appliesLock(u, skill),
   });
   delete mem.readySince[`${u.id}|${skill}`];
   const cutoff = t - 8;
@@ -532,7 +533,7 @@ function skillReady(u: UnitState, skill: SkillKey): boolean {
 }
 
 function leadTicks(u: UnitState, skill: SkillKey): number {
-  const ab = abil(u.champ, skill);
+  const ab = abil(u, skill);
   if (!ab) return 99;
   return Math.ceil(ab.cast_s * 10 - 1e-9) + Math.ceil((ab.land_delay_s ?? 0) * 10 - 1e-9);
 }
@@ -563,9 +564,9 @@ function inChainWindow(ctx: Ctx, target: UnitState, skill: SkillKey): boolean {
 }
 
 function wastesDisable(ctx: Ctx, target: UnitState, skill: SkillKey, tier: CastTier): boolean {
-  if (!appliesDisable(ctx.u.champ, skill)) return false;
+  if (!appliesDisable(ctx.u, skill)) return false;
   if (tier === "P1a") return false;
-  if (tier === "P1b" && (hasTaunt(ctx.u.champ, skill) || hasPull(ctx.u.champ, skill) || hasKnock(ctx.u.champ, skill))) {
+  if (tier === "P1b" && (hasTaunt(ctx.u, skill) || hasPull(ctx.u, skill) || hasKnock(ctx.u, skill))) {
     return false;
   }
   if (isTimeStopped(target.status)) return !inChainWindow(ctx, target, skill);
@@ -613,7 +614,7 @@ function countedLocksOn(ctx: Ctx, target: UnitState, skill: SkillKey): number {
     const tgt = cast.target ? ctx.state.units.find((u) => u.id === cast.target) : null;
     // Ally-targeted casts (Tolle W P1c) are not enemy Locks.
     if (tgt && tgt.team === caster.team) continue;
-    const ab = abil(caster.champ, cast.skill);
+    const ab = abil(caster, cast.skill);
     const landAt = cast.t + (ab?.cast_s ?? 0) + (ab?.land_delay_s ?? 0);
     // Landed casts are already in apply_times; only count in-flight.
     if (landAt <= now + 1e-9) continue;
@@ -629,23 +630,23 @@ function lockCapFull(ctx: Ctx, target: UnitState, skill: SkillKey): boolean {
 }
 
 function lockCapBlocks(ctx: Ctx, target: UnitState, skill: SkillKey, tier: CastTier): boolean {
-  if (!appliesLock(ctx.u.champ, skill)) return false;
+  if (!appliesLock(ctx.u, skill)) return false;
   if (tier === "P1a" || tier === "P1b" || lastEnemy(ctx)) return false;
   return lockCapFull(ctx, target, skill);
 }
 
 /** nE for Lock-row triggers: bodies already at 2 counted Locks do not count. */
 function lockEligibleHits(ctx: Ctx, hits: UnitState[], skill: SkillKey): UnitState[] {
-  if (!appliesLock(ctx.u.champ, skill)) return hits;
+  if (!appliesLock(ctx.u, skill)) return hits;
   return hits.filter((h) => !lockCapFull(ctx, h, skill));
 }
 
 function spellwardBlocks(ctx: Ctx, target: UnitState, skill: SkillKey): boolean {
   if (ctx.state.t >= target.status.spellward_until - 1e-9) return false;
-  const ab = abil(ctx.u.champ, skill);
+  const ab = abil(ctx.u, skill);
   if (!ab) return false;
   const magic = ab.school === "magic" || (ab.cc ?? []).some((c) => (c.school ?? ab.school) === "magic");
-  return magic && (appliesDisable(ctx.u.champ, skill) || ccOf(ctx.u.champ, skill).length > 0);
+  return magic && (appliesDisable(ctx.u, skill) || ccOf(ctx.u, skill).length > 0);
 }
 
 function ccOk(ctx: Ctx, target: UnitState, skill: SkillKey, tier: CastTier): boolean {
@@ -785,7 +786,7 @@ function predict(e: UnitState, delay: number): { x: number; y: number } {
 }
 
 function landDelay(u: UnitState, skill: SkillKey): number {
-  const ab = abil(u.champ, skill);
+  const ab = abil(u, skill);
   if (!ab) return 0;
   return ab.cast_s + (ab.land_delay_s ?? 0);
 }
@@ -819,14 +820,14 @@ function openerClean(ctx: Ctx, t: UnitState): boolean {
   for (const a of ctx.allies) {
     if (a.id === ctx.u.id) continue;
     if (a.cast_left <= 1e-9 || !a.cast_skill) continue;
-    if (!appliesDisable(a.champ, a.cast_skill) && a.cast_skill !== "R") continue;
+    if (!appliesDisable(a, a.cast_skill) && a.cast_skill !== "R") continue;
     if (a.cast_target === t.id) return false;
   }
   return true;
 }
 
 function lineHits(ctx: Ctx, aim: { x: number; y: number }, skill: SkillKey): UnitState[] {
-  const ab = abil(ctx.u.champ, skill);
+  const ab = abil(ctx.u, skill);
   if (!ab) return [];
   const n = normalize(aim.x - ctx.u.x, aim.y - ctx.u.y);
   if (n.len < 1e-12) return [];
@@ -855,7 +856,7 @@ function firstOnLine(ctx: Ctx, aim: { x: number; y: number }, skill: SkillKey): 
 }
 
 function coneHits(ctx: Ctx, aim: { x: number; y: number }, skill: SkillKey): UnitState[] {
-  const ab = abil(ctx.u.champ, skill);
+  const ab = abil(ctx.u, skill);
   if (!ab) return [];
   const n = normalize(aim.x - ctx.u.x, aim.y - ctx.u.y);
   const nx = n.len < 1e-12 ? 1 : n.x;
@@ -934,7 +935,7 @@ function choosePick(ctx: Ctx, picks: Pick[], skillshot: boolean, mustHit?: UnitS
 function bestLine(ctx: Ctx, skill: SkillKey, must?: UnitState | null): Pick | null {
   const picks: Pick[] = [];
   for (const who of kCandidates(ctx, must ?? ctx.T)) {
-    if (!inRange(ctx.u, who, abil(ctx.u.champ, skill)?.range ?? 0)) continue;
+    if (!inRange(ctx.u, who, abil(ctx.u, skill)?.range ?? 0)) continue;
     const hits = lineHits(ctx, who, skill);
     picks.push({ x: who.x, y: who.y, who, n: hits.length, hits, score: hits.length });
   }
@@ -944,7 +945,7 @@ function bestLine(ctx: Ctx, skill: SkillKey, must?: UnitState | null): Pick | nu
 function bestCone(ctx: Ctx, skill: SkillKey, must?: UnitState | null): Pick | null {
   const picks: Pick[] = [];
   for (const who of kCandidates(ctx, must ?? ctx.T)) {
-    if (!inRange(ctx.u, who, abil(ctx.u.champ, skill)?.range ?? 0)) continue;
+    if (!inRange(ctx.u, who, abil(ctx.u, skill)?.range ?? 0)) continue;
     const hits = coneHits(ctx, who, skill);
     picks.push({ x: who.x, y: who.y, who, n: hits.length, hits, score: hits.length });
   }
@@ -1097,7 +1098,7 @@ function escapeAim(ctx: Ctx, tiles: number): { x: number; y: number } | null {
 }
 
 function shapeWouldHit(caster: UnitState, skill: SkillKey, at: { x: number; y: number }, c: Constants): boolean {
-  const ab = abil(caster.champ, skill);
+  const ab = abil(caster, skill);
   if (!ab || !caster.cast_skill) return false;
   const aim = { x: caster.cast_aim_x, y: caster.cast_aim_y };
   const n = normalize(aim.x - caster.x, aim.y - caster.y);
@@ -1193,7 +1194,7 @@ function followX(ctx: Ctx, range: number): UnitState | null {
 function spillTarget(ctx: Ctx, skill: SkillKey): UnitState | null {
   const t0 = ctx.memory?.readySince[`${ctx.u.id}|${skill}`];
   if (t0 === undefined || ctx.state.t - t0 < 4 - 1e-9) return null;
-  const ab = abil(ctx.u.champ, skill);
+  const ab = abil(ctx.u, skill);
   if (!ab) return null;
   let best: UnitState | null = null;
   let bestN = -1;
@@ -1233,7 +1234,7 @@ function interruptOf(ctx: Ctx, skill: SkillKey, maxRange: number): UnitState | n
   for (const e of ctx.perceived) {
     if (!isInterruptibleCast(e) || !e.cast_skill) continue;
     if (!inRange(ctx.u, e, maxRange)) continue;
-    const enemyAb = abil(e.champ, e.cast_skill);
+    const enemyAb = abil(e, e.cast_skill);
     if (!enemyAb) continue;
     // Reconstruct cast_start from remaining windup (cast_left drifts with DT).
     const castStartT = ctx.state.t - (enemyAb.cast_s - e.cast_left);
@@ -1245,7 +1246,7 @@ function interruptOf(ctx: Ctx, skill: SkillKey, maxRange: number): UnitState | n
     const castLeftTicks = castEndTick - decisionTick;
     if (!(ourLead < castLeftTicks)) continue;
     if (!ccOk(ctx, e, skill, "P1a")) continue;
-    const ab = abil(ctx.u.champ, skill);
+    const ab = abil(ctx.u, skill);
     if (!ab) continue;
     if (ab.shape === "line" && firstOnLine(ctx, e, skill)?.id !== e.id && ab.pierce === "first") continue;
     if (ab.shape === "cone" || ab.shape === "cone_target") {
@@ -1272,7 +1273,7 @@ function zoneBreakHelvar(ctx: Ctx): boolean {
     .map((id) => ctx.state.units.find((u) => u.id === id))
     .filter((e): e is UnitState => !!e && e.alive && e.team === enemy);
   if (occ.length < 1 || occ.length > 2) return false;
-  const ab = abil(ctx.u.champ, "R");
+  const ab = abil(ctx.u, "R");
   if (!ab) return false;
   for (const e of occ) {
     if (!inRange(ctx.u, e, ab.range)) return false;
@@ -1294,7 +1295,7 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
   const row = rows?.find((r) => r.skill === skill);
   if (!row || !row.tiers.includes(tier)) return null;
   if (!can(ctx, skill)) return null;
-  const ab = abil(ctx.u.champ, skill);
+  const ab = abil(ctx.u, skill);
   if (!ab) return null;
   if (ab.shape === "self_dash" && !ab.shield && !ab.heal && isRooted(ctx.u.status)) return null;
 
@@ -2804,7 +2805,7 @@ function markFinisher(ctx: Ctx, tier: CastTier, kind: "huntress" | "kerrig", ran
   if (!foe || !inRange(ctx.u, foe, range)) return null;
   if (holdRBlocks(ctx, foe)) return null;
   const marked = hasMark(foe.marks, kind, ctx.state.t);
-  const ab = abil(ctx.u.champ, "R")!;
+  const ab = abil(ctx.u, "R")!;
 
   if (kind === "kerrig" && distOwnPad(foe, foe.team, ctx.c) <= 1.5 + 1e-9) {
     const est = marked ? estDamage(ctx.u, foe, ab) : 0;
@@ -3032,15 +3033,14 @@ function resolveTarget(
 }
 
 function simpleReady(u: UnitState, skill: SkillKey): boolean {
-  const kit = KITS[u.champ];
-  if (!kit?.[skill]) return false;
+  if (!abil(u, skill)) return false;
   if (skill === "R" && u.level < 5) return false;
   const cd = skill === "Q" ? u.cd_q : skill === "W" ? u.cd_w : u.cd_r;
   return cd <= 1e-9;
 }
 
 function simpleInRange(state: MatchState, u: UnitState, skill: SkillKey, targetId: UnitId | null): boolean {
-  const ab = KITS[u.champ]?.[skill];
+  const ab = abil(u, skill);
   if (!ab) return false;
   if (targetId === null || targetId === u.id) return true;
   const t = state.units.find((x) => x.id === targetId);
