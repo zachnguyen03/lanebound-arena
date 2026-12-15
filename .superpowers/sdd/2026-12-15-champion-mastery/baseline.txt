@@ -1,4 +1,0 @@
-starters 250, top-20% overall >= 81.0, runtime 12 s
-mean champions per player (all)   {"S":"3.30","A":"0.82","B":"1.90","C":"23.98"}
-mean champions per player (top20) {"S":"3.34","A":"0.77","B":"2.16","C":"23.73"}
-mean champions per player (rest)  {"S":"3.28","A":"0.84","B":"1.82","C":"24.05"}
