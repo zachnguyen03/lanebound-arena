@@ -6,6 +6,7 @@ import { CHAMPS, CHAMP_IDS } from './data.js';
 import { newsPatch } from './news.js';
 import { teamPlayers } from './world.js';
 import { patchNerf } from './mastery.js';
+import { trueWinRates } from './draftmeta.js';
 
 const STATS = { hp: 'base HP', atk: 'attack', cd: 'cooldowns' };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -107,7 +108,8 @@ export function newPatch(W, rng = Math.random) {
   for (const [id, m] of Object.entries(mods)) for (const st of Object.keys(m)) { if (!notes.some(x => x.id === id && x.stat === st)) m[st] = r2(m[st] * 0.7); if (Math.abs(m[st]) < 0.01) delete m[st]; }
   for (const id of Object.keys(mods)) if (!Object.keys(mods[id]).length) delete mods[id];
   const id = `${W.year % 100}.${n}`;
-  W.patch = { id, year: W.year, day: W.day, mods, meta: Object.fromEntries(Object.entries(mods).map(([c, m]) => [c, metaValue(m)])), notes };
+  const prior = trueWinRates(W); // the outgoing patch's picture, so staff carry knowledge across the games prune
+  W.patch = { id, year: W.year, day: W.day, prior, mods, meta: Object.fromEntries(Object.entries(mods).map(([c, m]) => [c, metaValue(m)])), notes };
   (W.patches ??= []).push({ id, year: W.year, day: W.day, notes });
   if (W.patches.length > 12) W.patches.shift();
   const reactions = patchDay(W);

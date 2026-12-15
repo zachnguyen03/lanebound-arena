@@ -4,6 +4,7 @@ import { scoutDays } from './club.js';
 import { aiChoice } from './draft.js';
 import { makeStaff, STAFF_ROLES, roleRating, coachAttr, ensureCoach } from './world.js';
 import { newsCoach } from './news.js';
+import { DRAFT_CFG, readMeta } from './draftmeta.js';
 
 export const PLAN_KEYS = ['standard', 'early', 'scale', 'split', 'objective'];
 export const DRAFT_STYLES = ['comfort', 'meta', 'counter', 'wildcard'];
@@ -33,7 +34,7 @@ export const planKeyOf = plan => PLAN_KEYS.find(k => PLAN_PRESETS[k].preset === 
 
 export const headOf = t => t.staff?.head ?? null;
 
-const DRAFT_DELTAS = { comfort: { comfort: 1.5, meta: 0.5 }, meta: { meta: 2.5 }, counter: { counter: 1 }, wildcard: { noise: 4 } };
+const DRAFT_DELTAS = { comfort: { comfort: 0.5 }, meta: { meta: 0.5 }, counter: { counter: 1 }, wildcard: { noise: 2 } };
 /** Draft-noise multiplier a strategy coach of this rating applies. */
 export const strategyNoise = r => 1.5 - styleScale(r);
 /** A club's AI draft weights: the head coach's draft style scaled by drafting attribute; sharper staff drafts with less noise and stronger opponent-form reads. */
@@ -44,14 +45,17 @@ export function draftWeights(t) {
   const bestCoach = Math.max(hDraft, sDraft);
   // Weak coaches barely scout opponent form; good/elite coaches heavily weight hot-form target bans.
   const form = Math.max(0, (styleScale(bestCoach) - 0.35) / 0.65);
-  const w = { comfort: 1, meta: 1, counter: 0, noise: 1, form };
+  const pioneer = head?.traits?.includes('Meta Pioneer') || strat?.traits?.includes('Meta Pioneer');
+  // How accurately the staff read the patch's real win rates (0 = lag and blur, 1 = clear).
+  let read = clamp((styleScale(bestCoach) - 1 / 3) / (2 / 3), 0, 1);
+  if (pioneer && (t.patchFocus ?? 0) > 0) read = Math.min(1, read + DRAFT_CFG.PIONEER_READ);
+  const w = { comfort: 1, meta: 1, counter: 0, noise: 1, form, read };
   const k = styleScale(hDraft);
   for (const [key, v] of Object.entries(DRAFT_DELTAS[head?.style?.draft] ?? {})) w[key] += v * k;
   w.noise *= strategyNoise(strat ? sDraft : hDraft);
   if (head?.traits?.includes('Draft Architect') || strat?.traits?.includes('Draft Architect')) w.noise *= 0.9;
   // P12: right after a patch, sharp staff cut through the meta noise faster (patchFocus weeks); Meta Pioneer cuts even further.
   if ((t.patchFocus ?? 0) > 0) {
-    const pioneer = head?.traits?.includes('Meta Pioneer') || strat?.traits?.includes('Meta Pioneer');
     w.noise *= 1 - (pioneer ? 0.35 : 0.2) * k;
   }
   return w;
@@ -162,8 +166,11 @@ export function strategyHint(d, side, mine, theirs, prefs, ratingOrCoach, seed =
   return aiChoice({ ...d, bans: [[...d.bans[0], best.id], d.bans[1]] }, side, mine, theirs, steady, prefs);
 }
 
-// Draft preferences of a club: the current patch's meta plus the club's coach-driven weights.
-export const draftPrefs = (W, t) => ({ meta: W.patch?.meta ?? {}, w: draftWeights(t) });
+// Draft preferences of a club: the staff's read of the patch's real win rates plus the club's coach-driven weights.
+export function draftPrefs(W, t) {
+  const w = draftWeights(t);
+  return { meta: readMeta(W, t, w.read), w };
+}
 
 // ---------------- Visibility ----------------
 const MENTAL_LABEL = { motivator: 'Motivator', disciplinarian: 'Disciplinarian', players: "Players' coach" };

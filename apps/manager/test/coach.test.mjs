@@ -79,11 +79,12 @@ assert.match(eliteCoachBan.why, /hot form/);
 assert.ok(firsts(NEUTRAL) <= 2, 'neutral noise');
 // draftWeights: styles, rating scaling, missing staff
 const club = (style, rating, strat) => ({ staff: { head: { rating, style: { draft: style } }, strategy: strat ? { rating: strat } : null } });
-assert.deepEqual(draftWeights(club('comfort', 20, 20)), { comfort: 2.5, meta: 1.5, counter: 0, noise: 0.5, form: 1 });
+assert.deepEqual(draftWeights(club('comfort', 20, 20)), { comfort: 1.5, meta: 1, counter: 0, noise: 0.5, form: 1, read: 1 });
+assert.ok(draftWeights(club('comfort', 4, 4)).read < draftWeights(club('comfort', 18, 18)).read);
 assert.ok(draftWeights(club('comfort', 4, 4)).form < draftWeights(club('comfort', 18, 18)).form);
-assert.equal(draftWeights(club('meta', 20, 20)).meta, 3.5);
+assert.equal(draftWeights(club('meta', 20, 20)).meta, 1.5);
 assert.equal(draftWeights(club('counter', 20, 20)).counter, 1);
-assert.equal(draftWeights(club('wildcard', 20, 20)).noise, 5 * 0.5);
+assert.equal(draftWeights(club('wildcard', 20, 20)).noise, 1.5);
 assert.ok(draftWeights(club('meta', 3, 20)).meta < draftWeights(club('meta', 20, 20)).meta);
 assert.ok(draftWeights(club('comfort', 12, 3)).noise > draftWeights(club('comfort', 12, 20)).noise);
 // no head coach: neutral weights, finite noise, draftPrefs works
