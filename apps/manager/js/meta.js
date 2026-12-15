@@ -109,7 +109,7 @@ export function newPatch(W, rng = Math.random) {
   for (const id of Object.keys(mods)) if (!Object.keys(mods[id]).length) delete mods[id];
   const id = `${W.year % 100}.${n}`;
   const prior = trueWinRates(W); // the outgoing patch's picture, so staff carry knowledge across the games prune
-  W.patch = { id, year: W.year, day: W.day, prior, mods, meta: Object.fromEntries(Object.entries(mods).map(([c, m]) => [c, metaValue(m)])), notes };
+  W.patch = { id, year: W.year, day: W.day, prior, priorMeta: W.patch?.meta, mods, meta: Object.fromEntries(Object.entries(mods).map(([c, m]) => [c, metaValue(m)])), notes };
   (W.patches ??= []).push({ id, year: W.year, day: W.day, notes });
   if (W.patches.length > 12) W.patches.shift();
   const reactions = patchDay(W);

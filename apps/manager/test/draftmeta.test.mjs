@@ -39,4 +39,15 @@ assert.ok(CHAMP_IDS.every(id => Number.isFinite(e[id])));
 const Wn = mkWorld(), expect = trueWinRates(Wn);
 newPatch(Wn, () => 0.5);
 assert.deepEqual(Wn.patch.prior, expect);
+// A nerf across newPatch lowers the estimate; the patch term is not counted twice
+{
+  const Wq = { year: 1, day: 0, teams: [], games: [], comps: {}, players: {}, patch: { id: 'p0', mods: { [X]: { hp: -0.2 } }, meta: { [X]: -0.2 } } };
+  const before = trueWinRates(Wq)[X];
+  newPatch(Wq, () => 0.5);
+  assert.equal(Wq.patch.priorMeta[X], -0.2);
+  const m = Wq.patch.meta[X];
+  assert.ok(Math.abs(trueWinRates(Wq)[X] - (before + DRAFT_CFG.PATCH_TO_WR * (m - -0.2))) < 1e-9);
+  Wq.patch.mods[X] = { hp: -0.25 }; Wq.patch.meta[X] = m - 0.05;
+  assert.ok(trueWinRates(Wq)[X] < before + DRAFT_CFG.PATCH_TO_WR * (m + 0.2), 'further nerf lowers the estimate');
+}
 console.log('draftmeta ok');
