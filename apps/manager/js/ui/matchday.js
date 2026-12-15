@@ -75,31 +75,57 @@ function matchTopBar(W, s, teams, phase) {
   </header>`;
 }
 
-// ================= Phase 1: Arena Reveal (Understated Style A) =================
+// ================= Phase 1: Arena Reveal (Broadcast Cinematic) =================
 function renderReveal(app) {
   const W = state.W, s = W.series[md.sid], teams = [team(W, md.blue), team(W, md.red)];
   const a = arenaOf(md.arena);
   const nextLabel = W.classic ? 'Proceed to Draft ▸' : 'Proceed to Cards ▸';
-  app.innerHTML = `<div class="ar-stage" style="--ar-c:${a.accent}">
+  const favoredHtml = a.synergyClasses?.length
+    ? `<div class="ar-fav"><span class="ar-fav-lbl">FAVORS</span>${a.synergyClasses.map(c => `<span class="ar-fav-chip">${esc(c)}</span>`).join('')}</div>`
+    : `<div class="ar-fav"><span class="ar-fav-lbl">META</span><span class="ar-fav-chip">Balanced · All Classes</span></div>`;
+  const poolHtml = Object.values(ARENAS).map(x =>
+    `<span class="ar-pool-item ${x.id === a.id ? 'is-rolled' : ''}" style="--item-c:${x.accent}"><i class="ar-dot"></i>${esc(x.name)}</span>`
+  ).join('');
+  const motesHtml = Array.from({ length: 14 }, (_, i) => {
+    const left = (i * 7.3 + 4) % 94;
+    const delay = ((i * 0.43) % 3.2).toFixed(2);
+    const dur = (3.4 + (i % 4) * 1.1).toFixed(2);
+    const size = 2 + (i % 3) * 1.5;
+    return `<i class="ar-mote" style="left:${left.toFixed(1)}%;width:${size}px;height:${size}px;animation-delay:${delay}s;animation-duration:${dur}s"></i>`;
+  }).join('');
+  app.innerHTML = `<div class="ar-stage ar-theme-${esc(a.id)}" style="--ar-c:${a.accent}">
     <div class="ar-bg" style="background-image:url('${a.bg}');filter:${a.bgFilter}"></div>
     <div class="ar-scrim"></div>
+    <div class="ar-fx" aria-hidden="true">
+      <div class="ar-glow"></div>
+      <div class="ar-beams"></div>
+      <div class="ar-motes">${motesHtml}</div>
+    </div>
+    <div class="ar-sweep" aria-hidden="true"></div>
+    <div class="ar-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <div class="ar-top">
-      <div class="ar-kicker-top"><span class="caps dim">Game ${s.games.length + 1} of ${s.bestOf}</span><span class="dim">·</span><span class="small dim">${esc(W.comps[s.comp]?.name ?? '')}</span></div>
-      <div class="ar-match-pill">${crest(teams[0], 20)}<b class="blue">${esc(teams[0].tag)}</b><span class="dim small">vs</span><b class="red">${esc(teams[1].tag)}</b>${crest(teams[1], 20)}</div>
+      <div class="ar-kicker-top"><span class="ar-live-dot"></span><span class="caps">Game ${s.games.length + 1} of ${s.bestOf}</span><span class="dim">·</span><span class="small">${esc(W.comps[s.comp]?.name ?? '')}</span></div>
+      <div class="ar-match-pill">${crest(teams[0], 22)}<b class="blue">${esc(teams[0].tag)}</b><span class="dim small">vs</span><b class="red">${esc(teams[1].tag)}</b>${crest(teams[1], 22)}</div>
     </div>
     <div class="ar-hero">
-      <span class="ar-eyebrow">MAP ${s.games.length + 1} // ARENA REVEAL</span>
-      <h1 class="ar-title disp">${esc(a.name.toUpperCase())}</h1>
+      <span class="ar-eyebrow"><i class="ar-eyebrow-bar"></i>MAP ${s.games.length + 1} // ARENA LOCKED</span>
+      <h1 class="ar-title disp" data-text="${esc(a.name.toUpperCase())}">${esc(a.name.toUpperCase())}</h1>
       <div class="ar-rule-card">
-        <div class="ar-rule-head">${esc(a.shortRule)}</div>
+        <div class="ar-rule-top">
+          <span class="ar-rule-badge">${esc(a.shortRule)}</span>
+          ${favoredHtml}
+        </div>
         <p class="ar-rule-body">${esc(a.rule)}</p>
         <span class="ar-rule-hint">${esc(a.hint)}</span>
       </div>
     </div>
     <footer class="ar-foot">
-      <div class="ar-steps">${W.classic ? '<b>1. ARENA</b> <span class="dim">› 2. DRAFT</span>' : '<b>1. ARENA</b> <span class="dim">› 2. CARDS › 3. DRAFT</span>'}</div>
+      <div class="ar-foot-l">
+        <div class="ar-steps">${W.classic ? '<b>1. ARENA</b> <span class="dim">› 2. DRAFT</span>' : '<b>1. ARENA</b> <span class="dim">› 2. CARDS › 3. DRAFT</span>'}</div>
+        <div class="ar-pool" aria-label="Arena pool">${poolHtml}</div>
+      </div>
       <div class="ar-prog"><i></i></div>
-      <button class="btn btn-blue btn-lg" id="arNext">${nextLabel}</button>
+      <button class="btn btn-lg ar-cta" id="arNext">${nextLabel}</button>
     </footer>
   </div>`;
   const proceed = () => {
