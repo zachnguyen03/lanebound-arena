@@ -374,17 +374,22 @@ export function grantEmpowerAutos(
     base: bonus.base,
     atk: bonus.atk ?? 0,
     pow: bonus.pow ?? 0,
+    target_max_hp: bonus.target_max_hp,
   };
 }
 
-export function consumeEmpowerBonus(u: UnitState, now: number): number {
+export function consumeEmpowerBonus(u: UnitState, now: number, targetMaxHp = 0): number {
   const e = u.empower_autos;
   if (!e || e.remaining <= 0 || now >= e.until - 1e-12) {
     u.empower_autos = undefined;
     return 0;
   }
   e.remaining -= 1;
-  const bonus = e.base + e.atk * u.stats.atk + e.pow * u.stats.pow;
+  const bonus =
+    e.base +
+    e.atk * u.stats.atk +
+    e.pow * u.stats.pow +
+    (e.target_max_hp ? targetMaxHp * e.target_max_hp : 0);
   if (e.remaining <= 0) u.empower_autos = undefined;
   return bonus;
 }
@@ -929,6 +934,20 @@ export function tickGroundFieldPulses(
           });
         }
       }
+      if (ability.ground_on_pulse) {
+        for (const v of hits) {
+          state.pending_status.push({
+            seq: state.event_seq,
+            source_id: source.id,
+            target_id: v.id,
+            kind: "grounded",
+            category: "bind",
+            raw_duration: ability.ground_on_pulse.duration_s,
+            school: ability.ground_on_pulse.school,
+            skill_id: ability.name,
+          });
+        }
+      }
       f.pulses_left -= 1;
       f.next_pulse_t += f.pulse_interval_s ?? 0.5;
       if (f.pulses_left <= 0) break;
@@ -1047,6 +1066,16 @@ export function registerSmoke(
 export function smokeBlocks(state: MatchState, attacker: UnitState, target: UnitState): boolean {
   const fields = state.ground_fields;
   if (!fields || fields.length === 0 || attacker.team === target.team) return false;
+  // Lantern-Lit true sight: a live fenwick_lit mark from an ally whose passive has lit_reveals_smoke pierces smoke.
+  for (const m of target.marks) {
+    if (m.kind !== "fenwick_lit" || m.expires_t <= state.t) continue;
+    const owner = state.units.find((u) => u.id === m.source_id);
+    if (!owner || owner.team !== attacker.team) continue;
+    const p = kitPassive(owner.champ);
+    if (p?.lit_reveals_smoke && !(p.off_under_break && underBreak(owner.status, state.t))) {
+      return false;
+    }
+  }
   for (const f of fields) {
     if (f.kind !== "smoke" || f.team !== target.team || state.t >= f.end_t - 1e-12) continue;
     if (dist(target.x, target.y, f.x, f.y) > f.radius + 1e-9) continue;

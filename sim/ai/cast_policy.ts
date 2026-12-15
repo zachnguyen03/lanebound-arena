@@ -9,7 +9,7 @@
 import { abilityFor, isLeapSkill } from "../ability_mods.js";
 import { CHAMPIONS } from "../../data/champions/defs.js";
 import { KITS, type AbilityDef } from "../../data/champions/kits.js";
-import { canCastSkill } from "../cast.js";
+import { canCastSkill, isDashAbilityForUnit } from "../cast.js";
 import { rMinLevel } from "../teamfight.js";
 import { castReach, garrowBallastActive, isPhased, smokeBlocks } from "../wave2.js";
 import type { Constants } from "../constants.js";
@@ -27,6 +27,7 @@ import { dist as distPts, normalize } from "../math.js";
 import { mit, skillScale } from "../stats.js";
 import {
   isBanished,
+  isGrounded,
   isLeashed,
   isLocked,
   isRooted,
@@ -1088,7 +1089,7 @@ function healAmt(u: UnitState, ab: AbilityDef): number {
 }
 
 function escapeAim(ctx: Ctx, tiles: number): { x: number; y: number } | null {
-  if (isRooted(ctx.u.status)) return null;
+  if (isRooted(ctx.u.status) || isGrounded(ctx.u.status)) return null;
   let threat: UnitState | null = null;
   let best = Infinity;
   for (const e of ctx.perceived) {
@@ -1335,6 +1336,7 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
   const ab = abil(ctx.u, skill);
   if (!ab) return null;
   if (ab.shape === "self_dash" && !ab.shield && !ab.heal && isRooted(ctx.u.status)) return null;
+  if (isGrounded(ctx.u.status) && isDashAbilityForUnit(ctx.state, ctx.u, ab, ctx.c)) return null;
 
   const T = ctx.T;
   const pair = peelPair(ctx);

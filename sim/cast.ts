@@ -39,12 +39,14 @@ import {
   applyCc,
   basicDispel,
   isBanished,
+  isGrounded,
   isRooted,
   isSilenced,
   isSkillshotDisabled,
   isTaunted,
   isTimeStopped,
   strongDispel,
+  strongestHealRed,
   type CcCategory,
   type CcKind,
 } from "./status.js";
@@ -161,12 +163,25 @@ export function rollSkillshotHit(
   return rng.next("skillshot", unitKey) < p;
 }
 
+/** True when casting `ab` would dash/leap the caster (false for throw_ally when actually throwing an ally). */
+export function isDashAbilityForUnit(
+  state: MatchState,
+  unit: UnitState,
+  ab: AbilityDef,
+  c: Constants,
+): boolean {
+  const isDash = ab.shape === "self_dash" || ab.shape === "streak" || ab.dash_to_point === true;
+  if (!isDash) return false;
+  if (ab.throw_ally && pickThrowAlly(state, unit, ab, c)) return false;
+  return true;
+}
+
 /** Legality gate for casts (spec L506–507). */
 export function canCastSkill(
   unit: UnitState,
   skill: "Q" | "W" | "R",
   state: MatchState,
-  _c: Constants,
+  c: Constants,
 ): boolean {
   if (!unit.alive) return false;
   if (unit.is_decoy) return false;
@@ -176,6 +191,7 @@ export function canCastSkill(
   if (isTaunted(unit.status)) return false;
   if (isPhased(unit, state.t)) return false;
   const ab = abilityFor(unit, skill);
+  if (isGrounded(unit.status) && isDashAbilityForUnit(state, unit, ab, c)) return false;
   if (skill === "R" && unit.level < rMinLevel(state)) return false;
   if (skill === "R" && state.t < (unit.r_locked_until ?? 0) - 1e-9) return false;
   const cd = skill === "Q" ? unit.cd_q : skill === "W" ? unit.cd_w : unit.cd_r;
@@ -314,6 +330,19 @@ function queueStatus(
       raw_duration: ab.slow.duration_s,
       school: ab.slow.school,
       slow: ab.slow.pct,
+      skill_id: ab.name,
+    });
+  }
+  if (ab.anti_heal) {
+    state.pending_status.push({
+      seq: state.event_seq,
+      source_id: source.id,
+      target_id: target.id,
+      kind: "grievous",
+      category: "handicap",
+      raw_duration: ab.anti_heal.duration_s,
+      school: ab.anti_heal.school,
+      heal_red: ab.anti_heal.pct,
       skill_id: ab.name,
     });
   }
@@ -1065,7 +1094,7 @@ function resolveOnTargets(
             skill_id,
           });
         }
-      } else if (ab.cc || ab.slow) {
+      } else if (ab.cc || ab.slow || ab.anti_heal) {
         // Fenwick Q: stronger slow on Lit targets.
         let slowPct = ab.slow?.pct;
         if (ab.lit_slow && hasMark(v.marks, "fenwick_lit", state.t)) {
@@ -1073,7 +1102,7 @@ function resolveOnTargets(
         }
         // Skip slow if path_width already applied it.
         if (ab.path_width !== undefined) {
-          if (ab.cc) {
+          if (ab.cc || ab.anti_heal) {
             queueStatus(state, source, v, { ...ab, slow: undefined }, {
               petrify: ab.cc?.some((x) => x.petrify),
               hex_from: ab.hex_from_caster ? source.id : undefined,
@@ -2118,6 +2147,7 @@ export function applyPendingHealsShields(
       last_dealt_t: tgt.last_dealt_t,
       combat_window_s: c.COMBAT_HEAL_WINDOW_S,
       combat_heal_scale: scale,
+      heal_red: strongestHealRed(tgt.status),
     });
     tgt.hp = Math.min(tgt.max_hp, tgt.hp + r.applied);
     recordAssistCredit(tgt, src.id, state.t, "heal");
@@ -2181,12 +2211,15 @@ export function applyPendingStatuses(
       leash_anchor_x: p.leash_anchor_x,
       leash_anchor_y: p.leash_anchor_y,
       leash_mirror_pct: p.leash_mirror_pct,
+      heal_red: p.heal_red,
+      shred_pct: p.shred_pct,
+      shred_school: p.shred_school,
       reject_disables: isPhased(tgt, state.t),
     });
     if (r.rejected || r.applied_duration <= 0) continue;
 
     if (p.kind === "break") {
-      tgt.status.break_until = state.t + r.applied_duration;
+      tgt.status.break_until = Math.max(tgt.status.break_until, state.t + r.applied_duration);
       tgt.break_until = tgt.status.break_until;
     }
 

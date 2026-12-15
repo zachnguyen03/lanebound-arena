@@ -21,7 +21,10 @@ export type CcKind =
   | "mute"
   | "blind"
   | "taunt"
-  | "petrify";
+  | "petrify"
+  | "grievous"
+  | "shred"
+  | "grounded";
 
 export interface StatusInstance {
   kind: CcKind;
@@ -44,6 +47,12 @@ export interface StatusInstance {
   leash_anchor_y?: number;
   /** Wave 2: post-mitigation mirror fraction (Corvan R). */
   leash_mirror_pct?: number;
+  /** Counter-play: anti-heal reduction fraction (0..0.9) for kind === "grievous". */
+  heal_red?: number;
+  /** Counter-play: resist shred fraction for kind === "shred". */
+  shred_pct?: number;
+  /** Counter-play: resist school shredded for kind === "shred". */
+  shred_school?: "physical" | "magic" | "both";
 }
 
 export interface DrWindow {
@@ -102,6 +111,7 @@ export function kindCategory(kind: CcKind): CcCategory {
       return "lock";
     case "root":
     case "leash":
+    case "grounded":
       return "bind";
     default:
       return "handicap";
@@ -165,6 +175,9 @@ export function applyCc(
     leash_anchor_x?: number;
     leash_anchor_y?: number;
     leash_mirror_pct?: number;
+    heal_red?: number;
+    shred_pct?: number;
+    shred_school?: "physical" | "magic" | "both";
     /** Wave 2: Quill phased — ignore new disables. */
     reject_disables?: boolean;
   },
@@ -203,6 +216,12 @@ export function applyCc(
     if (opts.leash_anchor_x !== undefined) existing.leash_anchor_x = opts.leash_anchor_x;
     if (opts.leash_anchor_y !== undefined) existing.leash_anchor_y = opts.leash_anchor_y;
     if (opts.leash_mirror_pct !== undefined) existing.leash_mirror_pct = opts.leash_mirror_pct;
+    if (opts.heal_red !== undefined) existing.heal_red = Math.max(existing.heal_red ?? 0, opts.heal_red);
+    if (opts.shred_pct !== undefined) existing.shred_pct = Math.max(existing.shred_pct ?? 0, opts.shred_pct);
+    if (opts.shred_school !== undefined) {
+      existing.shred_school =
+        existing.shred_school && existing.shred_school !== opts.shred_school ? "both" : opts.shred_school;
+    }
   } else {
     st.effects.push({
       kind: opts.kind,
@@ -220,6 +239,9 @@ export function applyCc(
       leash_anchor_x: opts.leash_anchor_x,
       leash_anchor_y: opts.leash_anchor_y,
       leash_mirror_pct: opts.leash_mirror_pct,
+      heal_red: opts.heal_red,
+      shred_pct: opts.shred_pct,
+      shred_school: opts.shred_school,
     });
   }
 
@@ -328,6 +350,10 @@ export function isLeashed(st: StatusState): boolean {
   return hasKind(st, "leash");
 }
 
+export function isGrounded(st: StatusState): boolean {
+  return hasKind(st, "grounded");
+}
+
 export function isTaunted(st: StatusState): boolean {
   return hasKind(st, "taunt");
 }
@@ -351,6 +377,28 @@ export function strongestSlow(st: StatusState): number {
   for (const e of st.effects) {
     if (e.kind === "slow" || e.kind === "hex") {
       if ((e.slow ?? 0) > m) m = e.slow ?? 0;
+    }
+  }
+  return m;
+}
+
+export function strongestHealRed(st: StatusState): number {
+  let m = 0;
+  for (const e of st.effects) {
+    if (e.kind === "grievous" && e.remaining > 0) {
+      if ((e.heal_red ?? 0) > m) m = e.heal_red ?? 0;
+    }
+  }
+  return clamp(m, 0, 0.9);
+}
+
+export function strongestShred(st: StatusState, physical: boolean): number {
+  let m = 0;
+  for (const e of st.effects) {
+    if (e.kind !== "shred" || e.remaining <= 0) continue;
+    const sch = e.shred_school ?? "both";
+    if (sch === "both" || (physical ? sch === "physical" : sch === "magic")) {
+      if ((e.shred_pct ?? 0) > m) m = e.shred_pct ?? 0;
     }
   }
   return m;

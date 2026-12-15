@@ -25,6 +25,8 @@ export interface AbilityDamage {
   base: number;
   atk?: number;
   pow?: number;
+  /** Fraction of target's max HP added to raw damage (on-hit / empowered auto). */
+  target_max_hp?: number;
 }
 
 export interface AbilityHeal {
@@ -228,6 +230,12 @@ export interface AbilityDef {
   field_duration_s?: number;
   /** Wave 2: salt-field tether distance (Tavi P drawback). */
   salt_tether?: number;
+  /** Counter-play: apply anti-heal ("grievous") on hit. */
+  anti_heal?: { pct: number; duration_s: number; school: School };
+  /** Counter-play: strip a fraction of target's active shield before damage absorption, with optional bonus damage. */
+  shield_break?: { frac: number; bonus_dmg?: number };
+  /** Counter-play: apply "grounded" on fixed ground-field pulses. */
+  ground_on_pulse?: { duration_s: number; school: School };
 }
 
 export interface PassiveDef {
@@ -311,6 +319,16 @@ export interface PassiveDef {
   trophy_max?: number;
   /** Maelis Prism Charge: seconds each auto attack takes off Q's remaining cooldown. */
   prism_q_cd_s?: number;
+  /** Counter-play: apply "break" on enemy skill hits (optionally limited to specific skill slots). */
+  skill_break?: { duration_s: number; school: School; skills?: Array<"Q" | "W" | "R"> };
+  /** Counter-play: apply anti-heal ("grievous") on enemy skill hits. */
+  skill_anti_heal?: { pct: number; duration_s: number; school: School };
+  /** Counter-play: strip a fraction of target's shield on enemy skill hits before absorption. */
+  skill_shield_break?: { frac: number; bonus_dmg?: number };
+  /** Counter-play: apply resist shred ("shred") on enemy skill hits. */
+  skill_shred?: { pct: number; duration_s: number; school: "physical" | "magic" | "both"; cc_school: School };
+  /** Counter-play: live fenwick_lit mark from this champion reveals targets inside enemy smoke. */
+  lit_reveals_smoke?: boolean;
 }
 
 export interface ChampKit {

@@ -551,6 +551,7 @@ export interface UnitState {
     base: number;
     atk: number;
     pow: number;
+    target_max_hp?: number;
   };
   /** Wave 2: Teodric Rust stacks. */
   rust_stacks?: number;
@@ -633,6 +634,10 @@ export interface PendingStatus {
   leash_anchor_x?: number;
   leash_anchor_y?: number;
   leash_mirror_pct?: number;
+  /** Counter-play status payloads. */
+  heal_red?: number;
+  shred_pct?: number;
+  shred_school?: "physical" | "magic" | "both";
 }
 
 export interface PendingHeal {

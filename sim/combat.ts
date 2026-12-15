@@ -16,6 +16,8 @@ import {
   isLocked,
   isTaunted,
   isTimeStopped,
+  strongestHealRed,
+  strongestShred,
   tauntSourceId,
   underBreak,
   type StatusState,
@@ -44,7 +46,7 @@ import {
 import { unitsInCircle } from "./geometry.js";
 import { abilityBaseRaw } from "./formula.js";
 import { CHAMPIONS } from "../data/champions/defs.js";
-import { KITS } from "../data/champions/kits.js";
+import { KITS, type AbilityDef } from "../data/champions/kits.js";
 
 /** Default MatchConfig.attr_scaling coefficients (tuned with apps/manager/test/attr-fit.mjs). */
 export const ATTR_SCALING: AttrScaling = {
@@ -208,7 +210,7 @@ export function tickAutos(
       const markAuto = abilityFor(atk, "Q").mark_auto_bonus;
       if (markAuto && hasMark(target.marks, "huntress", state.t)) raw *= 1 + markAuto;
       // Empower autos (Tarq / Quill / Yarrow).
-      raw += consumeEmpowerBonus(atk, state.t);
+      raw += consumeEmpowerBonus(atk, state.t, target.max_hp);
       noteRhythmAuto(atk, target.id, state.t);
       applyRustStack(target, atk, state.t);
 
@@ -452,6 +454,20 @@ function pickAutoTarget(state: MatchState, atk: UnitState, c: Constants): UnitSt
   return best;
 }
 
+function matchSourceSkillSlot(
+  source: UnitState,
+  skillId: string,
+): { slot: "Q" | "W" | "R"; ab: AbilityDef } | null {
+  const baseName = skillId.includes(":") ? skillId.slice(0, skillId.indexOf(":")) : skillId;
+  for (const slot of ["Q", "W", "R"] as const) {
+    const ab = abilityFor(source, slot);
+    if (ab.name === skillId || ab.name === baseName || skillId === slot) {
+      return { slot, ab };
+    }
+  }
+  return null;
+}
+
 export function resolvePendingDamage(
   state: MatchState,
   c: Constants,
@@ -494,8 +510,8 @@ export function resolvePendingDamage(
     }
 
     let resist = effectiveResist(target, p.physical, state.t);
-    // 28-Card Revamp: Armor/MR Shred (unit debuff + active enemy Shred Zones)
-    let shredFrac = target.card?.resist_shred ?? 0;
+    // 28-Card Revamp: Armor/MR Shred (unit debuff + active enemy Shred Zones + status shred)
+    let shredFrac = Math.max(target.card?.resist_shred ?? 0, strongestShred(target.status, p.physical));
     if (state.shred_zones?.length) {
       for (const z of state.shred_zones) {
         if (z.team !== target.team && state.t < z.until - 1e-9 && Math.hypot(target.x - z.x, target.y - z.y) <= z.r) {
@@ -571,6 +587,34 @@ export function resolvePendingDamage(
       }
       if (hpPct > 0) mitigated += target.max_hp * hpPct * mit(resist);
     }
+    // Counter-play: anti-shield (skill_shield_break passive or AbilityDef.shield_break) before absorption.
+    const isEnemySkillHit =
+      !isAuto && !p.mirror && !scriptedPierce && target.team !== source.team && !isDecoyUnit(target);
+    const matchedSkill = isEnemySkillHit ? matchSourceSkillSlot(source, p.skill_id) : null;
+    const srcPassive = isEnemySkillHit ? kitPassive(source.champ) : undefined;
+    const srcPassiveActive =
+      srcPassive !== undefined && !(srcPassive.off_under_break && underBreak(source.status, state.t));
+    if (isEnemySkillHit && target.status.shield_pool > 0) {
+      const pBreak = srcPassiveActive ? srcPassive?.skill_shield_break : undefined;
+      const aBreak = matchedSkill?.ab.shield_break;
+      const frac = Math.max(pBreak?.frac ?? 0, aBreak?.frac ?? 0);
+      const bonusDmg = Math.max(pBreak?.bonus_dmg ?? 0, aBreak?.bonus_dmg ?? 0);
+      if (frac > 0) {
+        const stripped = target.status.shield_pool * Math.min(1, frac);
+        target.status.shield_pool -= stripped;
+        if (target.status.shield_pool <= 1e-9) {
+          target.status.shield_pool = 0;
+          target.status.shield_remaining = 0;
+        }
+        if (bonusDmg > 0) mitigated *= 1 + bonusDmg;
+        emit("shield_break", {
+          source_id: source.id,
+          target_id: target.id,
+          stripped,
+          skill_id: p.skill_id,
+        });
+      }
+    }
     const abs = absorbDamage(target.status, mitigated, state.t, {
       pierceSpawnShield: scriptedPierce,
     });
@@ -632,6 +676,7 @@ export function resolvePendingDamage(
             last_dealt_t: source.last_dealt_t,
             combat_window_s: c.COMBAT_HEAL_WINDOW_S,
             combat_heal_scale: scale,
+            heal_red: strongestHealRed(source.status),
           });
           source.hp = Math.min(source.max_hp, source.hp + r.applied);
           emit("heal", {
@@ -656,6 +701,52 @@ export function resolvePendingDamage(
       shield_absorbed: abs.shieldAbsorbed,
       hp_after: Math.floor(exactHp),
     });
+    // Counter-play: passive on-skill-hit status procs (break, anti-heal, resist shred).
+    if (isEnemySkillHit && srcPassiveActive && srcPassive) {
+      if (
+        srcPassive.skill_break &&
+        (!srcPassive.skill_break.skills ||
+          (matchedSkill !== null && srcPassive.skill_break.skills.includes(matchedSkill.slot)))
+      ) {
+        state.pending_status.push({
+          seq: state.event_seq,
+          source_id: source.id,
+          target_id: target.id,
+          kind: "break",
+          category: "handicap",
+          raw_duration: srcPassive.skill_break.duration_s,
+          school: srcPassive.skill_break.school,
+          skill_id: p.skill_id,
+        });
+      }
+      if (srcPassive.skill_anti_heal) {
+        state.pending_status.push({
+          seq: state.event_seq,
+          source_id: source.id,
+          target_id: target.id,
+          kind: "grievous",
+          category: "handicap",
+          raw_duration: srcPassive.skill_anti_heal.duration_s,
+          school: srcPassive.skill_anti_heal.school,
+          heal_red: srcPassive.skill_anti_heal.pct,
+          skill_id: p.skill_id,
+        });
+      }
+      if (srcPassive.skill_shred) {
+        state.pending_status.push({
+          seq: state.event_seq,
+          source_id: source.id,
+          target_id: target.id,
+          kind: "shred",
+          category: "handicap",
+          raw_duration: srcPassive.skill_shred.duration_s,
+          school: srcPassive.skill_shred.cc_school,
+          shred_pct: srcPassive.skill_shred.pct,
+          shred_school: srcPassive.skill_shred.school,
+          skill_id: p.skill_id,
+        });
+      }
+    }
     if (source.card || target.card) {
       cardOnHit(state, source, target, abs.hpLoss + abs.shieldAbsorbed, !!p.mirror, c, emit);
     }
