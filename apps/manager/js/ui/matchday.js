@@ -669,8 +669,8 @@ const diagnosticsCard = (sum, teams, userSide = null) => {
     ],
     [
       'Carry Safety',
-      `${b.peel_saves} peel saves · ${b.carry_pressure_s.toFixed(1)}s ADC pressure`,
-      `${r.peel_saves} peel saves · ${r.carry_pressure_s.toFixed(1)}s ADC pressure`,
+      `${b.peel_saves} peel saves · ${b.carry_pressure_s.toFixed(1)}s Carry pressure`,
+      `${r.peel_saves} peel saves · ${r.carry_pressure_s.toFixed(1)}s Carry pressure`,
     ],
     [
       'Focus Convergence',

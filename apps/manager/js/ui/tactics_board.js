@@ -1,8 +1,8 @@
 // Live Interactive SVG Tactical Arena Whiteboard for the Tactics War-Room.
-import { esc } from './dom.js';
+import { esc, ROLE_SHORT } from './dom.js';
 
 const SLOTS = ['top', 'jungle', 'mid', 'adc', 'support'];
-const SLOT_TAG = { top: 'TOP', jungle: 'JGL', mid: 'MID', adc: 'ADC', support: 'SUP' };
+const SLOT_TAG = { top: ROLE_SHORT.Top, jungle: ROLE_SHORT.Jungle, mid: ROLE_SHORT.Mid, adc: ROLE_SHORT.Carry, support: ROLE_SHORT.Support };
 const AUTO_POS = {
   top: 'frontline',
   jungle: 'frontline',

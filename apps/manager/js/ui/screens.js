@@ -412,7 +412,7 @@ export function training(el) {
 
 // ================= Tactics (09) — Broadcast War-Room =================
 const SLOTS_EN = ['top', 'jungle', 'mid', 'adc', 'support'];
-const SLOT_BADGE = { top: 'TOP', jungle: 'JGL', mid: 'MID', adc: 'ADC', support: 'SUP' };
+const SLOT_BADGE = { top: ROLE_SHORT.Top, jungle: ROLE_SHORT.Jungle, mid: ROLE_SHORT.Mid, adc: ROLE_SHORT.Carry, support: ROLE_SHORT.Support };
 const BP_POSTURE_TO_PLAN = { engage: 'aggressive', front_to_back: 'balanced', kite_back: 'defensive' };
 let selectedTactSlot = null;
 
