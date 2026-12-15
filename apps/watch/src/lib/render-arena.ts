@@ -1,4 +1,4 @@
-import type { WatchAssets } from "./assets";
+import type { SpriteSource, WatchAssets } from "./assets";
 import {
   frameIndexAt,
   variantKey,
@@ -39,15 +39,20 @@ const CHAMP_ACCENT: Record<string, string> = {
   mott: "#D4B878",
 };
 
-const silhouetteCache = new WeakMap<HTMLImageElement, Map<string, HTMLCanvasElement>>();
-function getTintedSilhouette(img: HTMLImageElement, color: string): HTMLCanvasElement | null {
+function spriteDims(img: SpriteSource): { w: number; h: number } {
+  const w = ("naturalWidth" in img ? img.naturalWidth : 0) || img.width;
+  const h = ("naturalHeight" in img ? img.naturalHeight : 0) || img.height;
+  return { w, h };
+}
+
+const silhouetteCache = new WeakMap<SpriteSource, Map<string, HTMLCanvasElement>>();
+function getTintedSilhouette(img: SpriteSource, color: string): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
   let byCol = silhouetteCache.get(img);
   if (!byCol) silhouetteCache.set(img, (byCol = new Map()));
   let c = byCol.get(color);
   if (c) return c;
-  const w = img.naturalWidth || img.width;
-  const h = img.naturalHeight || img.height;
+  const { w, h } = spriteDims(img);
   if (!w || !h) return null;
   c = document.createElement("canvas");
   c.width = w;
@@ -62,14 +67,13 @@ function getTintedSilhouette(img: HTMLImageElement, color: string): HTMLCanvasEl
   return c;
 }
 
-const groundedCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+const groundedCache = new WeakMap<SpriteSource, HTMLCanvasElement>();
 /** Top-to-bottom value gradient: brighter head/shoulders/weapon, darker grounded boots. */
-function getGroundedMini(img: HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
+function getGroundedMini(img: SpriteSource): SpriteSource {
   if (typeof document === "undefined") return img;
   let c = groundedCache.get(img);
   if (c) return c;
-  const w = img.naturalWidth || img.width;
-  const h = img.naturalHeight || img.height;
+  const { w, h } = spriteDims(img);
   if (!w || !h) return img;
   c = document.createElement("canvas");
   c.width = w;
@@ -1156,7 +1160,7 @@ function pickBodyAnim(
 
 function drawBodyFrame(
   ctx: CanvasRenderingContext2D,
-  sheet: HTMLImageElement,
+  sheet: SpriteSource,
   frame: BodyFrame,
   footX: number,
   footY: number,
@@ -1186,6 +1190,7 @@ function drawUnit(
 ): void {
   const px = unit.x * TILE_W;
   const py = unit.y * TILE_H;
+  const isDecoy = unit.champ === "decoy";
   const teamColor = unit.team === "blue" ? "#4DA3FF" : "#F5477A";
 
   ctx.fillStyle = "rgba(0,0,0,0.45)";
@@ -1199,9 +1204,21 @@ function drawUnit(
   ctx.ellipse(px, py, 16, 7, 0, 0, Math.PI * 2);
   ctx.stroke();
 
-  const atlas = assets.bodyAtlases[unit.champ];
-  const sheet = assets.bodySheets[unit.champ];
-  const sourceScale = assets.sheetScale[unit.champ] ?? 1;
+  if (isDecoy && unit.alive) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(248, 206, 92, 0.85)";
+    ctx.lineWidth = 1.5;
+    if (typeof ctx.setLineDash === "function") ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.ellipse(px, py, 19, 8.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const atlas = assets.bodyAtlases[unit.champ] ?? (isDecoy ? assets.bodyAtlases.hobb : undefined);
+  const sheet = assets.bodySheets[unit.champ] ?? (isDecoy ? assets.bodySheets.hobb : undefined);
+  const sourceScale =
+    assets.sheetScale[unit.champ] ?? (isDecoy ? assets.sheetScale.hobb : undefined) ?? 1;
   if (atlas && sheet) {
     const variant = variantKey(unit.team, unit.facing);
     const attackClip = findClip(atlas.animations, "attack", variant);
@@ -1255,7 +1272,14 @@ function drawUnit(
     if (clip && clip.frames.length > 0) {
       const fi = frameIndexAt(clip, animStartedAt, state.t);
       const frame = clip.frames[fi] ?? clip.frames[clip.frames.length - 1]!;
-      drawBodyFrame(ctx, sheet, frame, px, py, sourceScale);
+      if (isDecoy) {
+        ctx.save();
+        ctx.globalAlpha *= 0.88;
+        drawBodyFrame(ctx, sheet, frame, px, py, sourceScale);
+        ctx.restore();
+      } else {
+        drawBodyFrame(ctx, sheet, frame, px, py, sourceScale);
+      }
     }
     const falcon = assets.artImages[`${unit.champ}/sheets/falcon.png`];
     if (falcon && unit.alive) {
@@ -1295,7 +1319,7 @@ function drawUnit(
     const barH = 5;
     const bx = Math.round(px - barW / 2);
     const by = Math.round(py - ANCHOR_Y - 8);
-    ctx.fillStyle = "#0B0E14";
+    ctx.fillStyle = isDecoy ? "#D8A860" : "#0B0E14";
     ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
     const frac = Math.max(0, Math.min(1, unit.hp / unit.maxHp));
     ctx.fillStyle = teamColor;
@@ -1327,10 +1351,11 @@ function drawUnitHd(
 ): void {
   const px = unit.x * TILE_W;
   const py = unit.y * TILE_H;
+  const isDecoy = unit.champ === "decoy";
   const teamColor = unit.team === "blue" ? "#4DA3FF" : "#F5477A";
   const teamLight = unit.team === "blue" ? "#A6D6FF" : "#FF9EB8";
   const teamRgb = unit.team === "blue" ? "77,163,255" : "245,71,122";
-  const accent = vfxProfile(unit.champ).primary ?? CHAMP_ACCENT[unit.champ] ?? teamColor;
+  const accent = vfxProfile(isDecoy ? "hobb" : unit.champ).primary ?? CHAMP_ACCENT[unit.champ] ?? teamColor;
   const dir = unit.facing === "left" ? -1 : 1;
   const phase = unit.id.charCodeAt(unit.id.length - 1) * 1.7;
 
@@ -1408,6 +1433,18 @@ function drawUnitHd(
   );
   ctx.stroke();
 
+  // Decoy golden-straw dashed outer cue ring (preserves team ring inside)
+  if (isDecoy && unit.alive) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(248, 206, 92, 0.85)";
+    ctx.lineWidth = 1.6;
+    if (typeof ctx.setLineDash === "function") ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.ellipse(px, py + 1, 22, 10, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // Click-to-Spotlight beacon ring when player is focused from the TeamRail
   if (unit.alive && opts?.focusedId === unit.id) {
     const spin = state.t * 2.2;
@@ -1470,8 +1507,10 @@ function drawUnitHd(
   }
 
   // 3. Unit body: 4-pose articulated strip if available, else 2.5D miniature cutout, else painted standee
-  const poseStrip = assets.mini25dPoses?.[unit.champ] ?? null;
-  const mini = poseStrip ?? assets.mini25d?.[unit.champ];
+  const poseStrip =
+    assets.mini25dPoses?.[unit.champ] ?? (isDecoy ? assets.mini25dPoses?.hobb : null) ?? null;
+  const mini =
+    poseStrip ?? assets.mini25d?.[unit.champ] ?? (isDecoy ? assets.mini25d?.hobb : undefined);
   // Pose index for 4-frame strip: 0=idle, 1=windup, 2=strike/release, 3=cast
   let poseIdx = 0;
   if (poseStrip && unit.alive) {
@@ -1589,7 +1628,7 @@ function drawUnitHd(
     if (darkBack) {
       drawMiniAt(darkBack, px + offX, py + offY + 1.5, 0.55, effRot, scaleX * 1.03, scaleY * 1.02);
     }
-    const rimSil = getTintedSilhouette(mini, teamLight);
+    const rimSil = getTintedSilhouette(mini, isDecoy ? "#F6D06B" : teamLight);
     if (rimSil) {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
@@ -1600,7 +1639,7 @@ function drawUnitHd(
     }
     // Value-graded 2.5D miniature (brighter upper focal zone, darker grounded boots)
     const graded = getGroundedMini(mini);
-    drawMiniAt(graded, px + offX, py + offY, 1, effRot, scaleX, scaleY);
+    drawMiniAt(graded, px + offX, py + offY, isDecoy ? 0.86 : 1, effRot, scaleX, scaleY);
     if (hitFlash > 0.02) {
       const white = getTintedSilhouette(mini, "#FFFFFF");
       if (white) {
@@ -1944,7 +1983,7 @@ function drawUnitHd(
       ctx.stroke();
       ctx.restore();
     }
-    // Crisp player nameplate right above the HP bar
+    // Crisp player nameplate right above the HP bar (or compact DECOY tag for Hobb's Straw Double)
     if (showName) {
       const rawName = opts!.playerNames![unit.id]!;
       const prefix = unit.convergenceCrown ? "⚡ " : unit.ascendedMvp ? "⭐ " : unit.monarch ? "👑 " : "";
@@ -1958,6 +1997,17 @@ function drawUnitHd(
       ctx.strokeText(label, px, by - 2.5);
       ctx.fillStyle = unit.monarch || opts?.focusedId === unit.id ? "#FFE89E" : "#EEF2F8";
       ctx.fillText(label, px, by - 2.5);
+      ctx.restore();
+    } else if (isDecoy) {
+      ctx.save();
+      ctx.font = '800 8px "Oxanium", "Segoe UI", sans-serif';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = "rgba(7, 10, 16, 0.92)";
+      ctx.strokeText("DECOY", px, by - 2);
+      ctx.fillStyle = "#FDE68A";
+      ctx.fillText("DECOY", px, by - 2);
       ctx.restore();
     }
     // Snowball stack badge (Soulstealer / Bounty Theft) on right of HP bar

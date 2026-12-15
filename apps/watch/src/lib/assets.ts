@@ -61,6 +61,98 @@ export interface TeamPortraits {
   compact?: HTMLImageElement;
 }
 
+export type SpriteSource = HTMLImageElement | HTMLCanvasElement;
+
+/** Golden-straw / spectral sepia-amber tint applied to Hobb's clone decoy sprites. */
+export const DECOY_CLONE_FILTER =
+  "sepia(0.65) saturate(1.55) hue-rotate(-8deg) brightness(1.08)";
+export const DECOY_CLONE_WASH = "rgba(248, 206, 92, 0.24)";
+
+/**
+ * Generates an offscreen tinted copy of a sprite sheet/image so Hobb's Straw Double
+ * decoy renders as a golden-straw clone of Hobb himself.
+ * Falls back gracefully to the original source in headless/Node environments.
+ */
+export function createTintedCloneCanvas(
+  src: SpriteSource,
+  opts: { pixelArt?: boolean; filter?: string; wash?: string } = {},
+): SpriteSource {
+  if (typeof document === "undefined" || typeof document.createElement !== "function") {
+    return src;
+  }
+  const w = ("naturalWidth" in src ? src.naturalWidth : 0) || src.width;
+  const h = ("naturalHeight" in src ? src.naturalHeight : 0) || src.height;
+  if (!w || !h) return src;
+  const canvas = document.createElement("canvas");
+  if (!canvas || typeof canvas.getContext !== "function") return src;
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return src;
+
+  const pixelArt = opts.pixelArt !== false;
+  ctx.imageSmoothingEnabled = !pixelArt;
+  const filter = opts.filter ?? DECOY_CLONE_FILTER;
+  if (filter && "filter" in ctx) {
+    try {
+      ctx.filter = filter;
+    } catch {
+      /* ignore unsupported filter in headless/mock contexts */
+    }
+  }
+  ctx.drawImage(src, 0, 0, w, h);
+  if ("filter" in ctx) {
+    try {
+      ctx.filter = "none";
+    } catch {
+      /* ignore */
+    }
+  }
+  const wash = opts.wash ?? DECOY_CLONE_WASH;
+  if (wash) {
+    ctx.globalCompositeOperation = "source-atop";
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "source-over";
+  }
+  return canvas;
+}
+
+/**
+ * Wires the `"decoy"` unit to reuse Hobb's sprite sheet, atlas, 2.5D miniature,
+ * and 4-pose strip with a golden-straw altered color tint.
+ */
+export function assignDecoyCloneAssets(pack: {
+  bodySheets: Record<string, SpriteSource>;
+  bodyAtlases: Record<string, ChampAtlas>;
+  sheetScale: Record<string, number>;
+  mini25d?: Record<string, SpriteSource>;
+  mini25dPoses?: Record<string, SpriteSource>;
+  portraits?: Record<string, TeamPortraits>;
+}): boolean {
+  const hobbSheet = pack.bodySheets.hobb;
+  const hobbAtlas = pack.bodyAtlases.hobb;
+  let assigned = false;
+  if (hobbSheet && hobbAtlas) {
+    pack.bodySheets.decoy = createTintedCloneCanvas(hobbSheet, { pixelArt: true });
+    pack.bodyAtlases.decoy = hobbAtlas;
+    pack.sheetScale.decoy = pack.sheetScale.hobb ?? 1;
+    assigned = true;
+  }
+  if (pack.mini25d?.hobb) {
+    pack.mini25d.decoy = createTintedCloneCanvas(pack.mini25d.hobb, { pixelArt: false });
+    assigned = true;
+  }
+  if (pack.mini25dPoses?.hobb) {
+    pack.mini25dPoses.decoy = createTintedCloneCanvas(pack.mini25dPoses.hobb, { pixelArt: false });
+    assigned = true;
+  }
+  if (pack.portraits?.hobb) {
+    pack.portraits.decoy = pack.portraits.hobb;
+  }
+  return assigned;
+}
+
 export interface WatchAssets {
   terrain: HTMLImageElement;
   /** Optional Option-B 2.5D sculpted basalt terrain (1056×580, smooth rendering). */
@@ -68,15 +160,15 @@ export interface WatchAssets {
   /** Optional Option-B 2.5D sculpted basalt pillar sprite (176×150 transparent). */
   hdPillar?: HTMLImageElement | null;
   /** Optional Option-B 2.5D champion miniature sprites (128×128 transparent, facing right). */
-  mini25d?: Record<string, HTMLImageElement>;
+  mini25d?: Record<string, SpriteSource>;
   /** Optional 4-pose keyframe strips (512×128: [idle, windup, strike, cast]). */
-  mini25dPoses?: Record<string, HTMLImageElement>;
+  mini25dPoses?: Record<string, SpriteSource>;
   pillarsSheet: HTMLImageElement;
   propsSheet: HTMLImageElement;
   pillars: PillarDef[];
   worldProps: WorldPropsAtlas;
   /** Body sheets keyed by champ slug. */
-  bodySheets: Record<string, HTMLImageElement>;
+  bodySheets: Record<string, SpriteSource>;
   bodyAtlases: Record<string, ChampAtlas>;
   /**
    * 2 when the loaded PNG is already a 2× sheet (the training dummy).
@@ -374,13 +466,13 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
     sort_y_px: rawPillars[id]!.sort_y_px,
   }));
 
-  const bodySheets: Record<string, HTMLImageElement> = { dummy: dummySheet };
+  const bodySheets: Record<string, SpriteSource> = { dummy: dummySheet };
   const bodyAtlases: Record<string, ChampAtlas> = {
     dummy: normalizeChampAtlas(dummyAtlas, "dummy"),
   };
   const sheetScale: Record<string, number> = { dummy: 2 };
   const portraits: Record<string, TeamPortraits> = {};
-  const mini25d: Record<string, HTMLImageElement> = {};
+  const mini25d: Record<string, SpriteSource> = {};
   const artImages: Record<string, HTMLImageElement> = {};
   const vfxAtlases: Record<string, Record<string, VfxEntry>> = {};
   const wave1Strips: Record<string, Record<string, Wave1StripDef>> = {};
@@ -409,7 +501,7 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
   }
 
   // Load optional 4-pose articulated strips (512×128: [idle, windup, strike, cast])
-  const mini25dPoses: Record<string, HTMLImageElement> = {};
+  const mini25dPoses: Record<string, SpriteSource> = {};
   if (MINI_25D_POSE_SLUGS.size) {
     const slugs = [...MINI_25D_POSE_SLUGS];
     const imgs = await Promise.all(
@@ -420,34 +512,15 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
     });
   }
 
-  // Hobb Straw Double decoy body (champ id "decoy" in the view tape).
-  try {
-    const decoyAtlasRes = await fetch(publicUrl(`/champions/hobb/decoy/decoy-atlas.json`));
-    if (decoyAtlasRes.ok) {
-      const decoyRaw = await decoyAtlasRes.json();
-      const decoyAtlas = normalizeChampAtlas(decoyRaw, "decoy");
-      // Team-only keys → also expose as team-facing for variantKey lookups.
-      for (const anim of Object.values(decoyAtlas.animations)) {
-        for (const team of ["blue", "red"] as const) {
-          const clip = anim[team];
-          if (clip) {
-            anim[`${team}-right`] = clip;
-            anim[`${team}-left`] = clip;
-          }
-        }
-      }
-      const decoySheet = await loadImageOptional(
-        publicUrl(`/champions/hobb/decoy/sheets/decoy.png`),
-      );
-      if (decoySheet) {
-        bodySheets.decoy = decoySheet;
-        bodyAtlases.decoy = decoyAtlas;
-        sheetScale.decoy = 1;
-      }
-    }
-  } catch {
-    /* decoy art optional until hobb ships */
-  }
+  // Hobb Straw Double decoy: render as a golden-straw tinted clone of Hobb himself.
+  assignDecoyCloneAssets({
+    bodySheets,
+    bodyAtlases,
+    sheetScale,
+    mini25d,
+    mini25dPoses,
+    portraits,
+  });
 
   const [stun, silence, plusN, split] = await Promise.all([
     loadImageOptional(`/status/plate-stun.png`),

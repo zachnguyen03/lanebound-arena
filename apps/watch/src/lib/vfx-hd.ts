@@ -748,9 +748,11 @@ function drawHdDashAfterimages(
       const gAlpha = fade * (0.14 + k * 0.12);
       ctx.save();
       ctx.globalAlpha = gAlpha;
-      if (mini && (mini.naturalWidth || mini.width)) {
+      const miniW = mini ? (("naturalWidth" in mini ? mini.naturalWidth : 0) || mini.width) : 0;
+      const miniH = mini ? (("naturalHeight" in mini ? mini.naturalHeight : 0) || mini.height) : 0;
+      if (mini && miniW) {
         const w = 52;
-        const h = Math.round(w * ((mini.naturalHeight || mini.height) / (mini.naturalWidth || mini.width)));
+        const h = Math.round(w * (miniH / miniW));
         ctx.translate(gx, gy + 4);
         if (u.facing === "left") ctx.scale(-1, 1);
         ctx.drawImage(mini, -w / 2, -h + 4, w, h);

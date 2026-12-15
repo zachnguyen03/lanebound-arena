@@ -640,7 +640,7 @@ function applyEvent(
         level: 1,
         alive: true,
         respawnAt: null,
-        facing: team === "blue" ? "right" : "left",
+        facing: owner.facing || (team === "blue" ? "right" : "left"),
         hitStartedAt: null,
         attackStartedAt: null,
         castStartedAt: ev.t,
