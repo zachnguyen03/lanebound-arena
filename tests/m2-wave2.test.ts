@@ -118,7 +118,7 @@ describe("Wave-2 damage formulas + CC/CD at L7", () => {
     expect(KITS.quill!.R.phased?.hit_delays_s).toEqual([0.6, 1.0, 1.4]);
     expect(KITS.quill!.R.phased?.duration_s).toBe(1.2);
     expect(KITS.quill!.W.cc![0]!.kind).toBe("blind");
-    expect(KITS.quill!.W.cc![0]!.duration_s).toBe(1.2);
+    expect(KITS.quill!.W.cc![0]!.duration_s).toBe(1.6);
   });
 
   it("Yarrow kit numbers (Harvest Moon)", () => {

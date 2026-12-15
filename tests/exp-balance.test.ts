@@ -25,7 +25,7 @@ describe("exp sandbox kit patch", () => {
       expect(CHAMPIONS.kerrig!.l1.hp).toBe(1234);
       expect(KITS.kerrig!.R.CD_s).toBe(1);
     });
-    expect(CHAMPIONS.kerrig!.l1.hp).toBe(870);
+    expect(CHAMPIONS.kerrig!.l1.hp).toBe(980);
     expect(KITS.kerrig!.R.CD_s).toBe(42);
     expect("self_test" in KITS.kerrig!.R).toBe(false);
   });

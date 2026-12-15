@@ -35,7 +35,7 @@ export const SANDBOX_KIT_PATCH: KitPatch = {
     R: { range: 9, radius: 2.8, damage: { base: 130, atk: 0.75 }, CD_s: 70 },
   },
   kerrig: {
-    l1: { hp: 1020, pres: 30 },
+    l1: { hp: 1060, pres: 34 },
     Q: { width: 0.6 },
     R: { CD_s: 36 },
   },

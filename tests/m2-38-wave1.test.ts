@@ -73,7 +73,7 @@ describe("M2-38 Wave-1 damage formulas L7", () => {
     expect(KITS.hobb!.W.decoy?.hp).toBe(380);
 
     const wenna = statsAtLevel("wenna", 7);
-    expect(kitBase("wenna", "Q", wenna.atk, wenna.pow)).toBeCloseTo(45 + 0.3 * wenna.pow, 10);
+    expect(kitBase("wenna", "Q", wenna.atk, wenna.pow)).toBeCloseTo(65 + 0.45 * wenna.pow, 10);
     expect(KITS.wenna!.W.spellward_s).toBe(2);
     expect(KITS.wenna!.W.CD_s).toBe(12);
   });

@@ -186,7 +186,7 @@ describe("M1-15 Kerrig R without mark", () => {
   it("does not dash / deals 0 without mark; CD starts on windup", () => {
     const s = statsAtLevel("kerrig", 7);
     // Covered in m1-07-08; assert cast time 0.7 and no second 1.5s tax as constants of the kit
-    expect(s.atk).toBeCloseTo(96, 0);
+    expect(s.atk).toBeCloseTo(104, 0);
     const castS = 0.7;
     const commitmentS = 2.8;
     const noExtraTax = true;
