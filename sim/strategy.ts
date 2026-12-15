@@ -20,6 +20,94 @@ export type Doctrine = "hold_the_pit" | "hunt" | "starve" | "siege";
 export type RoleDuty = "auto" | "north" | "centre" | "south" | "roam";
 export type ShoutId = "all_in_pit" | "dive_carry" | "split_bleed" | "fortify_peel";
 
+export type SpacingPolicy = "tight" | "balanced" | "wide";
+
+export type FightPosture = "engage" | "front_to_back" | "kite_back";
+
+export type EngagePatience = "instant" | "wait_cc" | "counter_engage";
+
+export type PeelPriority = "none" | "carry_only" | "full";
+
+export type FocusConvergence = "loose" | "standard" | "hard";
+
+export type SlotPositionPolicy =
+  | "auto"
+  | "frontline"
+  | "flank_north"
+  | "flank_south"
+  | "backline_safe"
+  | "backline_aggro"
+  | "bodyguard";
+
+export type SlotTargetPolicy =
+  | "auto"
+  | "team_focus"
+  | "nearest_safe"
+  | "priority_slot"
+  | "lowest_hp"
+  | "cc_target"
+  | "peel_carry";
+
+export type SlotUltPolicy =
+  | "auto"
+  | "open_fight"
+  | "follow_cc"
+  | "sync_ally"
+  | "stagger"
+  | "peel_save"
+  | "execute";
+
+export interface SlotOrder {
+  /** Out-of-fight macro lane/point duty (unifies existing SideStrategy.duties). */
+  map_duty?: RoleDuty;
+  /** Relative fight geometry role. */
+  position?: SlotPositionPolicy;
+  /** Used when position === "bodyguard" (defaults to "adc"). */
+  bodyguard_slot?: Slot;
+  /** Soft target-selection profile in sim/ai/target.ts. */
+  target?: SlotTargetPolicy;
+  /** Used when target === "priority_slot". */
+  priority_slot?: Slot;
+  /** Conditional R-cast policy in sim/ai/cast_policy.ts + round3.ts. */
+  ult?: SlotUltPolicy;
+  /** Used when ult === "sync_ally". */
+  sync_slot?: Slot;
+}
+
+export interface TeamfightBlueprint {
+  /** Team-wide separation & AoE spread. */
+  spacing?: SpacingPolicy;
+  /** Frontline/backline advance vs. hold vs. kite behavior. */
+  posture?: FightPosture;
+  /** Whether carries/flankers wait for enemy CC/R before stepping in. */
+  engage_patience?: EngagePatience;
+  /** Team-wide auto-peel aggressiveness (supersedes boolean protect_the_carry). */
+  peel_priority?: PeelPriority;
+  /** How tightly the team converges on one target vs. spreading damage. */
+  focus_convergence?: FocusConvergence;
+  /** Optional per-slot micro overrides (unspecified fields inherit doctrine + class default). */
+  slots?: Partial<Record<Slot, SlotOrder>>;
+}
+
+export interface ResolvedSlotOrder {
+  map_duty: RoleDuty;
+  position: SlotPositionPolicy;
+  bodyguard_slot: Slot;
+  target: SlotTargetPolicy;
+  priority_slot: Slot | null;
+  ult: SlotUltPolicy;
+  sync_slot: Slot | null;
+}
+
+export interface ResolvedBlueprint {
+  spacing: SpacingPolicy;
+  posture: FightPosture;
+  engage_patience: EngagePatience;
+  peel_priority: PeelPriority;
+  focus_convergence: FocusConvergence;
+  slots: Record<Slot, ResolvedSlotOrder>;
+}
+
 export type StrategyCondition =
   | { on: "behind"; x: number }
   | { on: "ahead"; x: number }
@@ -34,6 +122,7 @@ export interface StrategyAction {
   protect_the_carry?: boolean;
   combo_style?: "auto" | "hold_R";
   duties?: Partial<Record<Slot, RoleDuty>>;
+  blueprint?: Partial<TeamfightBlueprint>;
 }
 
 export interface StrategyRule {
@@ -50,6 +139,7 @@ export interface SideStrategy {
   protect_the_carry?: boolean;
   combo_style?: "auto" | "hold_R";
   duties?: Partial<Record<Slot, RoleDuty>>;
+  blueprint?: TeamfightBlueprint;
   rules?: StrategyRule[];
   /** AI-only mid-game adaptation (coach rating 1–20). */
   ai_react?: { rating: number };
@@ -90,8 +180,12 @@ export interface TeamStrategyState {
   aggression: -1 | 0 | 1;
   focus: "auto" | Slot;
   protect_the_carry: boolean;
+  /** Tracks explicit SideStrategy / StrategyAction protect_the_carry for legacy resolution. */
+  protect_the_carry_override?: boolean;
   combo_style: "auto" | "hold_R";
   duties: Partial<Record<Slot, RoleDuty>>;
+  blueprint: ResolvedBlueprint;
+  blueprint_overrides: TeamfightBlueprint;
   comp_fit: number;
   counter_state: "counter" | "countered" | "neutral";
   active_shout: ActiveShout | null;
@@ -127,6 +221,163 @@ export const DOCTRINE_CLASS_FIT: Record<Doctrine, Record<string, number>> = {
   starve: { Fighter: 26, Assassin: 22, Marksman: 20, Mage: 12, Tank: 8, Enchanter: 6 },
   siege: { Mage: 26, Marksman: 26, Enchanter: 24, Tank: 10, Fighter: 6, Assassin: 4 },
 };
+
+const ALL_SLOTS: readonly Slot[] = ["top", "jungle", "mid", "adc", "support"];
+
+function slotOrder(
+  position: SlotPositionPolicy,
+  target: SlotTargetPolicy,
+  ult: SlotUltPolicy,
+  extra?: Partial<Pick<ResolvedSlotOrder, "map_duty" | "bodyguard_slot" | "priority_slot" | "sync_slot">>,
+): ResolvedSlotOrder {
+  return {
+    map_duty: extra?.map_duty ?? "auto",
+    position,
+    bodyguard_slot: extra?.bodyguard_slot ?? "adc",
+    target,
+    priority_slot: extra?.priority_slot ?? null,
+    ult,
+    sync_slot: extra?.sync_slot ?? null,
+  };
+}
+
+/** Zero-click default teamfight blueprints for each doctrine (Spec §5). */
+export const DOCTRINE_DEFAULT_BLUEPRINTS: Record<Doctrine, ResolvedBlueprint> = {
+  hold_the_pit: {
+    spacing: "tight",
+    posture: "front_to_back",
+    engage_patience: "counter_engage",
+    peel_priority: "full",
+    focus_convergence: "standard",
+    slots: {
+      top: slotOrder("frontline", "nearest_safe", "open_fight"),
+      jungle: slotOrder("frontline", "cc_target", "follow_cc"),
+      mid: slotOrder("backline_safe", "cc_target", "follow_cc"),
+      adc: slotOrder("backline_safe", "nearest_safe", "execute"),
+      support: slotOrder("bodyguard", "peel_carry", "peel_save", { bodyguard_slot: "adc" }),
+    },
+  },
+  hunt: {
+    spacing: "balanced",
+    posture: "engage",
+    engage_patience: "instant",
+    peel_priority: "none",
+    focus_convergence: "hard",
+    slots: {
+      top: slotOrder("flank_north", "priority_slot", "open_fight", { priority_slot: "adc" }),
+      jungle: slotOrder("flank_south", "priority_slot", "sync_ally", { priority_slot: "adc", sync_slot: "top" }),
+      mid: slotOrder("backline_aggro", "team_focus", "stagger"),
+      adc: slotOrder("backline_aggro", "lowest_hp", "execute"),
+      support: slotOrder("frontline", "team_focus", "open_fight"),
+    },
+  },
+  siege: {
+    spacing: "wide",
+    posture: "kite_back",
+    engage_patience: "wait_cc",
+    peel_priority: "carry_only",
+    focus_convergence: "loose",
+    slots: {
+      top: slotOrder("frontline", "peel_carry", "peel_save"),
+      jungle: slotOrder("bodyguard", "peel_carry", "peel_save", { bodyguard_slot: "adc" }),
+      mid: slotOrder("backline_safe", "nearest_safe", "stagger"),
+      adc: slotOrder("backline_safe", "nearest_safe", "execute"),
+      support: slotOrder("bodyguard", "peel_carry", "peel_save", { bodyguard_slot: "adc" }),
+    },
+  },
+  starve: {
+    spacing: "wide",
+    posture: "kite_back",
+    engage_patience: "wait_cc",
+    peel_priority: "carry_only",
+    focus_convergence: "standard",
+    slots: {
+      top: slotOrder("frontline", "lowest_hp", "auto"),
+      jungle: slotOrder("flank_north", "lowest_hp", "execute"),
+      mid: slotOrder("backline_safe", "team_focus", "execute"),
+      adc: slotOrder("backline_safe", "nearest_safe", "auto"),
+      support: slotOrder("bodyguard", "peel_carry", "peel_save", { bodyguard_slot: "adc" }),
+    },
+  },
+};
+
+/** Resolve a doctrine's default blueprint merged with user overrides and legacy fields. */
+export function resolveBlueprint(
+  doctrine: Doctrine,
+  overrides?: TeamfightBlueprint,
+  legacy?: { duties?: Partial<Record<Slot, RoleDuty>>; protect_the_carry?: boolean },
+): ResolvedBlueprint {
+  const base = DOCTRINE_DEFAULT_BLUEPRINTS[doctrine] ?? DOCTRINE_DEFAULT_BLUEPRINTS.hold_the_pit;
+  const legacyPeel: PeelPriority | undefined =
+    legacy?.protect_the_carry === undefined
+      ? undefined
+      : legacy.protect_the_carry
+        ? "carry_only"
+        : "none";
+
+  const slots = {} as Record<Slot, ResolvedSlotOrder>;
+  for (const slot of ALL_SLOTS) {
+    const b = base.slots[slot];
+    const o = overrides?.slots?.[slot];
+    const legacyDuty = legacy?.duties?.[slot];
+    slots[slot] = {
+      map_duty: o?.map_duty ?? legacyDuty ?? b.map_duty,
+      position: o?.position ?? b.position,
+      bodyguard_slot: o?.bodyguard_slot ?? b.bodyguard_slot,
+      target: o?.target ?? b.target,
+      priority_slot: o?.priority_slot !== undefined ? o.priority_slot : b.priority_slot,
+      ult: o?.ult ?? b.ult,
+      sync_slot: o?.sync_slot !== undefined ? o.sync_slot : b.sync_slot,
+    };
+  }
+
+  return {
+    spacing: overrides?.spacing ?? base.spacing,
+    posture: overrides?.posture ?? base.posture,
+    engage_patience: overrides?.engage_patience ?? base.engage_patience,
+    peel_priority: overrides?.peel_priority ?? legacyPeel ?? base.peel_priority,
+    focus_convergence: overrides?.focus_convergence ?? base.focus_convergence,
+    slots,
+  };
+}
+
+/** Active resolved blueprint for a team, or null when MatchConfig.strategy is absent. */
+export function activeBlueprint(state: MatchState, team: Team): ResolvedBlueprint | null {
+  return state.strategy ? state.strategy.sides[team].blueprint : null;
+}
+
+/** Active resolved slot order for a unit, or null when MatchConfig.strategy is absent. */
+export function activeSlotOrder(state: MatchState, u: UnitState): ResolvedSlotOrder | null {
+  if (!state.strategy || !u.slot) return null;
+  return state.strategy.sides[u.team].blueprint.slots[u.slot] ?? null;
+}
+
+function cloneBlueprintOverrides(bp?: TeamfightBlueprint): TeamfightBlueprint {
+  if (!bp) return {};
+  const out: TeamfightBlueprint = { ...bp };
+  if (bp.slots) {
+    const slots: Partial<Record<Slot, SlotOrder>> = {};
+    for (const slot of ALL_SLOTS) {
+      if (bp.slots[slot]) slots[slot] = { ...bp.slots[slot] };
+    }
+    out.slots = slots;
+  }
+  return out;
+}
+
+function mergeBlueprintOverrides(base: TeamfightBlueprint, patch: Partial<TeamfightBlueprint>): TeamfightBlueprint {
+  const out: TeamfightBlueprint = { ...base, ...patch };
+  if (base.slots || patch.slots) {
+    const slots: Partial<Record<Slot, SlotOrder>> = {};
+    for (const slot of ALL_SLOTS) {
+      const b = base.slots?.[slot];
+      const p = patch.slots?.[slot];
+      if (b || p) slots[slot] = { ...(b ?? {}), ...(p ?? {}) };
+    }
+    out.slots = slots;
+  }
+  return out;
+}
 
 /** Compute 0..100 comp fit score for a list of champion IDs under a doctrine. */
 export function compFitScore(picks: string[], doctrine: Doctrine): number {
@@ -171,13 +422,22 @@ function defaultTeamMods(): StrategyTeamMods {
 
 function initSide(sideCfg: SideStrategy, baseTactics: Tactics, picks: string[]): TeamStrategyState {
   const doctrine = sideCfg.doctrine ?? (baseTactics.preset as Doctrine) ?? "hold_the_pit";
+  const duties = { ...(sideCfg.duties ?? {}) };
+  const blueprint_overrides = cloneBlueprintOverrides(sideCfg.blueprint);
+  const protect_the_carry_override = sideCfg.protect_the_carry;
   return {
     doctrine,
     aggression: sideCfg.aggression ?? baseTactics.aggression ?? 0,
     focus: sideCfg.focus ?? baseTactics.focus ?? "auto",
     protect_the_carry: sideCfg.protect_the_carry ?? baseTactics.protect_the_carry ?? true,
+    ...(protect_the_carry_override !== undefined ? { protect_the_carry_override } : {}),
     combo_style: sideCfg.combo_style ?? baseTactics.combo_style ?? (doctrine === "siege" ? "hold_R" : "auto"),
-    duties: { ...(sideCfg.duties ?? {}) },
+    duties,
+    blueprint: resolveBlueprint(doctrine, blueprint_overrides, {
+      duties,
+      protect_the_carry: protect_the_carry_override,
+    }),
+    blueprint_overrides,
     comp_fit: compFitScore(picks, doctrine),
     counter_state: "neutral",
     active_shout: null,
@@ -211,9 +471,15 @@ function applyAction(s: TeamStrategyState, picks: string[], action: StrategyActi
   }
   if (action.aggression !== undefined) s.aggression = action.aggression;
   if (action.focus !== undefined) s.focus = action.focus;
-  if (action.protect_the_carry !== undefined) s.protect_the_carry = action.protect_the_carry;
+  if (action.protect_the_carry !== undefined) {
+    s.protect_the_carry = action.protect_the_carry;
+    s.protect_the_carry_override = action.protect_the_carry;
+  }
   if (action.combo_style !== undefined) s.combo_style = action.combo_style;
   if (action.duties !== undefined) s.duties = { ...s.duties, ...action.duties };
+  if (action.blueprint !== undefined) {
+    s.blueprint_overrides = mergeBlueprintOverrides(s.blueprint_overrides, action.blueprint);
+  }
 }
 
 function evalCondition(state: MatchState, team: Team, cond: StrategyCondition): boolean {
@@ -264,6 +530,8 @@ export function activeRoleDuty(state: MatchState, u: UnitState): RoleDuty | null
       return map[u.slot];
     }
   }
+  const bpDuty = s.blueprint.slots[u.slot]?.map_duty;
+  if (bpDuty && bpDuty !== "auto") return bpDuty;
   const d = s.duties[u.slot];
   return d && d !== "auto" ? d : null;
 }
@@ -288,6 +556,12 @@ export function applyStrategy(state: MatchState, rt: StrategyRuntime): void {
     tac.focus = s.focus;
     tac.protect_the_carry = s.protect_the_carry;
     tac.combo_style = s.combo_style;
+
+    // 1b. Resolve active blueprint (doctrine defaults + user overrides + legacy fields)
+    s.blueprint = resolveBlueprint(s.doctrine, s.blueprint_overrides, {
+      duties: s.duties,
+      protect_the_carry: s.protect_the_carry_override,
+    });
 
     // 2. Team & unit multipliers
     let dmg = 1;
@@ -342,6 +616,10 @@ export function applyStrategy(state: MatchState, rt: StrategyRuntime): void {
         tac.preset = "hold_the_pit";
         tac.aggression = 1;
         tac.protect_the_carry = false;
+        s.blueprint.posture = "engage";
+        s.blueprint.spacing = "tight";
+        s.blueprint.peel_priority = "none";
+        s.blueprint.focus_convergence = "hard";
         dmg *= 1.20;
         cap *= 1.45;
         contest = true;
@@ -351,6 +629,9 @@ export function applyStrategy(state: MatchState, rt: StrategyRuntime): void {
         tac.aggression = 1;
         const tgt: Slot = sh.focus ?? (s.focus !== "auto" ? s.focus : "adc");
         tac.focus = tgt;
+        s.blueprint.posture = "engage";
+        s.blueprint.peel_priority = "none";
+        s.blueprint.focus_convergence = "hard";
         focus_mult = 2.0;
         ms *= 1.15;
         taken *= 1.10;
@@ -359,6 +640,8 @@ export function applyStrategy(state: MatchState, rt: StrategyRuntime): void {
       } else if (sh.id === "split_bleed") {
         tac.preset = "starve";
         tac.aggression = -1;
+        s.blueprint.posture = "kite_back";
+        s.blueprint.spacing = "wide";
         cap *= 1.60;
         ms *= 1.18;
         dmg *= 0.88;
@@ -367,6 +650,10 @@ export function applyStrategy(state: MatchState, rt: StrategyRuntime): void {
         tac.aggression = -1;
         tac.protect_the_carry = true;
         tac.combo_style = "hold_R";
+        s.blueprint.posture = "front_to_back";
+        s.blueprint.spacing = "tight";
+        s.blueprint.peel_priority = "full";
+        s.blueprint.engage_patience = "counter_engage";
         taken *= 0.80;
         cd *= 1.25;
         dmg *= 0.90;

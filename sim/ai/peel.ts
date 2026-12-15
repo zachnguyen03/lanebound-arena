@@ -5,7 +5,8 @@ import { CHAMPIONS } from "../../data/champions/defs.js";
 import type { Constants } from "../constants.js";
 import { inOwnSanctuary } from "../map.js";
 import { isLocked, isTimeStopped } from "../status.js";
-import type { UnitId, UnitState } from "../types.js";
+import type { FightPosture, PeelPriority } from "../strategy.js";
+import type { Slot, UnitId, UnitState } from "../types.js";
 import { perceptionDelayS, perceptionRadiusTiles, reactionDelayS, teamworkMaySkipPeel } from "./attributes.js";
 
 function dist(a: UnitState, b: UnitState): number {
@@ -80,29 +81,67 @@ export function detectDives(
     seenAt: Partial<Record<string, number>>;
     /** First t this diver-carry pair was inside PEEL_DIVE_R this fight. */
     diveStartAt?: Partial<Record<string, number>>;
+    /** When false, auto-peel / dive detection is disabled for this team (defaults to true). */
+    protect_the_carry?: boolean;
+    /** Blueprint peel priority (supersedes protect_the_carry when set). */
+    peel_priority?: PeelPriority;
+    /** Map of bodyguard unit ID -> guarded ally slot. */
+    bodyguards?: Partial<Record<UnitId, Slot>>;
+    /** Blueprint fight posture (used by carry_only hardCommit check). */
+    posture?: FightPosture;
   },
 ): DiveEvent[] {
+  const priority = opts.peel_priority;
+  const bgMap = opts.bodyguards;
+  if (priority === undefined && opts.protect_the_carry === false) return [];
+  if (priority === "none" && (!bgMap || Object.keys(bgMap).length === 0)) return [];
+
   const out: DiveEvent[] = [];
   const diveStartAt = opts.diveStartAt ?? {};
   for (const carry of units) {
-    if (!carry.alive || !isCarry(carry)) continue;
+    if (!carry.alive) continue;
+    const hasBodyguardForCarry =
+      bgMap !== undefined &&
+      units.some(
+        (p) => p.alive && p.team === carry.team && p.id !== carry.id && bgMap[p.id] === carry.slot,
+      );
+    if (priority === "none") {
+      if (!hasBodyguardForCarry) continue;
+    } else if (!isCarry(carry) && !hasBodyguardForCarry) {
+      continue;
+    }
+
+    const diveR =
+      priority === "full"
+        ? 4.5
+        : priority === "carry_only"
+          ? 3.5
+          : priority === "none"
+            ? 4.5
+            : c.PEEL_DIVE_R;
+
     const divers = units
       .filter(
         (diver) =>
           diver.alive &&
           diver.team !== carry.team &&
           (isMelee(diver) || diver.champ === "kerrig") &&
-          dist(diver, carry) <= c.PEEL_DIVE_R,
+          dist(diver, carry) <= diveR,
       )
       .sort((a, b) => dist(a, carry) - dist(b, carry));
     for (const diver of divers) {
-      const d = dist(diver, carry);
-
       const pairKey = `${diver.id}>${carry.id}`;
       if (diveStartAt[pairKey] === undefined) diveStartAt[pairKey] = opts.now;
       const diveStartT = diveStartAt[pairKey]!;
 
-      const hardCommit = opts.tactic === "hunt" && opts.a_true >= 0.62;
+      const hardCommit =
+        priority === "full"
+          ? false
+          : priority === "carry_only"
+            ? opts.posture === "engage" && opts.a_true >= 0.65
+            : priority === "none"
+              ? true
+              : opts.tactic === "hunt" && opts.a_true >= 0.62;
 
       let bestPeeler: UnitState | null = null;
       let bestEta = Infinity;
@@ -113,11 +152,24 @@ export function detectDives(
         if (isLocked(p.status) || isTimeStopped(p.status)) continue;
         // Pad residents are not peelers — keeps unused spawn slots out of S1 labs.
         if (inOwnSanctuary(p.team, p.x, p.y, c)) continue;
-        if (!isPeelerClass(p)) continue;
+
         const cls = CHAMPIONS[p.champ]?.class;
         const tankOrEnc = cls === "Tank" || cls === "Enchanter";
-        if (hardCommit && !tankOrEnc) continue;
-        if (teamworkMaySkipPeel(p.attrs.teamwork, tankOrEnc)) continue;
+        const isBodyguard = bgMap?.[p.id] === carry.slot;
+
+        if (priority === "none") {
+          if (!isBodyguard) continue;
+        } else if (priority === "carry_only") {
+          if (!tankOrEnc && !isBodyguard) continue;
+          if (hardCommit && !tankOrEnc && !isBodyguard) continue;
+        } else if (priority === "full") {
+          if (cls === "Marksman" && !isBodyguard) continue;
+        } else {
+          if (!isPeelerClass(p)) continue;
+          if (hardCommit && !tankOrEnc) continue;
+        }
+
+        if (teamworkMaySkipPeel(p.attrs.teamwork, tankOrEnc || isBodyguard)) continue;
 
         const etaDiver = dist(p, diver) / Math.max(0.1, p.stats.ms);
         const etaCarry = dist(p, carry) / Math.max(0.1, p.stats.ms);
@@ -126,12 +178,15 @@ export function detectDives(
         if (eta > c.PEEL_REACH_S && !inRangeSkill) continue;
 
         const seenKey = `${p.id}>${diver.id}`;
+        const ignorePerc =
+          opts.ignore_perception === true ||
+          (priority === "full" && (tankOrEnc || isBodyguard));
         const perceived = peelerPerceivesDiver(
           p,
           diver,
           opts.seenAt[seenKey],
           opts.now,
-          opts.ignore_perception === true,
+          ignorePerc,
           diveStartT,
         );
 

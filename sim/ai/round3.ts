@@ -4,6 +4,7 @@
  */
 import { abilityFor } from "../ability_mods.js";
 import { isLocked } from "../status.js";
+import { activeBlueprint, activeSlotOrder } from "../strategy.js";
 import type { MatchState, UnitState } from "../types.js";
 import type { CastProposal } from "./cast_policy.js";
 
@@ -41,22 +42,43 @@ export function dodgeWaypoint(state: MatchState, u: UnitState): Pt | null {
   return null;
 }
 
-/** `disengage`: under 30% HP with an enemy within 4 tiles → walk home. */
+/** `disengage` or blueprint `kite_back`: under 30% HP (35% for kite_back) with an enemy within 4 tiles → walk home. */
 export function lowHpRetreat(state: MatchState, u: UnitState): boolean {
-  if (!state.config?.teamfight?.disengage) return false;
-  if (u.hp / Math.max(1, u.max_hp) >= 0.3) return false;
+  const bp = activeBlueprint(state, u.team);
+  const kiteBack = bp?.posture === "kite_back";
+  if (!state.config?.teamfight?.disengage && !kiteBack) return false;
+  const thresh = kiteBack ? 0.35 : 0.3;
+  if (u.hp / Math.max(1, u.max_hp) >= thresh) return false;
   return enemiesOf(state, u).some((e) => d2(u, e) <= 4);
 }
 
-/** `ranged_hold`: step back from close melee, else stop at 0.9× range from the target. */
+/** `ranged_hold` or blueprint backline/kite_back: step back from close melee, else stop at holdFactor× range from target. */
 export function rangedHoldWaypoint(state: MatchState, u: UnitState, target: UnitState, engage: boolean): Pt | null {
-  if (!state.config?.teamfight?.ranged_hold || u.stats.range <= 2) return null;
+  if (u.stats.range <= 2) return null;
+  const bp = activeBlueprint(state, u.team);
+  const order = activeSlotOrder(state, u);
+  const pos = order?.position ?? "auto";
+  const bpActive =
+    bp !== null &&
+    (pos === "backline_safe" || pos === "backline_aggro" || bp.posture === "kite_back");
+  if (!state.config?.teamfight?.ranged_hold && !bpActive) return null;
+
+  const meleeRange = bpActive && pos === "backline_safe" ? 2.6 : 2;
+  const meleeStep = bpActive && pos === "backline_safe" ? 3.4 : 3;
+  const holdFactor = bpActive
+    ? pos === "backline_safe"
+      ? 0.95
+      : pos === "backline_aggro"
+        ? 0.8
+        : 0.9
+    : 0.9;
+
   let melee: UnitState | null = null;
   for (const e of enemiesOf(state, u)) {
-    if (e.stats.range <= 2 && d2(u, e) <= 2 && (!melee || d2(u, e) < d2(u, melee))) melee = e;
+    if (e.stats.range <= 2 && d2(u, e) <= meleeRange && (!melee || d2(u, e) < d2(u, melee))) melee = e;
   }
-  if (melee) return awayTo(u, melee, 3);
-  if (engage && d2(u, target) > u.stats.range) return awayTo(u, target, u.stats.range * 0.9);
+  if (melee) return awayTo(u, melee, meleeStep);
+  if (engage && d2(u, target) > u.stats.range) return awayTo(u, target, u.stats.range * holdFactor);
   return null;
 }
 

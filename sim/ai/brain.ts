@@ -4,6 +4,7 @@
 import type { Constants } from "../constants.js";
 import { inOwnSanctuary } from "../map.js";
 import { hasKind, isBanished, isLocked, isTimeStopped } from "../status.js";
+import { activeBlueprint, activeSlotOrder } from "../strategy.js";
 import type { MatchState, UnitId, UnitState } from "../types.js";
 import { isFrontline } from "./target.js";
 import { retreatImmobile } from "../retreat_combat.js";
@@ -70,16 +71,23 @@ function dist(ax: number, ay: number, bx: number, by: number): number {
  */
 export function chaseRelax(state: MatchState, u: UnitState, target: UnitState): number {
   const tf = state.config?.teamfight;
-  // Formation: the front line's job is to walk in first; a tank-vs-tank TTK
+  const bp = activeBlueprint(state, u.team);
+  const pos = bp ? activeSlotOrder(state, u)?.position ?? "auto" : null;
+  const isBpFront = bp !== null && (pos === "frontline" || (pos === "auto" && isFrontline(u)));
+  // Formation / blueprint: the front line's job is to walk in first; a tank-vs-tank TTK
   // stop would idle it and deadlock a backline that waits behind it.
-  const front = tf?.formation && isFrontline(u) ? Number.POSITIVE_INFINITY : 1;
-  if (!tf?.chase) return front;
+  const front = (tf?.formation && isFrontline(u)) || isBpFront ? Number.POSITIVE_INFINITY : 1;
   let m = front;
-  if (target.hp / Math.max(1, target.max_hp) < 0.35) m *= 2;
-  const ally = state.units.some(
-    (a) => a.alive && a.team === u.team && a.id !== u.id && dist(a.x, a.y, target.x, target.y) <= 4 + 1e-9,
-  );
-  if (ally) m *= 1.5;
+  if (tf?.chase) {
+    if (target.hp / Math.max(1, target.max_hp) < 0.35) m *= 2;
+    const ally = state.units.some(
+      (a) => a.alive && a.team === u.team && a.id !== u.id && dist(a.x, a.y, target.x, target.y) <= 4 + 1e-9,
+    );
+    if (ally) m *= 1.5;
+  }
+  if (bp?.posture === "engage") {
+    m *= 1.25;
+  }
   return m;
 }
 
@@ -126,6 +134,8 @@ export function brainDecide(
     seenAt?: Partial<Record<string, number>>;
     ignorePerception?: boolean;
     castMemory?: CastMemory;
+    /** Blueprint `wait_cc`: hold flankers/aggro backline on outer tether until enemy CC/R or timeout. */
+    waitCcHold?: boolean;
   },
 ): {
   intent: IntentName;
@@ -381,6 +391,70 @@ export function brainDecide(
     };
   }
 
+  // Blueprint `wait_cc`: hold at outer tether from enemy fight centroid until CC/R, low enemy, or timeout.
+  if (opts.waitCcHold && opts.fightIds.length > 0) {
+    const fightEnemies = state.units.filter(
+      (e) => e.alive && e.team !== u.team && !isBanished(e.status) && opts.fightIds.includes(e.id),
+    );
+    let cx = 0;
+    let cy = 0;
+    if (fightEnemies.length > 0) {
+      for (const e of fightEnemies) {
+        cx += e.x;
+        cy += e.y;
+      }
+      cx /= fightEnemies.length;
+      cy /= fightEnemies.length;
+    } else {
+      let nearest: UnitState | null = null;
+      let bestD = Infinity;
+      for (const e of state.units) {
+        if (!e.alive || e.team === u.team || isBanished(e.status)) continue;
+        const ed = dist(u.x, u.y, e.x, e.y);
+        if (ed < bestD) {
+          bestD = ed;
+          nearest = e;
+        }
+      }
+      if (nearest) {
+        cx = nearest.x;
+        cy = nearest.y;
+      }
+    }
+    if (fightEnemies.length > 0 || cx !== 0 || cy !== 0) {
+      const outerTether = Math.max(u.stats.range + 1.5, 6.0);
+      const dx = u.x - cx;
+      const dy = u.y - cy;
+      const dC = Math.hypot(dx, dy);
+      if (dC < outerTether - 0.2) {
+        const len = dC || 1;
+        const dirX = dC > 1e-6 ? dx / len : u.team === "blue" ? -1 : 1;
+        const dirY = dC > 1e-6 ? dy / len : 0;
+        const wx = Math.min(23.5, Math.max(0.5, cx + dirX * outerTether));
+        const wy = Math.min(14.5, Math.max(0.5, cy + dirY * outerTether));
+        return {
+          intent: "Kite",
+          target_id: null,
+          waypoint: { x: wx, y: wy },
+          chase: null,
+          cast: null,
+        };
+      }
+      if (dC > outerTether + 0.5) {
+        const wx = Math.min(23.5, Math.max(0.5, cx + (dx / dC) * outerTether));
+        const wy = Math.min(14.5, Math.max(0.5, cy + (dy / dC) * outerTether));
+        return {
+          intent: "Approach",
+          target_id: null,
+          waypoint: { x: wx, y: wy },
+          chase: null,
+          cast: null,
+        };
+      }
+      return { intent: "Idle", target_id: null, waypoint: null, chase: null, cast: null };
+    }
+  }
+
   // Outside a Fight Call:
   // - Hunt / engage commit: still chase & hold_dist (chase-stop suite is 1v1).
   // - Lab-parked slots stay Idle. Live units with an in-range foe take the first
@@ -627,6 +701,8 @@ function chooseExecutionCast(
     seenAt?: Partial<Record<string, number>>;
     ignorePerception?: boolean;
     castMemory?: CastMemory;
+    /** Blueprint `wait_cc`: hold flankers/aggro backline on outer tether until enemy CC/R or timeout. */
+    waitCcHold?: boolean;
   },
   p1Only = false,
 ): CastProposal | null {

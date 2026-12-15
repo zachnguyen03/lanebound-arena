@@ -202,10 +202,12 @@ export function chooseCommit(
   deathThisTick = false,
   /** Round 3 `disengage`: raise the disengage threshold (pull out earlier). */
   disengageShift = 0,
+  /** Teamfight blueprint posture: shift the engage threshold. */
+  engageShift = 0,
 ): CommitKind {
   const th = commitThresholds(tactic, ownZone);
-  const adj = aggression * 0.03;
-  const engageAt = th.engage + adj;
+  const adj = aggression === 0 ? 0 : -aggression * 0.03;
+  const engageAt = th.engage + adj + engageShift;
   const disengageAt = th.disengage + adj + disengageShift;
   let next: CommitKind;
   if (aTrue >= engageAt) next = "engage";

@@ -12,8 +12,9 @@ import { shapeFormation } from "./formation.js";
 import { createCastMemory, notePolicyCast, observeCastMemory } from "./cast_policy.js";
 import type { Constants } from "../constants.js";
 import type { RngBank } from "../rng.js";
-import { isBanished } from "../status.js";
-import type { MatchConfig, MatchState, Team, UnitId } from "../types.js";
+import { isBanished, isLocked } from "../status.js";
+import { activeBlueprint, activeSlotOrder } from "../strategy.js";
+import type { MatchConfig, MatchState, Slot, Team, UnitId } from "../types.js";
 import { retreatImmobile } from "../retreat_combat.js";
 import { smokeBlocks } from "../wave2.js";
 import { hystS, mistakeBand, regroupS } from "./attributes.js";
@@ -72,6 +73,14 @@ export interface AiRuntime {
    * (no Fight Call this L1 tick). Invention INV-SECONDARY-IDLE-L1.
    */
   active_tactic: Record<Team, "hold_the_pit" | "hunt" | "starve">;
+  /** Timestamp when current fight_id opened (null when no fight active). */
+  fight_start_t: number | null;
+  /** Latest timestamp an enemy cast R or newly CC-locked an ally during a fight. */
+  enemy_major_cast_t: Record<Team, number>;
+  /** Whether counter_engage already fired its immediate trigger flip this fight. */
+  counter_engage_triggered: Record<Team, boolean>;
+  /** Units locked on the previous tick (for detecting new CC locks). */
+  prev_locked: Set<UnitId>;
 }
 
 export function createAiRuntime(): AiRuntime {
@@ -101,6 +110,10 @@ export function createAiRuntime(): AiRuntime {
     focus_died: { blue: false, red: false },
     active_tactic: { blue: "hold_the_pit", red: "hold_the_pit" },
     cast_memory: createCastMemory(),
+    fight_start_t: null,
+    enemy_major_cast_t: { blue: -Infinity, red: -Infinity },
+    counter_engage_triggered: { blue: false, red: false },
+    prev_locked: new Set(),
   };
 }
 
@@ -135,6 +148,8 @@ export function tickAi(
       ai.fight_seq += 1;
       ai.fight_id = `f${ai.fight_seq}`;
       snap.fight_id = ai.fight_id;
+      ai.fight_start_t = state.t;
+      ai.counter_engage_triggered = { blue: false, red: false };
       ai.dive_emitted.clear();
       ai.peel_emitted.clear();
       ai.dive_start_at = {};
@@ -147,10 +162,29 @@ export function tickAi(
   ) {
     // Keep fight_id through soft_until so hyst flips can still emit fight_call.
     ai.fight_id = null;
+    ai.fight_start_t = null;
+    ai.counter_engage_triggered = { blue: false, red: false };
     ai.dive_emitted.clear();
     ai.peel_emitted.clear();
     ai.dive_start_at = {};
   }
+
+  // Track enemy R casts and newly CC-locked allies while a fight is active.
+  const nowLocked = new Set<UnitId>();
+  for (const u of state.units) {
+    if (!u.alive) continue;
+    if (isLocked(u.status)) nowLocked.add(u.id);
+    if (ai.fight_id) {
+      if (u.cast_skill === "R" && u.cast_left > 1e-9) {
+        const opp: Team = u.team === "blue" ? "red" : "blue";
+        ai.enemy_major_cast_t[opp] = state.t;
+      }
+      if (nowLocked.has(u.id) && !ai.prev_locked.has(u.id)) {
+        ai.enemy_major_cast_t[u.team] = state.t;
+      }
+    }
+  }
+  ai.prev_locked = nowLocked;
 
   const fightJustStarted = geomFight && !ai.prev_geom_fight;
   const fightJustEnded = !geomFight && ai.prev_geom_fight;
@@ -210,6 +244,19 @@ export function tickAi(
       // Soft 1vX during grace: force disengage desire from the short side.
       const usN = team === "blue" ? useSnap.blue.length : useSnap.red.length;
       const themN = team === "blue" ? useSnap.red.length : useSnap.blue.length;
+      const bp = activeBlueprint(state, team);
+      const baseDisengageShift = config.teamfight?.disengage ? 0.07 : 0;
+      let engageShift = 0;
+      let disengageShift = baseDisengageShift;
+      if (bp) {
+        if (bp.posture === "engage") {
+          engageShift = -0.05;
+          disengageShift = baseDisengageShift - 0.04;
+        } else if (bp.posture === "kite_back") {
+          engageShift = 0.05;
+          disengageShift = baseDisengageShift + 0.06;
+        }
+      }
       let next: CommitKind;
       if (softIssue && usN < 2 && themN >= 1) {
         next = "disengage";
@@ -222,11 +269,36 @@ export function tickAi(
           side.tactics.aggression,
           bandHalf,
           deathForL1,
-          config.teamfight?.disengage ? 0.07 : 0,
+          disengageShift,
+          engageShift,
         );
       }
+      let bypassHyst = false;
+      if (bp?.engage_patience === "counter_engage" && ai.fight_start_t !== null) {
+        const backlineThreat = state.units.some((ally) => {
+          if (!ally.alive || ally.team !== team || (ally.slot !== "adc" && ally.slot !== "mid")) return false;
+          return state.units.some(
+            (e) =>
+              e.alive &&
+              e.team !== team &&
+              !isBanished(e.status) &&
+              Math.hypot(e.x - ally.x, e.y - ally.y) <= 4.0 + 1e-9,
+          );
+        });
+        const triggered =
+          ai.enemy_major_cast_t[team] >= ai.fight_start_t ||
+          backlineThreat ||
+          state.t - ai.fight_start_t >= 4.0 - 1e-9 ||
+          aTrue >= 0.7;
+        if (!triggered) {
+          if (next === "engage") next = "hold";
+        } else if (!ai.counter_engage_triggered[team]) {
+          ai.counter_engage_triggered[team] = true;
+          if (next === "engage") bypassHyst = true;
+        }
+      }
       if (next !== ai.commit[team]) {
-        if (!canFlipCommit(state.t, ai.last_flip_t[team], decision, deathForL1)) {
+        if (!bypassHyst && !canFlipCommit(state.t, ai.last_flip_t[team], decision, deathForL1)) {
           next = ai.commit[team];
         } else {
           ai.last_flip_t[team] = state.t;
@@ -311,6 +383,20 @@ export function tickAi(
   for (const team of ["blue", "red"] as Team[]) {
     const side = team === "blue" ? config.blue : config.red;
     const aTrue = team === "blue" ? snap.a_true_blue : snap.a_true_red;
+    const bp = activeBlueprint(state, team);
+    const bodyguards: Partial<Record<UnitId, Slot>> | undefined = bp
+      ? (() => {
+          const map: Partial<Record<UnitId, Slot>> = {};
+          for (const u of state.units) {
+            if (u.team !== team || !u.slot) continue;
+            const slotOrder = bp.slots[u.slot];
+            if (slotOrder?.position === "bodyguard") {
+              map[u.id] = slotOrder.bodyguard_slot ?? "adc";
+            }
+          }
+          return map;
+        })()
+      : undefined;
     const peelWide = config.teamfight?.peel === true;
     const dives = detectDives(state.units, peelWide ? { ...c, PEEL_DIVE_R: 4.5 } : c, {
       a_true: aTrue,
@@ -319,6 +405,14 @@ export function tickAi(
       now: state.t,
       seenAt: ai.seen_at,
       diveStartAt: ai.dive_start_at,
+      protect_the_carry: side.tactics.protect_the_carry,
+      ...(bp
+        ? {
+            peel_priority: bp.peel_priority,
+            bodyguards,
+            posture: bp.posture,
+          }
+        : {}),
     }).filter((d) => {
       const carry = state.units.find((u) => u.id === d.carry_id);
       return carry?.team === team;
@@ -373,6 +467,28 @@ export function tickAi(
     const side = team === "blue" ? config.blue : config.red;
     const peeling = ai.peel_diver[u.id] !== undefined;
     const aTrue = team === "blue" ? snap.a_true_blue : snap.a_true_red;
+    const bp = activeBlueprint(state, team);
+    const order = activeSlotOrder(state, u);
+    let waitCcHold = false;
+    if (
+      bp?.engage_patience === "wait_cc" &&
+      ai.fight_start_t !== null &&
+      order &&
+      (order.position === "flank_north" ||
+        order.position === "flank_south" ||
+        order.position === "backline_aggro")
+    ) {
+      const majorCastSeen = ai.enemy_major_cast_t[team] >= ai.fight_start_t;
+      const lowEnemy = brainFightIds.some((id) => {
+        const e = state.units.find((x) => x.id === id);
+        return e && e.alive && e.team !== team && e.hp / Math.max(1, e.max_hp) < 0.65;
+      });
+      const timeout = 2.0 + 0.025 * u.attrs.decision;
+      const timedOut = state.t - ai.fight_start_t >= timeout - 1e-9;
+      if (!majorCastSeen && !lowEnemy && !timedOut) {
+        waitCcHold = true;
+      }
+    }
     const decision = brainDecide(state, u, {
       c,
       commit: ai.commit[team],
@@ -389,6 +505,7 @@ export function tickAi(
       seenAt: ai.seen_at,
       ignorePerception: config.ai_ignore_perception === true,
       castMemory: ai.cast_memory,
+      waitCcHold,
     });
     if (decision.chase) ai.chase[u.id] = decision.chase;
     else delete ai.chase[u.id];

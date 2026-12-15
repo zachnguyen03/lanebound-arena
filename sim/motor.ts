@@ -14,6 +14,7 @@ import {
 } from "./status.js";
 import type { MatchState, Team, UnitId, UnitState, Vec2 } from "./types.js";
 import { isBackliner } from "./ai/formation.js";
+import { activeBlueprint } from "./strategy.js";
 import { underBreak } from "./status.js";
 import { KITS } from "../data/champions/kits.js";
 
@@ -103,9 +104,21 @@ export function separationSteer(
 
 const SPREAD_INTENTS = new Set(["Chase", "Approach", "Engage", "Kite", "Peel"]);
 
-/** exp teamfight round 3 `spread`: wider separation while fighting. */
+/** exp teamfight round 3 `spread` or Teamfight Blueprint `spacing`: wider separation while fighting. */
 function fightSpread(state: MatchState, unit: UnitState): { r: number; k: number } | null {
-  if (!state.config?.teamfight?.spread || !SPREAD_INTENTS.has(unit.intent)) return null;
+  if (!SPREAD_INTENTS.has(unit.intent)) return null;
+  const bp = activeBlueprint(state, unit.team);
+  if (bp) {
+    const posScale = 0.85 + 0.003 * unit.attrs.positioning;
+    if (bp.spacing === "tight") {
+      return { r: 0.65 * posScale, k: 0.7 };
+    }
+    if (bp.spacing === "wide") {
+      return { r: 1.75 * posScale, k: isBackliner(unit) ? 2.0 : 1.5 };
+    }
+    return { r: 1.10 * posScale, k: isBackliner(unit) ? 1.3 : 1.0 };
+  }
+  if (!state.config?.teamfight?.spread) return null;
   return { r: 1.2, k: isBackliner(unit) ? 1.5 : 1 };
 }
 
