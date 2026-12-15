@@ -1,0 +1,83 @@
+// Run: npx tsx apps/manager/test/mastery.test.mjs
+import assert from 'node:assert/strict';
+import { ceiling, adaptMult, poolSize, playStyle, styleFits, memoryFloor, grind, weeklyMastery, stageResult, patchNerf, effMastery } from '../js/mastery.js';
+import { ATTRS } from '../js/data.js';
+
+const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m ?? ''} ${a} !~ ${b}`);
+const mk = (o = {}) => ({ role: 'Top', adaptability: 10, prof: {}, ...Object.fromEntries(ATTRS.map(k => [k, 70])), ...o });
+
+// ceiling, adaptMult, poolSize
+assert.ok(ceiling(mk()) > 0.9 && ceiling(mk()) <= 1.15);
+assert.ok(adaptMult(mk({ adaptability: 20 })) > adaptMult(mk({ adaptability: 1 })));
+assert.equal(poolSize(mk({ adaptability: 1 })), 3);
+assert.equal(poolSize(mk({ adaptability: 20 })), 7);
+
+// grind: never exceeds ceiling, diminishing gains, missing prof starts at 0.7
+{
+  const p = mk(), c = ceiling(p);
+  let g1, g100, prev = 0.7;
+  for (let i = 1; i <= 300; i++) {
+    grind(p, 'rhedan', i);
+    if (i === 1) g1 = p.prof.rhedan - 0.7;
+    if (i === 100) g100 = p.prof.rhedan - prev;
+    prev = p.prof.rhedan;
+    assert.ok(p.prof.rhedan <= c + 1e-12);
+  }
+  assert.ok(g1 > 0 && g1 > g100, `gains shrink ${g1} vs ${g100}`);
+  assert.equal(p.lastPlayed.rhedan, 300);
+  assert.equal(p.peak.rhedan, p.prof.rhedan);
+}
+// grind cost on others; below floor untouched
+{
+  const p = mk({ prof: { rhedan: 0.8, brannoch: 1.0, vashti: 0.7 }, peak: { brannoch: 1.0 } });
+  grind(p, 'rhedan', 1);
+  near(p.prof.brannoch, 1.0 - 0.0008);
+  assert.equal(p.prof.vashti, 0.7);
+}
+
+// weeklyMastery decay
+{
+  const p = mk({ prof: { rhedan: 1.0, vashti: 0.7 }, peak: { rhedan: 1.0 }, lastPlayed: { rhedan: 70 } });
+  weeklyMastery(p, 100);
+  near(p.prof.rhedan, 0.985);
+  for (let w = 0; w < 52; w++) weeklyMastery(p, 100 + 7 * w);
+  near(p.prof.rhedan, memoryFloor(p, 'rhedan'));
+  near(p.prof.rhedan, 0.85);
+  assert.equal(p.prof.vashti, 0.7);
+  const q = mk({ prof: { rhedan: 1.0 }, peak: { rhedan: 1.0 }, lastPlayed: { rhedan: 95 } });
+  weeklyMastery(q, 100);
+  assert.equal(q.prof.rhedan, 1.0, 'recent play: no decay');
+}
+// pool overflow
+{
+  const ids = ['rhedan', 'brannoch', 'vashti', 'ivo', 'garrow'];
+  const p = mk({ adaptability: 1, prof: Object.fromEntries(ids.map(i => [i, 1.0])), peak: Object.fromEntries(ids.map(i => [i, 1.0])), lastPlayed: Object.fromEntries(ids.map(i => [i, 99])) });
+  weeklyMastery(p, 100);
+  const v = Object.values(p.prof).sort((a, b) => b - a);
+  assert.deepEqual(v.slice(0, 3), [1, 1, 1]);
+  near(v[3], 0.955); near(v[4], 0.955);
+}
+// style
+assert.equal(playStyle(mk({ aggression: 90 })), 'aggressive');
+assert.equal(playStyle(mk({ decision: 90, positioning: 90, execution: 90, aggression: 50, aim: 50, reflexes: 50 })), 'controlled');
+assert.equal(playStyle(mk({ teamwork: 90, resilience: 90, aggression: 50, aim: 50, reflexes: 50, decision: 50 })), 'team');
+assert.ok(styleFits(mk({ aggression: 90 }), 'rhedan') && !styleFits(mk({ aggression: 90 }), 'brannoch'));
+// stage confidence
+{
+  const p = mk();
+  for (let i = 0; i < 5; i++) stageResult(p, 'rhedan', true, 0.5);
+  near(p.conf.rhedan, 0.06);
+  near(effMastery(p, 'rhedan'), 0.76);
+  weeklyMastery(p, 100);
+  near(p.conf.rhedan, 0.054);
+  stageResult(p, 'vashti', false, 0.1);
+  near(p.conf.vashti, -0.015);
+}
+// patch nerf
+for (const [a, f] of [[1, 0.2], [20, 0.08]]) {
+  const p = mk({ adaptability: a, prof: { rhedan: 1.0 }, peak: { rhedan: 1.0 } });
+  patchNerf(p, 'rhedan');
+  near(p.prof.rhedan, 1.0 - 0.15 * f);
+  near(p.conf.rhedan, -0.02);
+}
+console.log('mastery.test ok');
