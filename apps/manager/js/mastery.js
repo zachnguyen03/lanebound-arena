@@ -12,6 +12,8 @@ export const MASTERY_CFG = {
   nerfBase: 0.20, nerfSpread: 0.12, nerfConf: -0.02,
 };
 const C = MASTERY_CFG;
+/** Absolute day (year rollover resets W.day, so mastery must store/compare this). */
+export const absDay = W => W.year * 400 + W.day;
 const adapt = p => p.adaptability ?? C.defaultAdapt;
 const STYLE_CLASSES = { aggressive: ['Assassin', 'Fighter'], controlled: ['Mage', 'Marksman'], team: ['Tank', 'Enchanter'] };
 
@@ -44,11 +46,12 @@ export function grind(p, id, day, extra = 1) {
 }
 
 export function weeklyMastery(p, day) {
-  const lp = p.lastPlayed ?? {};
+  const lp = p.lastPlayed ?? {}, cap = ceiling(p);
   const over = new Set(Object.keys(p.prof).filter(k => p.prof[k] >= C.poolTier).sort((a, b) => p.prof[b] - p.prof[a]).slice(poolSize(p)));
   for (const k in p.prof) {
     const step = over.has(k) ? C.decayStep * C.overflowMult : day - (lp[k] ?? -Infinity) >= C.decayDays ? C.decayStep : 0;
     p.prof[k] = Math.max(Math.min(p.prof[k], memoryFloor(p, k)), p.prof[k] - step);
+    if (p.prof[k] > cap) p.prof[k] = Math.max(cap, memoryFloor(p, k)); // overall declined: clamp to ceiling, never below memory floor
   }
   for (const k in p.conf) { p.conf[k] *= C.confFade; if (Math.abs(p.conf[k]) < 1e-3) delete p.conf[k]; }
 }
@@ -62,11 +65,13 @@ export function patchNerf(p, id) {
   addConf(p, id, C.nerfConf);
 }
 
-/** Clamp every prof to ceiling(p), then snapshot peak. Call after attributes exist. */
-export function capProf(p) {
+/** Clamp every prof to ceiling(p), snapshot peak, and (if day given) stamp lastPlayed for comfort-tier champs. Call after attributes exist. */
+export function capProf(p, day) {
   const c = ceiling(p);
   for (const id of Object.keys(p.prof)) if (p.prof[id] > c) p.prof[id] = Math.floor(c * 1000) / 1000;
   p.peak = { ...p.prof };
+  p.lastPlayed = {};
+  if (day != null) for (const id in p.prof) if (p.prof[id] >= C.poolTier) p.lastPlayed[id] = day;
 }
 
 export const rollAdaptability = (rnd = Math.random) => 4 + Math.floor(rnd() * 8) + Math.floor(rnd() * 8);
@@ -77,7 +82,7 @@ export function migrateMasteryV13(W) {
     p.adaptability ??= rollAdaptability();
     p.conf = {}; p.lastPlayed = {};
     p.prof ??= {};
-    if (Object.keys(p.prof).length) capProf(p); else p.peak = {};
+    if (Object.keys(p.prof).length) capProf(p, absDay(W)); else p.peak = {};
   }
   return { ...W, v: 13 };
 }

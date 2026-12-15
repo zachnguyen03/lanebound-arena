@@ -4,7 +4,7 @@ import { ROLE_WEIGHTS, ROLES, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO, roleLabel 
 import { AI_WEEKS, moraleRules, planKeyOf, devFactor, recordCoachSpell, replaceCoach } from './coach.js';
 import { metaFit } from './meta.js';
 import { scrimWeekly } from './scrims.js';
-import { weeklyMastery } from './mastery.js';
+import { absDay, weeklyMastery } from './mastery.js';
 import { weeklyDigest } from './highlights.js';
 import { newsTransfer, newsWeekly } from './news.js';
 import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale, initFinance } from './finance.js';
@@ -135,7 +135,7 @@ export function develop(W, p) {
   p.growth = [...(p.growth ?? []), { week: Math.floor(W.day / 7), delta, dev: delta > 0 && devF > 1 ? +(delta * (devF - 1) / devF).toFixed(2) : 0 }].slice(-4);
   const champPractice = plan.filter(d => d === 'champion').length;
   p.champSessions = champPractice;
-  weeklyMastery(p, W.day);
+  weeklyMastery(p, absDay(W));
   if (t && !starter && p.squad === 'first' && t.id === W.userTeamId) p.morale = clamp(p.morale - 0.5, 20, 100);
 }
 
@@ -626,7 +626,7 @@ export function answerSponsorEvent(W, eventId, choiceId) {
 export function weekly(W) {
   weeklyFinance(W, money);
   for (const t of W.teams) buildTick(W, t);
-  for (const p of Object.values(W.players)) if (!p.retired) { if (p.teamId) develop(W, p); else weeklyMastery(p, W.day); } // teamless (amateurs/free agents) skip develop() but still decay
+  for (const p of Object.values(W.players)) if (!p.retired) { if (p.teamId) develop(W, p); else weeklyMastery(p, absDay(W)); } // teamless (amateurs/free agents) skip develop() but still decay
   for (const t of W.teams) if (t.id !== W.userTeamId) autoStarters(W, t);
   const u = userTeam(W);
   if (u) {

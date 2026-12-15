@@ -163,4 +163,3 @@ export function metaFit(W, p) {
   return buffed.length ? buffed.reduce((n, id) => n + ((p.prof[id] ?? 0.7) - 0.85), 0) / buffed.length : 0;
 }
 // Weeks of champion focus to reach a mastery target (training: +0.01 a week, +0.003 per Champion practice session).
-export const weeksTo = (cur, target, sessions = 0) => (cur >= target ? 0 : Math.ceil((target - cur) / (0.01 + sessions * 0.003)));

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { ceiling, adaptMult, poolSize, playStyle, styleFits, memoryFloor, grind, weeklyMastery, stageResult, patchNerf, effMastery } from '../js/mastery.js';
 import { ATTRS } from '../js/data.js';
+import { absDay } from '../js/mastery.js';
 
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m ?? ''} ${a} !~ ${b}`);
 const mk = (o = {}) => ({ role: 'Top', adaptability: 10, prof: {}, ...Object.fromEntries(ATTRS.map(k => [k, 70])), ...o });
@@ -48,6 +49,27 @@ assert.equal(poolSize(mk({ adaptability: 20 })), 7);
   weeklyMastery(q, 100);
   assert.equal(q.prof.rhedan, 1.0, 'recent play: no decay');
 }
+// year boundary: absolute days keep decaying after W.day resets
+{
+  const p = mk({ prof: { rhedan: 0.97 }, peak: { rhedan: 0.97 }, lastPlayed: { rhedan: absDay({ year: 1, day: 350 }) } });
+  for (let w = 0; w < 4; w++) weeklyMastery(p, absDay({ year: 2, day: 7 * w }));
+  assert.ok(p.prof.rhedan < 0.97, `decayed across year rollover: ${p.prof.rhedan}`);
+  assert.equal(absDay({ year: 2, day: 0 }) - absDay({ year: 1, day: 350 }), 50);
+}
+// ceiling clamp when overall declines, never below memory floor
+{
+  const p = mk({ prof: { rhedan: 1.10, vashti: 0.95 }, peak: { rhedan: 1.10, vashti: 0.95 }, lastPlayed: { rhedan: 100, vashti: 100 } });
+  for (const k of ATTRS) p[k] = 40;
+  weeklyMastery(p, 100);
+  assert.ok(p.prof.rhedan <= ceiling(p) + 1e-9, `clamped ${p.prof.rhedan} <= ${ceiling(p)}`);
+  assert.ok(p.prof.rhedan >= memoryFloor(p, 'rhedan'));
+  assert.ok(p.prof.vashti <= ceiling(p) + 1e-9);
+  const q = mk({ prof: { rhedan: 1.10 }, peak: { rhedan: 1.10 }, lastPlayed: { rhedan: 100 } });
+  for (const k of ATTRS) q[k] = 40;
+  q.peak.rhedan = 1.2; // floor capped at floorMax 0.90 == ceiling min
+  weeklyMastery(q, 100);
+  assert.ok(q.prof.rhedan >= memoryFloor(q, 'rhedan') - 1e-9);
+}
 // pool overflow
 {
   const ids = ['rhedan', 'brannoch', 'vashti', 'ivo', 'garrow'];
@@ -85,7 +107,7 @@ console.log('mastery.test ok');
 // Task 2: generation + v13 migration
 {
   const { createWorld } = await import('../js/world.js');
-  const { migrateMasteryV13 } = await import('../js/mastery.js');
+  const { migrateMasteryV13, absDay } = await import('../js/mastery.js');
   const W = createWorld();
   const ps = Object.values(W.players);
   assert.ok(ps.length > 0);
@@ -93,16 +115,18 @@ console.log('mastery.test ok');
     assert.ok(Number.isInteger(p.adaptability) && p.adaptability >= 1 && p.adaptability <= 20, 'adaptability');
     for (const v of Object.values(p.prof)) assert.ok(v <= ceiling(p) + 1e-9, `prof ${v} > ceiling ${ceiling(p)}`);
     assert.deepEqual(p.peak, p.prof);
-    assert.deepEqual(p.conf, {}); assert.deepEqual(p.lastPlayed, {});
+    assert.deepEqual(p.conf, {});
+    assert.deepEqual(Object.keys(p.lastPlayed).sort(), Object.keys(p.prof).filter(k => p.prof[k] >= 0.98).sort(), 'lastPlayed stamped for comfort champs');
+    for (const d of Object.values(p.lastPlayed)) assert.equal(d, absDay(W));
   }
   const old = mk({ id: 'p1', prof: { rhedan: 1.2, other: 1.2 } });
-  const w12 = { v: 12, players: { p1: old, p2: { id: 'p2', retired: true, prof: {} } } };
+  const w12 = { v: 12, year: 5, day: 7, players: { p1: old, p2: { id: 'p2', retired: true, prof: {} } } };
   const m = migrateMasteryV13(w12);
   assert.equal(m.v, 13);
   const q = m.players.p1;
   for (const v of Object.values(q.prof)) assert.ok(v <= ceiling(q) + 1e-9);
   assert.deepEqual(q.peak, q.prof);
-  assert.deepEqual(q.conf, {}); assert.deepEqual(q.lastPlayed, {});
+  assert.deepEqual(q.conf, {}); assert.deepEqual(q.lastPlayed, { rhedan: 5 * 400 + 7, other: 5 * 400 + 7 });
   assert.ok(q.adaptability >= 4 && q.adaptability <= 18);
   assert.deepEqual(m.players.p2.peak, {});
   console.log('mastery task2 ok');
@@ -133,7 +157,7 @@ console.log('mastery.test ok');
   // no AI-club mastery gain on a patch-buffed, never-played champion (AI patch practice gone)
   const ai = Object.values(W.players).find(p => !p.retired && p.teamId && p.teamId !== W.userTeamId);
   const buffed = CHAMP_IDS.find(id => CHAMPS[id].roles.includes(ai.role));
-  ai.prof[buffed] = 0.8; ai.peak[buffed] = 0.8; ai.lastPlayed[buffed] = W.day; // fresh: no decay
+  ai.prof[buffed] = 0.8; ai.peak[buffed] = 0.8; ai.lastPlayed[buffed] = absDay(W); // fresh: no decay
   W.patch = { id: 'y', mods: {}, meta: { [buffed]: 0.2 }, notes: [] };
   for (let i = 0; i < 4; i++) develop(W, ai);
   assert.ok(ai.prof[buffed] <= 0.8 + 1e-9, `no AI patch practice: ${ai.prof[buffed]}`);
@@ -150,7 +174,7 @@ console.log('mastery.test ok');
   const pre = Object.fromEntries(Object.values(W.players).map(p => [p.id, { ...p.prof }]));
   soloqDaily(W, new Set());
   let played = 0;
-  for (const p of Object.values(W.players)) for (const [id, d] of Object.entries(p.lastPlayed ?? {})) if (d === W.day && pre[p.id]) {
+  for (const p of Object.values(W.players)) for (const [id, d] of Object.entries(p.lastPlayed ?? {})) if (d === absDay(W) && pre[p.id]?.[id] !== undefined) {
     played++;
     const gain = p.prof[id] - pre[p.id][id];
     assert.ok(gain < 0.006, `soloq gain ${gain}`);
@@ -192,4 +216,21 @@ console.log('mastery.test ok');
   near(pl.conf[id], 0.04, 'final win conf');
   assert.ok(pl.prof[id] > before && pl.prof[id] < before + 0.02, 'prof only by grind');
   console.log('mastery task4 ok');
+}
+
+// devlab mastery gain updates peak/lastPlayed
+{
+  const { createWorld, setUserTeam } = await import('../js/career.js');
+  const { enrollDevLab, devLabWeekly, DEV_LAB_WEEKS, DEV_PROGRAMS } = await import('../js/devlab.js');
+  const W = createWorld(); setUserTeam(W, W.teams.find(t => t.tier === 0).id);
+  const t = W.teams.find(x => x.id === W.userTeamId);
+  const pid = Object.keys(DEV_PROGRAMS).find(k => DEV_PROGRAMS[k].masteryGain);
+  const p = W.players[t.starters[0]];
+  p.peak = {}; p.lastPlayed = {};
+  p.devLab = { id: pid, weeksLeft: 1 };
+  devLabWeekly(W, () => 0.99);
+  const ids = Object.keys(p.lastPlayed);
+  assert.ok(ids.length > 0, 'devlab stamped lastPlayed');
+  for (const id of ids) { assert.equal(p.lastPlayed[id], absDay(W)); assert.ok(p.peak[id] >= p.prof[id]); }
+  console.log('mastery devlab ok');
 }

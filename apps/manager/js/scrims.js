@@ -6,9 +6,9 @@ import { newDraft, aiChoice } from './draft.js';
 import { draftPrefs } from './coach.js';
 import { chemAfterGame, teamChem } from './people.js';
 import { pocketPicksOf } from './soloq.js';
-import { grind } from './mastery.js';
+import { absDay, grind } from './mastery.js';
 
-const today = W => W.year * 400 + W.day;
+const today = absDay;
 // Partners: clubs within 15 reputation of yours (bigger clubs won't scrim a minnow).
 export const scrimPartners = (W, u) => W.teams.filter(t => t.id !== u.id && t.rep <= u.rep + 15 && t.rep >= u.rep - 25).sort((a, b) => b.rep - a.rep);
 // Weekly (Mondays): starters practise their best champions, the five grow closer, and the partner's comfort picks are revealed for 60 days.
@@ -20,7 +20,7 @@ export function scrimWeekly(W) {
   for (const id of u.starters) {
     const p = W.players[id];
     const top = Object.keys(CHAMPS).filter(c => CHAMPS[c].roles.includes(p.role)).sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 3);
-    for (const c of top) grind(p, c, W.day, 0.5);
+    for (const c of top) grind(p, c, absDay(W), 0.5);
     p.condition = clamp((p.condition ?? 100) - 3, 0, 100);
   }
   chemAfterGame(W, u, u.starters, false);

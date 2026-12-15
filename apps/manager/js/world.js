@@ -1,6 +1,6 @@
 // World state: generation, clubs, players and shared helpers. Pure data logic (no DOM).
 import { ROLES, CHAMP_IDS, CHAMPS, REGIONS, REGION_INFO, TIERS, TIER_SIZE, ESPORTS_CLUBS, CLUB_PARTS, TEAM_COLORS, REAL_TEAM_COLORS, NAME_A, NAME_B, ATTRS, ROLE_WEIGHTS, overall, clamp, PLAN_PRESETS, clonePlan, regionOfNationality } from './data.js';
-import { capProf, rollAdaptability } from './mastery.js';
+import { absDay, capProf, rollAdaptability } from './mastery.js';
 import { coachStyle } from './coach.js';
 import { assignAgents } from './agents.js';
 import TEAMS_DATA from '../data/lol-2026/teams.json';
@@ -106,14 +106,14 @@ function newName(W) {
 }
 
 // ---------------- Players ----------------
-function fillProfAndTraits(p, role) {
+function fillProfAndTraits(W, p, role) {
   for (const id of CHAMP_IDS) p.prof[id] = +rand(0.6, 0.85).toFixed(2);
   const mine = shuffle(CHAMP_IDS.filter(id => CHAMPS[id].roles.includes(role))).slice(0, 3);
   for (const id of [...mine, pick(CHAMP_IDS)]) p.prof[id] = +rand(0.95, 1.12).toFixed(2);
   if (Math.random() < 0.6) p.traits.push(pick(Object.keys(TRAITS)));
   if (Math.random() < 0.15) { const t = pick(Object.keys(TRAITS)); if (!p.traits.includes(t)) p.traits.push(t); }
-  p.conf = {}; p.lastPlayed = {};
-  capProf(p);
+  p.conf = {};
+  capProf(p, absDay(W));
 }
 
 function finishPlayer(W, p) {
@@ -169,7 +169,7 @@ export function makePlayer(W, level, role, age = randInt(17, 27), region = pick(
   for (const k of ATTRS) p[k] = Math.round(clamp(level + rand(-11, 11) + (w[k] >= 0.15 ? 4 : 0), 12, 96));
   const ov = overall(p);
   p.potential = Math.round(clamp(ov + (age <= 19 ? rand(6, 32) : age <= 22 ? rand(2, 18) : age <= 24 ? rand(0, 8) : rand(0, 3)), ov, 97));
-  fillProfAndTraits(p, role);
+  fillProfAndTraits(W, p, role);
   return finishPlayer(W, p);
 }
 
@@ -192,7 +192,7 @@ export function makeRealPlayer(W, row, fallbackRegion) {
   const ov = overall(p);
   const potBonus = age <= 19 ? 6 + Math.floor(rng() * 27) : age <= 22 ? 2 + Math.floor(rng() * 17) : age <= 24 ? Math.floor(rng() * 9) : Math.floor(rng() * 4);
   p.potential = Math.round(clamp(ov + potBonus, ov, 97));
-  fillProfAndTraits(p, role);
+  fillProfAndTraits(W, p, role);
   return finishPlayer(W, p);
 }
 

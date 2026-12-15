@@ -26,7 +26,7 @@ const [A, B, C] = CHAMP_IDS.slice(0, 3);
   assert.equal(p3.morale, 60, 'untouched comfort pool unchanged');
   assert.ok(line.some(s => s.startsWith(p1.name) && s.includes('-2')), `user reaction line: ${line}`);
   // Bounded: a big nerf stack cannot crater morale below 20, buffs cannot exceed +2 total
-  p1.morale = 21;
+  p1.morale = 21; p1.prof = { [A]: 1 }; p1.peak = { [A]: 1 }; // first nerf dropped A below comfort; restore
   W.patch.notes = [{ id: A, dir: -1, stat: 'hp', pct: 8, text: 'x' }, { id: A, dir: -1, stat: 'atk', pct: 8, text: 'x' }, { id: A, dir: -1, stat: 'cd', pct: 8, text: 'x' }];
   patchDay(W);
   assert.equal(p1.morale, 20, `morale floor respected: ${p1.morale}`);
