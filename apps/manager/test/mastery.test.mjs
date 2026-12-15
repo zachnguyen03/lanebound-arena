@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { ceiling, adaptMult, poolSize, playStyle, styleFits, memoryFloor, grind, weeklyMastery, stageResult, patchNerf, effMastery } from '../js/mastery.js';
 import { ATTRS } from '../js/data.js';
-import { absDay } from '../js/mastery.js';
+import { absDay, MASTERY_CFG } from '../js/mastery.js';
 
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m ?? ''} ${a} !~ ${b}`);
 const mk = (o = {}) => ({ role: 'Top', adaptability: 10, prof: {}, ...Object.fromEntries(ATTRS.map(k => [k, 70])), ...o });
@@ -32,7 +32,7 @@ assert.equal(poolSize(mk({ adaptability: 20 })), 7);
 {
   const p = mk({ prof: { rhedan: 0.8, brannoch: 1.0, vashti: 0.7 }, peak: { brannoch: 1.0 } });
   grind(p, 'rhedan', 1);
-  near(p.prof.brannoch, 1.0 - 0.0008);
+  near(p.prof.brannoch, 1.0 - MASTERY_CFG.otherCost);
   assert.equal(p.prof.vashti, 0.7);
 }
 

@@ -3,8 +3,8 @@
 import { CHAMPS, overall, clamp } from './data.js';
 
 export const MASTERY_CFG = {
-  ceilBase: 0.90, ceilSlope: 0.00625, ceilMin: 0.90, ceilMax: 1.15,
-  grindRate: 0.012, styleFit: 1.15, styleMiss: 0.9, offRole: 0.6, otherCost: 0.0008,
+  ceilBase: 0.90, ceilSlope: 0.0075, ceilMin: 0.90, ceilMax: 1.15,
+  grindRate: 0.012, styleFit: 1.15, styleMiss: 0.9, offRole: 0.6, otherCost: 0,
   defaultProf: 0.7, defaultAdapt: 10,
   decayDays: 21, decayStep: 0.015, overflowMult: 3, poolBase: 3, poolPerAdapt: 5, poolTier: 0.98,
   floorMin: 0.80, floorMax: 0.90, floorDrop: 0.15,

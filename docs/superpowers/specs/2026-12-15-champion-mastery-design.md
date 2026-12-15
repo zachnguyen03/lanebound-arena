@@ -34,13 +34,13 @@ Pros play ~600 solo queue games a year; 0.75 → S takes ~55 games. Solo queue p
 
 Per player: `prof[id]` (mastery), `conf[id]` (confidence), `peak[id]` (best mastery ever), `lastPlayed[id]` (day), `adaptability` (1–20).
 
-1. **Ceiling.** Each player's mastery can't exceed `ceiling(p) = clamp(0.90 + (overall(p) − 50) × 0.00625, 0.90, 1.15)` (≈ 1.0 average pro, 1.15 elite). It rises as the player improves.
+1. **Ceiling.** Each player's mastery can't exceed `ceiling(p) = clamp(0.90 + (overall(p) − 50) × 0.0075, 0.90, 1.15)` (≈ 1.0 average pro, 1.15 elite; tuned from 0.00625 after measurement). It rises as the player improves.
 2. **Grind (main source).** One game on a champion: `prof += 0.012 × (ceiling − prof) × adaptMult × styleMult × roleMult × extra`.
    - `adaptMult = 0.7 + adaptability / 33` (≈ 0.73 … 1.3).
    - `styleMult` = 1.15 if the champion fits the player's play style, else 0.9.
    - `roleMult` = 0.6 off-role, else 1.
    - `extra`: 1 for solo queue; 0.5 for tournament games and scrims; training-focus champion ×(1.25 + 0.05 × champion sessions) on solo queue games.
-   - Every grind game also takes 0.0008 off every other champion above its memory floor (the "a bit" cost).
+   - Every grind game would take `otherCost` off every other champion above its memory floor; tuned to 0 after measurement, so unplayed champions decline only through decay.
 3. **Decay.** Weekly: a champion not played for 21+ days loses 0.015, never below its memory floor `min(0.90, max(0.80, peak − 0.15))` — so once-mastered champions stay around 0.90 and relearn fast. Champions below the floor never decay.
 4. **Pool size.** A player holds `poolSize = 3 + floor(adaptability / 5)` (3–7) champions at A or better (≥ 0.98). Above that, the weakest extra ones decay at 3× the weekly rate regardless of play date.
 5. **Play style.** Derived from attributes, the highest of:
