@@ -546,7 +546,7 @@ function renderLive(app) {
     const { docs, activeShout } = liveStratAt(sum, t);
     const myDoc = docs[us], oppDoc = docs[1 - us];
     const rel = counterState(myDoc, oppDoc);
-    const badge = rel === 'counter' ? '<b class="good">COUNTERING (+6% dmg)</b>' : rel === 'countered' ? '<b class="bad">COUNTERED (−2% dmg)</b>' : '<span class="dim">Neutral</span>';
+    const badge = rel === 'counter' ? '<b class="good">COUNTERING (+3% dmg)</b>' : rel === 'countered' ? '<b class="bad">COUNTERED (−1% dmg)</b>' : '<span class="dim">Neutral</span>';
     const fit = compFit(sum.config[mySide].picks, myDoc);
     const pivCd = Math.max(0, Math.ceil(md.live.lastPivotT + PIVOT_CD_S - t));
     const shCd = Math.max(0, Math.ceil(md.live.lastShoutT + SHOUT_COOLDOWN_S - t));
@@ -649,6 +649,43 @@ const postStrategy = (sum, teams) => {
   return `<div class="post-cards small dim">Strategy: ${fmtSide(0)} vs ${fmtSide(1)} · ${st.shifts} shifts · ${st.shouts} shouts</div>`;
 };
 
+const diagnosticsCard = (sum, teams, userSide = null) => {
+  if (!Array.isArray(sum.diagnostics) || sum.diagnostics.length < 2 || !sum.diagnostics[0] || !sum.diagnostics[1]) return '';
+  const [b, r] = sum.diagnostics;
+  const userDiag = userSide !== null ? sum.diagnostics[userSide] : null;
+  const aoeTip = userDiag && userDiag.avg_allies_hit_per_enemy_aoe > 1.6
+    ? '<span class="warn small">Tip: Consider Wide spacing</span>'
+    : '';
+  const rows = [
+    [
+      'AoE Exposure',
+      `${b.avg_allies_hit_per_enemy_aoe.toFixed(2)} allies/AoE`,
+      `${r.avg_allies_hit_per_enemy_aoe.toFixed(2)} allies/AoE`,
+    ],
+    [
+      'Ult Execution',
+      `${b.ult_combos_landed} combos · ${b.ult_overlaps} overlaps · ${b.deaths_holding_r} died w/ R`,
+      `${r.ult_combos_landed} combos · ${r.ult_overlaps} overlaps · ${r.deaths_holding_r} died w/ R`,
+    ],
+    [
+      'Carry Safety',
+      `${b.peel_saves} peel saves · ${b.carry_pressure_s.toFixed(1)}s ADC pressure`,
+      `${r.peel_saves} peel saves · ${r.carry_pressure_s.toFixed(1)}s ADC pressure`,
+    ],
+    [
+      'Focus Convergence',
+      `${Math.round(b.focus_convergence_pct * 100)}%`,
+      `${Math.round(r.focus_convergence_pct * 100)}%`,
+    ],
+  ];
+  return card(
+    'Teamfight Diagnostics',
+    `<span class="blue">${esc(teams[0]?.tag ?? 'Blue')}</span> vs <span class="red">${esc(teams[1]?.tag ?? 'Red')}</span>${aoeTip ? ` · ${aoeTip}` : ''}`,
+    `<div class="scroll"><table><thead><tr><th>Metric</th><th class="blue">${esc(teams[0]?.tag ?? 'Blue')}</th><th class="red">${esc(teams[1]?.tag ?? 'Red')}</th></tr></thead><tbody>${rows.map(([m, bv, rv]) => `<tr><td><b>${m}</b></td><td class="small">${bv}</td><td class="small">${rv}</td></tr>`).join('')}</tbody></table></div>`,
+    'mt',
+  );
+};
+
 function renderPost(app) {
   const W = state.W, s = W.series[md.sid], sum = md.sum, teams = [team(W, md.blue), team(W, md.red)];
   const win = teams[sum.winner], mvp = sum.players.find(p => p.pid === sum.mvp);
@@ -661,6 +698,7 @@ function renderPost(app) {
       <section class="card"><div class="ch"><h3>Score lead</h3></div><div class="pad-s">${scoreGraph(sum.timeline)}</div></section></div>
     ${postPassive(team(W, md.userSide ? md.red : md.blue))}
     ${postStrategy(sum, teams)}
+    ${diagnosticsCard(sum, teams, md.userSide)}
     ${md.load[0].length + md.load[1].length ? `<div class="post-cards small">${[md.userSide, 1 - md.userSide].map(side => { const fired = sum.events.filter(e => e.type === 'card' && e.side === side); const shown = side === md.userSide ? md.load[side] : md.load[side].filter(c => fired.some(e => e.id === c.id && e.pid === c.pid)); return `<span class="caps ${side ? 'red' : 'blue'}">${side === md.userSide ? 'Your cards' : 'Revealed'}</span>${shown.map(c => { const f = fired.find(e => e.id === c.id && e.pid === c.pid); return `<span class="pill ${f ? 'hi' : ''}">${esc(cardView(c).name)} · ${f ? `fired ${fmt(f.t)}` : sum.events.some(e => e.type === 'card_fail' && e.side === side && e.id === c.id && e.pid === c.pid) ? 'failed' : 'not fired'}</span>`; }).join('') || '<span class="dim">none</span>'}`; }).join('')}</div>` : ''}
     <div class="g2 mt">${[0, 1].map(side => `<section class="card"><div class="ch"><h3 class="${side ? 'red' : 'blue'}">${esc(teams[side].name)}</h3><span class="meta">${sum.score[side]} points · ${sum.kills[side]} kills · ${sum.caps[side]} captures${milestoneText(sum, side)}</span></div><div class="scroll">${statTable(sum, side)}</div></section>`).join('')}</div>
     <div class="post-foot"><a class="btn btn-secondary" href="#/report/${md.gid}">Match report</a>${done ? `<b>${esc(team(W, s.winner).name)} take the series ${s.wins[s.winner]}–${s.wins[s.winner === s.a ? s.b : s.a]}.</b><button class="btn btn-primary btn-lg" id="done">Finish ▸</button>` : '<button class="btn btn-primary btn-lg" id="next">Next game ▸</button>'}</div></div>`;
@@ -687,6 +725,7 @@ export function report(app, gid, startT = null) {
         <div class="pad-s" id="rgold">${scoreGraph(r.timeline, 340, 70, replay ? t : null)}</div></section>
       <div class="stack r-side">${[0, 1].map(side => card(`<span class="${side ? 'red' : 'blue'}">${esc(names[side])}</span>`, `${r.split[side].kills} kill + ${r.split[side].obj} objective points · ${r.caps[side]} caps · ban ${(r.bans?.[side] ?? []).map(id => CHAMPS[id]?.name).join(', ') || '–'}`, statTable(r, side, true))).join('')}
         ${r.config ? card('Game plans', '', `<div class="pad-s small">${[0, 1].map(side => `<div><b class="${side ? 'red' : 'blue'}">${esc(teams[side]?.tag ?? '')}</b> ${esc(planText(r.config[side ? 'red' : 'blue'].tactics))}</div>`).join('')}</div>`) : ''}
+        ${diagnosticsCard(r, teams, r.blue === W.userTeamId ? 0 : r.red === W.userTeamId ? 1 : null)}
         ${card('Key events', '', `<div class="feed pad-s r-feed">${(r.events ?? []).map(e => feedLine(r.players, names, e, replay)).join('') || '<span class="dim">No events recorded</span>'}</div>`)}</div></div></main>`;
   if (!replay) return;
   let playing = false, sec = -1;

@@ -169,7 +169,15 @@ export const PLAN_PRESETS = {
 };
 export const clonePlan = p => {
   const base = p ?? PLAN_PRESETS.standard;
-  return { ...base, duties: { ...(base.duties ?? {}) }, rules: [...(base.rules ?? [])] };
+  const bp = base.blueprint
+    ? {
+        ...base.blueprint,
+        ...(base.blueprint.slots
+          ? { slots: Object.fromEntries(Object.entries(base.blueprint.slots).map(([k, v]) => [k, v ? { ...v } : v])) }
+          : {}),
+      }
+    : undefined;
+  return { ...base, duties: { ...(base.duties ?? {}) }, rules: [...(base.rules ?? [])], ...(bp ? { blueprint: bp } : {}) };
 };
 export const fmt = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 

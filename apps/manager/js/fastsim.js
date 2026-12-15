@@ -27,7 +27,7 @@ const SOLOQ_ATTR_MULT = { aim: 1.4, reflexes: 1.35, execution: 1.4, positioning:
 // Role-weighted sim power for one simulated player (sp from simPlayer).
 function playerPower(sp, role, champ, soloq = false) {
   const w = ROLE_WEIGHTS[role];
-  const m = clamp((sp.mastery[champ] - 50) * (soloq ? 0.22 : 0.15), soloq ? -11 : -8, soloq ? 11 : 8);
+  const m = clamp((sp.mastery[champ] - 50) * (soloq ? 0.66 : 0.15), soloq ? -33 : -8, soloq ? 33 : 8);
   let sum = 0, tot = 0;
   for (const k of SIM_ATTRS) {
     const wk = w[k] * (soloq ? (SOLOQ_ATTR_MULT[k] ?? 1) : 1);
@@ -264,7 +264,7 @@ export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
   };
   return {
     winner, duration, score, split, caps, kills, fbSide: events.find(e => e.type === 'kill')?.side ?? -1, endReason: clock ? 'clock' : 'score',
-    players, mvp, sd60: at60[0] - at60[1], timeline, events, config: null, fast: true, sweeps, strategy,
+    players, mvp, sd60: at60[0] - at60[1], timeline, events, config: null, fast: true, sweeps, strategy, diagnostics: null,
   };
 }
 

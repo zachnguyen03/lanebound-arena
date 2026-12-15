@@ -7,8 +7,9 @@ import { CHAMPIONS } from "@data/champions/defs";
 import { KITS } from "@data/champions/kits";
 import type { ArenaEffectId, MatchConfig, PlayerConfig, SideConfig, Slot, Tactics } from "@sim/types";
 import type { CardSpec } from "@sim/cards";
-import type { Doctrine, RoleDuty, SideStrategy, StrategyRule } from "@sim/strategy";
+import type { Doctrine, RoleDuty, SideStrategy, StrategyRule, TeamfightBlueprint } from "@sim/strategy";
 import { compFitScore, counterRelation, doctrineToPreset } from "@sim/strategy";
+import { extractFightDiagnostics } from "@sim/diagnostics";
 import { RULE_BY_ID, defaultAiRules, doctrineOfPlan } from "./strategy.js";
 import { rateMatchPlayer, type RatingRoleMeans } from "../../../packages/match-contract/src/rating.js";
 
@@ -30,6 +31,7 @@ export interface Plan {
   protect?: boolean;
   combo?: Tactics["combo_style"];
   duties?: Partial<Record<Slot, RoleDuty>>;
+  blueprint?: TeamfightBlueprint;
   rules?: Array<string | StrategyRule>;
 }
 /** Loaded Tactic Cards (js/cards.js cardSpec): the sim spec plus rarity and the holder's id. */
@@ -97,6 +99,7 @@ export function simStrategy(t: EngineTeam): SideStrategy {
     protect_the_carry: tac.protect_the_carry,
     combo_style: tac.combo_style,
     duties: { ...(plan.duties ?? {}) },
+    ...(plan.blueprint ? { blueprint: plan.blueprint } : {}),
     rules: resolveRules(plan.rules, doctrine, t.ai),
     ...(t.ai ? { ai_react: { rating: t.coach ?? 10 } } : {}),
   };
@@ -407,9 +410,11 @@ export function summarizeSim(r: ReturnType<typeof simulate>, teamA: EngineTeam, 
     shifts: events.filter((e) => e.type === "strategy_shift").length,
     shouts: events.filter((e) => e.type === "strategy_shout").length,
   } : null;
+  const diag = extractFightDiagnostics(r.events, config);
   return {
     winner, duration, score: [st.score_blue, st.score_red], split, caps, kills, fbSide: events.find((e) => e.type === "kill")?.side ?? -1,
     endReason: st.end_reason === "first_to_10" ? "score" : st.end_reason ?? "", players, mvp, sd60: at60[0]! - at60[1]!, timeline, events, config, sweeps, strategy: strat,
+    diagnostics: [diag.blue, diag.red] as [typeof diag.blue, typeof diag.red],
   };
 }
 
