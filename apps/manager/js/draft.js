@@ -1,6 +1,7 @@
 // 16-step draft: three bans each (B R B R B R), then picks B R R B B R R B B R. Side 0 = Blue (first pick).
 import { CHAMPS, CHAMP_IDS, ROLES } from './data.js';
 import { effMastery } from './mastery.js';
+import { DRAFT_CFG } from './draftmeta.js';
 
 export const DRAFT_ORDER = [
   [0, 'ban'], [1, 'ban'], [0, 'ban'], [1, 'ban'], [0, 'ban'], [1, 'ban'],
@@ -38,32 +39,73 @@ export function formThreat(player, id) {
   return f + (player?.conf?.[id] ?? 0) * 3;
 }
 
-// mine / theirs = 5 players each, in ROLES order. prefs = { meta: { id: strength delta } }.
-// Bans take the opponent's best comfort pick (plus recent opponent form when the coach is good); picks take mastery + meta.
+const grade = v => (v >= 1.08 ? 'S' : v >= 0.98 ? 'A' : v >= 0.85 ? 'B' : 'C'); // = MASTERY in world.js (importing it would cycle)
+const mastPts = (player, slot, id) => (Math.max(0, Math.min(100, 50 + (effProf(player, slot, id) - 0.85) * 200)) - 50) * DRAFT_CFG.MAST_PT;
+const DMG = { Mage: 'magic', Marksman: 'physical', Fighter: 'physical', Assassin: 'physical' };
+const FRONT = c => c === 'Tank' || c === 'Fighter';
+const openSlots = picks => picks.map((v, i) => (v ? -1 : i)).filter(i => i >= 0);
+
+// Comp penalty (<= 0) for adding id to our picks, with the reason that applies. open = our open slots incl. this one.
+function compOf(classes, id, open) {
+  const cls = CHAMPS[id].cls, C = DRAFT_CFG, all = [...classes, cls];
+  let pen = 0, why = null;
+  const hit = (p, w) => { pen += p; why ??= w; };
+  if (cls === 'Marksman' && classes.includes('Marksman')) hit(C.dupMarksman, 'team already has a Marksman');
+  if (classes.filter(c => c === cls).length >= 2) hit(C.thirdClass, `team already has two ${cls}s`);
+  if (open <= 2 && !classes.some(FRONT) && !FRONT(cls)) hit(C.noFrontline, 'team needs a frontline');
+  if (open === 1) for (const t of ['magic', 'physical']) if (!all.some(c => DMG[c] === t)) hit(C.oneDamage, `team needs ${t} damage`);
+  return { pen, why };
+}
+
+// mine / theirs = 5 players each, in ROLES order. prefs = { meta: { id: edge }, w } — see draftPrefs.
+// Picks score in win-rate points: meta + mastery + comp fit + deny + turbulence. Bans: strongest champion first, then what the opponent gains most.
 // Returns { id, slot, sc, why } — why is the analyst's reason.
 export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
-  const free = CHAMP_IDS.filter(id => !isTaken(d, id)), meta = prefs.meta ?? {};
+  const free = CHAMP_IDS.filter(id => !isTaken(d, id)), meta = prefs.meta ?? {}, C = DRAFT_CFG;
   const { comfort, meta: mw, counter, noise, form = 0 } = prefs.w ?? { comfort: 1, meta: 1, counter: 0, noise: 1, form: 0 };
+  const turb = () => (rng() - 0.5) * 2 * C.TURB * noise, edge = id => meta[id] ?? 0;
+  const opp = openSlots(d.picks[1 - side]), ours = openSlots(d.picks[side]);
+  const classes = d.picks[side].filter(Boolean).map(id => CHAMPS[id].cls);
+  const gain = (id, i) => mw * edge(id) + comfort * mastPts(theirs[i], i, id);
+  // Pick terms for one (slot, id); `top` = our best candidate ignoring turbulence.
+  const terms = (slot, id) => {
+    const deny = counter > 0 && opp.length ? counter * C.DENY * Math.max(...opp.map(i => mw * edge(id) + mastPts(theirs[i], i, id))) : 0;
+    const c = compOf(classes, id, ours.length);
+    return { m: mw * edge(id), mast: comfort * mastPts(mine[slot], slot, id), comp: c.pen, why: c.why, deny };
+  };
+  const sum = t => t.m + t.mast + t.comp + t.deny;
+  const bestPick = (score) => {
+    let best = null;
+    for (const slot of ours) for (const id of free) { const t = terms(slot, id), sc = score(t); if (!best || sc > best.sc) best = { id, slot, sc, t }; }
+    return best;
+  };
+
   if (turn(d)[1] === 'ban') {
-    const open = d.picks[1 - side].map((v, i) => (v ? -1 : i)).filter(i => i >= 0);
-    const slotThreat = (i, id) => effProf(theirs[i], i, id) * (1 + 0.5 * counter) + form * formThreat(theirs[i], id);
-    const threat = id => Math.max(...open.map(i => slotThreat(i, id))) + (meta[id] ?? 0) * 0.5 * mw + rng() * 0.04 * noise;
-    const id = free.reduce((a, b) => (threat(b) > threat(a) ? b : a));
-    const who = open.reduce((a, i) => (slotThreat(i, id) > slotThreat(a, id) ? i : a), open[0] ?? 0);
-    const hot = form >= 0.6 && formThreat(theirs[who], id) >= 0.08;
-    return { id, why: `Ban ${CHAMPS[id].name}: comfort pick for ${theirs[who]?.name ?? 'them'}${hot ? ', hot form' : ''}${meta[id] > 0.02 ? ', strong this patch' : ''}.` };
-  }
-  let best = null;
-  const opp = d.picks[1 - side].map((v, i) => (v ? -1 : i)).filter(i => i >= 0);
-  d.picks[side].forEach((taken, slot) => {
-    if (taken) return;
-    for (const id of free) {
-      const deny = counter > 0 && opp.length ? 0.3 * counter * Math.max(...opp.map(i => effProf(theirs[i], i, id))) : 0;
-      const sc = comfort * effProf(mine[slot], slot, id) + rng() * 0.03 * noise + mw * (meta[id] ?? 0) + deny;
-      if (!best || sc > best.sc) best = { id, slot, sc };
+    const protect = bestPick(sum)?.id;
+    const cands = free.filter(id => id !== protect);
+    if (!d.bans[side].length) {
+      const id = cands.map(id => [id, edge(id) + turb()]).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+      return { id, why: `Ban ${CHAMPS[id].name}: strongest this patch (${Math.round((0.5 + edge(id)) * 100)}%).` };
     }
-  });
-  best.why = `${CHAMPS[best.id].name} for ${mine[best.slot].name}: ${(meta[best.id] ?? 0) > 0.02 ? 'strong this patch' : 'best mastery'}.`;
+    const threat = (id, i) => gain(id, i) + form * C.FORM_PT * formThreat(theirs[i], id);
+    let best = null;
+    for (const id of cands) {
+      const who = opp.reduce((a, i) => (threat(id, i) > threat(id, a) ? i : a), opp[0]);
+      const sc = threat(id, who) + turb();
+      if (!best || sc > best.sc) best = { id, who, sc };
+    }
+    const { id, who } = best, p = theirs[who], hot = form >= 0.6 && formThreat(p, id) >= 0.08;
+    return { id, sc: best.sc, why: `Ban ${CHAMPS[id].name}: ${p?.name ?? 'their'} best pick (${grade(effProf(p, who, id))} mastery${hot ? ', hot form' : ''}).` };
+  }
+  const noComp = bestPick(t => t.m + t.mast + t.deny), withComp = bestPick(sum);
+  let best = null;
+  for (const slot of ours) for (const id of free) { const sc = sum(terms(slot, id)) + turb(); if (!best || sc > best.sc) best = { id, slot, sc }; }
+  const t = terms(best.slot, best.id), name = CHAMPS[best.id].name, who = mine[best.slot].name;
+  let reason;
+  if (noComp.id !== withComp.id && noComp.t.comp < 0 && noComp.t.why) reason = noComp.t.why;
+  else if (t.m >= t.mast) reason = `${Math.round((0.5 + edge(best.id)) * 100)}% this patch`;
+  else reason = `${grade(effProf(mine[best.slot], best.slot, best.id))} mastery`;
+  best.why = `${name} for ${who}: ${reason}.`;
   return best;
 }
 
