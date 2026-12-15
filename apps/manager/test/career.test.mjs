@@ -59,13 +59,15 @@ for (let y = 0; y < YEARS; y++) {
   for (const p of po.filter(c => c.split === 'summer')) {
     assert.ok(lastDayOf(p) < conv.startDay, `${p.name} finished day ${lastDayOf(p)} >= Convergence start ${conv.startDay}`);
   }
-  for (const pr of comps.filter(c => c.kind === 'promo')) {
+  const promos = comps.filter(c => c.kind === 'promo');
+  assert.equal(promos.length, REGIONS.length * 4, 'two promotion series per region per split'); assert.ok(promos.every(c => c.done));
+  for (const pr of promos) {
     assert.ok(lastDayOf(pr) < conv.startDay, `${pr.name} finished day ${lastDayOf(pr)} >= Convergence start ${conv.startDay}`);
   }
   const leagues = comps.filter(c => c.kind === 'league');
   assert.equal(leagues.length, 30); assert.ok(leagues.every(c => c.done));
   assert.ok(comps.filter(c => c.kind === 'league' && c.tier === 0).every(c => c.awards?.mvp && c.awards.allPro1.length === 5));
-  assert.ok(W.rollover.moves.length >= 20, 'promotion and relegation moves');
+  assert.ok(W.rollover.moves.length >= 40, 'promotion and relegation moves, both splits');
   for (const r of REGIONS) {
     assert.equal(W.teams.filter(t => t.region === r && t.tier === 1).length, 10, `${r} tier 2 size`);
     assert.equal(W.teams.filter(t => t.region === r && t.tier === 2).length, 10, `${r} amateur size`);

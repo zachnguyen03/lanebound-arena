@@ -1,6 +1,6 @@
 // Squad, contracts, transfers, scouting, training, development, staff, facilities, sponsors and finances.
 // User actions return an error string (or null / a result object). No DOM.
-import { ROLE_WEIGHTS, ROLES, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO, roleLabel } from './data.js';
+import { ROLE_WEIGHTS, ROLES, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO, roleLabel, isV2 } from './data.js';
 import { AI_WEEKS, moraleRules, planKeyOf, devFactor, recordCoachSpell, replaceCoach } from './coach.js';
 import { metaFit } from './meta.js';
 import { scrimWeekly } from './scrims.js';
@@ -746,7 +746,9 @@ export function retirePlayer(W, p) {
 export function boardTarget(W, t = userTeam(W)) {
   const league = W.teams.filter(x => x.region === t.region && x.tier === t.tier);
   const rank = league.sort((a, b) => b.rep - a.rep).findIndex(x => x.id === t.id) + 1;
-  const [text, place] = t.tier > 0 ? (rank <= 2 ? ['win promotion', 1] : ['finish in the top half', Math.ceil(league.length / 2)])
+  const [text, place] = isV2(W) ? (t.tier > 0 ? (rank <= 2 ? ['win promotion', 1] : rank <= 8 ? ['make the playoffs', 8] : ['avoid relegation', league.length - 2])
+    : rank === 1 ? ['win a domestic split', 1] : rank <= 3 ? ['reach a domestic final', 2] : rank <= 8 ? ['make the playoffs', 8] : ['avoid relegation', league.length - 2])
+    : t.tier > 0 ? (rank <= 2 ? ['win promotion', 1] : ['finish in the top half', Math.ceil(league.length / 2)])
     : rank === 1 ? ['win a domestic split', 1] : rank <= 3 ? ['reach a domestic final', 2] : rank <= 6 ? ['make the playoffs', 6] : ['avoid relegation', league.length - 2];
   t.target = text; t.targetPlace = place;
 }

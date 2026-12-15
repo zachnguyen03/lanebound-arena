@@ -87,6 +87,7 @@ export const involvesUser = (W, s) => s.a === W.userTeamId || s.b === W.userTeam
 // ---------------- Season setup ----------------
 export function newSeason(W) {
   W.fixtures = {}; W.events = [];
+  if (isV2(W)) W.promoLog = [];
   for (const t of W.teams) boardTarget(W, t);
   const ev = (day, kind, label) => W.events.push({ day, kind, label });
   newPatch(W);
@@ -96,7 +97,8 @@ export function newSeason(W) {
   ev(D(W, 6, 6), 'summer', 'Summer Split begins');
   ev(D(W, 6, 6), 'patch', 'Mid-season patch');
   ev(D(W, 8, 27), 'patch', 'Worlds patch');
-  ev(D(W, 6, 6) + 75, 'promo', 'Promotion play-ins');
+  if (isV2(W)) { ev(D(W, 3, 4), 'promo_spring', 'Spring promotion series'); ev(D(W, 8, 28), 'promo', 'Promotion series'); }
+  else ev(D(W, 6, 6) + 75, 'promo', 'Promotion play-ins');
   ev(D(W, 9, 1), 'convergence', `${EVENTS.convergence} begins`);
   ev(D(W, 10, 22), 'wc_coaches', 'World Cup federations appoint coaches');
   ev(D(W, 10, 25), 'wc_squads', 'World Cup squads & Play-In announced');
@@ -569,6 +571,48 @@ function startIntlKnockouts(W, c) {
 // ---------------- Promotion and relegation ----------------
 // Per region, decided on the summer tables: Top league last <-> Tier 2 first (direct); Top league 2nd-last v
 // Tier 2 second (Bo5 play-in); Tier 2 last <-> Academy first (direct).
+const SPLIT_LABEL = { spring: 'Spring', summer: 'Summer' };
+// v2, per region and after every split: league 16th <-> Challengers champion; Challengers 10th <-> Amateur champion (direct);
+// league 15th v Challengers playoff runner-up and Challengers 9th v Amateur playoff runner-up (Bo5, lower seed up on a win).
+function startTierSeries(W, split, event) {
+  const comps = Object.values(W.comps).filter(c => c.year === W.year && c.split === split && c.kind === 'playoffs');
+  if (comps.some(c => !c.done)) { W.events.push({ day: W.day + 1, kind: event, label: SPLIT_LABEL[split] + ' promotion series' }); return; }
+  W.promo = [];
+  REGIONS.forEach((region, r) => {
+    const lg = tier => W.comps[`${W.year}-${split}-${r}-${tier}`].placements;
+    const po = tier => W.comps[`${W.year}-${split}-po-${r}${tier ? `-${tier}` : ''}`];
+    const [l0, l1] = [lg(0), lg(1)];
+    W.promo.push({ id: l0[15], to: 1 }, { id: po(1).champion, to: 0 }, { id: l1[9], to: 2 }, { id: po(2).champion, to: 1 });
+    for (const tier of [0, 1]) {
+      const key = `${W.year}-${split}-promo-${r}-${tier}`;
+      const c = W.comps[key] = { key, name: `${tierName(region, tier)} promotion series`, kind: 'promo', region, tier, year: W.year, split, seeds: tier ? [l1[8], po(2).final.loser] : [l0[14], po(1).final.loser], done: false, matches: defs([['P', 'S1', 'S2', 5, 0, 'Promotion series']], [W.day + 3]) };
+      c.teams = [...c.seeds];
+      advanceBracket(W, c);
+      if (c.seeds.includes(W.userTeamId)) mail(W, 'Promotion series', `A Bo5 decides who plays in the ${tierName(region, tier)} next.`, 'board');
+    }
+  });
+}
+// Auto moves plus each series result (lower seed won -> swap).
+function tierMoves(W, split) {
+  const moves = [...(W.promo ?? [])];
+  for (const c of Object.values(W.comps)) if (c.kind === 'promo' && c.year === W.year && c.split === split) {
+    const [top, low] = c.seeds;
+    if (c.champion === low) moves.push({ id: low, to: c.tier }, { id: top, to: c.tier + 1 });
+  }
+  return moves;
+}
+export function applyTierMoves(W, moves, split) {
+  const done = moves.map(m => ({ id: m.id, from: team(W, m.id).tier, to: m.to, split }));
+  for (const m of done) team(W, m.id).tier = m.to;
+  for (const m of done) {
+    const t = team(W, m.id);
+    boardTarget(W, t);
+    if (m.id === W.userTeamId && m.to !== m.from) mail(W, m.to < m.from ? 'Promoted!' : 'Relegated', m.to < m.from ? `You move up to the ${tierName(t.region, m.to)}.` : `You drop to the ${tierName(t.region, m.to)}. The wage cap falls to match.`, 'board');
+  }
+  (W.promoLog ??= []).push(...done);
+  return done;
+}
+
 function startPromotion(W) {
   W.promo = [];
   REGIONS.forEach((region, r) => {
@@ -907,17 +951,18 @@ function domesticDoneForIntl(W, event) {
   });
   if (!leaguesOk) return false;
   if (event === 'convergence') {
-    const promosOk = REGIONS.every((_, r) => {
-      const pr = W.comps[`${W.year}-promo-${r}`];
-      return !pr || !!pr.done;
-    });
-    if (!promosOk) return false;
+    if (Object.values(W.comps).some(c => c.kind === 'promo' && c.year === W.year && !c.done)) return false;
   }
   return true;
 }
 function runEvent(W, e) {
   switch (e.kind) {
-    case 'summer': startLeagues(W, 'summer'); break;
+    case 'summer':
+      if (isV2(W)) {
+        if (Object.values(W.comps).some(c => c.kind === 'promo' && c.year === W.year && c.split === 'spring' && !c.done)) { W.events.push({ ...e, day: W.day + 1 }); break; }
+        applyTierMoves(W, tierMoves(W, 'spring'), 'spring'); W.promo = null;
+      }
+      startLeagues(W, 'summer'); break;
     case 'vernal':
       if (!domesticDoneForIntl(W, 'vernal')) { W.events.push({ ...e, day: W.day + 1 }); break; }
       startInternational(W, 'vernal');
@@ -926,7 +971,8 @@ function runEvent(W, e) {
       if (!domesticDoneForIntl(W, 'convergence')) { W.events.push({ ...e, day: W.day + 1 }); break; }
       startInternational(W, 'convergence');
       break;
-    case 'promo': startPromotion(W); break;
+    case 'promo': isV2(W) ? startTierSeries(W, 'summer', 'promo') : startPromotion(W); break;
+    case 'promo_spring': startTierSeries(W, 'spring', 'promo_spring'); break;
     case 'patch': newPatch(W); break;
     case 'wc_coaches': worldcupAppointCoaches(W); break;
     case 'wc_squads': worldcupAssembleSquads(W); break;
@@ -964,7 +1010,7 @@ function rollover(W) {
   if (u) {
     const mine = Object.values(W.comps).filter(c => c.year === W.year && c.placements?.includes(u.id) && (c.kind === 'playoffs' || c.kind === 'league'));
     const best = mine.length ? Math.min(...mine.map(c => c.placements.indexOf(u.id) + 1)) : 99;
-    const promoted = (W.promo ?? []).some(m => m.id === u.id && m.to < u.tier);
+    const promoted = isV2(W) ? W.promoLog.some(m => m.id === u.id && m.to < m.from) : (W.promo ?? []).some(m => m.id === u.id && m.to < u.tier);
     const met = best <= u.targetPlace || promoted;
     u.rep = clamp(u.rep + (met ? 5 : -5), 1, 100);
     review = { target: u.target, best, met };
@@ -979,7 +1025,8 @@ function rollover(W) {
   }
   coolRivalries(W);
   for (const t of W.teams) pruneChem(t);
-  const moves = applyPromotion(W);
+  let moves;
+  if (isV2(W)) { applyTierMoves(W, tierMoves(W, 'summer'), 'summer'); W.promo = null; moves = W.promoLog; } else moves = applyPromotion(W);
   const people = offseasonPlayers(W);
   offseasonCoaches(W);
   const sqRes = offseasonSoloQ(W);

@@ -227,7 +227,7 @@ export function simStopCheck(W, base, directives = {}) {
   }
 
   if (directives.pauseEvents) {
-    const ev = (W.events ?? []).find(e => e.day === W.day && ['patch', 'vernal', 'convergence', 'wc_squads', 'wc_groups', 'promo'].includes(e.kind));
+    const ev = (W.events ?? []).find(e => e.day === W.day && ['patch', 'vernal', 'convergence', 'wc_squads', 'wc_groups', 'promo', 'promo_spring'].includes(e.kind));
     if (ev) return { stop: true, reason: `Event: ${ev.label}`, route: null };
   }
 
