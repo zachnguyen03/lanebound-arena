@@ -1,9 +1,9 @@
 // Transfer Market Overhaul: transfer windows, dynamic valuation (cards/form/rivalry/desperation),
 // counter-offers on incoming AI bids, living AI-to-AI transfers + bidding wars, player loans, and Bosman pre-contracts.
-import { ROLES, clamp, overall, roleLabel } from './data.js';
+import { ROLES, clamp, overall, roleLabel, isV2 } from './data.js';
 import {
   team, userTeam, teamPlayers, allPlayers, mail, payroll, wageCap, valueOf, wageFor,
-  autoStarters, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, rand, randInt, pick,
+  autoStarters, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, rand, randInt, pick, dayOfDate,
 } from './world.js';
 import { isRivalry } from './people.js';
 import { newsTransfer } from './news.js';
@@ -217,9 +217,18 @@ export function aiTransfers(W, moneyFn, joinFn, removeFn) {
 
 // ---------------- 5. Player Loans (Academy / Prospects) ----------------
 /** Eligible lower-tier or weaker AI clubs that can take a player on loan. */
+export const isAcademyPlayer = p => p.squad === 'academy' || !!p.loan?.academy;
+// Same day as calendar.js SPLIT_START.summer (not imported: calendar -> club -> transfers would cycle).
+const currentSplit = W => (W.day < dayOfDate(W.year, 6, 6) ? 'spring' : 'summer');
+
 export function loanTargets(W, p) {
   const u = userTeam(W);
   if (!u || !p) return [];
+  if (isV2(W) && p.squad === 'academy') {
+    return W.teams
+      .filter(t => t.id !== u.id && t.region === u.region && t.tier > 0 && t.players.length < FIRST_TEAM_MAX)
+      .sort((a, b) => b.rep - a.rep);
+  }
   return W.teams
     .filter(t => t.id !== u.id && (t.tier > u.tier || t.rep < u.rep - 8) && t.players.length < FIRST_TEAM_MAX && t.cash >= 0)
     .sort((a, b) => b.rep - a.rep)
@@ -235,6 +244,8 @@ export function loanOutPlayer(W, pid, targetTeamId) {
   if (p.squad === 'first' && u.players.length <= ROSTER_MIN) return { ok: false, msg: `Keep at least ${ROSTER_MIN} first-team players.` };
   if (!dest || dest.id === u.id) return { ok: false, msg: 'Choose a valid destination club.' };
   if (dest.players.length >= FIRST_TEAM_MAX) return { ok: false, msg: `${dest.name}'s squad is full.` };
+  const academy = isV2(W) && p.squad === 'academy';
+  if (academy && !loanTargets(W, p).some(t => t.id === dest.id)) return { ok: false, msg: 'Academy players can only be loaned to lower-tier clubs in your region.' };
 
   const origSquad = p.squad;
   u.players = u.players.filter(id => id !== p.id);
@@ -243,6 +254,7 @@ export function loanOutPlayer(W, pid, targetTeamId) {
   p.squad = 'first';
   dest.players.push(p.id);
   p.loan = { from: u.id, origSquad, untilYear: W.year, wageShare: 0.7 };
+  if (academy) Object.assign(p.loan, { academy: true, untilSplit: currentSplit(W) });
   recordTransfer(W, p, u.id, dest.id, 0, 'loan');
   autoStarters(W, dest);
   mail(W, `Loan agreed: ${p.name} → ${dest.name}`, `${p.name} joins ${dest.name} on loan until the end of ${W.year}. They will cover 70% of wages while ${p.name} gets stage time.`, 'squad');
@@ -267,25 +279,64 @@ export function recallLoan(W, pid) {
   return { ok: true, msg: `${p.name} recalled from loan.` };
 }
 
+/** Send loaned player `p` back to their parent club (shared by every loan-return path). Returns true if they rejoined. */
+function returnLoan(W, p) {
+  const home = team(W, p.loan.from), dest = team(W, p.teamId);
+  if (dest) {
+    dest.players = dest.players.filter(id => id !== p.id);
+    if (dest.starters.includes(p.id)) { dest.starters = dest.starters.filter(id => id !== p.id); if (dest.players.length >= 5) autoStarters(W, dest); }
+  }
+  const origSquad = p.loan.origSquad ?? 'academy';
+  delete p.loan;
+  if (!home || p.retired) return false;
+  p.teamId = home.id;
+  p.squad = origSquad === 'first' && home.players.length < FIRST_TEAM_MAX ? 'first' : 'academy';
+  (p.squad === 'first' ? home.players : home.academy).push(p.id);
+  if (home.id === W.userTeamId) mail(W, `Loan ended: ${p.name} returns`, `${p.name} has returned from loan to ${home.name}.`, 'squad');
+  return true;
+}
+
 /** Return all expired loans at season end. */
 export function returnExpiredLoans(W) {
   let n = 0;
+  for (const p of Object.values(W.players)) if (p.loan && p.loan.untilYear <= W.year && returnLoan(W, p)) n++;
+  return n;
+}
+
+/** Return academy loans: those ending with `split`, and (hostTop) those whose host now plays in the top league. */
+export function returnAcademyLoans(W, { split, hostTop } = {}) {
+  let n = 0;
   for (const p of Object.values(W.players)) {
-    if (!p.loan || p.loan.untilYear > W.year) continue;
-    const home = team(W, p.loan.from), dest = team(W, p.teamId);
-    if (dest) {
-      dest.players = dest.players.filter(id => id !== p.id);
-      dest.starters = dest.starters.filter(id => id !== p.id);
-    }
-    const origSquad = p.loan.origSquad ?? 'academy';
-    delete p.loan;
-    if (home && !p.retired) {
-      p.teamId = home.id;
-      p.squad = origSquad === 'first' && home.players.length < FIRST_TEAM_MAX ? 'first' : 'academy';
-      (p.squad === 'first' ? home.players : home.academy).push(p.id);
-      if (home.id === W.userTeamId) {
-        mail(W, `Loan ended: ${p.name} returns`, `${p.name} has returned from loan to ${home.name}.`, 'squad');
+    if (!p.loan?.academy) continue;
+    if ((split && p.loan.untilSplit === split) || (hostTop && team(W, p.teamId)?.tier === 0)) if (returnLoan(W, p)) n++;
+  }
+  return n;
+}
+
+/** AI academy players go on loan to same-region tier 1/2 AI clubs where they would start. One player per host per split. */
+export function aiAcademyLoans(W) {
+  const split = currentSplit(W), taken = new Set(Object.values(W.players).filter(p => p.loan?.academy).map(p => p.teamId));
+  let n = 0;
+  for (const parent of W.teams) {
+    if (parent.id === W.userTeamId) continue;
+    for (const pid of [...parent.academy]) {
+      const p = W.players[pid];
+      let best = null, margin = 0;
+      for (const h of W.teams) {
+        if (h.id === W.userTeamId || h.region !== parent.region || h.tier < 1 || h.tier > 2 || h.starters.length < 5 || taken.has(h.id) || h.players.length >= FIRST_TEAM_MAX) continue;
+        const cur = W.players[h.starters[ROLES.indexOf(p.role)]];
+        const m = overall(p) - (cur ? overall(cur, p.role) : 0);
+        if (m > margin) { best = h; margin = m; }
       }
+      if (!best) continue;
+      parent.academy = parent.academy.filter(id => id !== p.id);
+      if (parent.starters.includes(p.id)) { parent.starters = parent.starters.filter(id => id !== p.id); autoStarters(W, parent); }
+      p.teamId = best.id; p.squad = 'first'; best.players.push(p.id);
+      p.loan = { from: parent.id, origSquad: 'academy', untilYear: W.year, wageShare: 0.7, academy: true, untilSplit: split };
+      autoStarters(W, best);
+      if (!best.starters.includes(p.id)) { returnLoan(W, p); continue; } // not actually starting -> no loan
+      taken.add(best.id);
+      recordTransfer(W, p, parent.id, best.id, 0, 'loan');
       n++;
     }
   }

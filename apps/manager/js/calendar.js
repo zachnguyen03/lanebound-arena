@@ -8,6 +8,7 @@ import {
   START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE, coachAttr,
 } from './world.js';
 import { newPatch } from './meta.js';
+import { returnAcademyLoans, aiAcademyLoans } from './transfers.js';
 import { absDay, grind, stageResult } from './mastery.js';
 import { poolOf, bestLoadout, cardSpec, grantSignature, sigLevel, SIG_MULT, CARDS, RARITY } from './cards.js';
 import { cardGameRecord } from './card-stats.js';
@@ -92,6 +93,7 @@ export function newSeason(W) {
   const ev = (day, kind, label) => W.events.push({ day, kind, label });
   newPatch(W);
   ev(D(W, 0, 5), 'split', 'Spring Split begins');
+  if (isV2(W)) aiAcademyLoans(W);
   startLeagues(W, 'spring');
   ev(D(W, 4, 6), 'vernal', `${EVENTS.vernal} begins`);
   ev(D(W, 6, 6), 'summer', 'Summer Split begins');
@@ -610,6 +612,7 @@ export function applyTierMoves(W, moves, split) {
     if (m.id === W.userTeamId && m.to !== m.from) mail(W, m.to < m.from ? 'Promoted!' : 'Relegated', m.to < m.from ? `You move up to the ${tierName(t.region, m.to)}.` : `You drop to the ${tierName(t.region, m.to)}. The wage cap falls to match.`, 'board');
   }
   (W.promoLog ??= []).push(...done);
+  returnAcademyLoans(W, { hostTop: true });
   return done;
 }
 
@@ -961,6 +964,7 @@ function runEvent(W, e) {
       if (isV2(W)) {
         if (Object.values(W.comps).some(c => c.kind === 'promo' && c.year === W.year && c.split === 'spring' && !c.done)) { W.events.push({ ...e, day: W.day + 1 }); break; }
         applyTierMoves(W, tierMoves(W, 'spring'), 'spring'); W.promo = null;
+        returnAcademyLoans(W, { split: 'spring' }); aiAcademyLoans(W);
       }
       startLeagues(W, 'summer'); break;
     case 'vernal':
