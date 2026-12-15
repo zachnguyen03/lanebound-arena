@@ -2,6 +2,7 @@
 // Additive & lazily initialized on W.soloq (no save-version break). Pure data logic (no DOM).
 import { ROLES, ATTRS, CHAMPS, CHAMP_IDS, REGIONS, REGION_INFO, overall, clamp, roleLabel } from './data.js';
 import { makePlayer, team, userTeam, mail, TRAITS, rand, randInt, coachAttr } from './world.js';
+import { capProf } from './mastery.js';
 import { isUnavailable, healthAttrPenalty } from './health.js';
 import { fastMatch } from './fastsim.js';
 import { story } from './news.js';
@@ -89,6 +90,7 @@ function makeAmateur(W, region, role, age = null, rng = Math.random) {
       const c = pool[Math.floor(rng() * pool.length)];
       p.prof[c] = +(1.08 + rng() * 0.1).toFixed(3);
     }
+    capProf(p); // after attributes are final
   }
   const ov = overall(p);
   p.potential = Math.round(clamp(potLo + rng() * (potHi - potLo), Math.min(96, ov + 4), 96));

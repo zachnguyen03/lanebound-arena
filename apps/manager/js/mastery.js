@@ -61,3 +61,23 @@ export function patchNerf(p, id) {
   if (cur > fl) p.prof[id] = cur - (cur - fl) * (C.nerfBase - C.nerfSpread * (adapt(p) - 1) / 19);
   addConf(p, id, C.nerfConf);
 }
+
+/** Clamp every prof to ceiling(p), then snapshot peak. Call after attributes exist. */
+export function capProf(p) {
+  const c = ceiling(p);
+  for (const id of Object.keys(p.prof)) if (p.prof[id] > c) p.prof[id] = Math.floor(c * 1000) / 1000;
+  p.peak = { ...p.prof };
+}
+
+export const rollAdaptability = (rnd = Math.random) => 4 + Math.floor(rnd() * 8) + Math.floor(rnd() * 8);
+
+/** v12 -> v13: add adaptability/conf/peak/lastPlayed, clamp legacy mastery to the ceiling. */
+export function migrateMasteryV13(W) {
+  for (const p of Object.values(W.players ?? {})) {
+    p.adaptability ??= rollAdaptability();
+    p.conf = {}; p.lastPlayed = {};
+    p.prof ??= {};
+    if (Object.keys(p.prof).length) capProf(p); else p.peak = {};
+  }
+  return { ...W, v: 13 };
+}

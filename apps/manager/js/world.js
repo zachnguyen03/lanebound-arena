@@ -1,12 +1,13 @@
 // World state: generation, clubs, players and shared helpers. Pure data logic (no DOM).
 import { ROLES, CHAMP_IDS, CHAMPS, REGIONS, REGION_INFO, TIERS, TIER_SIZE, ESPORTS_CLUBS, CLUB_PARTS, TEAM_COLORS, REAL_TEAM_COLORS, NAME_A, NAME_B, ATTRS, ROLE_WEIGHTS, overall, clamp, PLAN_PRESETS, clonePlan, regionOfNationality } from './data.js';
+import { capProf, rollAdaptability } from './mastery.js';
 import { coachStyle } from './coach.js';
 import { assignAgents } from './agents.js';
 import TEAMS_DATA from '../data/lol-2026/teams.json';
 import PLAYERS_DATA from '../data/lol-2026/players.json';
 import COACHES_DATA from '../data/lol-2026/coaches.json';
 
-export const SAVE_VERSION = 12; // v12: players have one preferred role (role2 dropped); v11: gamble v2 cards replace 5 ids; v10: agent relationships (P9); v9: finance overhaul (budgets, fanbase, revenue/operating streams, loans, cash crisis); v8: head coaches have a style and AI plans follow it; v7: gamble cards replace 8 card ids; v6: real LoL 2026 clubs and players
+export const SAVE_VERSION = 13; // v13: champion mastery (adaptability, conf, peak, lastPlayed; prof capped at ceiling); v12: players have one preferred role (role2 dropped); v11: gamble v2 cards replace 5 ids; v10: agent relationships (P9); v9: finance overhaul (budgets, fanbase, revenue/operating streams, loans, cash crisis); v8: head coaches have a style and AI plans follow it; v7: gamble cards replace 8 card ids; v6: real LoL 2026 clubs and players
 export const START_YEAR = 2027;
 export const FIRST_TEAM_MAX = 10, ACADEMY_MAX = 10, ROSTER_MIN = 5;
 // Per-tier wage caps sized for real 2026 payrolls: max club in tier + ~15% headroom, rounded clean.
@@ -111,6 +112,8 @@ function fillProfAndTraits(p, role) {
   for (const id of [...mine, pick(CHAMP_IDS)]) p.prof[id] = +rand(0.95, 1.12).toFixed(2);
   if (Math.random() < 0.6) p.traits.push(pick(Object.keys(TRAITS)));
   if (Math.random() < 0.15) { const t = pick(Object.keys(TRAITS)); if (!p.traits.includes(t)) p.traits.push(t); }
+  p.conf = {}; p.lastPlayed = {};
+  capProf(p);
 }
 
 function finishPlayer(W, p) {
@@ -160,7 +163,7 @@ export function makePlayer(W, level, role, age = randInt(17, 27), region = pick(
   const p = {
     id: `p${W.nextPid++}`, name: newName(W), region, nationality, age, role,
     teamId: null, squad: null, morale: 70, condition: 90, form: [], focus: null, prof: {}, traits: [],
-    professionalism: randInt(5, 20), listed: false,
+    professionalism: randInt(5, 20), adaptability: rollAdaptability(), listed: false,
   };
   const w = ROLE_WEIGHTS[role];
   for (const k of ATTRS) p[k] = Math.round(clamp(level + rand(-11, 11) + (w[k] >= 0.15 ? 4 : 0), 12, 96));
@@ -181,7 +184,7 @@ export function makeRealPlayer(W, row, fallbackRegion) {
     id: `p${W.nextPid++}`, name: row.ign, realName: row.real_name ?? null, nationality: row.nationality ?? null,
     region, age, role,
     teamId: null, squad: null, morale: 70, condition: 90, form: [], focus: null, prof: {}, traits: [],
-    professionalism: 5 + Math.floor(rng() * 16), listed: false,
+    professionalism: 5 + Math.floor(rng() * 16), adaptability: rollAdaptability(rng), listed: false,
     status: row.status, rating: row.rating, real: true,
     ...attrs,
   };

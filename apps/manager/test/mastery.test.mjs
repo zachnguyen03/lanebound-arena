@@ -81,3 +81,29 @@ for (const [a, f] of [[1, 0.2], [20, 0.08]]) {
   near(p.conf.rhedan, -0.02);
 }
 console.log('mastery.test ok');
+
+// Task 2: generation + v13 migration
+{
+  const { createWorld } = await import('../js/world.js');
+  const { migrateMasteryV13 } = await import('../js/mastery.js');
+  const W = createWorld();
+  const ps = Object.values(W.players);
+  assert.ok(ps.length > 0);
+  for (const p of ps) {
+    assert.ok(Number.isInteger(p.adaptability) && p.adaptability >= 1 && p.adaptability <= 20, 'adaptability');
+    for (const v of Object.values(p.prof)) assert.ok(v <= ceiling(p) + 1e-9, `prof ${v} > ceiling ${ceiling(p)}`);
+    assert.deepEqual(p.peak, p.prof);
+    assert.deepEqual(p.conf, {}); assert.deepEqual(p.lastPlayed, {});
+  }
+  const old = mk({ id: 'p1', prof: { rhedan: 1.2, other: 1.2 } });
+  const w12 = { v: 12, players: { p1: old, p2: { id: 'p2', retired: true, prof: {} } } };
+  const m = migrateMasteryV13(w12);
+  assert.equal(m.v, 13);
+  const q = m.players.p1;
+  for (const v of Object.values(q.prof)) assert.ok(v <= ceiling(q) + 1e-9);
+  assert.deepEqual(q.peak, q.prof);
+  assert.deepEqual(q.conf, {}); assert.deepEqual(q.lastPlayed, {});
+  assert.ok(q.adaptability >= 4 && q.adaptability <= 18);
+  assert.deepEqual(m.players.p2.peak, {});
+  console.log('mastery task2 ok');
+}

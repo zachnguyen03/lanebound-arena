@@ -4,6 +4,7 @@ import { migrateV7 } from '../coach.js';
 import { migrateV8 } from '../finance.js';
 import { migrateV10 } from '../agents.js';
 import { renameCardIds } from '../cards.js';
+import { migrateMasteryV13 } from '../mastery.js';
 
 export const SLOTS = ['slot1', 'slot2', 'slot3', 'auto'];
 export const SLOT_LABEL = { slot1: 'Slot 1', slot2: 'Slot 2', slot3: 'Slot 3', auto: 'Autosave' };
@@ -89,7 +90,8 @@ export async function deleteSave(slot) {
 // v7 -> v8: head coach styles; AI plans follow them.
 // v8 -> v9: finance overhaul (budgets, fanbase, loans, crisis; existing cash preserved).
 // v11 -> v12: players keep one preferred role (role2 dropped).
-const MIGRATIONS = { 6: W => ({ ...renameCardIds(W), v: 7 }), 7: migrateV7, 8: migrateV8, 9: migrateV10, 10: W => ({ ...renameCardIds(W), v: 11 }), 11: W => { for (const p of Object.values(W.players ?? {})) delete p.role2; return { ...W, v: 12 }; } };
+// v12 -> v13: champion mastery fields; prof capped at ceiling.
+const MIGRATIONS = { 6: W => ({ ...renameCardIds(W), v: 7 }), 7: migrateV7, 8: migrateV8, 9: migrateV10, 10: W => ({ ...renameCardIds(W), v: 11 }), 11: W => { for (const p of Object.values(W.players ?? {})) delete p.role2; return { ...W, v: 12 }; }, 12: migrateMasteryV13 };
 // Import a downloaded .json save; returns { W } or { error }.
 export function importSave(text) {
   try { const W = migrate(JSON.parse(text)); return W ? { W } : { error: 'That save is too old to load.' }; } catch { return { error: 'Not a Lanebreak save file.' }; }
