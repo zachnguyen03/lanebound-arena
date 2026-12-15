@@ -114,7 +114,7 @@ console.log('mastery.test ok');
   const { soloqDaily } = await import('../js/soloq.js');
   const { develop, weekly } = await import('../js/club.js');
   const { patchDay } = await import('../js/meta.js');
-  const { CHAMP_IDS } = await import('../js/data.js');
+  const { CHAMP_IDS, CHAMPS } = await import('../js/data.js');
   const W = createWorld();
   setUserTeam(W, W.teams.find(t => t.tier === 0).id);
   // retired passes through develop/patchDay untouched
@@ -130,21 +130,32 @@ console.log('mastery.test ok');
   patchDay(W);
   assert.ok(act.prof[CHAMP_IDS[0]] < before, 'nerf reduces mastery');
   W.patch = null;
-  // no AI-club mastery gain on a patch-buffed champ they never played over 4 weeks
+  // no AI-club mastery gain on a patch-buffed, never-played champion (AI patch practice gone)
   const ai = Object.values(W.players).find(p => !p.retired && p.teamId && p.teamId !== W.userTeamId);
-  const buffed = CHAMP_IDS.find(id => !(id in ai.prof));
-  if (buffed) {
-    W.patch = { id: 'y', mods: {}, meta: { [buffed]: 0.2 }, notes: [] };
-    for (let i = 0; i < 4; i++) develop(W, ai);
-    assert.ok(!(buffed in ai.prof) || ai.prof[buffed] <= 0.7 + 1e-9, 'no AI patch practice');
-    W.patch = null;
+  const buffed = CHAMP_IDS.find(id => CHAMPS[id].roles.includes(ai.role));
+  ai.prof[buffed] = 0.8; ai.peak[buffed] = 0.8; ai.lastPlayed[buffed] = W.day; // fresh: no decay
+  W.patch = { id: 'y', mods: {}, meta: { [buffed]: 0.2 }, notes: [] };
+  for (let i = 0; i < 4; i++) develop(W, ai);
+  assert.ok(ai.prof[buffed] <= 0.8 + 1e-9, `no AI patch practice: ${ai.prof[buffed]}`);
+  W.patch = null;
+  // develop records the week's champion-drill count; retired passes through develop
+  const u = W.teams.find(t => t.id === W.userTeamId), up = W.players[u.starters[0]];
+  u.training.plan = ['champion', 'champion', 'aim', 'champion', 'rest', 'vod', 'mental', 'macro', 'aim', 'rest'];
+  develop(W, up);
+  assert.equal(up.champSessions, 3);
+  develop(W, ret); // weekly() skips retired, but develop must not throw on prof = {}
+  assert.deepEqual(ret.prof, {});
+  // soloqDaily routes through grind: everyone near ceiling, so any game gains < 0.006
+  for (const p of Object.values(W.players)) if (!p.retired) { p.lastPlayed = {}; for (const id of Object.keys(p.prof)) { p.prof[id] = ceiling(p) - 0.001; p.peak[id] = p.prof[id]; } }
+  const pre = Object.fromEntries(Object.values(W.players).map(p => [p.id, { ...p.prof }]));
+  soloqDaily(W, new Set());
+  let played = 0;
+  for (const p of Object.values(W.players)) for (const [id, d] of Object.entries(p.lastPlayed ?? {})) if (d === W.day && pre[p.id]) {
+    played++;
+    const gain = p.prof[id] - pre[p.id][id];
+    assert.ok(gain < 0.006, `soloq gain ${gain}`);
   }
-  // a player near ceiling gains less than the old +0.006 from solo queue
-  const sq = Object.values(W.players).find(p => !p.retired && p.teamId);
-  const ch = Object.keys(sq.prof)[0]; sq.prof[ch] = ceiling(sq) - 0.001;
-  const b = { ...sq.prof }; sq.prof[ch] = b[ch];
-  grind(sq, ch, 1);
-  assert.ok(sq.prof[ch] - b[ch] < 0.006);
+  assert.ok(played > 0, 'soloqDaily ran grind');
   // teamless player decays via weekly
   const fa = Object.values(W.players).find(p => !p.retired && !p.teamId);
   if (fa) {

@@ -1,6 +1,6 @@
 // Squad, contracts, transfers, scouting, training, development, staff, facilities, sponsors and finances.
 // User actions return an error string (or null / a result object). No DOM.
-import { ROLE_WEIGHTS, ROLES, CHAMPS, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO, roleLabel } from './data.js';
+import { ROLE_WEIGHTS, ROLES, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO, roleLabel } from './data.js';
 import { AI_WEEKS, moraleRules, planKeyOf, devFactor, recordCoachSpell, replaceCoach } from './coach.js';
 import { metaFit } from './meta.js';
 import { scrimWeekly } from './scrims.js';
