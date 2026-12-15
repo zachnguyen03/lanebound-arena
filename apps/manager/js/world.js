@@ -1,5 +1,5 @@
 // World state: generation, clubs, players and shared helpers. Pure data logic (no DOM).
-import { ROLES, CHAMP_IDS, CHAMPS, REGIONS, REGION_INFO, TIERS, TIER_SIZE, ESPORTS_CLUBS, CLUB_PARTS, TEAM_COLORS, REAL_TEAM_COLORS, NAME_A, NAME_B, ATTRS, ROLE_WEIGHTS, overall, clamp, PLAN_PRESETS, clonePlan, regionOfNationality } from './data.js';
+import { ROLES, CHAMP_IDS, CHAMPS, REGIONS, REGION_INFO, TIERS, TIER_SIZE, LEAGUE_FORMAT, isAcademySquad, ESPORTS_CLUBS, CLUB_PARTS, TEAM_COLORS, REAL_TEAM_COLORS, NAME_A, NAME_B, ATTRS, ROLE_WEIGHTS, overall, clamp, PLAN_PRESETS, clonePlan, regionOfNationality } from './data.js';
 import { absDay, capProf, rollAdaptability } from './mastery.js';
 import { coachStyle } from './coach.js';
 import { assignAgents } from './agents.js';
@@ -366,24 +366,6 @@ function emptyClub(W, { id, name, tag, region, tier, color, rep }) {
   return t;
 }
 
-function makeClub(W, region, tier, rep, idx, used) {
-  const picked = pickEsportsClub(W, used, region);
-  const t = emptyClub(W, {
-    id: `t${W.teams.length}`, name: picked.name, tag: picked.tag || tagOf(picked.name), region, tier,
-    color: picked.color ?? TEAM_COLORS[idx % TEAM_COLORS.length], rep,
-  });
-  const level = tier === 0 ? 46 + rep * 0.28 : tier === 1 ? 33 + rep * 0.3 : 28 + rep * 0.25;
-  const size = tier === 0 ? 8 : 7;
-  const roles = [...ROLES, ...shuffle(ROLES).slice(0, size - 5)];
-  roles.forEach((role, i) => {
-    const p = makePlayer(W, level - (i >= 5 ? 6 : 0), role, undefined, region);
-    p.teamId = t.id; p.squad = 'first'; p.status = i < 5 ? 'starter' : 'sub'; t.players.push(p.id);
-  });
-  if (tier === 0) for (let i = 0; i < 4; i++) { const p = makePlayer(W, level - 14, pick(ROLES), randInt(15, 18), region); p.teamId = t.id; p.squad = 'academy'; t.academy.push(p.id); }
-  assignStarters(W, t);
-  return t;
-}
-
 function clubColor(name, idx) {
   return REAL_TEAM_COLORS[name] ?? TEAM_COLORS[idx % TEAM_COLORS.length];
 }
@@ -460,18 +442,39 @@ export function createWorld() {
     byTeam.get(row.team).push(row);
   }
 
+  let fillerN = 0;
   for (const region of REGIONS) {
     const used = new Set(W.teams.map(t => t.name));
-    const regionTeams = TEAMS_DATA.filter(t => t.region === region);
-    let colorIdx = 0;
-    for (const td of regionTeams) {
-      if (!td.name) {
-        makeClub(W, region, td.tier, td.reputation ?? (td.tier === 1 ? randInt(18, 40) : randInt(5, 20)), colorIdx++, used);
-      } else {
-        makeRealClub(W, td, byTeam.get(td.id) || [], colorIdx++, used);
+    const real = TEAMS_DATA.filter(t => t.region === region && t.name && !isAcademySquad(t));
+    const realTopReps = real.filter(t => t.tier === 0).map(t => t.reputation);
+    const minRealTopRep = realTopReps.length ? Math.min(...realTopReps) : 20;
+    const hasRoster = new Set(real.filter(t => byTeam.get(t.id)?.length).map(t => t.id));
+    const clubs = [...real];
+    const rowsOf = new Map(real.map(t => [t.id, [...(byTeam.get(t.id) || [])]]));
+    for (const tier of [0, 1, 2]) {
+      for (let n = real.filter(t => t.tier === tier).length; n < TIER_SIZE[tier]; n++) {
+        const picked = pickEsportsClub(W, used, region);
+        used.add(picked.name);
+        const reputation = tier === 0 ? Math.max(1, minRealTopRep - randInt(2, 8)) : tier === 1 ? randInt(18, 40) : randInt(5, 20);
+        const td = { id: `t${fillerN++}`, name: picked.name, tag: picked.tag || tagOf(picked.name), color: picked.color, region, tier, reputation, filler: [] };
+        clubs.push(td); rowsOf.set(td.id, []);
       }
     }
+    // Deal academy-squad players to lower-tier clubs, preferring clubs without a real roster.
+    for (const sq of TEAMS_DATA.filter(t => t.region === region && isAcademySquad(t))) {
+      for (const row of byTeam.get(sq.id) || []) {
+        const ok = c => c.tier === sq.tier && rowsOf.get(c.id).length < FIRST_TEAM_MAX;
+        const cand = clubs.filter(c => ok(c) && !hasRoster.has(c.id));
+        const pool = cand.length ? cand : clubs.filter(ok);
+        const load = c => [rowsOf.get(c.id).filter(r => r.role === row.role).length, rowsOf.get(c.id).length];
+        pool.sort((x, y) => { const a = load(x), b = load(y); return a[0] - b[0] || a[1] - b[1]; });
+        rowsOf.get(pool[0].id).push(row);
+      }
+    }
+    let colorIdx = 0;
+    for (const td of clubs) makeRealClub(W, td, rowsOf.get(td.id), colorIdx++, used);
   }
+  W.leagueFormat = LEAGUE_FORMAT;
   // Seed real Tier-0 Head Coaches and real/cross-sport free agents from coaches.json into W.coaches.
   const teamMap = new Map(W.teams.map(t => [t.id, t]));
   for (const row of COACHES_DATA) {

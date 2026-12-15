@@ -12,8 +12,8 @@ const fast = async payloads => payloads.map(p => runPayload({ ...p, fast: true }
 
 const W = createWorld();
 newSeason(W);
-assert.equal(W.teams.filter(t => t.tier === 0).length, 50);
-assert.equal(W.teams.length, 50 + 5 * 8 + 5 * 6);
+assert.equal(W.teams.filter(t => t.tier === 0).length, 80);
+assert.equal(W.teams.length, 180);
 assert.ok(W.teams.every(t => t.starters.length === 5 && new Set(t.starters).size === 5));
 const u0 = W.teams.find(t => t.tier === 0 && t.region === 'Westmark');
 setUserTeam(W, u0.id);
@@ -67,8 +67,8 @@ for (let y = 0; y < YEARS; y++) {
   assert.ok(comps.filter(c => c.kind === 'league' && c.tier === 0).every(c => c.awards?.mvp && c.awards.allPro1.length === 5));
   assert.ok(W.rollover.moves.length >= 20, 'promotion and relegation moves');
   for (const r of REGIONS) {
-    assert.equal(W.teams.filter(t => t.region === r && t.tier === 1).length, 8, `${r} tier 2 size`);
-    assert.equal(W.teams.filter(t => t.region === r && t.tier === 2).length, 6, `${r} amateur size`);
+    assert.equal(W.teams.filter(t => t.region === r && t.tier === 1).length, 10, `${r} tier 2 size`);
+    assert.equal(W.teams.filter(t => t.region === r && t.tier === 2).length, 10, `${r} amateur size`);
   }
   console.log(`${year}: ${comps.length} comps, ${W.games.filter(g => g.year === year).length} games. Convergence: ${team(W, conv.champion).name}. Moves ${W.rollover.moves.length}, newgens ${W.rollover.newgens}. ${Math.round(performance.now() - t0)} ms`);
   W.rollover.seen = true;

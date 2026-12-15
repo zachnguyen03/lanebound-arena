@@ -1,7 +1,9 @@
 // Real LoL 2026 roster wiring: every sourced player on their club, ratings, starters, uniqueness, determinism.
 import assert from 'node:assert/strict';
 import { createWorld, overall, team, PLAYERS_DATA, TEAMS_DATA, attrsFromRating } from '../js/career.js';
-import { ROLES } from '../js/data.js';
+import { ROLES, isAcademySquad } from '../js/data.js';
+
+const acadTeams = new Set(TEAMS_DATA.filter(isAcademySquad).map(t => t.id));
 
 const W = createWorld();
 
@@ -18,9 +20,13 @@ for (const row of PLAYERS_DATA) {
   const p = byName.get(row.ign);
   assert.ok(p, `missing real player ${row.ign}`);
   assert.equal(p.role, row.role, `${row.ign} role`);
-  assert.equal(p.teamId, row.team, `${row.ign} team`);
-  const club = team(W, row.team);
-  assert.ok(club, `club ${row.team} missing for ${row.ign}`);
+  const club = team(W, p.teamId);
+  assert.ok(club, `club ${p.teamId} missing for ${row.ign}`);
+  if (acadTeams.has(row.team)) {
+    // Academy squads no longer exist: the player is dealt to a same-region lower-tier club.
+    const orig = TEAMS_DATA.find(t => t.id === row.team);
+    assert.ok(club.region === orig.region && club.tier > 0, `${row.ign} dealt club`);
+  } else assert.equal(p.teamId, row.team, `${row.ign} team`);
   assert.ok(club.players.includes(p.id), `${row.ign} not on ${club.name} roster`);
   const ov = overall(p);
   assert.ok(Math.abs(ov - row.rating) <= 2, `${row.ign}: overall ${ov} vs rating ${row.rating}`);
@@ -85,8 +91,8 @@ const blg = W.teams.find(t => t.name === 'Bilibili Gaming');
 assert.ok(blg && blg.players.map(id => W.players[id].name).includes('Knight'));
 
 // League labels.
-assert.equal(W.teams.filter(t => t.region === 'Eastern Crown' && t.tier === 0).length, 10);
-assert.ok(W.teams.some(t => t.name === 'T1 Esports Academy' && t.tier === 1));
+assert.equal(W.teams.filter(t => t.region === 'Eastern Crown' && t.tier === 0).length, 16);
+assert.ok(!W.teams.some(t => t.name === 'T1 Esports Academy'));
 
 // World creation is deterministic for real players (attrs, age, role, team).
 const W2 = createWorld();
@@ -94,7 +100,7 @@ for (const row of PLAYERS_DATA) {
   const a = Object.values(W.players).find(p => p.real && p.name === row.ign);
   const b = Object.values(W2.players).find(p => p.real && p.name === row.ign);
   assert.equal(a.role, b.role);
-  assert.equal(a.teamId, b.teamId);
+  if (!acadTeams.has(row.team)) assert.equal(a.teamId, b.teamId);
   assert.equal(a.age, b.age);
   assert.equal(overall(a), overall(b));
   for (const k of ['aim', 'reflexes', 'execution', 'decision', 'positioning', 'teamwork', 'aggression', 'resilience', 'clutch']) {
@@ -102,8 +108,8 @@ for (const row of PLAYERS_DATA) {
   }
 }
 
-// Dataset team count matches world (8 generated China clubs included).
-assert.equal(W.teams.length, TEAMS_DATA.length);
-assert.equal(W.teams.filter(t => t.tier === 0).length, 50);
+// 16/10/10 pyramid over 5 regions: real non-academy clubs plus fillers.
+assert.equal(W.teams.length, 180);
+assert.equal(W.teams.filter(t => t.tier === 0).length, 80);
 
 console.log(`real-rosters ok: ${PLAYERS_DATA.length} players, ${W.teams.length} clubs`);

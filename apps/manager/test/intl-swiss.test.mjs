@@ -20,7 +20,7 @@ const fastRun = async payloads => payloads.map(p => fastMatch(p.teamA, p.teamB, 
   const W = createWorld();
   assert.equal(W.intlFormat, 'swiss', 'default intlFormat should be swiss');
   assert.equal(intlFormatOf(W), 'swiss');
-  assert.equal(W.teams.length, 120, 'world should have 120 teams');
+  assert.equal(W.teams.length, 180, 'world should have 180 teams');
 
   const names = new Set();
   const fantasyRe = /\b(Verdant|Crimson|Obsidian|Cobalt|Gilded|Saffron|Ashen|Silver|Iron|Jade|Storm|Shadow|Azure|Scarlet|Amber|Onyx)\s+(Saints|Vipers|Wardens|Lions|Ravens|Heralds|Stags|Owls|Wolves|Drakes|Foxes|Knights|Crowns|Eagles|Titans|Hawks)\b/;
