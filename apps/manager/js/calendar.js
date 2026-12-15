@@ -1010,10 +1010,13 @@ function rollover(W) {
   if (u) {
     const mine = Object.values(W.comps).filter(c => c.year === W.year && c.placements?.includes(u.id) && (c.kind === 'playoffs' || c.kind === 'league'));
     const best = mine.length ? Math.min(...mine.map(c => c.placements.indexOf(u.id) + 1)) : 99;
-    const promoted = isV2(W) ? W.promoLog.some(m => m.id === u.id && m.to < m.from) : (W.promo ?? []).some(m => m.id === u.id && m.to < u.tier);
+    // v2: net over the year (spring moves already applied, summer ones still pending): ends in a higher tier than it started.
+    const pending = isV2(W) ? tierMoves(W, 'summer').filter(m => m.id === u.id) : [];
+    const startTier = isV2(W) ? (W.promoLog.find(m => m.id === u.id)?.from ?? u.tier) : u.tier;
+    const promoted = isV2(W) ? (pending.at(-1)?.to ?? u.tier) < startTier : (W.promo ?? []).some(m => m.id === u.id && m.to < u.tier);
     const met = best <= u.targetPlace || promoted;
     u.rep = clamp(u.rep + (met ? 5 : -5), 1, 100);
-    review = { target: u.target, best, met };
+    review = { target: u.target, best, met, promoted };
     u.history.push({ year: W.year, best, target: u.target, met, tier: u.tier });
     mail(W, `Board review: target ${met ? 'met' : 'missed'}`, `Target: ${u.target}. Best finish: ${best < 99 ? ordinal(best) : 'none'}. Reputation is now ${u.rep}.`, 'board');
     for (const p of teamPlayers(W, u)) for (const pr of p.promises ?? []) if (pr.kind === 'title' && pr.year === W.year && !pr.broken && best > 2) {

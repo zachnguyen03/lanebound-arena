@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createWorld, newSeason, simTo, REGIONS, CFG } from '../js/career.js';
+import { createWorld, newSeason, setUserTeam, simTo, REGIONS, CFG } from '../js/career.js';
 import { runPayload } from '../js/fastsim.js';
 CFG.simDetail = 'fast';
 const fast = async ps => ps.map(p => runPayload({ ...p, fast: true }));
@@ -61,6 +61,18 @@ for (let y = 0; y < 2; y++) {
   assert.equal(D2.teams.map(t => t.tier).join(), before);
   assert.ok(D2.events.some(e => e.kind === 'promo_spring' && e.day === D2.day + 1), 're-queued');
   assert.ok(!Object.values(D2.comps).some(c => c.kind === 'promo'), 'no promo comps yet');
+}
+
+// Board review counts a pending summer promotion as promoted (net over the year).
+{
+  const P = createWorld(); newSeason(P);
+  const u = P.teams.find(t => t.tier === 2); setUserTeam(P, u.id);
+  await simTo(P, fast, { until: { year: P.year, day: 340 }, autoUser: true });
+  assert.equal(P.userTeamId, u.id, 'not sacked');
+  for (const c of Object.values(P.comps)) if (c.kind === 'promo' && c.seeds.includes(u.id)) c.champion = c.seeds[0];
+  P.promo = P.promo.filter(m => m.id !== u.id); P.promo.push({ id: u.id, to: 0 });
+  assert.equal(await simTo(P, fast, { until: 'season', autoUser: true }), 'rollover');
+  assert.equal(P.rollover.review.promoted, true, 'summer promotion counts');
 }
 
 // Old format smoke.
