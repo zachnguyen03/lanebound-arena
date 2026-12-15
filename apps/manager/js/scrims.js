@@ -6,6 +6,7 @@ import { newDraft, aiChoice } from './draft.js';
 import { draftPrefs } from './coach.js';
 import { chemAfterGame, teamChem } from './people.js';
 import { pocketPicksOf } from './soloq.js';
+import { grind } from './mastery.js';
 
 const today = W => W.year * 400 + W.day;
 // Partners: clubs within 15 reputation of yours (bigger clubs won't scrim a minnow).
@@ -16,16 +17,15 @@ export function scrimWeekly(W) {
   if (!u?.scrim) return;
   const o = team(W, u.scrim);
   if (!o || !scrimPartners(W, u).includes(o)) { u.scrim = null; return mail(W, 'Scrims cancelled', 'Your scrim partner no longer wants to practise with you. Pick another on the Tactics screen.', 'squad'); }
-  const gain = 0.006 * clamp(1 + (o.rep - u.rep) / 60, 0.6, 1.5); // stronger partners teach more
   for (const id of u.starters) {
     const p = W.players[id];
     const top = Object.keys(CHAMPS).filter(c => CHAMPS[c].roles.includes(p.role)).sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 3);
-    for (const c of top) p.prof[c] = Math.min(1.2, +(p.prof[c] + gain).toFixed(3));
+    for (const c of top) grind(p, c, W.day, 0.5);
     p.condition = clamp((p.condition ?? 100) - 3, 0, 100);
   }
   chemAfterGame(W, u, u.starters, false);
   (W.intel ??= {})[o.id] = today(W) + 60;
-  mail(W, `Scrims vs ${o.name}`, `Your starters practised their best champions (+${(gain * 100).toFixed(1)} mastery each). You now know ${o.name}'s comfort picks for 60 days.`, 'squad');
+  mail(W, `Scrims vs ${o.name}`, `Your starters practised their best champions. You now know ${o.name}'s comfort picks for 60 days.`, 'squad');
 }
 const known = (W, t) => {
   const us = userTeam(W);

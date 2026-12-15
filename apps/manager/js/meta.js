@@ -5,6 +5,7 @@
 import { CHAMPS, CHAMP_IDS } from './data.js';
 import { newsPatch } from './news.js';
 import { teamPlayers } from './world.js';
+import { patchNerf } from './mastery.js';
 
 const STATS = { hp: 'base HP', atk: 'attack', cd: 'cooldowns' };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -136,6 +137,8 @@ export function patchDay(W) {
       if (t.id === W.userTeamId) (userLine ??= []).push(`${p.name} ${d > 0 ? '+' : ''}${d}`);
     }
   }
+  // Nerfs hit mastery after the comfort-pool morale reaction above (which reads pre-nerf comfort).
+  for (const p of Object.values(W.players ?? {})) if (!p.retired) for (const id of nerfs) patchNerf(p, id);
   return userLine;
 }
 

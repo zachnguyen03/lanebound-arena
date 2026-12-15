@@ -4,6 +4,7 @@ import { ROLE_WEIGHTS, ROLES, CHAMPS, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO, ro
 import { AI_WEEKS, moraleRules, planKeyOf, devFactor, recordCoachSpell, replaceCoach } from './coach.js';
 import { metaFit } from './meta.js';
 import { scrimWeekly } from './scrims.js';
+import { weeklyMastery } from './mastery.js';
 import { weeklyDigest } from './highlights.js';
 import { newsTransfer, newsWeekly } from './news.js';
 import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale, initFinance } from './finance.js';
@@ -133,9 +134,8 @@ export function develop(W, p) {
   const delta = +(rawOverall(p) - raw0).toFixed(2);
   p.growth = [...(p.growth ?? []), { week: Math.floor(W.day / 7), delta, dev: delta > 0 && devF > 1 ? +(delta * (devF - 1) / devF).toFixed(2) : 0 }].slice(-4);
   const champPractice = plan.filter(d => d === 'champion').length;
-  if (p.focus && CHAMP_IDS.includes(p.focus)) p.prof[p.focus] = Math.min(1.2, +((p.prof[p.focus] ?? 0.7) + 0.01 + champPractice * 0.003).toFixed(3));
-  // AI clubs practise the patch's buffed champions for each player's role.
-  if (t && t.id !== W.userTeamId) for (const [id, v] of Object.entries(W.patch?.meta ?? {})) if (v > 0.01 && CHAMPS[id].roles.includes(p.role)) p.prof[id] = Math.min(1.2, +((p.prof[id] ?? 0.7) + 0.004).toFixed(3));
+  p.champSessions = champPractice;
+  weeklyMastery(p, W.day);
   if (t && !starter && p.squad === 'first' && t.id === W.userTeamId) p.morale = clamp(p.morale - 0.5, 20, 100);
 }
 
@@ -626,7 +626,7 @@ export function answerSponsorEvent(W, eventId, choiceId) {
 export function weekly(W) {
   weeklyFinance(W, money);
   for (const t of W.teams) buildTick(W, t);
-  for (const p of Object.values(W.players)) if (!p.retired && p.teamId) develop(W, p);
+  for (const p of Object.values(W.players)) if (!p.retired) { if (p.teamId) develop(W, p); else weeklyMastery(p, W.day); } // teamless (amateurs/free agents) skip develop() but still decay
   for (const t of W.teams) if (t.id !== W.userTeamId) autoStarters(W, t);
   const u = userTeam(W);
   if (u) {

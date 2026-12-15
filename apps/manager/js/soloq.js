@@ -2,7 +2,7 @@
 // Additive & lazily initialized on W.soloq (no save-version break). Pure data logic (no DOM).
 import { ROLES, ATTRS, CHAMPS, CHAMP_IDS, REGIONS, REGION_INFO, overall, clamp, roleLabel } from './data.js';
 import { makePlayer, team, userTeam, mail, TRAITS, rand, randInt, coachAttr } from './world.js';
-import { capProf } from './mastery.js';
+import { capProf, grind, styleFits } from './mastery.js';
 import { isUnavailable, healthAttrPenalty } from './health.js';
 import { fastMatch } from './fastsim.js';
 import { story } from './news.js';
@@ -235,7 +235,7 @@ function pickSoloqChamp(p, role, taken, patchMods, rng) {
     const prof = p.prof?.[id] ?? 0.7;
     const focusBonus = p.focus === id ? 0.35 : 0;
     const metaBonus = patchScore(id, patchMods) * 1.5;
-    const sc = prof + focusBonus + metaBonus + rng() * 0.12;
+    const sc = prof + focusBonus + metaBonus + (styleFits(p, id) ? 0.08 : 0) + rng() * 0.12;
     if (sc > bestSc) { bestSc = sc; best = id; }
   }
   return best;
@@ -491,9 +491,9 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
           cs.gp++;
           if (won) cs.w++;
 
-          // Champion mastery gain (+0.006 per game, capped at 1.2).
+          // Champion mastery gain (diminishing toward the player's ceiling; focus champ trains harder).
           p.prof ??= {};
-          p.prof[pl.champ] = Math.min(1.2, +((p.prof[pl.champ] ?? 0.7) + 0.006).toFixed(3));
+          grind(p, pl.champ, W.day, p.focus === pl.champ ? 1.25 + 0.05 * (p.champSessions ?? 0) : 1);
 
           // Prodigy signal for rising amateurs.
           if (p.amateur && entry.gp >= 10 && (entry.lp >= 1400 || entry.w / entry.gp >= 0.58)) {

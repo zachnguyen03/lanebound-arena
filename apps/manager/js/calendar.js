@@ -8,6 +8,7 @@ import {
   START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE, coachAttr,
 } from './world.js';
 import { newPatch } from './meta.js';
+import { grind } from './mastery.js';
 import { poolOf, bestLoadout, cardSpec, grantSignature, sigLevel, SIG_MULT, CARDS, RARITY } from './cards.js';
 import { cardGameRecord } from './card-stats.js';
 import { newsSeries, newsChampion, newsIntlStart, newsAward } from './news.js';
@@ -696,7 +697,7 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
     p.history.unshift({ year: W.year, day: W.day, g: g.id, comp: s.comp, opp: pl.side === 0 ? red : blue, champ: pl.champ, k: pl.k, d: pl.d, a: pl.a, rating: pl.rating, win: won });
     p.history.length = Math.min(p.history.length, 5);
     p.form.push(pl.rating); if (p.form.length > 5) p.form.shift();
-    p.prof[pl.champ] = Math.min(1.2, +((p.prof[pl.champ] ?? 0.7) + 0.004).toFixed(3));
+    grind(p, pl.champ, W.day, 0.5);
   }
   matchFatigue(W, sum.players.map(p => p.pid));
   moraleAfterGame(W, sum, blue, red);

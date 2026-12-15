@@ -3,6 +3,7 @@
 import { ATTRS, CHAMPS, CHAMP_IDS, clamp, overall } from './data.js';
 import { userTeam, allPlayers, mail, rand, coachAttr } from './world.js';
 import { devFactor } from './coach.js';
+import { ceiling } from './mastery.js';
 import { isUnavailable } from './health.js';
 
 export const DEV_LAB_MAX_AGE = 23;
@@ -118,7 +119,7 @@ export function devLabWeekly(W, rng = Math.random) {
           .slice(0, 2);
         for (const id of roleChamps) {
           const add = +(prog.masteryGain * scale).toFixed(3);
-          p.prof[id] = Math.min(1.2, +((p.prof[id] ?? 0.7) + add).toFixed(3));
+          p.prof[id] = Math.min(ceiling(p), +((p.prof[id] ?? 0.7) + add).toFixed(3));
           gained.push(`${CHAMPS[id].name} +${Math.round(add * 100)}%`);
         }
       } else {

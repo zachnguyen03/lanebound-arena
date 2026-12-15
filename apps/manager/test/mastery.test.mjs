@@ -107,3 +107,52 @@ console.log('mastery.test ok');
   assert.deepEqual(m.players.p2.peak, {});
   console.log('mastery task2 ok');
 }
+
+// Task 3: sources routed through mastery.js
+{
+  const { createWorld, setUserTeam } = await import('../js/career.js');
+  const { soloqDaily } = await import('../js/soloq.js');
+  const { develop, weekly } = await import('../js/club.js');
+  const { patchDay } = await import('../js/meta.js');
+  const { CHAMP_IDS } = await import('../js/data.js');
+  const W = createWorld();
+  setUserTeam(W, W.teams.find(t => t.tier === 0).id);
+  // retired passes through develop/patchDay untouched
+  const ret = Object.values(W.players)[0]; ret.retired = true; ret.prof = {}; ret.conf = {};
+  const snap = JSON.stringify(ret);
+  W.patch = { id: 'x', mods: {}, meta: {}, notes: [{ id: CHAMP_IDS[0], dir: -1 }] };
+  patchDay(W);
+  assert.equal(JSON.stringify(ret), snap, 'retired untouched by patchDay');
+  // nerf hits a mastered champ for an active player
+  const act = Object.values(W.players).find(p => !p.retired && p.teamId);
+  act.prof[CHAMP_IDS[0]] = ceiling(act); act.peak[CHAMP_IDS[0]] = 0.9;
+  const before = act.prof[CHAMP_IDS[0]];
+  patchDay(W);
+  assert.ok(act.prof[CHAMP_IDS[0]] < before, 'nerf reduces mastery');
+  W.patch = null;
+  // no AI-club mastery gain on a patch-buffed champ they never played over 4 weeks
+  const ai = Object.values(W.players).find(p => !p.retired && p.teamId && p.teamId !== W.userTeamId);
+  const buffed = CHAMP_IDS.find(id => !(id in ai.prof));
+  if (buffed) {
+    W.patch = { id: 'y', mods: {}, meta: { [buffed]: 0.2 }, notes: [] };
+    for (let i = 0; i < 4; i++) develop(W, ai);
+    assert.ok(!(buffed in ai.prof) || ai.prof[buffed] <= 0.7 + 1e-9, 'no AI patch practice');
+    W.patch = null;
+  }
+  // a player near ceiling gains less than the old +0.006 from solo queue
+  const sq = Object.values(W.players).find(p => !p.retired && p.teamId);
+  const ch = Object.keys(sq.prof)[0]; sq.prof[ch] = ceiling(sq) - 0.001;
+  const b = { ...sq.prof }; sq.prof[ch] = b[ch];
+  grind(sq, ch, 1);
+  assert.ok(sq.prof[ch] - b[ch] < 0.006);
+  // teamless player decays via weekly
+  const fa = Object.values(W.players).find(p => !p.retired && !p.teamId);
+  if (fa) {
+    const id = Object.keys(fa.prof)[0]; if (id) {
+      fa.prof[id] = 1.0; fa.peak[id] = 0; fa.lastPlayed = {};
+      W.day = 100; weekly(W);
+      assert.ok(fa.prof[id] < 1.0, 'teamless decay');
+    }
+  }
+  console.log('mastery task3 ok');
+}
