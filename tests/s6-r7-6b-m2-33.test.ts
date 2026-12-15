@@ -157,11 +157,11 @@ describe("M2-33 / R7-6b P1a wind-up read", () => {
     expect(readGateTicks(90, false)).toBe(4);
   });
 
-  it("(a) Ysol Q vs Kerrig R: no P1a at 50; P1a at 70 and 90", () => {
+  it("(a) Ysol Q vs Saelo R (0.7s): no P1a at 50; P1a at 70 and 90", () => {
     const castStart = 10.0;
     const castS = 0.7;
     const foe = windup(
-      { id: "red:mid", team: "red", slot: "mid", champ: "kerrig", x: 14, y: 8, index: 1 },
+      { id: "red:mid", team: "red", slot: "mid", champ: "saelo", x: 14, y: 8, index: 1 },
       "R",
       castS,
     );
@@ -218,11 +218,11 @@ describe("M2-33 / R7-6b P1a wind-up read", () => {
     });
   });
 
-  it("(c) Brannoch W vs Kerrig R at 3.0 tiles, Reflexes 50: P1a", () => {
+  it("(c) Brannoch W vs Saelo R (0.7s) at 3.0 tiles, Reflexes 50: P1a", () => {
     const castStart = 10.0;
     const castS = 0.7;
     const foe = windup(
-      { id: "red:mid", team: "red", slot: "mid", champ: "kerrig", x: 15, y: 8, index: 1 },
+      { id: "red:mid", team: "red", slot: "mid", champ: "saelo", x: 15, y: 8, index: 1 },
       "R",
       castS,
     );
@@ -287,7 +287,7 @@ describe("M2-33 cancel landing + seed replay", () => {
     }
   }
 
-  it("(a) Ysol @70: silence cancel on Kerrig R at c+6; seed-stable", () => {
+  it("(a) Ysol @70: silence cancel on Saelo R (0.7s) at c+6; seed-stable", () => {
     const ysol = "blue:support" as UnitId;
     const foe = "red:mid" as UnitId;
     const victim = "blue:adc" as UnitId;
@@ -299,12 +299,11 @@ describe("M2-33 cancel landing + seed replay", () => {
       constants: { MATCH_T: 5.0 },
       unit_overrides: {
         [ysol]: { champ: "ysol", x: 10, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999 },
-        [foe]: { champ: "kerrig", x: 14, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999 },
+        [foe]: { champ: "saelo", x: 14, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999 },
         [victim]: { champ: "huntress", x: 12, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999, hp: 5000 },
       },
       scripted_casts: [
-        { tick: 10, source_id: foe, skill: "Q", target_id: victim, force_hit: true },
-        { tick: cTick, source_id: foe, skill: "R", target_id: victim, force_hit: true },
+        { tick: cTick, source_id: foe, skill: "R", aim_x: 12, aim_y: 8, force_hit: true },
         { tick: cTick + 3, source_id: ysol, skill: "Q", target_id: foe, force_hit: true },
       ],
     };
@@ -313,7 +312,7 @@ describe("M2-33 cancel landing + seed replay", () => {
     const r2 = simulate(cfg);
     expect(r1.digest).toBe(r2.digest);
     const foeStart = r1.events.find(
-      (e) => e.type === "cast_start" && e.unit_id === foe && String(e.skill_id).includes("Reeling"),
+      (e) => e.type === "cast_start" && e.unit_id === foe && String(e.skill_id).includes("Still Hour"),
     );
     expect(foeStart).toBeTruthy();
     const cancel = r1.events.find(
@@ -323,7 +322,7 @@ describe("M2-33 cancel landing + seed replay", () => {
     expect(Number(cancel!.tick)).toBe(Number(foeStart!.tick) + 6);
   });
 
-  it("(a) Ysol @90: silence cancel on Kerrig R at c+5; seed-stable", () => {
+  it("(a) Ysol @90: silence cancel on Saelo R (0.7s) at c+5; seed-stable", () => {
     const ysol = "blue:support" as UnitId;
     const foe = "red:mid" as UnitId;
     const victim = "blue:adc" as UnitId;
@@ -335,12 +334,11 @@ describe("M2-33 cancel landing + seed replay", () => {
       constants: { MATCH_T: 5.0 },
       unit_overrides: {
         [ysol]: { champ: "ysol", x: 10, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999 },
-        [foe]: { champ: "kerrig", x: 14, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999 },
+        [foe]: { champ: "saelo", x: 14, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999 },
         [victim]: { champ: "huntress", x: 12, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999, hp: 5000 },
       },
       scripted_casts: [
-        { tick: 10, source_id: foe, skill: "Q", target_id: victim, force_hit: true },
-        { tick: cTick, source_id: foe, skill: "R", target_id: victim, force_hit: true },
+        { tick: cTick, source_id: foe, skill: "R", aim_x: 12, aim_y: 8, force_hit: true },
         { tick: cTick + 2, source_id: ysol, skill: "Q", target_id: foe, force_hit: true },
       ],
     };
@@ -349,7 +347,7 @@ describe("M2-33 cancel landing + seed replay", () => {
     const r2 = simulate(cfg);
     expect(r1.digest).toBe(r2.digest);
     const foeStart = r1.events.find(
-      (e) => e.type === "cast_start" && e.unit_id === foe && String(e.skill_id).includes("Reeling"),
+      (e) => e.type === "cast_start" && e.unit_id === foe && String(e.skill_id).includes("Still Hour"),
     )!;
     const cancel = r1.events.find(
       (e) => e.type === "cast_cancel" && e.unit_id === foe && e.reason === "silence",
@@ -357,7 +355,7 @@ describe("M2-33 cancel landing + seed replay", () => {
     expect(Number(cancel.tick)).toBe(Number(foeStart.tick) + 5);
   });
 
-  it("(c) Brannoch @50: lock cancel on Kerrig R at c+6; seed-stable", () => {
+  it("(c) Brannoch @50: lock cancel on Saelo R (0.7s) at c+6; seed-stable", () => {
     const bran = "blue:top" as UnitId;
     const foe = "red:mid" as UnitId;
     const victim = "blue:adc" as UnitId;
@@ -369,13 +367,12 @@ describe("M2-33 cancel landing + seed replay", () => {
       constants: { MATCH_T: 5.0 },
       unit_overrides: {
         [bran]: { champ: "brannoch", x: 12, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999 },
-        [foe]: { champ: "kerrig", x: 15, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999 },
+        [foe]: { champ: "saelo", x: 15, y: 8, level: 7, spawn_shield_until: 0, auto_next_start_t: 999 },
         // y 10.5: out of Cairn Toss's 2.5-tile ally reach, so W stays the dash+knockup this test pins.
         [victim]: { champ: "huntress", x: 15, y: 10.5, level: 7, spawn_shield_until: 0, auto_next_start_t: 999, hp: 5000 },
       },
       scripted_casts: [
-        { tick: 10, source_id: foe, skill: "Q", target_id: victim, force_hit: true },
-        { tick: cTick, source_id: foe, skill: "R", target_id: victim, force_hit: true },
+        { tick: cTick, source_id: foe, skill: "R", aim_x: 15, aim_y: 10.5, force_hit: true },
         { tick: cTick + 4, source_id: bran, skill: "W", target_id: foe, force_hit: true },
       ],
     };
@@ -384,7 +381,7 @@ describe("M2-33 cancel landing + seed replay", () => {
     const r2 = simulate(cfg);
     expect(r1.digest).toBe(r2.digest);
     const foeStart = r1.events.find(
-      (e) => e.type === "cast_start" && e.unit_id === foe && String(e.skill_id).includes("Reeling"),
+      (e) => e.type === "cast_start" && e.unit_id === foe && String(e.skill_id).includes("Still Hour"),
     )!;
     const cancel = r1.events.find(
       (e) => e.type === "cast_cancel" && e.unit_id === foe && e.reason === "lock",

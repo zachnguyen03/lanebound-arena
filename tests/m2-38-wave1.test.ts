@@ -203,16 +203,16 @@ describe("M2-38 (c) Mott Lights Out silence + Isolation", () => {
     const mott = "blue:jungle" as UnitId;
     const victim = "red:mid" as UnitId;
     const ally = "red:adc" as UnitId;
-    // Kerrig R cast 0.7 s: start at tick 2, still winding when Mott R (0.4 s) lands at tick 6.
+    // Saelo R cast 0.7 s: start at tick 2, still winding when Mott R (0.4 s) lands at tick 6.
     const r = simulate(
       cfg({
         unit_overrides: {
           [mott]: { x: 10, y: 8, level: 7, champ: "mott", spawn_shield_until: 0, auto_next_start_t: 999 },
-          [victim]: { x: 13, y: 8, level: 7, champ: "kerrig", spawn_shield_until: 0, auto_next_start_t: 999, hp: 5000 },
+          [victim]: { x: 13, y: 8, level: 7, champ: "saelo", spawn_shield_until: 0, auto_next_start_t: 999, hp: 5000 },
           [ally]: { x: 20, y: 8, level: 7, champ: "huntress", spawn_shield_until: 0, auto_next_start_t: 999 },
         },
         scripted_casts: [
-          { tick: 2, source_id: victim, skill: "R", target_id: mott, force_hit: true },
+          { tick: 2, source_id: victim, skill: "R", aim_x: 10, aim_y: 8, force_hit: true },
           { tick: 3, source_id: mott, skill: "R", target_id: victim, force_hit: true },
         ],
       }),

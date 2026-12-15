@@ -971,29 +971,29 @@ function resolveOnTargets(
   }
 
   // Self-Break + commitment when ability specials say so (duration from kit mark_dur_s on Q / notes).
-  if (
-    ab.needs_mark &&
-    primary &&
-    ab.special?.some(
-      (s) => s.toLowerCase().includes("self-break") || s.toLowerCase().includes("commitment"),
-    )
-  ) {
-    const breakDur =
+  const hasSelfBreak = !!ab.special?.some((s) => s.toLowerCase().includes("self-break"));
+  const hasCommitment = !!ab.special?.some((s) => s.toLowerCase().includes("commitment"));
+  if (ab.needs_mark && primary && (hasSelfBreak || hasCommitment)) {
+    const dur =
       abilityFor(source, "Q").mark_dur_s ??
       ab.mark_dur_s ??
       0;
-    if (breakDur > 0) {
-      state.pending_status.push({
-        seq: state.event_seq,
-        source_id: source.id,
-        target_id: source.id,
-        kind: "break",
-        category: "handicap",
-        raw_duration: breakDur,
-        school: "physical",
-        skill_id,
-      });
-      source.commit_until = state.t + breakDur;
+    if (dur > 0) {
+      if (hasSelfBreak) {
+        state.pending_status.push({
+          seq: state.event_seq,
+          source_id: source.id,
+          target_id: source.id,
+          kind: "break",
+          category: "handicap",
+          raw_duration: dur,
+          school: "physical",
+          skill_id,
+        });
+      }
+      if (hasCommitment) {
+        source.commit_until = state.t + dur;
+      }
     }
   }
 

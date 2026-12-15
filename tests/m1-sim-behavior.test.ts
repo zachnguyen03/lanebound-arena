@@ -423,8 +423,8 @@ describe("M1-14 Mirren Kiln-Cured (sim)", () => {
 });
 
 describe("M1-15 Kerrig R cast timing (sim)", () => {
-  it("cast_s 0.7 from kits; CD starts on windup; with mark dashes", () => {
-    expect(KITS.kerrig!.R.cast_s).toBe(0.7);
+  it("cast_s 0.45 from kits; CD starts on windup; with mark dashes", () => {
+    expect(KITS.kerrig!.R.cast_s).toBe(0.45);
     expect(KITS.kerrig!.R.CD_s).toBe(42);
     const kerrig = "blue:mid" as UnitId;
     const victim = "red:adc" as UnitId;
@@ -446,7 +446,8 @@ describe("M1-15 Kerrig R cast timing (sim)", () => {
     const end = r.events.find((e) => e.type === "cast_end" && e.skill === "R")!;
     expect(start).toBeDefined();
     expect(end).toBeDefined();
-    expect((end.t as number) - (start.t as number)).toBeCloseTo(0.7, 6);
+    // 0.45 s windup finishes on the 5th 0.1 s tick (0.5 s elapsed).
+    expect((end.t as number) - (start.t as number)).toBeCloseTo(0.5, 6);
     const k = r.state.units.find((u) => u.id === kerrig)!;
     expect(k.cd_r).toBeGreaterThan(0);
     // Streak dash is immediate displacement (no separate "dash" event) — landed on the mark.

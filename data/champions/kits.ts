@@ -486,7 +486,12 @@ export const KITS: Record<string, ChampKit> = {
   },
 
   sedge: {
-    passive: { name: "none" },
+    passive: {
+      name: "Bog Wilt",
+      unlock: "L1",
+      off_under_break: true,
+      skill_anti_heal: { pct: 0.45, duration_s: 4.0, school: "magic" },
+    },
     Q: {
       name: "Lantern Sweep",
       unlock: "L1",
@@ -636,7 +641,12 @@ export const KITS: Record<string, ChampKit> = {
   },
 
   helvar: {
-    passive: { name: "none" },
+    passive: {
+      name: "Fracture",
+      unlock: "L1",
+      off_under_break: true,
+      skill_shred: { pct: 0.2, duration_s: 4.0, school: "magic", cc_school: "magic" },
+    },
     Q: {
       name: "Stoneverse",
       unlock: "L1",
@@ -727,7 +737,12 @@ export const KITS: Record<string, ChampKit> = {
   },
 
   kerrig: {
-    passive: { name: "none" },
+    passive: {
+      name: "Sever",
+      unlock: "L1",
+      off_under_break: false,
+      skill_break: { duration_s: 3.5, school: "physical", skills: ["Q", "R"] },
+    },
     Q: {
       name: "Latch Line",
       unlock: "L1",
@@ -766,7 +781,7 @@ export const KITS: Record<string, ChampKit> = {
       school: "physical",
       damage: { base: 330, atk: 1.4, pow: 0.15 },
       CD_s: 42,
-      cast_s: 0.7,
+      cast_s: 0.45,
       needs_mark: true,
       mark_kind: "kerrig",
       finisher: 0.35,
@@ -775,7 +790,6 @@ export const KITS: Record<string, ChampKit> = {
         "finisher: raw × (1 + 0.35 × missing-HP fraction)",
         "CD starts on windup (even if dash cancelled)",
         "on landed hit: 2.8 s commitment — no retreat/new dash until ends",
-        "Self-Break 2.8 s (§6.5)",
       ],
     },
   },
@@ -830,7 +844,12 @@ export const KITS: Record<string, ChampKit> = {
   },
 
   rhedan: {
-    passive: { name: "none" },
+    passive: {
+      name: "Hullbreaker",
+      unlock: "L1",
+      off_under_break: true,
+      skill_shield_break: { frac: 1.0, bonus_dmg: 0.2 },
+    },
     Q: {
       name: "Tide-Cleave",
       unlock: "L1",
@@ -1476,7 +1495,7 @@ export const KITS: Record<string, ChampKit> = {
       off_under_break: true,
       grapple_count: 2,
       grapple_dur_s: 3.0,
-      grapple_bonus: { base: 25, atk: 0.2 },
+      grapple_bonus: { base: 25, atk: 0.2, target_max_hp: 0.06 },
     },
     Q: {
       name: "Hook Bolt",
@@ -1502,7 +1521,7 @@ export const KITS: Record<string, ChampKit> = {
       damage: "none",
       CD_s: 12,
       cast_s: 0.15,
-      empower_autos: { count: 2, duration_s: 3.0, bonus: { base: 25, atk: 0.2 } },
+      empower_autos: { count: 2, duration_s: 3.0, bonus: { base: 25, atk: 0.2, target_max_hp: 0.06 } },
       special: ["starts Grapple-Sure"],
     },
     R: {
@@ -1516,7 +1535,7 @@ export const KITS: Record<string, ChampKit> = {
       CD_s: 55,
       cast_s: 0.35,
       dash_to_point: true,
-      empower_autos: { count: 2, duration_s: 3.0, bonus: { base: 25, atk: 0.2 } },
+      empower_autos: { count: 2, duration_s: 3.0, bonus: { base: 25, atk: 0.2, target_max_hp: 0.06 } },
       special: ["leap to point; landing ring; starts Grapple-Sure"],
     },
   },
@@ -1761,7 +1780,8 @@ export const KITS: Record<string, ChampKit> = {
       field_duration_s: 1.5,
       salt_tether: 5.0,
       slow: { pct: 0.2, duration_s: 1.5, school: "magic" },
-      special: ["land visual+slow only; pulses at 800/1300/1800 ms"],
+      ground_on_pulse: { duration_s: 1.0, school: "magic" },
+      special: ["land visual+slow only; pulses at 800/1300/1800 ms", "grounded 1.0 s on pulse"],
     },
     R: {
       name: "Tide-Circle",
@@ -1823,7 +1843,7 @@ export const KITS: Record<string, ChampKit> = {
       range: 8,
       radius: 3.2,
       school: "magic",
-      damage: { base: 7, pow: 0.035 },
+      damage: { base: 18, pow: 0.12 },
       CD_s: 35,
       cast_s: 0.5,
       fixed_pulse: true,
@@ -1832,7 +1852,8 @@ export const KITS: Record<string, ChampKit> = {
       field_duration_s: 4.0,
       motor_drift: { speed: 1.0, duration_s: 4.0 },
       slow: { pct: 0.7, duration_s: 6.0, school: "magic" },
-      special: ["8 pulses; drift is Motor velocity not displacement"],
+      ground_on_pulse: { duration_s: 0.8, school: "magic" },
+      special: ["8 pulses; drift is Motor velocity not displacement", "grounded 0.8 s on pulse"],
     },
   },
 
@@ -1842,8 +1863,9 @@ export const KITS: Record<string, ChampKit> = {
       unlock: "L1",
       off_under_break: true,
       lantern_lit_r: 3.0,
-      lantern_lit_dur_s: 3.0,
+      lantern_lit_dur_s: 3.5,
       lantern_lit_amp: 0.2,
+      lit_reveals_smoke: true,
     },
     Q: {
       name: "Lantern Snap",

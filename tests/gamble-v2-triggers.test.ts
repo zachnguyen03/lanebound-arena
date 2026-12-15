@@ -6,6 +6,7 @@ import { simulate } from "../sim/index.js";
 import { evenOvrConfig } from "../sim/match_config.js";
 import { SANDBOX_KIT_PATCH } from "../sim/balance.js";
 import { SANDBOX_CONSTANTS, TEAMFIGHT_R3 } from "../sim/cadence.js";
+import { KITS } from "../data/champions/kits.js";
 import type { CardEffect, CardSpec, CardTrigger } from "../sim/cards.js";
 import type { SimEvent } from "../sim/types.js";
 
@@ -45,12 +46,12 @@ function sweep(
   expect(fired).toBeGreaterThan(0);
 }
 
-/** Oracle: a victim cast R (skill_id of a cast_end with skill "R") within s seconds before dying. */
+const ALL_R_NAMES = new Set(Object.values(KITS).map((k) => k.R.name));
+/** Oracle: a victim began casting R within s seconds before dying (matches sim/cards.ts ult_kill). */
 const ultKillAt = (evs: SimEvent[], killer: string, s: number, upTo = Infinity) =>
   of(evs, "death").some((d) => {
     if (d.killer_id !== killer || d.t > upTo + 1e-6) return false;
-    const rNames = new Set(of(evs, "cast_end").filter((c) => c.unit_id === d.unit_id && c.skill === "R").map((c) => c.skill_id));
-    return of(evs, "cast_start").some((c) => c.unit_id === d.unit_id && rNames.has(c.skill_id) && c.t <= d.t && d.t - c.t <= s + 1e-6);
+    return of(evs, "cast_start").some((c) => c.unit_id === d.unit_id && ALL_R_NAMES.has(String(c.skill_id)) && c.t <= d.t && d.t - c.t <= s + 1e-6);
   });
 
 /** Oracle: per non-echo R cast_start window (to the next R start), distinct red targets hit by the R skill. Must match the runtime's grouping rule. */

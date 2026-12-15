@@ -473,10 +473,16 @@ describe("Phase 1 — Counter-Mechanic Primitives", () => {
       ];
       applyMark(enemy.marks, "fenwick_lit", fenwick.id, 1.0, 3.0);
 
-      // Default authored Fenwick does NOT have lit_reveals_smoke yet -> smoke still blocks.
-      expect(smokeBlocks(state, ally, enemy)).toBe(true);
+      // Authored Fenwick has lit_reveals_smoke: true -> smoke is pierced for Fenwick's team.
+      expect(smokeBlocks(state, ally, enemy)).toBe(false);
+      expect(smokeBlocks(state, fenwick, enemy)).toBe(false);
 
-      // With lit_reveals_smoke: true -> smoke is pierced for Fenwick's team!
+      // With lit_reveals_smoke disabled -> smoke blocks again.
+      withPassivePatch("fenwick", { lit_reveals_smoke: false }, () => {
+        expect(smokeBlocks(state, ally, enemy)).toBe(true);
+      });
+
+      // With lit_reveals_smoke: true -> expiry and Break still re-enable smoke blocking.
       withPassivePatch("fenwick", { lit_reveals_smoke: true }, () => {
         expect(smokeBlocks(state, ally, enemy)).toBe(false);
         expect(smokeBlocks(state, fenwick, enemy)).toBe(false);

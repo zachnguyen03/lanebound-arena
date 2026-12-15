@@ -19,7 +19,8 @@ const arena = (seed: number): MatchConfig => ({
 // Re-recorded 2026-12-14 (champion-setups): Cairn Toss / Updraft / Seawall pull-in / wall pin legitimately changed the seed-7 trajectory.
 // Re-recorded: wall-pin AI aim + Reed Curtain 6.0 tiles / 5.0 s (exp/champion-setups).
 // Re-recorded: champion-setups batch 2 (Lock-Tide carry, Turncoat ally swap, Smoke Drink, Trophies, Prism Charge, new AI rules).
-const BASELINE_DIGEST_SEED7 = "8428d1ecd99b589266b6d10738b36ae7eb7e6a7d1c9ff1da6ab4871af94ab970";
+// Re-recorded: champion-counterplay phase 2 (Kerrig Sever + R 0.45s/no self-break, Sedge Bog Wilt, Rhedan Hullbreaker, Tarq %HP, Helvar Fracture, Fenwick true sight, Tavi/Ves grounding).
+const BASELINE_DIGEST_SEED7 = "1c9905719a8f6b0f731cdaf5bcf54076acddc97e57730821d932114a1c075010";
 
 const unitOf = (champ: string) => ({ champ, card: undefined }) as unknown as UnitState;
 

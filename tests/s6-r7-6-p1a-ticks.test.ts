@@ -40,7 +40,7 @@ describe("R7-6 P1a whole-tick inequality", () => {
   it("Brannoch W: P1a when lead < left ticks; not when equal (strict)", () => {
     const castStart = 10.0;
     const foe = bare({
-      id: "red:mid", team: "red", slot: "mid", champ: "kerrig", x: 14, y: 8, index: 1,
+      id: "red:mid", team: "red", slot: "mid", champ: "saelo", x: 14, y: 8, index: 1,
       cast_left: 0.7, cast_skill: "R", cast_seq: 1, cast_aim_x: 12, cast_aim_y: 8,
     });
     const tryAt = (decisionOffset: number) => {

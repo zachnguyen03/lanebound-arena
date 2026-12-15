@@ -161,7 +161,7 @@ describe("Wave-2 damage formulas + CC/CD at L7", () => {
   it("Ves kit numbers (Eye of the Gale 4.0 s / 8 pulses)", () => {
     const s = statsAtLevel("ves", 7);
     expect(kitBase("ves", "Q", s.atk, s.pow)).toBeCloseTo(50 + 0.4 * s.pow, 10);
-    expect(abilityBaseRaw(KITS.ves!.R, s.atk, s.pow)).toBeCloseTo(7 + 0.035 * s.pow, 10);
+    expect(abilityBaseRaw(KITS.ves!.R, s.atk, s.pow)).toBeCloseTo(18 + 0.12 * s.pow, 10);
     expect(KITS.ves!.R.pulse_count).toBe(8);
     expect(KITS.ves!.R.field_duration_s).toBe(4.0);
     expect(KITS.ves!.R.pulse_interval_s).toBe(0.5);

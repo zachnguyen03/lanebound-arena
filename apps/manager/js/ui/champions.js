@@ -269,6 +269,10 @@ function abilityDesc(slug, slot, ab, st, L) {
   if (ab.ally_dr && !ab.swap) extras.push(`grants allies ${Math.round(ab.ally_dr.pct * 100)}% damage reduction for ${ab.ally_dr.duration_s}s`);
   if (ab.ally_ms_buff) extras.push(`boosts nearby ally move speed by +${Math.round(ab.ally_ms_buff.pct * 100)}%`);
   if (ab.cd_refund) extras.push(`refunds ${ab.cd_refund.seconds}s cooldown on ${ab.cd_refund.skill} on hit`);
+  if (ab.ground_on_pulse) extras.push(`grounds enemies for ${ab.ground_on_pulse.duration_s}s on each pulse (blocks dashes)`);
+  if (ab.anti_heal) extras.push(`reduces healing taken by ${Math.round(ab.anti_heal.pct * 100)}% for ${ab.anti_heal.duration_s}s`);
+  if (ab.shield_break) extras.push(`shatters ${Math.round(ab.shield_break.frac * 100)}% of active shields${ab.shield_break.bonus_dmg ? ` (+${Math.round(ab.shield_break.bonus_dmg * 100)}% bonus damage)` : ''}`);
+  if (ab.empower_autos?.bonus?.target_max_hp) extras.push(`empowers next ${ab.empower_autos.count} basic attacks with +${Math.round(ab.empower_autos.bonus.target_max_hp * 100)}% target max HP bonus damage`);
 
   const s2 = extras.length ? ` ${extras[0][0].toUpperCase()}${extras[0].slice(1)}${extras.length > 1 ? `, and ${extras.slice(1).join(', ')}` : ''}.` : '';
   return s1 + s2;
@@ -290,7 +294,7 @@ function passiveDesc(p) {
   if (p.hedge_res) parts.push(`Healed or shielded allies gain +${p.hedge_res} resists for ${p.hedge_dur_s}s.`);
   if (p.breakwater_dr) parts.push(`Reduces incoming damage from sources ≥ ${p.breakwater_far} tiles away by ${Math.round(p.breakwater_dr * 100)}%.`);
   if (p.ballast) parts.push('Unstoppable — immune to knockbacks and pulls while charging with Breach.');
-  if (p.grapple_count) parts.push(`Empowers next ${p.grapple_count} basic attacks after W/R for bonus damage.`);
+  if (p.grapple_count) parts.push(`Empowers next ${p.grapple_count} basic attacks after W/R for bonus damage${p.grapple_bonus?.target_max_hp ? ` (+${Math.round(p.grapple_bonus.target_max_hp * 100)}% target max HP)` : ''}.`);
   if (p.links_amp) parts.push(`Chained enemies take +${Math.round(p.links_amp * 100)}% bonus skill damage for ${p.links_dur_s}s.`);
   if (p.fold_count) parts.push(`Empowers next ${p.fold_count} basic attack(s) after casting any ability.`);
   if (p.gleaning_amp) parts.push(`Deals +${Math.round(p.gleaning_amp * 100)}% bonus damage against taunted or bound targets.`);
@@ -299,7 +303,17 @@ function passiveDesc(p) {
   if (p.updraft_ms) parts.push(`Nearby allies within ${p.updraft_r} tiles gain +${Math.round(p.updraft_ms * 100)}% move speed.`);
   if (p.trophy_atk) parts.push(`Each champion kill (last hit) permanently grants +${Math.round(p.trophy_atk * 100)}% ATK (max ${p.trophy_max} stacks, kept through death).`);
   if (p.prism_q_cd_s) parts.push(`Every basic attack takes ${p.prism_q_cd_s}s off Q's remaining cooldown.`);
-  if (p.lantern_lit_amp) parts.push(`Illuminated enemies take +${Math.round(p.lantern_lit_amp * 100)}% bonus damage for ${p.lantern_lit_dur_s}s.`);
+  if (p.lantern_lit_amp) parts.push(`Illuminated enemies take +${Math.round(p.lantern_lit_amp * 100)}% bonus damage for ${p.lantern_lit_dur_s}s${p.lit_reveals_smoke ? ' and are revealed inside smoke' : ''}.`);
+  if (p.skill_break) {
+    const slots = p.skill_break.skills?.length ? p.skill_break.skills.join('/') : 'Skill';
+    parts.push(`${slots} hits inflict Break for ${p.skill_break.duration_s}s, disabling enemy passives.`);
+  }
+  if (p.skill_anti_heal) parts.push(`Skill hits apply Grievous, reducing enemy healing by ${Math.round(p.skill_anti_heal.pct * 100)}% for ${p.skill_anti_heal.duration_s}s.`);
+  if (p.skill_shield_break) parts.push(`Skill hits shatter ${Math.round(p.skill_shield_break.frac * 100)}% of active shields${p.skill_shield_break.bonus_dmg ? ` and deal +${Math.round(p.skill_shield_break.bonus_dmg * 100)}% bonus damage to shielded targets` : ''}.`);
+  if (p.skill_shred) {
+    const resLabel = p.skill_shred.school === 'magic' ? 'MRes' : p.skill_shred.school === 'physical' ? 'PRes' : 'PRes & MRes';
+    parts.push(`Skill hits shred ${Math.round(p.skill_shred.pct * 100)}% ${resLabel} for ${p.skill_shred.duration_s}s.`);
+  }
   if (p.notes) parts.push(p.notes);
   return parts.join(' ') || 'Passive innate trait active from Level 1.';
 }
@@ -313,6 +327,7 @@ function fmtFormula(obj, st, L, label) {
   if (obj.atk) terms.push(`${Math.round(obj.atk * 100)}% ATK`);
   if (obj.pow) terms.push(`${Math.round(obj.pow * 100)}% POW`);
   if (obj.max_hp) terms.push(`${Math.round(obj.max_hp * 100)}% Max HP`);
+  if (obj.target_max_hp) terms.push(`${Math.round(obj.target_max_hp * 100)}% Target Max HP`);
   return `<div class="cs-formula"><span class="dim">${label}</span><b>${raw}</b><span class="dim small">(${terms.join(' + ')}) × ${sc.toFixed(2)}</span></div>`;
 }
 
