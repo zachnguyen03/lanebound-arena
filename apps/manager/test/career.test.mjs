@@ -50,7 +50,7 @@ for (let y = 0; y < YEARS; y++) {
   assert.ok(vernal.done && conv.done && vernal.champion && conv.champion);
   assert.equal(conv.placements.length, 32);
   const po = comps.filter(c => c.kind === 'playoffs');
-  assert.equal(po.length, 10); assert.ok(po.every(c => c.done && c.placements.length === 6 && c.finalsMvp));
+  assert.equal(po.length, 30); assert.ok(po.every(c => c.done && c.placements.length === 8 && c.finalsMvp));
   // Chronological guarantee: domestic playoffs & promotions finish strictly before Vernal / Grand Convergence start.
   const lastDayOf = comp => Math.max(...Object.values(W.series).filter(s => s.comp === comp.key).map(s => s.day));
   for (const p of po.filter(c => c.split === 'spring')) {

@@ -1,7 +1,7 @@
 // Dated calendar, competitions, series, games, awards and the season rollover. No DOM.
 // Match simulation is injected (`run(payloads) -> Promise<summaries>`) so the browser can use a worker
 // and Node tests can run inline.
-import { ROLES, ATTRS, REGIONS, REGION_INFO, EVENTS, clamp } from './data.js';
+import { ROLES, ATTRS, REGIONS, REGION_INFO, EVENTS, clamp, isV2 } from './data.js';
 import { autoDraft, effProf } from './draft.js';
 import { draftPrefs, headOf, moraleRules, passiveCards, sackCheck, offseasonCoaches } from './coach.js';
 import {
@@ -32,7 +32,7 @@ export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league an
 // Prize tables in $k, scaled with the wage-cap economy so payouts keep pace with payrolls.
 const scalePrize = k => Math.round(k * ECONOMY_SCALE);
 const PRIZES = {
-  playoffs: [200, 100, 60, 60, 30, 30].map(scalePrize),
+  playoffs: [200, 100, 60, 60, 30, 30, 20, 20].map(scalePrize),
   vernal: [500, 250, 150, 110, 75, 75, 50, 50, 30, 30, 30, 25, 25, 25, 20, 20].map(scalePrize),
   convergence: [
     1500, 750, 450, 320, 200, 200, 140, 140,
@@ -111,7 +111,7 @@ function startLeagues(W, split) {
       const ids = leagueTeams(W, region, tier).map(t => t.id);
       const key = `${W.year}-${split}-${r}-${tier}`;
       const c = W.comps[key] = { key, name: `${tierName(region, tier)} ${split === 'spring' ? 'Spring' : 'Summer'}`, kind: 'league', region, tier, year: W.year, split, teams: ids, table: tableFor(ids), done: false };
-      const rounds = roundRobin(ids), k = Math.ceil(rounds.length / LEAGUE_WEEKS);
+      const rounds = roundRobin(ids, !isV2(W)), k = Math.ceil(rounds.length / LEAGUE_WEEKS);
       const offs = [[5], [4, 5], [3, 4, 5], [2, 3, 4, 5]][k - 1];
       rounds.forEach((pairs, i) => {
         const day = start + 7 * Math.floor(i / k) + offs[i % k];
@@ -182,7 +182,9 @@ function finishCup(W, c, final) {
   if (c.done) return;
   c.done = true; c.champion = final.winner; c.placements = placements(W, c, final);
   const prizes = PRIZES[c.kind === 'playoffs' ? 'playoffs' : c.event] ?? [];
-  c.placements.forEach((id, i) => { if (prizes[i]) money(W, team(W, id), prizes[i] * 1000, 'prizes'); });
+  const tierMult = c.kind === 'playoffs' ? [1, 0.25, 0.08][c.tier] ?? 1 : 1, minor = c.kind === 'playoffs' && c.tier > 0;
+  const prize = i => Math.round((prizes[i] ?? 0) * tierMult);
+  c.placements.forEach((id, i) => { if (prize(i)) money(W, team(W, id), prize(i) * 1000, 'prizes'); });
   const champ = team(W, final.winner);
   champ.trophies.push(`${c.name} ${W.year}`);
   historyTrophy(W, champ, c, [...champ.starters]);
@@ -192,30 +194,31 @@ function finishCup(W, c, final) {
       (st.trophies ??= []).push({ comp: c.name, year: W.year, teamId: champ.id, teamName: champ.name, role });
     }
   }
-  champ.rep = clamp(champ.rep + (c.kind === 'playoffs' ? 3 : c.kind === 'promo' ? 0 : c.event === 'convergence' ? 10 : 6), 1, 100);
-  if (c.kind !== 'promo') W.champions.push({ year: W.year, comp: c.name, team: champ.name, teamId: champ.id });
+  champ.rep = clamp(champ.rep + (c.kind === 'playoffs' ? (minor ? 1 : 3) : c.kind === 'promo' ? 0 : c.event === 'convergence' ? 10 : 6), 1, 100);
+  if (c.kind !== 'promo' && !minor) W.champions.push({ year: W.year, comp: c.name, team: champ.name, teamId: champ.id });
   const loser = final.winner === final.a ? final.b : final.a;
   c.final = { loser, score: [final.wins[final.winner], final.wins[loser]], roster: [...champ.starters] };
   finalsMvp(W, c, final);
   // Award Signatures, in this order so the Finals MVP keeps Finals Poise over a title crown.
-  const crown = c.kind === 'playoffs' || c.event === 'vernal' ? 'crown-of-the-split' : c.event === 'convergence' ? 'convergence-crown' : null;
+  const crown = minor ? null : c.kind === 'playoffs' || c.event === 'vernal' ? 'crown-of-the-split' : c.event === 'convergence' ? 'convergence-crown' : null;
   if (crown) for (const pid of c.final.roster) signature(W, pid, crown, c);
   if (c.finalsMvp && c.kind !== 'promo') signature(W, c.finalsMvp, 'finals-poise', c);
   if (c.kind === 'intl') c.awards = awardTable(W, c, 3); // event MVP and All-Event team (not added to player honours)
   if (c.placements.includes(W.userTeamId) && c.kind !== 'promo') {
     const place = c.placements.indexOf(W.userTeamId) + 1;
-    mail(W, `${c.name}: ${place === 1 ? 'Champions!' : `finished ${ordinal(place)}`}`, place === 1 ? `${champ.name} lift the trophy and $${prizes[0] ?? 0}k in prize money.` : `Prize money: $${prizes[place - 1] ?? 0}k. ${champ.name} won the title.`, 'news');
+    mail(W, `${c.name}: ${place === 1 ? 'Champions!' : `finished ${ordinal(place)}`}`, place === 1 ? `${champ.name} lift the trophy and $${prize(0)}k in prize money.` : `Prize money: $${prize(place - 1)}k. ${champ.name} won the title.`, 'news');
   }
   if (c.kind !== 'promo' && (c.kind === 'intl' || c.tier === 0)) newsChampion(W, c, champ, team(W, loser), c.final.score.join('-'));
 }
 
 function startPlayoffs(W, league) {
-  const r = REGIONS.indexOf(league.region), key = `${W.year}-${league.split}-po-${r}`;
+  const v2 = isV2(W), tier = league.tier;
+  const r = REGIONS.indexOf(league.region), key = `${W.year}-${league.split}-po-${r}${tier ? `-${tier}` : ''}`;
   const base = D(W, ...SPLIT_START[league.split]) + 7 * LEAGUE_WEEKS + 4; // Saturday of week 10 (6 days after week 9 ends)
   const c = W.comps[key] = {
-    key, name: `${REGION_INFO[league.region].league} ${league.split === 'spring' ? 'Spring' : 'Summer'} Playoffs`, kind: 'playoffs', region: league.region, tier: 0, year: W.year, split: league.split,
-    seeds: sortedTable(league.table).slice(0, 6).map(x => x.id), done: false,
-    matches: defs(DOUBLE_ELIM, [base, base + 1, base + 7, base + 8, base + 14, base + 15]),
+    key, name: `${v2 ? tierName(league.region, tier) : REGION_INFO[league.region].league} ${league.split === 'spring' ? 'Spring' : 'Summer'} Playoffs`, kind: 'playoffs', region: league.region, tier: v2 ? tier : 0, year: W.year, split: league.split,
+    seeds: sortedTable(league.table).slice(0, v2 ? 8 : 6).map(x => x.id), done: false,
+    matches: defs(v2 ? DOUBLE_ELIM_8 : DOUBLE_ELIM, [base, base + 1, base + 7, base + 8, base + 14, base + 15]),
   };
   c.teams = [...c.seeds];
   advanceBracket(W, c);
@@ -760,7 +763,8 @@ export function seriesDone(W, s, winner) {
       c.done = true; c.placements = sortedTable(c.table).map(x => x.id);
       addRivalry(W, c.placements[0], c.placements[1], 1);
       for (const id of c.placements.slice(-2)) sackCheck(W, team(W, id), 'table');
-      if (c.tier === 0) { splitAwards(W, c); startPlayoffs(W, c); }
+      if (c.tier === 0) splitAwards(W, c);
+      if (c.tier === 0 || isV2(W)) startPlayoffs(W, c);
       boardSplit(W, c);
     }
   } else if (c.swiss && !c.matches) {
