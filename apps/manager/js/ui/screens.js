@@ -297,7 +297,7 @@ function playerPanel(W, p, u) {
         <div class="sq-pool">${top.map(id => `<div class="sq-champ">${champSprite(id, 34)}<span class="small">${CHAMPS[id].name}</span><b class="${MASTERY(p.prof[id]) === 'S' ? 'gold' : ''}">${MASTERY(p.prof[id])}</b></div>`).join('')}</div>
       </div>
       <div class="sq-sec">
-        <div class="row between"><h4 class="caps">Traits &amp; development</h4><span class="dim small">Focus: <b>${p.focus ? (ATTR_LABEL[p.focus] ?? CHAMPS[p.focus]?.name) : 'none'}</b> · Prof ${p.professionalism}/20</span></div>
+        <div class="row between"><h4 class="caps">Traits &amp; development</h4><span class="dim small">Focus: <b>${p.focus ? (ATTR_LABEL[p.focus] ?? CHAMPS[p.focus]?.name) : 'none'}</b> · Prof ${p.professionalism}/20${p.adaptability != null ? ` · Adapt ${p.adaptability}/20` : ''}</span></div>
         <div class="chips sq-chips">${p.traits.map(t => `<span class="chip pp-chip">${esc(t)}</span>`).join('') || '<span class="dim small">No traits</span>'}</div>
         ${p.growth?.length ? `<p class="small sq-p">Recent growth: ${p.growth.map(g => `<b class="${g.delta > 0 ? 'good' : g.delta < 0 ? 'bad' : 'dim'}">${g.delta > 0 ? '+' : ''}${g.delta}</b>${g.dev ? `<span class="dim"> (${g.dev})</span>` : ''}`).join(' · ')}</p>` : ''}
       </div>
@@ -1303,10 +1303,12 @@ export function player(el, [pid]) {
     const mod = W.patch?.mods?.[id], netMod = mod ? (mod.hp ?? 0) + (mod.atk ?? 0) - (mod.cd ?? 0) : 0;
     const modTag = netMod > 0.01 ? '<span class="tag good">↑</span>' : netMod < -0.01 ? '<span class="tag bad">↓</span>' : '';
     const statLine = cs?.gp ? `${cs.w}-${cs.gp - cs.w} · ${num((cs.k + cs.a) / Math.max(1, cs.d), 1)}` : '—';
+    const cf = p.conf?.[id] ?? 0;
+    const confTag = Math.abs(cf) >= 0.02 ? `<span class="tag ${cf > 0 ? 'good' : 'bad'}" title="Stage confidence ${cf > 0 ? '+' : '−'}${Math.round(Math.abs(cf) * 100)}%">${cf > 0 ? '+' : '−'}</span>` : '';
     return `<div class="pp-champ">
       ${champSprite(id, 38)}
       <div class="pp-champ-info">
-        <div class="row between"><b>${esc(CHAMPS[id].name)}</b><b class="${tier === 'S' ? 'gold' : tier === 'A' ? 'good' : 'dim'}">${tier}</b></div>
+        <div class="row between"><b>${esc(CHAMPS[id].name)}</b><span>${confTag}<b class="${tier === 'S' ? 'gold' : tier === 'A' ? 'good' : 'dim'}">${tier}</b></span></div>
         <div class="row between small dim"><span>${statLine}</span>${modTag}</div>
       </div>
     </div>`;
@@ -1324,6 +1326,7 @@ export function player(el, [pid]) {
       <div class="kv"><span>Status</span><b>${STATUS_LABEL[statusOf(W, u, p)]}</b></div>` : ''}
     <div class="kv"><span>Personality</span><b>${known ? p.persona.map(pk => PERSONAS[pk].split(':')[0]).join(', ') : 'Unknown'}</b></div>
     <div class="kv"><span>Focus / Prof</span><b>${p.focus ? (ATTR_LABEL[p.focus] ?? CHAMPS[p.focus]?.name) : 'None'} · ${p.professionalism}/20</b></div>
+    ${p.adaptability != null ? `<div class="kv"><span>Adaptability</span><b>${p.adaptability}/20</b></div>` : ''}
     ${sqEntry ? `<div class="kv"><span>Solo Queue</span><b class="sqq-tier-wrap">${rankCrest(sqEntry.tier, 18)}<span>${esc(SOLOQ_SERVERS[sqEntry.region] ?? REGION_INFO[sqEntry.region]?.tag ?? sqEntry.region)} <span class="${sqTierCls(sqEntry.tier)}">${esc(sqEntry.tier)}</span> #${sqEntry.rank} · <span class="num">${sqEntry.lp.toLocaleString()} LP</span>${sqEntry.gp ? ` · <span class="num">${sqEntry.w}-${sqEntry.l} (${Math.round(sqEntry.wr * 100)}%)</span>` : ''}</span></b></div>` : ''}
     ${sqPockets.length ? `<div class="kv"><span>Pocket picks</span><b>${sqPockets.slice(0, 4).map(x => `${esc(CHAMPS[x.champ]?.name ?? x.champ)} <span class="good num">${Math.round(x.wr * 100)}%</span>`).join(' · ')}</b></div>` : ''}
     <div class="kv"><span>Interested</span><span class="int-list">${interest.length ? `${interest.slice(0, 3).map(x => `<a class="int-club int-${x.level.toLowerCase()}" href="#/team/${x.team.id}" title="${esc(x.team.name)} · ${x.level} interest (${esc(x.reason)})">${crest(x.team, 13)}<b>${esc(x.team.tag)}</b></a>`).join('')}${interest.length > 3 ? `<span class="dim small" title="${esc(interest.slice(3).map(x => `${x.team.name} (${x.level})`).join(', '))}">+${interest.length - 3}</span>` : ''}` : '<span class="dim">None</span>'}</span></div>
