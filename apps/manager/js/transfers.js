@@ -284,7 +284,7 @@ function returnLoan(W, p) {
   const home = team(W, p.loan.from), dest = team(W, p.teamId);
   if (dest) {
     dest.players = dest.players.filter(id => id !== p.id);
-    if (dest.starters.includes(p.id)) { dest.starters = dest.starters.filter(id => id !== p.id); if (dest.players.length >= 5) autoStarters(W, dest); }
+    if (dest.starters.includes(p.id)) { dest.starters = dest.starters.filter(id => id !== p.id); if (isV2(W) && dest.players.length >= 5) autoStarters(W, dest); }
   }
   const origSquad = p.loan.origSquad ?? 'academy';
   delete p.loan;
@@ -318,12 +318,12 @@ export function aiAcademyLoans(W) {
   const split = currentSplit(W), taken = new Set(Object.values(W.players).filter(p => p.loan?.academy).map(p => p.teamId));
   let n = 0;
   for (const parent of W.teams) {
-    if (parent.id === W.userTeamId) continue;
+    if (parent.id === W.userTeamId || parent.players.length < 5) continue; // academy fills the lineup when the first team is short
     for (const pid of [...parent.academy]) {
       const p = W.players[pid];
       let best = null, margin = 0;
       for (const h of W.teams) {
-        if (h.id === W.userTeamId || h.region !== parent.region || h.tier < 1 || h.tier > 2 || h.starters.length < 5 || taken.has(h.id) || h.players.length >= FIRST_TEAM_MAX) continue;
+        if (h.id === W.userTeamId || h.id === parent.id || h.region !== parent.region || h.tier < 1 || h.tier > 2 || h.starters.length < 5 || taken.has(h.id) || h.players.length >= FIRST_TEAM_MAX) continue;
         const cur = W.players[h.starters[ROLES.indexOf(p.role)]];
         const m = overall(p) - (cur ? overall(cur, p.role) : 0);
         if (m > margin) { best = h; margin = m; }

@@ -25,5 +25,5 @@ for (const q of Object.values(W.players).filter(q => q.loan?.academy && q.loan.f
   const host = team(W, q.teamId), parent = team(W, q.loan.from);
   assert.ok(host.region === parent.region && host.tier > 0 && host.id !== u.id && host.starters.includes(q.id), 'interested = starts at host');
 }
-assert.ok(n >= 0);
+assert.ok(n > 0 && Object.values(W.players).some(q => q.loan?.academy));
 console.log('academy-loans ok');

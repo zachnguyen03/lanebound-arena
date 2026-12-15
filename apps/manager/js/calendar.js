@@ -5,7 +5,7 @@ import { ROLES, ATTRS, REGIONS, REGION_INFO, EVENTS, clamp, isV2 } from './data.
 import { autoDraft, effProf } from './draft.js';
 import { draftPrefs, headOf, moraleRules, passiveCards, sackCheck, offseasonCoaches } from './coach.js';
 import {
-  START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE, coachAttr,
+  START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE, coachAttr, ROSTER_MIN,
 } from './world.js';
 import { newPatch } from './meta.js';
 import { returnAcademyLoans, aiAcademyLoans } from './transfers.js';
@@ -603,6 +603,8 @@ function tierMoves(W, split) {
   }
   return moves;
 }
+// A host that loses its academy loanee can fall below the minimum squad: top up AI clubs from free agents.
+const refillShortClubs = W => { for (const t of W.teams) if (t.id !== W.userTeamId && t.players.length < ROSTER_MIN) fillAndStart(W, t); };
 export function applyTierMoves(W, moves, split) {
   const done = moves.map(m => ({ id: m.id, from: team(W, m.id).tier, to: m.to, split }));
   for (const m of done) team(W, m.id).tier = m.to;
@@ -612,7 +614,7 @@ export function applyTierMoves(W, moves, split) {
     if (m.id === W.userTeamId && m.to !== m.from) mail(W, m.to < m.from ? 'Promoted!' : 'Relegated', m.to < m.from ? `You move up to the ${tierName(t.region, m.to)}.` : `You drop to the ${tierName(t.region, m.to)}. The wage cap falls to match.`, 'board');
   }
   (W.promoLog ??= []).push(...done);
-  returnAcademyLoans(W, { hostTop: true });
+  returnAcademyLoans(W, { hostTop: true }); refillShortClubs(W);
   return done;
 }
 
@@ -964,7 +966,7 @@ function runEvent(W, e) {
       if (isV2(W)) {
         if (Object.values(W.comps).some(c => c.kind === 'promo' && c.year === W.year && c.split === 'spring' && !c.done)) { W.events.push({ ...e, day: W.day + 1 }); break; }
         applyTierMoves(W, tierMoves(W, 'spring'), 'spring'); W.promo = null;
-        returnAcademyLoans(W, { split: 'spring' }); aiAcademyLoans(W);
+        returnAcademyLoans(W, { split: 'spring' }); refillShortClubs(W); aiAcademyLoans(W);
       }
       startLeagues(W, 'summer'); break;
     case 'vernal':
