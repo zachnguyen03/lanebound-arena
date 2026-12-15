@@ -22,7 +22,8 @@ const arena = (seed: number): MatchConfig => ({
 // Re-recorded: champion-counterplay phase 2 (Kerrig Sever + R 0.45s/no self-break, Sedge Bog Wilt, Rhedan Hullbreaker, Tarq %HP, Helvar Fracture, Fenwick true sight, Tavi/Ves grounding).
 // Re-recorded: champion-counterplay phase 3 (Isra, Huntress, Maelis, Ostra, Calder power-budget & outlier tuning).
 // Re-recorded: champion-counterplay round 2 tuning (Isra/Tarq ADC range & stats, Mott/Quill/Kerrig assassin buffs, Wenna buffs).
-const BASELINE_DIGEST_SEED7 = "798086ee96c1ccd101c986ef0f5ee8dd199bde96ec4c641c7b58dfa276cd0317";
+// Re-recorded: champion-counterplay round 3 micro-tuning (Isra, Tarq, Huntress) & Wenna AI cast policy.
+const BASELINE_DIGEST_SEED7 = "eacd9421507aef2686fc3cd434f635463faae3ad6002ec9c4a22b4a3d7475352";
 
 const unitOf = (champ: string) => ({ champ, card: undefined }) as unknown as UnitState;
 

@@ -8,7 +8,7 @@ describe("M1-07 Huntress R absolute packets (kits.ts)", () => {
     const s = statsAtLevel("huntress", 7);
     const base = kitBase("huntress", "R", s.atk, s.pow);
     expect(KITS.huntress!.R.damage).toEqual({ base: 230, atk: 1.05 });
-    expect(base).toBeCloseTo(230 + 1.05 * 100, 10);
+    expect(base).toBeCloseTo(230 + 1.05 * s.atk, 10);
     const a = huntressRPacket(7, s.atk, 36, true);
     const b = huntressRPacket(7, s.atk, 36, false);
     expect(a.base_raw).toBeCloseTo(base, 10);

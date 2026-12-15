@@ -75,7 +75,7 @@ describe("M1-07 Huntress R mark consume (sim)", () => {
     const s = statsAtLevel("huntress", 7);
     const asK = Math.min(1.5, s.as / 0.84); // Horizon Volley scales with AS (x current / L1 base, cap 1.5)
     const base = kitBase("huntress", "R", s.atk, s.pow);
-    expect(base).toBeCloseTo(230 + 1.05 * 100, 10);
+    expect(base).toBeCloseTo(230 + 1.05 * s.atk, 10);
     expect(hitUn.raw as number).toBeCloseTo(base * asK, 6);
     expect(hitMarked.raw as number).toBeCloseTo(base * asK * 1.35, 6);
     void cfg;

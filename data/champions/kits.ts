@@ -439,7 +439,7 @@ export const KITS: Record<string, ChampKit> = {
       off_under_break: true,
       far_tiles: 5.0,
       far_bonus: 0.08,
-      notes: "Bonus damage at 5.0+ tiles (auto range 5.7)",
+      notes: "Bonus damage at 5.0+ tiles (auto range 6.2)",
     },
     Q: {
       name: "Fuse Shot",

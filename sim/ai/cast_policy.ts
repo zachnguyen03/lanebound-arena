@@ -184,9 +184,9 @@ export const CAST_POLICIES: Readonly<Record<string, readonly PolicySkill[]>> = O
     { skill: "R", tiers: ["P1a", "P2", "P3"] },
   ],
   wenna: [
-    { skill: "Q", tiers: ["P1b", "P4"] },
+    { skill: "Q", tiers: ["P1b", "P2", "P4"] },
     { skill: "W", tiers: ["P1c", "P2"] },
-    { skill: "R", tiers: ["P1b", "P1c"] },
+    { skill: "R", tiers: ["P1b", "P1c", "P2"] },
   ],
   // ----- Wave 2 (proposal §4) -----
   ostra: [
@@ -2508,46 +2508,142 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
 
   if (champ === "wenna") {
     if (skill === "Q") {
-      if (tier === "P1b" && pair && inRange(ctx.u, pair.diver, 6.5)) {
+      const qAb = abilityFor(ctx.u, "Q");
+      const qRange = qAb.range;
+      if (tier === "P1b" && pair && inRange(ctx.u, pair.diver, qRange)) {
         const pick = bestLine(ctx, "Q", pair.diver);
         if (pick) return prop("Q", "P1b", pair.diver.id, { x: pick.x, y: pick.y });
       }
-      if (tier === "P4" && T && inRange(ctx.u, T, 6.5)) {
+      if (tier === "P2") {
+        const rootRange = qAb.conditional_root?.ally_range ?? 2.5;
+        const otherAllies = ctx.allies.filter((a) => a.id !== ctx.u.id && !a.is_decoy);
+        const carries = otherAllies.filter((a) => isCarry(a));
+        const rootCands = ctx.perceived.filter(
+          (e) => inRange(ctx.u, e, qRange) && otherAllies.some((a) => d(e, a) <= rootRange + 1e-9),
+        );
+        if (rootCands.length > 0) {
+          const carryDist = (e: UnitState): number => {
+            let best = Infinity;
+            for (const c of carries) {
+              const dist = d(e, c);
+              if (dist <= rootRange + 1e-9 && dist < best) best = dist;
+            }
+            return best;
+          };
+          rootCands.sort((a, b) => {
+            const da = carryDist(a);
+            const db = carryDist(b);
+            if (Math.abs(da - db) > 1e-9) return da - db;
+            if (Math.abs(a.hp - b.hp) > 1e-9) return a.hp - b.hp;
+            return a.index - b.index;
+          });
+          for (const target of rootCands) {
+            const pick = bestLine(ctx, "Q", target);
+            if (pick) return prop("Q", "P2", target.id, { x: pick.x, y: pick.y });
+          }
+        }
+      }
+      if (tier === "P4" && T && inRange(ctx.u, T, qRange)) {
         const pick = bestLine(ctx, "Q", T);
         if (pick) return prop("Q", "P4", T.id, { x: pick.x, y: pick.y });
       }
     }
     if (skill === "W") {
+      const wRange = abilityFor(ctx.u, "W").range;
+      const inRangeAllies = ctx.allies.filter((a) => !a.is_decoy && inRange(ctx.u, a, wRange));
       if (tier === "P1c") {
+        const hasDispellableCc = (a: UnitState): boolean =>
+          a.status.effects.some(
+            (e) =>
+              e.remaining >= 0.4 - 1e-9 &&
+              e.kind !== "knockup" &&
+              e.kind !== "banish" &&
+              e.kind !== "timestop" &&
+              (e.category === "lock" ||
+                e.category === "bind" ||
+                e.kind === "silence" ||
+                e.kind === "disarm" ||
+                e.kind === "taunt" ||
+                e.kind === "blind"),
+          );
         const ally =
-          ctx.allies.find((a) => {
-            const mag = a.status.effects.find(
-              (e) =>
-                e.remaining >= 0.8 - 1e-9 &&
-                e.school === "magic" &&
-                (e.category === "lock" || e.category === "bind" || e.kind === "silence"),
-            );
-            return !!mag || doomed(a, ctx.state.t);
-          }) ?? null;
-        if (ally && inRange(ctx.u, ally, 6.5)) return prop("W", "P1c", ally.id);
+          inRangeAllies.find((a) => hasDispellableCc(a)) ??
+          inRangeAllies.find((a) => doomed(a, ctx.state.t)) ??
+          null;
+        if (ally) return prop("W", "P1c", ally.id);
       }
       if (tier === "P2") {
-        const carry = ctx.allies.find((a) => isCarry(a) && inRange(ctx.u, a, 6.5));
-        if (carry) return prop("W", "P2", carry.id);
+        const wardCands = inRangeAllies.filter((a) => {
+          if (ctx.state.t < a.status.spellward_until - 1e-9) return false;
+          if (!ctx.perceived.some((e) => d(a, e) <= 8 + 1e-9)) return false;
+          const closeR = Math.min(a.stats.range + 2, 6);
+          return a.hp < 0.88 * a.max_hp || ctx.perceived.some((e) => d(a, e) <= closeR + 1e-9);
+        });
+        if (wardCands.length > 0) {
+          wardCands.sort((a, b) => {
+            const ac = isCarry(a) ? 0 : 1;
+            const bc = isCarry(b) ? 0 : 1;
+            if (ac !== bc) return ac - bc;
+            const ah = a.hp / Math.max(a.max_hp, 1);
+            const bh = b.hp / Math.max(b.max_hp, 1);
+            if (Math.abs(ah - bh) > 1e-9) return ah - bh;
+            return a.index - b.index;
+          });
+          return prop("W", "P2", wardCands[0]!.id);
+        }
       }
     }
     if (skill === "R") {
+      const rAb = abilityFor(ctx.u, "R");
+      const rRange = rAb.range;
+      const rRad = rAb.radius ?? 2.6;
+      const inRangeAllies = ctx.allies.filter((a) => !a.is_decoy && inRange(ctx.u, a, rRange));
       if (tier === "P1c") {
-        const doomedAlly = ctx.allies.find((a) => doomed(a, ctx.state.t) && inRange(ctx.u, a, 7));
+        const doomedAlly = inRangeAllies.find((a) => doomed(a, ctx.state.t));
         if (doomedAlly) return prop("R", "P1c", doomedAlly.id, { x: doomedAlly.x, y: doomedAlly.y });
-        const carry = ctx.allies.find((a) => isCarry(a) && inRange(ctx.u, a, 7));
-        if (carry && circleAt(ctx, carry.x, carry.y, 2.6, "ally").length >= 2) {
-          return prop("R", "P1c", carry.id, { x: carry.x, y: carry.y });
+        const critical = inRangeAllies
+          .filter((a) => a.hp < 0.55 * a.max_hp && ctx.perceived.some((e) => d(a, e) <= 8 + 1e-9))
+          .sort((a, b) => {
+            const ah = a.hp / Math.max(a.max_hp, 1);
+            const bh = b.hp / Math.max(b.max_hp, 1);
+            if (Math.abs(ah - bh) > 1e-9) return ah - bh;
+            return a.index - b.index;
+          });
+        if (critical.length > 0) {
+          const target = critical[0]!;
+          return prop("R", "P1c", target.id, { x: target.x, y: target.y });
         }
       }
-      if (tier === "P1b" && pair) {
-        const melee = ctx.perceived.filter((e) => e.stats.range <= 2 + 1e-9 && d(e, pair.carry) <= 2.5).length;
-        if (melee >= 2) return prop("R", "P1b", pair.carry.id, { x: pair.carry.x, y: pair.carry.y });
+      if (
+        tier === "P1b" &&
+        pair &&
+        inRange(ctx.u, pair.carry, rRange) &&
+        pair.carry.hp < 0.9 * pair.carry.max_hp &&
+        ctx.perceived.some((e) => d(e, pair.carry) <= rRad + 1e-9)
+      ) {
+        return prop("R", "P1b", pair.carry.id, { x: pair.carry.x, y: pair.carry.y });
+      }
+      if (tier === "P2") {
+        let bestAlly: UnitState | null = null;
+        let bestCount = 0;
+        for (const a of inRangeAllies) {
+          const inCircle = circleAt(ctx, a.x, a.y, rRad, "ally");
+          const injured85 = inCircle.filter((x) => x.hp < 0.85 * x.max_hp).length;
+          const injured75 = inCircle.filter((x) => x.hp < 0.75 * x.max_hp).length;
+          const enemyNear10 = ctx.perceived.some((e) => d(a, e) <= 10 + 1e-9);
+          const enemyInRad = ctx.perceived.some((e) => d(a, e) <= rRad + 1e-9);
+          const qualifies = (injured85 >= 2 && enemyNear10) || (injured75 >= 1 && enemyInRad);
+          if (!qualifies) continue;
+          if (
+            !bestAlly ||
+            injured85 > bestCount ||
+            (injured85 === bestCount && a.index < bestAlly.index)
+          ) {
+            bestAlly = a;
+            bestCount = injured85;
+          }
+        }
+        if (bestAlly) return prop("R", "P2", bestAlly.id, { x: bestAlly.x, y: bestAlly.y });
       }
     }
   }

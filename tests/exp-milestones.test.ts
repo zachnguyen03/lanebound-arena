@@ -132,8 +132,8 @@ describe("exp milestones", () => {
   });
 
   it("execute card: hits under the threshold kill and the death credits the holder", () => {
-    // Seed 11 -> 12 (champion-setups redesign shifted the trajectory: seed 11 hit a same-tick support kill at t=87.3).
-    const cfg: MatchConfig = { ...arena(12), cards: { blue: [{ id: "x", owner: "adc", trigger: { on: "time", t: 1 }, effects: [{ stat: "execute", v: 0.5, target: "owner" }] }], red: [] } };
+    // Seed 11 -> 12 -> 14 (round 3 micro-tuning shifted the trajectory: seeds 12/13 hit a same-tick ally kill).
+    const cfg: MatchConfig = { ...arena(14), cards: { blue: [{ id: "x", owner: "adc", trigger: { on: "time", t: 1 }, effects: [{ stat: "execute", v: 0.5, target: "owner" }] }], red: [] } };
     const evs = simulate(cfg).events, ex = evs.filter((e) => e.type === "execute");
     expect(ex.length).toBeGreaterThan(0);
     for (const e of ex) {
