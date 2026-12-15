@@ -541,7 +541,8 @@ export function resolvePendingDamage(
       const flank =
         source.flank_buff_until > state.t + 1e-12 ? 1 + c.BUFF_DMG : 1;
       const petrify = hasPetrify(target.status) ? 1 - c.PETRIFY_DR : 1;
-      const step4 = damageTakenMultFull(state, target, source, state.t, isAuto);
+      const mastery = 1 + (source.mastery - 50) * c.MASTERY_DMG_PER_PT;
+      const step4 = damageTakenMultFull(state, target, source, state.t, isAuto) * mastery;
       // Straw-Stuffed is autos_only via dr_buff; also apply from passive if not buffed yet.
       let straw = 1;
       if (isAuto) {

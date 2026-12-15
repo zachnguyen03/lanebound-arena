@@ -112,6 +112,7 @@ export interface Constants {
   XP_TO_LEVEL: Record<number, number>;
   MASTERY_COEF: number;
   MASTERY_MOD_CAP: number;
+  MASTERY_DMG_PER_PT: number;
   HIT_BASE: number;
   HIT_COEF: number;
   HIT_FLOOR: number;
@@ -222,6 +223,8 @@ export const DEFAULT_CONSTANTS: Constants = {
   XP_TO_LEVEL: { ...XP_TO_LEVEL },
   MASTERY_COEF: 0.15,
   MASTERY_MOD_CAP: 8,
+  /** Damage dealt ×(1 + (mastery−50)×this): S(100) +5%, C(30) −2%. */
+  MASTERY_DMG_PER_PT: 0.001,
   HIT_BASE: 0.55,
   HIT_COEF: 0.01,
   HIT_FLOOR: 0.25,

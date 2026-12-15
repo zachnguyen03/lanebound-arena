@@ -139,6 +139,7 @@ export function constantsTable(c: Constants): Record<string, unknown> {
     MAP_W: c.MAP_W,
     MASTERY_COEF: c.MASTERY_COEF,
     MASTERY_MOD_CAP: c.MASTERY_MOD_CAP,
+    MASTERY_DMG_PER_PT: c.MASTERY_DMG_PER_PT,
     MATCH_T: c.MATCH_T,
     MISSILE_SPEED: c.MISSILE_SPEED,
     ORB_FIRST_SPAWN_S: c.ORB_FIRST_SPAWN_S,
