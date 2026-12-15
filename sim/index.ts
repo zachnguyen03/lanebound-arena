@@ -27,6 +27,8 @@ export {
   createAiRuntime,
   tickAi,
 } from "./ai/index.js";
+export { extractFightDiagnostics } from "./diagnostics.js";
+export type { SideFightDiagnostics, MatchFightDiagnostics } from "./diagnostics.js";
 export type {
   MatchConfig,
   SimulateResult,

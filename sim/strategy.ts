@@ -574,42 +574,42 @@ export function applyStrategy(state: MatchState, rt: StrategyRuntime): void {
     let backlineTaken = 1;
     let vsSlot: Partial<Record<Slot, number>> | undefined;
 
-    // Doctrine base profile
+    // Doctrine base profile (light thematic feel; behavioral blueprint carries primary weight)
     if (s.doctrine === "hold_the_pit") {
-      taken *= 0.93;
-      cap *= 1.18;
-      ms *= 0.96;
+      taken *= 0.97;
+      cap *= 1.10;
+      ms *= 0.98;
     } else if (s.doctrine === "hunt") {
-      dmg *= 1.09;
-      ms *= 1.08;
-      taken *= 1.06;
+      dmg *= 1.04;
+      ms *= 1.05;
+      taken *= 1.03;
     } else if (s.doctrine === "starve") {
-      cap *= 1.35;
-      ms *= 1.10;
-      dmg *= 0.94;
+      cap *= 1.20;
+      ms *= 1.06;
+      dmg *= 0.97;
     } else if (s.doctrine === "siege") {
-      cd *= 1.20;
-      backlineTaken *= 0.90;
-      cap *= 0.90;
-      ms *= 0.96;
+      cd *= 1.12;
+      backlineTaken *= 0.95;
+      cap *= 0.95;
+      ms *= 0.98;
     }
 
     // Rock-paper-scissors counterplay
     if (s.counter_state === "counter") {
-      dmg *= 1.06;
-      taken *= 0.95;
-      cap *= 1.18;
+      dmg *= 1.03;
+      taken *= 0.98;
+      cap *= 1.08;
     } else if (s.counter_state === "countered") {
-      dmg *= 0.98;
-      taken *= 1.02;
+      dmg *= 0.99;
+      taken *= 1.01;
     }
 
     // Draft-to-doctrine comp synergy (centered at 70, range ~[-1, +1])
     const fitDelta = Math.max(-1, Math.min(1, (s.comp_fit - 70) / 30));
-    dmg *= 1 + fitDelta * 0.09;
-    taken *= 1 - fitDelta * 0.06;
+    dmg *= 1 + fitDelta * 0.06;
+    taken *= 1 - fitDelta * 0.04;
 
-    // Active live shout overlay (strong burst + explicit tradeoff)
+    // Active live shout overlay (behavioral snap + light stat tradeoff)
     if (s.active_shout) {
       const sh = s.active_shout;
       if (sh.id === "all_in_pit") {
@@ -620,10 +620,10 @@ export function applyStrategy(state: MatchState, rt: StrategyRuntime): void {
         s.blueprint.spacing = "tight";
         s.blueprint.peel_priority = "none";
         s.blueprint.focus_convergence = "hard";
-        dmg *= 1.20;
-        cap *= 1.45;
+        dmg *= 1.10;
+        cap *= 1.25;
         contest = true;
-        taken *= 1.12;
+        taken *= 1.10;
       } else if (sh.id === "dive_carry") {
         tac.preset = "hunt";
         tac.aggression = 1;
@@ -633,18 +633,18 @@ export function applyStrategy(state: MatchState, rt: StrategyRuntime): void {
         s.blueprint.peel_priority = "none";
         s.blueprint.focus_convergence = "hard";
         focus_mult = 2.0;
-        ms *= 1.15;
-        taken *= 1.10;
-        cap *= 0.75;
-        vsSlot = { [tgt]: 0.25 };
+        ms *= 1.10;
+        taken *= 1.08;
+        cap *= 0.85;
+        vsSlot = { [tgt]: 0.15 };
       } else if (sh.id === "split_bleed") {
         tac.preset = "starve";
         tac.aggression = -1;
         s.blueprint.posture = "kite_back";
         s.blueprint.spacing = "wide";
-        cap *= 1.60;
-        ms *= 1.18;
-        dmg *= 0.88;
+        cap *= 1.30;
+        ms *= 1.12;
+        dmg *= 0.92;
       } else if (sh.id === "fortify_peel") {
         tac.preset = "hold_the_pit";
         tac.aggression = -1;
@@ -654,10 +654,10 @@ export function applyStrategy(state: MatchState, rt: StrategyRuntime): void {
         s.blueprint.spacing = "tight";
         s.blueprint.peel_priority = "full";
         s.blueprint.engage_patience = "counter_engage";
-        taken *= 0.80;
-        cd *= 1.25;
-        dmg *= 0.90;
-        ms *= 0.90;
+        taken *= 0.90;
+        cd *= 1.15;
+        dmg *= 0.95;
+        ms *= 0.95;
       }
     }
 
