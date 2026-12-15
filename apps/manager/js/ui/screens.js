@@ -1,5 +1,5 @@
 // Club-side screens: Home (03), Squad (02/18/18b), Training (08), Tactics (09), Transfers (10/10b), Club (11), player and team pages.
-import { ROLES, roleLabel, ROLE_WEIGHTS, CHAMPS, CHAMP_IDS, ATTRS, ATTR_LABEL, ATTR_SHORT, REGIONS, PLAN_PRESETS, clonePlan } from '../data.js';
+import { ROLES, roleLabel, ROLE_WEIGHTS, CHAMPS, CHAMP_IDS, ATTRS, ATTR_LABEL, ATTR_SHORT, REGIONS, PLAN_PRESETS, clonePlan, isV2 } from '../data.js';
 import {
   DOCTRINES, DOCTRINE_IDS, ROLE_DUTIES, RULE_TEMPLATES, compFit, doctrineOfPlan,
   SPACING_OPTIONS, POSTURE_OPTIONS, PATIENCE_OPTIONS, PEEL_OPTIONS, CONVERGENCE_OPTIONS,
@@ -99,7 +99,7 @@ export function home(el) {
       <section class="card home-card"><div class="ch"><h3>Needs your call</h3><span class="meta">${calls.length} open</span></div><div class="calls home-scroll">${callsHtml}</div>
         <div class="ch mt-auto"><h3>This week</h3><span class="meta">Rest restores condition</span></div><div class="week">${week}</div></section>
       <section class="card home-card"><div class="ch"><h3>Squad readiness</h3><span class="meta">${s ? `${fmtDate(W.year, s.day, { weekday: 'short' })} lineup` : 'Starting five'}</span></div><div class="home-scroll"><table class="home-tbl"><thead><tr><th>Role</th><th>Player</th><th>Condition</th><th>Form</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id]; return `<tr><td class="dim">${ROLE_SHORT[ROLES[i]]}</td><td><span class="tm">${sprite(p.id, u.color, 26)} ${pLink(p)}</span></td><td><span class="tm">${bar(p.condition, condColor(p.condition), '70px')} <span class="num">${Math.round(p.condition)}</span></span></td><td><span class="tm">${spark(p.form)} <span class="num">${p.form.length ? p.form.at(-1).toFixed(1) : ''}</span></span></td></tr>`; }).join('')}</tbody></table></div></section>
-      <section class="card home-card"><div class="ch"><h3>${esc(lg?.name ?? 'League')}</h3><span class="meta">${u.tier === 0 ? 'Top 6 to playoffs' : 'Top 2 promotion'}</span></div><div class="home-scroll">${rows.length ? `<table class="home-tbl home-tbl-tight"><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Diff</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.id === u.id ? 'me' : ''} ${u.tier === 0 && i === 5 ? 'cut' : ''}"><td>${i + 1}</td><td>${tLink(team(W, r.id))}</td><td class="n">${r.w}-${r.l}</td><td class="n">${r.k - r.d >= 0 ? '+' : ''}${r.k - r.d}</td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No table yet')}</div>`}</div></section>
+      <section class="card home-card"><div class="ch"><h3>${esc(lg?.name ?? 'League')}</h3><span class="meta">${isV2(W) ? (u.tier === 0 ? 'Top 8 to playoffs' : 'Top 8 to playoffs · champion promoted') : u.tier === 0 ? 'Top 6 to playoffs' : 'Top 2 promotion'}</span></div><div class="home-scroll">${rows.length ? `<table class="home-tbl home-tbl-tight"><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Diff</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.id === u.id ? 'me' : ''} ${(isV2(W) ? i === 7 : u.tier === 0 && i === 5) ? 'cut' : ''}"><td>${i + 1}</td><td>${tLink(team(W, r.id))}</td><td class="n">${r.w}-${r.l}</td><td class="n">${r.k - r.d >= 0 ? '+' : ''}${r.k - r.d}</td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No table yet')}</div>`}</div></section>
     </div>${newsFeed(W, u)}</div>`;
   on(el, '[data-nscope]', 'click', b => { homeNewsScope = b.dataset.nscope; rr(); });
   on(el, '[data-nopen]', 'click', (b, e) => { if (e.target.closest('a')) return; openHomeStory(W, u, +b.dataset.nopen); });
@@ -2275,7 +2275,7 @@ export function soloqScreen(el, args = []) {
     }
     return `<tr class="${isMine ? 'me' : ''}">
       <td class="n num ${r.rank === 1 ? 'gold' : r.rank <= 3 ? 'good' : 'dim'}"><b>${r.rank}</b></td>
-      <td><div class="tm">${sprite(p.id, t?.color ?? '#556', 22)} ${flagIcon(nationalityOf(p), 18)} ${pLink(p)} ${t ? `<span class="tag">${esc(t.tag)}</span>` : isUnsignAm ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'}${r.prodigy ? ' <span class="tag sqq-prodigy">🔥 Prodigy</span>' : ''}</div></td>
+      <td><div class="tm">${sprite(p.id, t?.color ?? '#556', 22)} ${flagIcon(nationalityOf(p), 18)} ${pLink(p)} ${t ? `<span class="tag">${esc(t.tag)}</span>` : isUnsignAm ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'}${r.academy ? ` <span class="pill">Academy · ${esc(r.academy)}</span>` : ''}${r.prodigy ? ' <span class="tag sqq-prodigy">🔥 Prodigy</span>' : ''}</div></td>
       <td class="dim small">${ROLE_SHORT[r.role] ?? r.role}</td>
       <td><span class="sqq-tier-wrap">${rankCrest(r.tier, 22)}<span class="sqq-tier ${sqTierCls(r.tier)}">${esc(r.tier)}</span> <b class="num">${r.lp.toLocaleString()}</b> <span class="dim small">LP</span></span></td>
       <td class="n num">${r.gp ? `${r.w}-${r.l} <span class="${wrCls}">(${wrPct}%)</span>` : '<span class="dim">0-0</span>'}</td>

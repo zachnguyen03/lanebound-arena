@@ -365,4 +365,26 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   assert.ok(!W2.soloq.amateurs.includes(am.id), 'signed amateur should be removed from W.soloq.amateurs');
 }
 
+// 9. Academy tag: parent-academy players carry their parent tag in the ladder, also while on loan.
+{
+  const { setUserTeam, loanOutPlayer, loanTargets } = await import('../js/career.js');
+  const W3 = createWorld(); newSeason(W3);
+  const parent = W3.teams.find(t => t.tier === 0 && t.region === 'Westmark' && t.academy.length);
+  setUserTeam(W3, parent.id);
+  ensureSoloQ(W3);
+  const ap = W3.players[parent.academy[0]];
+  const rowOf = pid => soloqLeaderboard(W3, ap.region).find(r => r.pid === pid);
+  assert.equal(rowOf(ap.id).academy, parent.tag, 'academy player tagged with parent');
+  assert.equal(rowOf(parent.starters[0]).academy, null, 'first-team player has no academy tag');
+  const host = loanTargets(W3, ap)[0];
+  assert.ok(loanOutPlayer(W3, ap.id, host.id).ok);
+  assert.equal(rowOf(ap.id).academy, parent.tag, 'loaned academy player keeps parent tag');
+  assert.equal(rowOf(ap.id).teamTag, host.tag, 'loaned player shows host club');
+  // Youth classification: with rng 0.9 pros get 4 games/day, youth get 7, so 3 days > 12 means youth volume.
+  const gp0 = soloqPlayerEntry(W3, ap.id)?.gp ?? 0;
+  for (let d = 0; d < 3; d++) soloqDaily(W3, new Set(), () => 0.9);
+  const gp = soloqPlayerEntry(W3, ap.id).gp - gp0;
+  assert.ok(gp > 12, `loaned academy player plays youth volume (got ${gp} games in 3 days)`);
+}
+
 console.log('soloq.test.mjs ok');

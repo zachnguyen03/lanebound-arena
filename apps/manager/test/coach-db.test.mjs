@@ -26,11 +26,11 @@ const u = userTeam(W);
   assert.equal(realEmployed.length, 50, `expected 50 real Tier-0 head coaches (got ${realEmployed.length})`);
   assert.equal(realFreeAgents.length, 25, `expected 25 real free-agent coaches (got ${realFreeAgents.length})`);
 
-  // Every Tier-0 club has its real head coach seated and all 5 staff slots filled & registered in W.coaches
+  // Every Tier-0 club (80 = 50 real + 30 generated) has a head coach seated (50 real, checked above) and all 5 staff slots filled & registered in W.coaches
   const tier0 = W.teams.filter(t => t.tier === 0);
-  assert.equal(tier0.length, 50);
+  assert.equal(tier0.length, 80);
   for (const t of tier0) {
-    assert.ok(t.staff.head?.real, `${t.name} should have a real head coach`);
+    assert.ok(t.staff.head, `${t.name} should have a head coach`);
     assert.equal(t.staff.head.teamId, t.id);
     assert.equal(t.staff.head.role, 'head');
     for (const role of Object.keys(STAFF_ROLES)) {

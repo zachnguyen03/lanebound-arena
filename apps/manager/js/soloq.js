@@ -6,6 +6,7 @@ import { absDay, capProf, grind, styleFits } from './mastery.js';
 import { isUnavailable, healthAttrPenalty } from './health.js';
 import { fastMatch } from './fastsim.js';
 import { story } from './news.js';
+import { isAcademyPlayer } from './transfers.js';
 
 export const SOLOQ_POLICIES = {
   light:    { id: 'light',    label: 'Light',    desc: 'Half SoloQ volume for first-team pros to preserve condition.', gameMult: 0.5, extraGames: 0, extraCond: 0 },
@@ -317,8 +318,8 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
     if (isUnavailable(p) && p.health?.id !== 'visa_delay') continue;
 
     const t = p.teamId ? teamMap.get(p.teamId) : null;
-    const isPro = !!(t && t.tier <= 1 && p.squad !== 'academy');
-    const isYouthOrAmateur = !!(p.amateur || p.squad === 'academy' || (p.age ?? 22) <= 20);
+    const isPro = !!(t && t.tier <= 1 && p.squad !== 'academy' && !p.loan?.academy);
+    const isYouthOrAmateur = !!(p.amateur || isAcademyPlayer(p) || (p.age ?? 22) <= 20);
     const isPlayingToday = !!(p.teamId && playing.has(p.teamId));
 
     let games = 0;
@@ -726,6 +727,7 @@ export function soloqLeaderboard(W, region, opts = {}) {
       teamId: p.teamId ?? null,
       teamTag: t?.tag ?? (p.amateur ? 'AM' : 'FA'),
       amateur: !!p.amateur,
+      academy: isAcademyPlayer(p) ? (teamMap.get(p.loan?.academy ? p.loan.from : p.teamId)?.tag ?? null) : null,
       lp: entry.lp,
       peakLp: entry.peakLp ?? entry.lp,
       gp: entry.gp,
