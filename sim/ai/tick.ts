@@ -81,6 +81,10 @@ export interface AiRuntime {
   counter_engage_triggered: Record<Team, boolean>;
   /** Units locked on the previous tick (for detecting new CC locks). */
   prev_locked: Set<UnitId>;
+  /** Latest sim time each unit put R on cooldown. */
+  last_r_cast_at: Partial<Record<UnitId, number>>;
+  /** Latest offensive R cast per team (for stagger policy). */
+  last_team_offensive_r_at: Record<Team, { t: number; unit_id: UnitId } | null>;
 }
 
 export function createAiRuntime(): AiRuntime {
@@ -114,6 +118,8 @@ export function createAiRuntime(): AiRuntime {
     enemy_major_cast_t: { blue: -Infinity, red: -Infinity },
     counter_engage_triggered: { blue: false, red: false },
     prev_locked: new Set(),
+    last_r_cast_at: {},
+    last_team_offensive_r_at: { blue: null, red: null },
   };
 }
 
@@ -506,6 +512,15 @@ export function tickAi(
       ignorePerception: config.ai_ignore_perception === true,
       castMemory: ai.cast_memory,
       waitCcHold,
+      ultContext: {
+        c,
+        fightStartT: ai.fight_start_t,
+        fightSeq: ai.fight_seq,
+        lastRCastAt: ai.last_r_cast_at,
+        lastTeamOffensiveRAt: ai.last_team_offensive_r_at,
+        aTrue,
+        fightIds: brainFightIds,
+      },
     });
     if (decision.chase) ai.chase[u.id] = decision.chase;
     else delete ai.chase[u.id];
@@ -593,6 +608,17 @@ export function tickAi(
       const cdAfter = skill === "Q" ? u.cd_q : skill === "W" ? u.cd_w : u.cd_r;
       if (cdBefore <= 1e-9 && cdAfter > 1e-9) {
         notePolicyCast(ai.cast_memory, u, skill, decision.cast.target_id, state.t);
+        if (skill === "R") {
+          ai.last_r_cast_at[u.id] = state.t;
+          const tgt = decision.cast.target_id
+            ? state.units.find((x) => x.id === decision.cast!.target_id)
+            : null;
+          const isEnemyTarget = tgt !== null && tgt !== undefined && tgt.team !== team;
+          const isAimedOffensive = decision.cast.aim_x !== undefined && (!tgt || tgt.team !== team);
+          if (isEnemyTarget || isAimedOffensive) {
+            ai.last_team_offensive_r_at[team] = { t: state.t, unit_id: u.id };
+          }
+        }
       }
     }
 

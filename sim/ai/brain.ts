@@ -30,7 +30,14 @@ import {
 } from "./planner.js";
 import { pickUnitTarget } from "./target.js";
 import { smokeBlocks } from "../wave2.js";
-import { dodgeWaypoint, lowHpRetreat, rangedHoldWaypoint, ultWorthIt } from "./round3.js";
+import {
+  blueprintUltGate,
+  dodgeWaypoint,
+  lowHpRetreat,
+  rangedHoldWaypoint,
+  ultWorthIt,
+  type BlueprintUltContext,
+} from "./round3.js";
 
 export type IntentName =
   | "HoldZone"
@@ -136,6 +143,8 @@ export function brainDecide(
     castMemory?: CastMemory;
     /** Blueprint `wait_cc`: hold flankers/aggro backline on outer tether until enemy CC/R or timeout. */
     waitCcHold?: boolean;
+    /** Blueprint condition-based ultimate context (opt-in via MatchConfig.strategy). */
+    ultContext?: BlueprintUltContext;
   },
 ): {
   intent: IntentName;
@@ -516,6 +525,8 @@ export function brainDecide(
       state.config?.objectives?.mode === "points"
         ? state.objectives?.filter((p) => p.locked_until == null || state.t >= p.locked_until - 1e-9)
         : undefined,
+    focusConvergence: activeBlueprint(state, u.team)?.focus_convergence,
+    slotOrder: activeSlotOrder(state, u),
   });
 
   if (!targetId) {
@@ -703,6 +714,8 @@ function chooseExecutionCast(
     castMemory?: CastMemory;
     /** Blueprint `wait_cc`: hold flankers/aggro backline on outer tether until enemy CC/R or timeout. */
     waitCcHold?: boolean;
+    /** Blueprint condition-based ultimate context (opt-in via MatchConfig.strategy). */
+    ultContext?: BlueprintUltContext;
   },
   p1Only = false,
 ): CastProposal | null {
@@ -725,5 +738,19 @@ function chooseExecutionCast(
     currentTarget: opts.chase?.target_id ?? null,
     p1Only,
   });
-  return p && !ultWorthIt(state, u, p) ? null : p;
+  if (!p) return null;
+  const gate = blueprintUltGate(
+    state,
+    u,
+    p,
+    opts.ultContext ?? {
+      c: opts.c,
+      fightStartT: null,
+      aTrue: opts.aTrue,
+      fightIds: opts.fightIds,
+    },
+  );
+  if (!gate.allow) return null;
+  if (gate.bypassUltWorthIt) return p;
+  return !ultWorthIt(state, u, p) ? null : p;
 }

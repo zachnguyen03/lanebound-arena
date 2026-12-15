@@ -36,6 +36,7 @@ import {
   strongestSlow,
   type CcKind,
 } from "../status.js";
+import { activeSlotOrder } from "../strategy.js";
 import type { MatchState, UnitId, UnitState } from "../types.js";
 import {
   clamp,
@@ -828,6 +829,7 @@ function leapReady(ctx: Ctx, a: UnitState): boolean {
 
 function holdRBlocks(ctx: Ctx, target: UnitState): boolean {
   if (ctx.comboStyle !== "hold_R") return false;
+  if (activeSlotOrder(ctx.state, ctx.u)?.ult === "open_fight") return false;
   const focus = ctx.F && ctx.F.team !== ctx.u.team ? ctx.F : target;
   const hp = focus.hp / Math.max(1, focus.max_hp);
   return ctx.aTrue < 0.55 - 1e-9 && hp > 0.4 - 1e-9;

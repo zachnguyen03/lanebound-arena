@@ -3,9 +3,11 @@
  * MatchConfig.teamfight flag is set; see lab/teamfight3/REPORT.md.
  */
 import { abilityFor } from "../ability_mods.js";
-import { isLocked } from "../status.js";
+import type { Constants } from "../constants.js";
+import { isLocked, isRooted } from "../status.js";
 import { activeBlueprint, activeSlotOrder } from "../strategy.js";
-import type { MatchState, UnitState } from "../types.js";
+import type { MatchState, Team, UnitId, UnitState } from "../types.js";
+import { clamp, comboFollowS, effExecution } from "./attributes.js";
 import type { CastProposal } from "./cast_policy.js";
 
 type Pt = { x: number; y: number };
@@ -96,4 +98,163 @@ export function ultWorthIt(state: MatchState, u: UnitState, p: CastProposal): bo
   }
   if (!tgt || tgt.team === u.team) return true; // ally / self ults: policy knows best
   return isLocked(tgt.status) || tgt.hp / Math.max(1, tgt.max_hp) < 0.5;
+}
+
+export interface BlueprintUltContext {
+  c: Constants;
+  fightStartT: number | null;
+  fightSeq?: number;
+  lastRCastAt?: Partial<Record<UnitId, number>>;
+  lastTeamOffensiveRAt?: Record<Team, { t: number; unit_id: UnitId } | null>;
+  aTrue?: number;
+  fightIds?: readonly UnitId[];
+}
+
+/**
+ * Condition-based ultimate policy gate (opt-in when MatchConfig.strategy is set).
+ * Always returns `{ allow: true }` when `state.strategy` is absent or policy is `"auto"`.
+ */
+export function blueprintUltGate(
+  state: MatchState,
+  u: UnitState,
+  p: CastProposal,
+  ctx: BlueprintUltContext,
+): { allow: boolean; bypassUltWorthIt?: boolean } {
+  if (!activeBlueprint(state, u.team) || p.skill !== "R") return { allow: true };
+  const order = activeSlotOrder(state, u);
+  const policy = order?.ult ?? "auto";
+  if (policy === "auto") return { allow: true };
+
+  // Universal Emergency Valve: never die holding R below 25% HP.
+  if (u.hp / Math.max(1, u.max_hp) < 0.25) {
+    return { allow: true, bypassUltWorthIt: true };
+  }
+
+  const ab = abilityFor(u, "R");
+  const tgt = p.target_id ? state.units.find((x) => x.id === p.target_id) ?? null : null;
+  const r = ab?.radius ?? 0;
+  const enemies = enemiesOf(state, u);
+  const aoeCentre =
+    r > 0
+      ? ab!.shape === "circle_self"
+        ? u
+        : p.aim_x !== undefined
+          ? { x: p.aim_x, y: p.aim_y! }
+          : tgt ?? u
+      : null;
+  const enemiesInAoe =
+    aoeCentre !== null ? enemies.filter((e) => d2(e, aoeCentre) <= r + 0.3) : [];
+
+  const hasOffense =
+    (ab?.damage !== undefined && ab.damage !== "none") ||
+    (ab?.cc !== undefined && ab.cc.length > 0);
+  const isSupportOnly =
+    (ab?.heal !== undefined || ab?.shield !== undefined) && !hasOffense;
+  const isAllyOnly =
+    (tgt !== null && tgt.team === u.team) ||
+    ab?.shape === "ally_target" ||
+    ab?.shape === "circle_ally" ||
+    isSupportOnly;
+  const isOffensiveR =
+    (tgt !== null && tgt.team !== u.team) ||
+    (!tgt && !isAllyOnly && (p.aim_x !== undefined || enemiesInAoe.length > 0 || hasOffense));
+
+  if (policy === "open_fight") {
+    if ((ctx.fightIds?.length ?? 0) > 0) {
+      if (r > 0 && !isAllyOnly && enemiesInAoe.length < 1) {
+        return { allow: false };
+      }
+      return { allow: true, bypassUltWorthIt: true };
+    }
+    return { allow: true };
+  }
+
+  if (policy === "follow_cc") {
+    if (!isOffensiveR) return { allow: true };
+    const targetCc =
+      tgt !== null && tgt.team !== u.team && (isLocked(tgt.status) || isRooted(tgt.status));
+    const aoeCc = enemiesInAoe.some((e) => isLocked(e.status) || isRooted(e.status));
+    const timedOut = ctx.fightStartT !== null && state.t - ctx.fightStartT >= 4.0 - 1e-9;
+    return { allow: targetCc || aoeCc || timedOut };
+  }
+
+  if (policy === "sync_ally") {
+    const syncSlot = order?.sync_slot;
+    if (!syncSlot) return { allow: true };
+    const allyId: UnitId = `${u.team}:${syncSlot}`;
+    if (allyId === u.id) return { allow: true };
+    const ally = state.units.find((a) => a.id === allyId);
+    if (!ally || !ally.alive) return { allow: true };
+
+    const allyCastingR = ally.cast_skill === "R" || ally.channel?.skill === "R";
+    const lastCast = ctx.lastRCastAt?.[ally.id];
+    const inRecentWindow =
+      lastCast !== undefined && state.t - lastCast >= -1e-9 && state.t - lastCast <= 2.0 + 1e-9;
+
+    // Graceful degradation if ally's R is on long cooldown and not actively/recently cast.
+    if (!allyCastingR && !inRecentWindow && ally.cd_r > 8.0) {
+      return { allow: true };
+    }
+
+    // Teamwork obedience: low-Teamwork (< 35) units have a 25% deterministic desync chance per fight.
+    if (u.attrs.teamwork < 35) {
+      const h =
+        ((state.seed ^
+          Math.imul((ctx.fightSeq ?? 1) + 13, 2654435761) ^
+          Math.imul(u.index + 7, 374761393)) >>>
+          0) %
+        100;
+      if (h < 25) return { allow: true };
+    }
+
+    const followDelay = comboFollowS(effExecution(u.attrs, u.mastery, ctx.c));
+    if (allyCastingR && followDelay <= 0.15) {
+      return { allow: true };
+    }
+    if (inRecentWindow && lastCast !== undefined && state.t - lastCast >= followDelay - 1e-9) {
+      return { allow: true };
+    }
+    return { allow: false };
+  }
+
+  if (policy === "stagger") {
+    if (!isOffensiveR) return { allow: true };
+    const win = 1.5 + (clamp(u.attrs.teamwork, 20, 90) - 20) * (1.5 / 70);
+    const last = ctx.lastTeamOffensiveRAt?.[u.team];
+    if (last && last.unit_id !== u.id && state.t - last.t < win - 1e-9) {
+      const lowTarget =
+        tgt !== null && tgt.team !== u.team && tgt.hp / Math.max(1, tgt.max_hp) < 0.3;
+      const bigAoe = enemiesInAoe.length >= 3;
+      return { allow: lowTarget || bigAoe };
+    }
+    return { allow: true };
+  }
+
+  if (policy === "peel_save") {
+    const guardSlot = order?.bodyguard_slot ?? "adc";
+    const guarded = state.units.find(
+      (a) => a.alive && a.team === u.team && a.slot === guardSlot,
+    );
+    const diverNearCarry =
+      guarded !== undefined && enemies.some((e) => d2(e, guarded) <= 4.0 + 1e-9);
+    const hurtAlly = state.units.some(
+      (a) =>
+        a.alive &&
+        a.team === u.team &&
+        d2(a, u) <= 6.5 + 1e-9 &&
+        a.hp / Math.max(1, a.max_hp) < 0.45,
+    );
+    const losingFight = (ctx.aTrue ?? 0.5) <= 0.42 + 1e-9;
+    return { allow: diverNearCarry || hurtAlly || losingFight };
+  }
+
+  if (policy === "execute") {
+    if (!isOffensiveR) return { allow: true };
+    const lowTarget =
+      tgt !== null && tgt.team !== u.team && tgt.hp / Math.max(1, tgt.max_hp) < 0.45;
+    const winningFight = (ctx.aTrue ?? 0.5) >= 0.55 - 1e-9;
+    return { allow: lowTarget || winningFight };
+  }
+
+  return { allow: true };
 }

@@ -6,8 +6,10 @@
  */
 import { CHAMPIONS, type ChampClass } from "../../data/champions/defs.js";
 import type { Constants } from "../constants.js";
+import { distPointToSegment } from "../geometry.js";
 import { inOwnSanctuary } from "../map.js";
-import { isBanished, isLocked } from "../status.js";
+import { isBanished, isLocked, isRooted } from "../status.js";
+import type { FocusConvergence, ResolvedSlotOrder } from "../strategy.js";
 import type { Team, Teamfight, UnitId, UnitState } from "../types.js";
 import { callFollowSlack, clamp } from "./attributes.js";
 import { estTtk } from "./dps.js";
@@ -59,29 +61,60 @@ export function targetingScore(
     tf?: Teamfight;
     /** exp/objectives points: Hunt values enemies standing on a point ×1.3. */
     points?: ReadonlyArray<{ x: number; y: number; r: number }>;
+    /** Blueprint focus convergence policy (opt-in via MatchConfig.strategy). */
+    focusConvergence?: FocusConvergence;
+    /** Blueprint per-slot order (opt-in via MatchConfig.strategy). */
+    slotOrder?: ResolvedSlotOrder | null;
   },
 ): number {
   if (!target.alive || isBanished(target.status)) return 0;
   if (inOwnSanctuary(target.team, target.x, target.y, opts.c)) return 0;
 
+  const slotTarget = opts.slotOrder?.target;
   const cls = CHAMPIONS[target.champ]?.class ?? "Fighter";
   const missing = 1 - target.hp / Math.max(1, target.max_hp);
   // §9.3 L1125 VALUE × (1 + 0.4 × missing_hp); coach Focus slot ×1.25 (§12 L1352 / R #3).
-  let value = (VALUE[cls] ?? 1) * (1 + 0.4 * missing);
+  const hpFactor = slotTarget === "lowest_hp" ? 1 + 1.4 * missing : 1 + 0.4 * missing;
+  let value = (VALUE[cls] ?? 1) * hpFactor;
+  if (slotTarget === "lowest_hp" && target.hp / Math.max(1, target.max_hp) < 0.35) {
+    value *= 1.5;
+  }
   if (opts.coachFocusSlot && target.slot === opts.coachFocusSlot) value *= opts.coachFocusMult ?? 1.25;
 
   const ttk = estTtk(self, target, opts.all, opts.intentTarget);
   let killability = 1 / (ttk + 0.5);
   // Lock ×1.25 on killability (§9.3 L1128). exp combo: ×2.2 so allies converge
-  // on the locked body (CC → burst).
-  if (isLocked(target.status)) killability *= opts.tf?.combo ? 2.2 : 1.25;
+  // on the locked body (CC → burst). Blueprint cc_target: ×2.6 on locked or rooted.
+  if (slotTarget === "cc_target") {
+    if (isLocked(target.status) || isRooted(target.status)) killability *= 2.6;
+  } else if (isLocked(target.status)) {
+    killability *= opts.tf?.combo ? 2.2 : 1.25;
+  }
 
-  const reach = reachFactor(self, target);
+  let reach = reachFactor(self, target);
+  if (
+    slotTarget === "priority_slot" &&
+    opts.slotOrder?.priority_slot &&
+    target.slot === opts.slotOrder.priority_slot &&
+    (opts.slotOrder.position === "flank_north" || opts.slotOrder.position === "flank_south")
+  ) {
+    reach = Math.min(1.0, reach * 1.35);
+  }
   const sticky = opts.currentTarget === target.id ? 1.25 : 1.0;
 
   // §9.3 / R #4: call factor is 1.30 on the L1 focus, else 1.00.
   let call = 1.0;
-  if (opts.focusId === target.id) call = 1.3;
+  if (opts.focusId === target.id) {
+    if (slotTarget === "team_focus") {
+      call = 1.65;
+    } else if (opts.focusConvergence === "loose") {
+      call = 1.15;
+    } else if (opts.focusConvergence === "hard") {
+      call = 1.55;
+    } else {
+      call = 1.3;
+    }
+  }
   if (opts.peeling) call = 0.85;
 
   let tactic = 1.0;
@@ -94,7 +127,41 @@ export function targetingScore(
 
   const ward = 1.0;
   const role = opts.tf?.roles ? roleMult(self, target) : 1.0;
-  return value * killability * reach * sticky * call * tactic * ward * role;
+  let score = value * killability * reach * sticky * call * tactic * ward * role;
+
+  if (slotTarget === "nearest_safe") {
+    const dSelfTarget = dist(self, target);
+    score *= 1 / (1 + 0.35 * dSelfTarget);
+    let blocked = false;
+    for (const b of opts.all) {
+      if (!b.alive || b.team !== target.team || b.id === target.id || isBanished(b.status)) continue;
+      const bCls = CHAMPIONS[b.champ]?.class ?? "Fighter";
+      if (bCls !== "Tank" && bCls !== "Fighter") continue;
+      if (dist(self, b) >= dSelfTarget - 0.5) continue;
+      const dot = (b.x - self.x) * (target.x - self.x) + (b.y - self.y) * (target.y - self.y);
+      if (dot <= 0) continue;
+      if (distPointToSegment(b.x, b.y, self.x, self.y, target.x, target.y) <= 2.5) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) score *= 0.45;
+  } else if (slotTarget === "priority_slot") {
+    if (opts.slotOrder?.priority_slot && target.slot === opts.slotOrder.priority_slot) {
+      score *= 2.1;
+    }
+  } else if (slotTarget === "peel_carry") {
+    const guardSlot = opts.slotOrder?.bodyguard_slot ?? "adc";
+    const ally = opts.all.find(
+      (a) => a.alive && a.team === self.team && a.slot === guardSlot && !isBanished(a.status),
+    );
+    if (ally) {
+      if (dist(target, ally) <= 4.5) score *= 2.4;
+      if (opts.intentTarget[target.id] === ally.id) score *= 1.6;
+    }
+  }
+
+  return score;
 }
 
 /** exp/teamfight-dynamics role split (not build spec). */
@@ -124,8 +191,9 @@ export function shouldFollowFocus(
   callScore: number,
   localScore: number,
   teamwork: number,
+  slackBonus = 0,
 ): boolean {
-  return localScore < callScore * callFollowSlack(teamwork);
+  return localScore < callScore * (callFollowSlack(teamwork) + slackBonus);
 }
 
 export function chooseFocus(
@@ -205,6 +273,8 @@ export function pickUnitTarget(
     commitDisengage?: boolean;
     tf?: Teamfight;
     points?: ReadonlyArray<{ x: number; y: number; r: number }>;
+    focusConvergence?: FocusConvergence;
+    slotOrder?: ResolvedSlotOrder | null;
   },
 ): UnitId | null {
   if (opts.peeling && opts.peelDiverId) return opts.peelDiverId;
@@ -213,8 +283,15 @@ export function pickUnitTarget(
     (e) => e.alive && !isBanished(e.status) && !inOwnSanctuary(e.team, e.x, e.y, opts.c),
   );
   if (legal.length === 0) return null;
-  // Round 3 `target_cap`: skip enemies that already have `cap` allies on them.
-  const cap = opts.tf?.target_cap;
+  // Round 3 `target_cap` or blueprint `focus_convergence`: skip enemies that already have `cap` allies on them.
+  const cap =
+    opts.focusConvergence !== undefined
+      ? opts.focusConvergence === "loose"
+        ? 2
+        : opts.focusConvergence === "standard"
+          ? 3
+          : undefined
+      : opts.tf?.target_cap;
   if (cap) {
     const on = (e: UnitState) =>
       Object.entries(opts.intentTarget).filter(
@@ -243,6 +320,8 @@ export function pickUnitTarget(
       teamwork: opts.teamwork ?? self.attrs.teamwork,
       tf: opts.tf,
       points: opts.points,
+      focusConvergence: opts.focusConvergence,
+      slotOrder: opts.slotOrder,
     });
 
   if (opts.commitDisengage && opts.focusId) {
@@ -258,13 +337,17 @@ export function pickUnitTarget(
   if (!localBest) return null;
 
   // exp roles: divers and the front line play their own target, not the call.
-  const ownsTarget = !!opts.tf?.roles && (isDiver(self) || isFrontline(self));
+  // Blueprint `nearest_safe` also disables team-focus override.
+  const ownsTarget =
+    (!!opts.tf?.roles && (isDiver(self) || isFrontline(self))) ||
+    opts.slotOrder?.target === "nearest_safe";
   if (opts.focusId && !ownsTarget) {
     const focusUnit = legal.find((e) => e.id === opts.focusId);
     if (focusUnit) {
       const callScore = scoreOf(focusUnit, true);
       const tw = opts.teamwork ?? self.attrs.teamwork;
-      if (shouldFollowFocus(callScore, localBest.score, tw)) return focusUnit.id;
+      const slackBonus = opts.slotOrder?.target === "team_focus" ? 0.25 : 0;
+      if (shouldFollowFocus(callScore, localBest.score, tw, slackBonus)) return focusUnit.id;
     }
   }
 
