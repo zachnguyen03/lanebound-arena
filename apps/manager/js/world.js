@@ -376,10 +376,10 @@ function makeRealClub(W, td, roster, idx, used) {
   const tag = td.tag || tagOf(name);
   const t = emptyClub(W, {
     id: td.id, name, tag, region: td.region, tier: td.tier,
-    color: clubColor(name, idx), rep: td.reputation,
+    color: td.color ?? clubColor(name, idx), rep: td.reputation,
   });
   const size = td.tier === 0 ? 8 : 7;
-  const fallbackLevel = td.tier === 0 ? 46 + td.reputation * 0.28 : td.tier === 1 ? 33 + td.reputation * 0.3 : 28 + td.reputation * 0.25;
+  const fallbackLevel = td.tier === 0 ? 48 + td.reputation * 0.36 : td.tier === 1 ? 33 + td.reputation * 0.3 : 28 + td.reputation * 0.25;
 
   for (const row of roster) {
     const p = makeRealPlayer(W, row, td.region);
@@ -470,6 +470,12 @@ export function createWorld() {
         pool.sort((x, y) => { const a = load(x), b = load(y); return a[0] - b[0] || a[1] - b[1]; });
         rowsOf.get(pool[0].id).push(row);
       }
+    }
+    // Generated clubs: one starter per role not already covered by a dealt starter, then subs (makeRealClub sizes the rest).
+    for (const td of clubs) if (td.filler) {
+      const have = new Set(rowsOf.get(td.id).filter(r => r.status === 'starter').map(r => r.role));
+      for (const role of ROLES) if (!have.has(role)) td.filler.push({ role, status: 'starter' });
+      for (let i = 0; i < 2; i++) td.filler.push({ status: 'sub' });
     }
     let colorIdx = 0;
     for (const td of clubs) makeRealClub(W, td, rowsOf.get(td.id), colorIdx++, used);

@@ -1412,17 +1412,19 @@ function describePlayerComp(W, key) {
   if (key.endsWith('-wc-pi')) return { year, order: 8, name: 'World Cup Play-In', scope: 'intl', stage: 'wc', isWC: true };
   if (key.endsWith('-convergence') || cObj?.event === 'convergence') return { year, order: 7, name: 'Grand Convergence', scope: 'intl', stage: 'intl', isWC: false };
   if (key.endsWith('-vernal') || cObj?.event === 'vernal') return { year, order: 3, name: 'Vernal Invitational', scope: 'intl', stage: 'intl', isWC: false };
-  const poM = /^\d{4}-(spring|summer)-po-(\d+)$/.exec(key);
+  const poM = /^\d{4}-(spring|summer)-po-(\d+)(?:-(\d+))?$/.exec(key);
   if (poM || cObj?.kind === 'playoffs') {
     const sp = poM ? poM[1] : (cObj?.split ?? 'spring');
     const reg = poM ? REGIONS[+poM[2]] : cObj?.region;
-    const lgTag = REGION_INFO[reg]?.league ?? (cObj?.name ?? key);
+    const tier = poM ? +(poM[3] ?? 0) : (cObj?.tier ?? 0);
+    const lgTag = tier > 0 ? tierName(reg, tier) : (REGION_INFO[reg]?.league ?? (cObj?.name ?? key));
     return { year, order: sp === 'summer' ? 6 : 2, name: `${lgTag} ${sp === 'summer' ? 'Summer' : 'Spring'} PO`, scope: 'domestic', stage: 'po', isWC: false };
   }
   const prM = /^\d{4}-promo-(\d+)$/.exec(key);
   if (prM || cObj?.kind === 'promo') {
     const reg = prM ? REGIONS[+prM[1]] : cObj?.region;
-    return { year, order: 5, name: `${REGION_INFO[reg]?.league ?? ''} Promo`.trim(), scope: 'domestic', stage: 'po', isWC: false };
+    const ptier = cObj?.tier ?? 0;
+    return { year, order: 5, name: `${ptier > 0 ? tierName(reg, ptier) : (REGION_INFO[reg]?.league ?? '')} Promo`.trim(), scope: 'domestic', stage: 'po', isWC: false };
   }
   const lgM = /^\d{4}-(spring|summer)-(\d+)-(\d+)$/.exec(key);
   if (lgM) {

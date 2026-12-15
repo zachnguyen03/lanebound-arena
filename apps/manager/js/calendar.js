@@ -99,7 +99,7 @@ export function newSeason(W) {
   ev(D(W, 6, 6), 'summer', 'Summer Split begins');
   ev(D(W, 6, 6), 'patch', 'Mid-season patch');
   ev(D(W, 8, 27), 'patch', 'Worlds patch');
-  if (isV2(W)) { ev(D(W, 3, 4), 'promo_spring', 'Spring promotion series'); ev(D(W, 8, 28), 'promo', 'Promotion series'); }
+  if (isV2(W)) { ev(D(W, 3, 4), 'promo_spring', 'Spring promotion series'); ev(D(W, 8, 24), 'promo', 'Promotion series'); }
   else ev(D(W, 6, 6) + 75, 'promo', 'Promotion play-ins');
   ev(D(W, 9, 1), 'convergence', `${EVENTS.convergence} begins`);
   ev(D(W, 10, 22), 'wc_coaches', 'World Cup federations appoint coaches');

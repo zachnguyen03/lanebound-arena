@@ -247,7 +247,7 @@ export function collectDayTicker(W, cursor) {
     if (!s.winner || cursor.finishedSeries.has(s.id)) continue;
     cursor.finishedSeries.add(s.id);
     const c = W.comps?.[s.comp];
-    const isImportant = !c || c.tier === 0 || c.kind === 'intl' || c.kind === 'worldcup' || c.kind === 'wc-playin' || c.kind === 'playoffs' || involvesUser(W, s) || (u && c.region === u.region && c.tier === u.tier);
+    const isImportant = !c || c.tier === 0 || c.kind === 'intl' || c.kind === 'worldcup' || c.kind === 'wc-playin' || involvesUser(W, s) || (u && c.region === u.region && c.tier === u.tier);
     if (!isImportant) continue;
     const a = team(W, s.a), b = team(W, s.b);
     if (!a || !b) continue;

@@ -66,7 +66,7 @@ for (let y = 0; y < 2; y++) {
 // Board review counts a pending summer promotion as promoted (net over the year).
 {
   const P = createWorld(); newSeason(P);
-  const u = P.teams.find(t => t.tier === 2); setUserTeam(P, u.id);
+  const u = P.teams.filter(t => t.tier === 2).sort((x, y) => y.rep - x.rep)[0]; setUserTeam(P, u.id); P.board.conf = 100;
   await simTo(P, fast, { until: { year: P.year, day: 340 }, autoUser: true });
   assert.equal(P.userTeamId, u.id, 'not sacked');
   for (const c of Object.values(P.comps)) if (c.kind === 'promo' && c.seeds.includes(u.id)) c.champion = c.seeds[0];

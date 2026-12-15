@@ -257,7 +257,7 @@ export function loanOutPlayer(W, pid, targetTeamId) {
   if (academy) Object.assign(p.loan, { academy: true, untilSplit: currentSplit(W) });
   recordTransfer(W, p, u.id, dest.id, 0, 'loan');
   autoStarters(W, dest);
-  mail(W, `Loan agreed: ${p.name} → ${dest.name}`, `${p.name} joins ${dest.name} on loan until the end of ${W.year}. They will cover 70% of wages while ${p.name} gets stage time.`, 'squad');
+  mail(W, `Loan agreed: ${p.name} → ${dest.name}`, `${p.name} joins ${dest.name} on loan until the end of ${academy ? `the ${currentSplit(W) === 'spring' ? 'Spring' : 'Summer'} split` : W.year}. They will cover 70% of wages while ${p.name} gets stage time.`, 'squad');
   return { ok: true, msg: `${p.name} loaned to ${dest.name}.` };
 }
 
