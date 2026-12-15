@@ -28,6 +28,7 @@ import { ceiling } from '../mastery.js';
 import { state, go } from './state.js';
 import { playerCards, cardView, sigLevel } from '../cards.js';
 import { cardMini, cardHTML } from './cards.js';
+import { renderTacticsBoard } from './tactics_board.js';
 import { esc, $, on, money, pct, num, crest, sprite, rankCrest, flagIcon, bar, condColor, ratingColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT, newsMeta, fmtNewsBody } from './dom.js';
 
 const rr = () => state.rerender();
@@ -409,8 +410,12 @@ export function training(el) {
   });
 }
 
-// ================= Tactics (09) =================
+// ================= Tactics (09) — Broadcast War-Room =================
 const SLOTS_EN = ['top', 'jungle', 'mid', 'adc', 'support'];
+const SLOT_BADGE = { top: 'TOP', jungle: 'JGL', mid: 'MID', adc: 'ADC', support: 'SUP' };
+const BP_POSTURE_TO_PLAN = { engage: 'aggressive', front_to_back: 'balanced', kite_back: 'defensive' };
+let selectedTactSlot = null;
+
 export function tactics(el) {
   const W = state.W, u = userTeam(W), plan = u.plan, fit = coachFit(u);
   plan.duties ??= {};
@@ -419,75 +424,165 @@ export function tactics(el) {
   const docId = doctrineOfPlan(plan), doc = DOCTRINES[docId];
   const bp = resolvePlanBlueprint(plan);
   const hasBpOverrides = Boolean(plan.blueprint && Object.keys(plan.blueprint).length > 0);
-  const slotOpts = SLOTS_EN.map((s, i) => [s, ROLE_SHORT[ROLES[i]]]);
+  const slotOpts = SLOTS_EN.map(s => [s, SLOT_BADGE[s]]);
+  const focusOpts = [['auto', 'Auto'], ...ROLES.map((r, i) => [r, SLOT_BADGE[SLOTS_EN[i]]])];
   const comfortPicks = u.starters.map(id => {
     const p = W.players[id];
     return CHAMP_IDS.slice().sort((a, b) => p.prof[b] - p.prof[a])[0];
   });
   const cFit = compFit(comfortPicks, docId);
   const fitClass = cFit >= 80 ? 'good' : cFit < 60 ? 'bad' : 'warn';
-  const matchupLine = doc.beats
-    ? `Beats <b>${DOCTRINES[doc.beats].name}</b> (+3% dmg, −2% taken, +8% cap) · Loses to <b>${DOCTRINES[doc.losesTo].name}</b>`
-    : 'Neutral matchup triangle · High draft-synergy ceiling';
+  const coachPill = fit.want
+    ? (fit.fit
+      ? `<span class="tact-pill good" title="Head coach prefers ${esc(PLAN_PRESETS[fit.want].name)}">Coach ${bonusPct(fit.dmg)} dmg</span>`
+      : `<span class="tact-pill warn" title="Head coach prefers ${esc(PLAN_PRESETS[fit.want].name)}">Coach wants ${esc(PLAN_PRESETS[fit.want].name)}</span>`)
+    : '<span class="tact-pill dim">No head coach</span>';
+  const docSubline = `${doc.buffs} · Likes ${doc.likes.join(', ')}`;
+  const pAttr = (p, k) => Math.round(p?.attrs?.[k] ?? p?.[k] ?? 50);
+
+  const doctrineTabsHtml = DOCTRINE_IDS.map(id => {
+    const d = DOCTRINES[id];
+    const tag = d.beats ? `Beats ${DOCTRINES[d.beats].short}` : 'Neutral';
+    return `<button type="button" class="tact-doc-btn ${id === docId ? 'on' : ''}" data-doctrine="${id}" title="${esc(d.summary)}">
+      <span class="tact-doc-name">${esc(d.name)}</span>
+      <span class="tact-doc-tag">${esc(tag)}</span>
+    </button>`;
+  }).join('');
+
   const playbooksHtml = W.playbooks.length
-    ? W.playbooks.map(pb => `<span class="pb-item"><button class="chip" data-pb-load="${esc(pb.id)}" title="Load ${esc(pb.name)}">${esc(pb.name)}</button><button class="btn btn-ghost btn-xs" data-pb-del="${esc(pb.id)}" aria-label="Delete ${esc(pb.name)}">×</button></span>`).join('')
+    ? W.playbooks.map(pb => `<span class="pb-item"><button type="button" class="chip tact-pb-chip" data-pb-load="${esc(pb.id)}" title="Load ${esc(pb.name)}">${esc(pb.name)}</button><button type="button" class="btn btn-ghost btn-xs tact-pb-del" data-pb-del="${esc(pb.id)}" aria-label="Delete ${esc(pb.name)}">×</button></span>`).join('')
     : '<span class="dim small">No saved playbooks yet.</span>';
-  el.innerHTML = `<div class="pad">
-    <div class="split-wide">
-    <div class="stack">
-    ${card('Game plan & doctrine', `Preset ${select('preset', [['', 'Custom'], ...Object.entries(PLAN_PRESETS).map(([k, p]) => [k, p.name])], Object.keys(PLAN_PRESETS).find(k => PLAN_PRESETS[k].name === plan.name) ?? '')}`, `<div class="pad-s form">
-      <p class="small ${fit.fit ? 'good' : 'warn'}">${fit.want ? (fit.fit ? `Coach fit: ${bonusPct(fit.dmg)} damage (${PLAN_PRESETS[fit.want].name})` : `No fit: your coach prefers ${PLAN_PRESETS[fit.want].name}`) : 'No head coach: no fit bonus'}</p>
-      <p class="dim small">Opening blueprint — conditional rules auto-pivot during the match, and you can issue live pivots &amp; tactical shouts while watching.</p>
-      <label>Doctrine ${seg('doctrine', DOCTRINE_IDS.map(id => [id, DOCTRINES[id].name]), docId)}
-        <small class="dim">${esc(doc.summary)}</small>
-        <small class="small"><b>Stats:</b> ${esc(doc.buffs)} · <span class="${fitClass}">Comfort comp fit ${cFit}%</span> (likes ${doc.likes.join(', ')})</small>
-        <small class="small dim">${matchupLine}</small></label>
-      <label>Posture ${seg('posture', [['aggressive', 'Aggressive'], ['balanced', 'Balanced'], ['defensive', 'Defensive']], plan.posture)}</label>
-      <label>Target focus ${seg('focus', [['auto', 'Auto'], ...ROLES.map(r => [r, ROLE_SHORT[r]])], plan.focus)}</label>
-      <label>Protect the carry ${seg('protect', [[true, 'On'], [false, 'Off']], plan.protect)}</label>
-      <label>Ult discipline ${seg('combo', [['auto', 'Auto'], ['hold_R', 'Hold R (Combo)']], plan.combo ?? 'auto')}<small class="dim">Hold R saves ultimates for multi-target CC combos and high-value fights.</small></label>
-      <label>Scrim partner ${select('scrim', [['', 'None'], ...scrimPartners(W, u).map(t => [t.id, `${t.name} (rep ${t.rep})`])], u.scrim ?? '')}<small class="dim">Weekly: starters gain mastery on their best champions (more against stronger clubs), chemistry grows, and you learn the partner's comfort picks. Costs a little condition.</small></label></div>`)}
-    ${card('Teamfight Blueprint', `<span class="dim small">${hasBpOverrides ? 'Custom overrides' : `${esc(doc.short)} default`}</span> <button class="btn btn-ghost btn-xs" id="bp-reset" ${hasBpOverrides ? '' : 'disabled'}>Reset Blueprint</button>`, `<div class="pad-s form">
-      <p class="dim small">Defaults auto-fill from your active Doctrine. Customize any lever below to counter enemy comps.</p>
-      <label>Spacing ${seg('bp-spacing', SPACING_OPTIONS, bp.spacing)}</label>
-      <label>Fight Posture ${seg('bp-posture', POSTURE_OPTIONS, bp.posture)}</label>
-      <label>Engage Patience ${seg('bp-patience', PATIENCE_OPTIONS, bp.engage_patience)}</label>
-      <label>Peel Priority ${seg('bp-peel', PEEL_OPTIONS, bp.peel_priority)}</label>
-      <label>Focus Convergence ${seg('bp-conv', CONVERGENCE_OPTIONS, bp.focus_convergence)}</label>
-      <div class="pb-bar">
-        <div class="row wrap" style="gap:6px"><span class="caps dim">Playbooks</span><input id="pb-name" type="text" placeholder="Save current plan as…" maxlength="32" aria-label="Playbook name"><button class="btn btn-secondary btn-xs" id="pb-save">Save Playbook</button></div>
-        <div class="row wrap mt-xs" style="gap:6px">${playbooksHtml}</div>
-      </div></div>`)}
+
+  const rosterHtml = u.starters.map((id, i) => {
+    const p = W.players[id], slot = SLOTS_EN[i], so = bp.slots[slot];
+    const isSel = selectedTactSlot === slot;
+    const topChamps = CHAMP_IDS.slice().sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 3);
+    const allyOpts = slotOpts.filter(([v]) => v !== slot);
+    const posSub = so.position === 'bodyguard' ? select(`bpbg="${slot}"`, allyOpts, so.bodyguard_slot, 'class="tact-sub" aria-label="Bodyguard ally"') : '';
+    const tgtSub = so.target === 'priority_slot' ? select(`bpprio="${slot}"`, slotOpts, so.priority_slot ?? 'adc', 'class="tact-sub" aria-label="Priority enemy slot"') : '';
+    const ultSub = so.ult === 'sync_ally' ? select(`bpsync="${slot}"`, allyOpts, so.sync_slot ?? allyOpts[0][0], 'class="tact-sub" aria-label="Sync ally slot"') : '';
+
+    const tmw = pAttr(p, 'teamwork'), dec = pAttr(p, 'decision'), pos = pAttr(p, 'positioning');
+    let obedHtml = `<span class="tact-obed mono" title="Teamwork ${tmw} · Decision ${dec} · Positioning ${pos}">TMW ${tmw} · DEC ${dec} · POS ${pos}</span>`;
+    if (so.ult === 'sync_ally' && tmw < 35) {
+      obedHtml = `<span class="tact-obed is-warn mono" title="Low Teamwork (${tmw}) reduces ult sync reliability">⚠ Low TMW (${tmw})</span>`;
+    } else if ((so.position === 'flank_north' || so.position === 'flank_south') && pos < 35) {
+      obedHtml = `<span class="tact-obed is-warn mono" title="Low Positioning (${pos}) makes flanking risky">⚠ Low POS (${pos})</span>`;
+    } else if ((so.target === 'priority_slot' || so.target === 'cc_target') && dec < 35) {
+      obedHtml = `<span class="tact-obed is-warn mono" title="Low Decision (${dec}) delays target switching">⚠ Low DEC (${dec})</span>`;
+    }
+
+    return `<div class="tact-slot ${isSel ? 'is-selected' : ''}" data-slot-row="${slot}">
+      <div class="tact-slot-head">
+        <div class="tact-slot-id">
+          ${select(`lane="${i}"`, ROLES.map((r, j) => [j, SLOT_BADGE[SLOTS_EN[j]]]), i, 'class="tact-role-sel" aria-label="Swap role"')}
+          <span class="tact-pname">${pLink(p)}</span>
+          <span class="tact-champs">${topChamps.map(c => `<span class="tact-champ" title="${esc(CHAMPS[c].name)} (${MASTERY(p.prof[c])})">${champSprite(c, 20)}<b class="${MASTERY(p.prof[c]) === 'S' ? 'gold' : ''}">${MASTERY(p.prof[c])}</b></span>`).join('')}</span>
+        </div>
+        ${obedHtml}
+      </div>
+      <div class="tact-slot-grid">
+        <label class="tact-ctl"><span>Map</span>${select(`duty="${slot}"`, ROLE_DUTIES, so.map_duty)}</label>
+        <label class="tact-ctl"><span>Position</span><span class="tact-ctl-pair">${select(`bppos="${slot}"`, SLOT_POSITION_OPTIONS, so.position)}${posSub}</span></label>
+        <label class="tact-ctl"><span>Target</span><span class="tact-ctl-pair">${select(`bptgt="${slot}"`, SLOT_TARGET_OPTIONS, so.target)}${tgtSub}</span></label>
+        <label class="tact-ctl"><span>Ult</span><span class="tact-ctl-pair">${select(`bpult="${slot}"`, SLOT_ULT_OPTIONS, so.ult)}${ultSub}</span></label>
+      </div>
+    </div>`;
+  }).join('');
+
+  el.innerHTML = `<div class="tact-shell">
+    <header class="tact-topbar">
+      <div class="tact-docs" role="tablist" aria-label="Team Doctrine">${doctrineTabsHtml}</div>
+      <div class="tact-meta-strip">
+        <div class="tact-pills">
+          <span class="tact-pill ${fitClass}">Comfort fit ${cFit}%</span>
+          ${coachPill}
+          <span class="tact-pill dim">Staff ${coachRating(u)}/20</span>
+        </div>
+        <div class="tact-doc-sub dim" title="${esc(doc.summary)} · ${esc(docSubline)}">${esc(docSubline)}</div>
+      </div>
+      <div class="tact-actions">
+        <label class="tact-act-lbl"><span>Preset</span>${select('preset', [['', 'Custom'], ...Object.entries(PLAN_PRESETS).map(([k, p]) => [k, p.name])], Object.keys(PLAN_PRESETS).find(k => PLAN_PRESETS[k].name === plan.name) ?? '')}</label>
+        <label class="tact-act-lbl" title="Weekly scrims boost starter mastery &amp; chemistry"><span>Scrim</span>${select('scrim', [['', 'None'], ...scrimPartners(W, u).map(t => [t.id, `${t.name} (${t.rep})`])], u.scrim ?? '')}</label>
+        <button type="button" class="btn btn-ghost btn-xs tact-reset" id="bp-reset" ${hasBpOverrides ? '' : 'disabled'}>Reset</button>
+      </div>
+    </header>
+
+    <div class="tact-grid">
+      <div class="tact-left">
+        <section class="card tact-panel tact-board-card">
+          <div class="tact-ch">
+            <div class="tact-ch-l">
+              <span class="tact-ch-dot"></span>
+              <h3>Tactical Whiteboard · ${esc(doc.name)}</h3>
+            </div>
+            <div class="tact-ch-r">
+              <span class="tact-badge ${hasBpOverrides ? 'is-custom' : ''}">${hasBpOverrides ? 'Custom overrides' : `${esc(doc.short)} default`}</span>
+            </div>
+          </div>
+          <div class="tact-board-wrap">
+            ${renderTacticsBoard({ bp, plan, starters: u.starters, players: W.players, selectedSlot: selectedTactSlot })}
+          </div>
+        </section>
+
+        <section class="card tact-panel tact-dials-card">
+          <div class="tact-dials">
+            <div class="tact-dial"><span class="tact-dial-lbl">Spacing</span>${seg('bp-spacing', SPACING_OPTIONS, bp.spacing)}</div>
+            <div class="tact-dial"><span class="tact-dial-lbl">Fight Posture</span>${seg('bp-posture', POSTURE_OPTIONS, bp.posture)}</div>
+            <div class="tact-dial"><span class="tact-dial-lbl">Engage Patience</span>${seg('bp-patience', PATIENCE_OPTIONS, bp.engage_patience)}</div>
+            <div class="tact-dial"><span class="tact-dial-lbl">Peel Priority</span>${seg('bp-peel', PEEL_OPTIONS, bp.peel_priority)}</div>
+            <div class="tact-dial"><span class="tact-dial-lbl">Focus Convergence</span>${seg('bp-conv', CONVERGENCE_OPTIONS, bp.focus_convergence)}</div>
+            <div class="tact-dial"><span class="tact-dial-lbl">Ult Discipline</span>${seg('combo', [['auto', 'Auto'], ['hold_R', 'Hold R']], plan.combo ?? 'auto')}</div>
+            <div class="tact-dial tact-dial-wide"><span class="tact-dial-lbl">Team Focus</span>${seg('focus', focusOpts, plan.focus ?? 'auto')}</div>
+          </div>
+        </section>
+
+        <section class="card tact-panel tact-rules-card">
+          <div class="tact-ch tact-ch-sm">
+            <h3>Conditional Auto-Pivots</h3>
+            <span class="mono tact-rule-cnt">${plan.rules.length}/3</span>
+          </div>
+          <div class="tact-rules">
+            ${RULE_TEMPLATES.map(r => {
+              const onRule = plan.rules.includes(r.id);
+              return `<button type="button" class="chip tact-rule-chip ${onRule ? 'on' : ''}" data-rule="${r.id}" aria-pressed="${onRule}">${onRule ? '✓ ' : '+ '}${esc(r.label)}</button>`;
+            }).join('')}
+          </div>
+        </section>
+      </div>
+
+      <div class="tact-right">
+        <section class="card tact-panel tact-roster-card">
+          <div class="tact-ch">
+            <h3>5-Slot Combat Orders</h3>
+            <span class="dim small">${selectedTactSlot ? `Inspecting ${SLOT_BADGE[selectedTactSlot]}` : 'Click token or slot to focus'}</span>
+          </div>
+          <div class="tact-roster">${rosterHtml}</div>
+        </section>
+
+        <section class="card tact-panel tact-playbooks">
+          <div class="tact-pb-top">
+            <span class="caps dim">Playbooks</span>
+            <input id="pb-name" type="text" placeholder="Save current plan as…" maxlength="32" aria-label="Playbook name">
+            <button type="button" class="btn btn-secondary btn-xs" id="pb-save">Save</button>
+          </div>
+          <div class="tact-pb-list">${playbooksHtml}</div>
+        </section>
+      </div>
     </div>
-    <div class="stack">
-    ${card('Roles, map duties & mastery', `Coach rating ${coachRating(u)}/20`, `<table><thead><tr><th>Role</th><th>Player</th><th>Map duty</th><th>Best champions</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id], slot = SLOTS_EN[i], top = CHAMP_IDS.slice().sort((a, b) => p.prof[b] - p.prof[a]).slice(0, 3); return `<tr><td>${select(`lane="${i}"`, ROLES.map((r, j) => [j, roleLabel(r)]), i)}</td><td>${pLink(p)}</td><td>${select(`duty="${slot}"`, ROLE_DUTIES, bp.slots[slot].map_duty)}</td><td class="mastery">${top.map(c => `<span title="${CHAMPS[c].name}">${champSprite(c, 24)}<b class="${MASTERY(p.prof[c]) === 'S' ? 'gold' : ''}">${MASTERY(p.prof[c])}</b></span>`).join('')}</td></tr>`; }).join('')}</tbody></table>
-      <p class="pad-s dim small">Map duty overrides where a player operates out of fights (Auto follows the active doctrine; Roam hunts fights &amp; open points).</p>`)}
-    ${card('Conditional auto-pivots', `${plan.rules.length}/3 active`, `<div class="pad-s rule-list">${RULE_TEMPLATES.map(r => {
-      const onRule = plan.rules.includes(r.id);
-      return `<button class="chip rule-chip ${onRule ? 'on' : ''}" data-rule="${r.id}" aria-pressed="${onRule}">${onRule ? '✓ ' : '+ '}${esc(r.label)}</button>`;
-    }).join('')}
-      <p class="dim small">Rules evaluate every second during a match and trigger once when the condition is met.</p></div>`)}
-    </div></div>
-    <div class="mt">
-    ${card('Per-Slot Combat Orders', '5-slot micro blueprint', `<div class="scroll"><table><thead><tr><th>Role</th><th>Player</th><th>Map Duty</th><th>Fight Position</th><th>Target Priority</th><th>Ult Policy</th></tr></thead><tbody>${u.starters.map((id, i) => {
-      const p = W.players[id], slot = SLOTS_EN[i], so = bp.slots[slot];
-      const allyOpts = slotOpts.filter(([v]) => v !== slot);
-      const posSub = so.position === 'bodyguard' ? ` ${select(`bpbg="${slot}"`, allyOpts, so.bodyguard_slot, 'class="bp-sub" aria-label="Bodyguard ally"')}` : '';
-      const tgtSub = so.target === 'priority_slot' ? ` ${select(`bpprio="${slot}"`, slotOpts, so.priority_slot ?? 'adc', 'class="bp-sub" aria-label="Priority enemy slot"')}` : '';
-      const ultSub = so.ult === 'sync_ally' ? ` ${select(`bpsync="${slot}"`, allyOpts, so.sync_slot ?? allyOpts[0][0], 'class="bp-sub" aria-label="Sync ally slot"')}` : '';
-      return `<tr><td class="caps dim">${esc(ROLE_SHORT[ROLES[i]])}</td><td>${pLink(p)}</td><td>${select(`duty="${slot}"`, ROLE_DUTIES, so.map_duty)}</td><td><span class="bp-cell">${select(`bppos="${slot}"`, SLOT_POSITION_OPTIONS, so.position)}${posSub}</span></td><td><span class="bp-cell">${select(`bptgt="${slot}"`, SLOT_TARGET_OPTIONS, so.target)}${tgtSub}</span></td><td><span class="bp-cell">${select(`bpult="${slot}"`, SLOT_ULT_OPTIONS, so.ult)}${ultSub}</span></td></tr>`;
-    }).join('')}</tbody></table></div>
-      <p class="pad-s dim small">Fine-tune each player's teamfight positioning, target selection, and ultimate timing. Uncustomized slots inherit your active Doctrine's defaults.</p>`)}
-    </div></div>`;
+  </div>`;
+
   const set = (k, v) => { plan[k] = v; plan.name = 'Custom'; rr(); };
   const setBp = (k, v) => { plan.blueprint = { ...(plan.blueprint ?? {}), [k]: v }; plan.name = 'Custom'; rr(); };
   const setSlotBp = (slot, patch) => {
+    selectedTactSlot = slot;
     plan.blueprint ??= {};
     plan.blueprint.slots ??= {};
     plan.blueprint.slots[slot] = { ...(plan.blueprint.slots[slot] ?? {}), ...patch };
     plan.name = 'Custom';
     rr();
   };
+
   on(el, '[data-doctrine]', 'click', b => {
     const id = b.dataset.doctrine;
     plan.doctrine = id;
@@ -495,16 +590,44 @@ export function tactics(el) {
     plan.name = 'Custom';
     rr();
   });
-  for (const k of ['posture', 'focus', 'combo']) on(el, `[data-${k}]:not(select)`, 'click', b => set(k, b.dataset[k]));
-  on(el, '[data-protect]', 'click', b => set('protect', b.dataset.protect === 'true'));
+  for (const k of ['focus', 'combo']) on(el, `[data-${k}]:not(select)`, 'click', b => set(k, b.dataset[k]));
   on(el, '[data-bp-spacing]', 'click', b => setBp('spacing', b.dataset.bpSpacing));
-  on(el, '[data-bp-posture]', 'click', b => setBp('posture', b.dataset.bpPosture));
+  on(el, '[data-bp-posture]', 'click', b => {
+    const v = b.dataset.bpPosture;
+    plan.posture = BP_POSTURE_TO_PLAN[v] ?? 'balanced';
+    setBp('posture', v);
+  });
   on(el, '[data-bp-patience]', 'click', b => setBp('engage_patience', b.dataset.bpPatience));
-  on(el, '[data-bp-peel]', 'click', b => setBp('peel_priority', b.dataset.bpPeel));
+  on(el, '[data-bp-peel]', 'click', b => {
+    const v = b.dataset.bpPeel;
+    plan.protect = v !== 'none';
+    setBp('peel_priority', v);
+  });
   on(el, '[data-bp-conv]', 'click', b => setBp('focus_convergence', b.dataset.bpConv));
   $('#bp-reset', el)?.addEventListener('click', () => { delete plan.blueprint; plan.name = 'Custom'; toast('Blueprint reset to doctrine defaults.'); rr(); });
+
+  on(el, '[data-slot-select]', 'click', g => {
+    const slot = g.dataset.slotSelect;
+    selectedTactSlot = selectedTactSlot === slot ? null : slot;
+    rr();
+  });
+  on(el, '[data-slot-row]', 'click', (row, e) => {
+    const slot = row.dataset.slotRow;
+    if (e.target.closest('select, a, button')) {
+      if (selectedTactSlot !== slot) {
+        selectedTactSlot = slot;
+        el.querySelectorAll('[data-slot-row]').forEach(r => r.classList.toggle('is-selected', r.dataset.slotRow === slot));
+        el.querySelectorAll('[data-slot-select]').forEach(t => t.classList.toggle('is-selected', t.dataset.slotSelect === slot));
+      }
+      return;
+    }
+    selectedTactSlot = selectedTactSlot === slot ? null : slot;
+    rr();
+  });
+
   on(el, 'select[data-duty]', 'change', s => {
     const slot = s.dataset.duty;
+    selectedTactSlot = slot;
     plan.duties[slot] = s.value;
     if (plan.blueprint?.slots?.[slot]) plan.blueprint.slots[slot].map_duty = s.value;
     plan.name = 'Custom';
@@ -531,6 +654,7 @@ export function tactics(el) {
     setSlotBp(slot, patch);
   });
   on(el, 'select[data-bpsync]', 'change', s => setSlotBp(s.dataset.bpsync, { sync_slot: s.value }));
+
   $('#pb-save', el)?.addEventListener('click', () => {
     const raw = $('#pb-name', el)?.value?.trim();
     const name = raw || `${doc.short} #${W.playbooks.length + 1}`;

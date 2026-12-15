@@ -964,3 +964,102 @@ img.crest{display:inline-block;vertical-align:middle;object-fit:contain;filter:d
 .dv2-cta .btn-lg{width:100%}
 @media (max-width:1280px){.dv2-grid{grid-template-columns:repeat(6,minmax(0,1fr))}.csa-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:1050px){.csa-wrap,.dv2-wrap{height:auto;overflow:visible}.csa-main,.dv2-body,.dv2-analytics{grid-template-columns:1fr}}
+
+/* Tactics (09) — Single-Screen Broadcast War-Room */
+.tact-shell{height:calc(100vh - var(--topbar));padding:12px 16px;display:flex;flex-direction:column;gap:10px;overflow:hidden;box-sizing:border-box}
+.tact-topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:8px 12px;background:linear-gradient(180deg,#151C2A,var(--c-panel));border:1px solid var(--c-line);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);flex-shrink:0}
+.tact-docs{display:flex;gap:6px;flex-shrink:0}
+.tact-doc-btn{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 12px;background:var(--c-panel-2);border:1px solid var(--c-line);color:var(--c-dim);clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);transition:background var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease);cursor:pointer;text-align:left}
+.tact-doc-btn:hover{border-color:var(--c-line-2);color:var(--c-text);background:#20293B}
+.tact-doc-btn.on{background:linear-gradient(135deg,rgba(77,163,255,.22),rgba(242,193,78,.10));border-color:var(--c-action);color:var(--c-text);box-shadow:inset 0 -2px 0 var(--c-action)}
+.tact-doc-name{font:700 12.5px/1.1 var(--f-display);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.tact-doc-tag{font:600 9.5px/1 var(--f-mono);color:var(--c-faint);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.tact-doc-btn.on .tact-doc-tag{color:var(--c-action)}
+.tact-meta-strip{display:flex;flex-direction:column;gap:3px;min-width:0}
+.tact-pills{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tact-pill{font:600 10.5px/1.2 var(--f-mono);padding:2px 7px;background:var(--c-panel-2);border:1px solid var(--c-line-2);letter-spacing:.03em;white-space:nowrap}
+.tact-pill.good{color:var(--c-good);border-color:rgba(61,220,151,.42);background:rgba(61,220,151,.09)}
+.tact-pill.warn{color:var(--c-warn);border-color:rgba(255,181,71,.42);background:rgba(255,181,71,.09)}
+.tact-pill.bad{color:var(--c-bad);border-color:rgba(255,92,108,.42);background:rgba(255,92,108,.09)}
+.tact-doc-sub{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tact-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.tact-act-lbl{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--c-dim)}
+.tact-act-lbl span{font:600 10px/1 var(--f-mono);text-transform:uppercase;letter-spacing:.06em}
+.tact-act-lbl select{padding:4px 7px;font-size:11.5px;max-width:142px}
+.tact-reset{border:1px solid var(--c-line-2);padding:4px 9px}
+.tact-reset:not([disabled]):hover{border-color:var(--c-action);color:var(--c-action)}
+
+.tact-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:10px;align-items:stretch}
+.tact-left,.tact-right{display:flex;flex-direction:column;gap:8px;min-height:0}
+.tact-panel{background:var(--c-panel);border:1px solid var(--c-line);display:flex;flex-direction:column;min-height:0}
+.tact-ch{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;background:linear-gradient(90deg,rgba(77,163,255,.08),transparent 55%),#141A26;border-bottom:1px solid var(--c-line);flex-shrink:0}
+.tact-ch-sm{padding:5px 12px}
+.tact-ch-l{display:flex;align-items:center;gap:7px;min-width:0}
+.tact-ch-dot{width:7px;height:7px;background:var(--c-blue);box-shadow:0 0 8px var(--c-blue);flex-shrink:0}
+.tact-ch h3{font:700 12.5px/1.1 var(--f-display);text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tact-badge{font:600 10px/1 var(--f-mono);padding:3px 7px;border:1px solid var(--c-line-2);background:var(--c-panel-2);color:var(--c-dim);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.tact-badge.is-custom{border-color:rgba(242,193,78,.55);color:var(--c-action);background:var(--c-action-wash)}
+
+.tact-board-card{flex:1 1 auto;min-height:0;overflow:hidden}
+.tact-board-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#0C111B;padding:4px 6px}
+.tact-svg{width:100%;height:100%;max-height:296px;display:block}
+.tact-token{transition:opacity var(--dur-fast) var(--ease)}
+.tact-token:hover circle:nth-of-type(1){filter:brightness(1.2)}
+.tact-sel-ring{transform-box:fill-box;transform-origin:center;animation:tact-pulse 1.8s ease-in-out infinite}
+@keyframes tact-pulse{0%,100%{opacity:.95;transform:scale(1)}50%{opacity:.45;transform:scale(1.09)}}
+@media (prefers-reduced-motion:reduce){.tact-sel-ring{animation:none}}
+
+.tact-dials-card{flex-shrink:0}
+.tact-dials{display:grid;grid-template-columns:1fr 1fr;gap:7px 12px;padding:8px 12px}
+.tact-dial{display:flex;flex-direction:column;gap:3px;min-width:0}
+.tact-dial-wide{grid-column:1 / -1;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding-top:4px;border-top:1px solid var(--c-line)}
+.tact-dial-lbl{font:600 10px/1 var(--f-mono);text-transform:uppercase;letter-spacing:.07em;color:var(--c-dim)}
+.tact-dials .seg{display:inline-flex;width:100%}
+.tact-dial-wide .seg{width:auto}
+.tact-dials .seg span{flex:1;text-align:center;padding:4px 7px;font-size:11px;transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+.tact-dials .seg span.on{background:var(--c-blue);color:var(--c-on-blue);font-weight:700}
+
+.tact-rules-card{flex-shrink:0}
+.tact-rule-cnt{font-size:11px;font-weight:700;color:var(--c-action)}
+.tact-rules{display:flex;flex-wrap:wrap;gap:5px;padding:7px 10px;max-height:74px;overflow-y:auto}
+.tact-rule-chip{padding:3px 8px;font-size:11px;line-height:1.25;border:1px solid var(--c-line-2);background:var(--c-panel-2);color:var(--c-dim);transition:border-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+.tact-rule-chip:hover{border-color:var(--c-text);color:var(--c-text)}
+.tact-rule-chip.on{border-color:var(--c-good);color:var(--c-good);background:rgba(61,220,151,.10)}
+
+.tact-roster-card{flex:1 1 auto;min-height:0;overflow:hidden}
+.tact-roster{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:8px 10px;overflow-y:auto}
+.tact-slot{display:flex;flex-direction:column;gap:5px;padding:6px 9px;background:var(--c-panel-2);border:1px solid var(--c-line);border-left:3px solid var(--c-blue);transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease);cursor:pointer}
+.tact-slot:hover{border-color:var(--c-line-2);border-left-color:var(--c-blue);background:#1E2738}
+.tact-slot.is-selected{border-color:var(--c-action);border-left-color:var(--c-action);background:linear-gradient(90deg,rgba(242,193,78,.11),rgba(26,33,48,.96) 45%);box-shadow:0 0 0 1px rgba(242,193,78,.28)}
+.tact-slot-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.tact-slot-id{display:flex;align-items:center;gap:7px;min-width:0}
+.tact-role-sel{padding:2px 4px;font:700 10.5px/1 var(--f-mono);text-transform:uppercase;background:#0F141E;border:1px solid var(--c-line-2);color:var(--c-blue);width:54px;flex-shrink:0}
+.tact-pname{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tact-champs{display:inline-flex;align-items:center;gap:4px;flex-shrink:0}
+.tact-champ{display:inline-flex;align-items:center;gap:2px;font-size:10px}
+.tact-obed{font-size:10px;color:var(--c-faint);white-space:nowrap;flex-shrink:0;padding:2px 6px;background:#111723;border:1px solid var(--c-line)}
+.tact-obed.is-warn{color:var(--c-warn);border-color:rgba(255,181,71,.5);background:rgba(255,181,71,.12);font-weight:700}
+
+.tact-slot-grid{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1.15fr) minmax(0,1.12fr) minmax(0,1.05fr);gap:6px}
+.tact-ctl{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tact-ctl>span:first-child{font:600 9.5px/1 var(--f-mono);text-transform:uppercase;letter-spacing:.06em;color:var(--c-faint)}
+.tact-ctl select{width:100%;min-width:0;padding:3px 5px;font-size:11px;background:#101622;border:1px solid var(--c-line-2);color:var(--c-text)}
+.tact-ctl-pair{display:flex;gap:3px;min-width:0}
+.tact-ctl-pair select:first-child{flex:1;min-width:0}
+.tact-ctl-pair .tact-sub{width:54px;flex:none;border-color:rgba(242,193,78,.5);color:var(--c-action)}
+
+.tact-playbooks{flex-shrink:0;padding:7px 10px;gap:6px}
+.tact-pb-top{display:flex;align-items:center;gap:6px}
+.tact-pb-top input{flex:1;min-width:0;padding:4px 8px;font-size:11.5px;background:var(--c-panel-2);color:var(--c-text);border:1px solid var(--c-line-2)}
+.tact-pb-list{display:flex;flex-wrap:wrap;gap:5px;align-items:center;max-height:46px;overflow-y:auto}
+.tact-pb-chip{padding:2px 8px;font-size:11px}
+.tact-pb-del{padding:2px 5px}
+
+@media (max-width:1100px){
+  .tact-shell{height:auto;overflow:visible}
+  .tact-topbar{grid-template-columns:1fr;gap:8px}
+  .tact-docs{flex-wrap:wrap}
+  .tact-actions{flex-wrap:wrap}
+  .tact-grid{grid-template-columns:1fr}
+  .tact-slot-grid{grid-template-columns:1fr 1fr}
+}
