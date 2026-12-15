@@ -97,15 +97,19 @@ export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
     const { id, who } = best, p = theirs[who], hot = form >= 0.6 && formThreat(p, id) >= 0.08;
     return { id, sc: best.sc, why: `Ban ${CHAMPS[id].name}: ${p?.name ?? 'their'} best pick (${grade(effProf(p, who, id))} mastery${hot ? ', hot form' : ''}).` };
   }
-  const noComp = bestPick(t => t.m + t.mast + t.deny), withComp = bestPick(sum);
-  let best = null;
-  for (const slot of ours) for (const id of free) { const sc = sum(terms(slot, id)) + turb(); if (!best || sc > best.sc) best = { id, slot, sc }; }
-  const t = terms(best.slot, best.id), name = CHAMPS[best.id].name, who = mine[best.slot].name;
-  let reason;
-  if (noComp.id !== withComp.id && noComp.t.comp < 0 && noComp.t.why) reason = noComp.t.why;
-  else if (t.m >= t.mast) reason = `${Math.round((0.5 + edge(best.id)) * 100)}% this patch`;
-  else reason = `${grade(effProf(mine[best.slot], best.slot, best.id))} mastery`;
-  best.why = `${name} for ${who}: ${reason}.`;
+  // Turbulence is drawn once per candidate, so the reason is judged on the same scores the pick was.
+  let best = null, bestNc = -Infinity;
+  for (const slot of ours) for (const id of free) {
+    const t = terms(slot, id), sc = sum(t) + turb();
+    bestNc = Math.max(bestNc, sc - t.comp);
+    if (!best || sc > best.sc) best = { id, slot, sc, t };
+  }
+  const { t } = best, cls = CHAMPS[best.id].cls;
+  const needs = best.sc - t.comp < bestNc && ours.length <= 2 && !classes.some(FRONT) && FRONT(cls) ? 'team needs a frontline'
+    : best.sc - t.comp < bestNc && ours.length === 1 ? ['magic', 'physical'].filter(x => !classes.some(c => DMG[c] === x) && DMG[cls] === x).map(x => `team needs ${x} damage`)[0] : null;
+  const reason = needs ?? (t.m >= t.mast ? `${Math.round((0.5 + edge(best.id)) * 100)}% this patch` : `${grade(effProf(mine[best.slot], best.slot, best.id))} mastery`);
+  best.why = `${CHAMPS[best.id].name} for ${mine[best.slot].name}: ${reason}.`;
+  delete best.t;
   return best;
 }
 

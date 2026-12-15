@@ -1,6 +1,7 @@
 // Run: npx tsx apps/manager/test/draft-ai.test.mjs — AI draft: comp fit, ban protection, determinism, completeness, why text.
 import assert from 'node:assert/strict';
 import { CHAMPS, CHAMP_IDS, ROLES } from '../js/data.js';
+import { DRAFT_CFG } from '../js/draftmeta.js';
 import { newDraft, aiChoice, applyDraft, autoDraft } from '../js/draft.js';
 
 const NEUTRAL = { comfort: 1, meta: 1, counter: 0, noise: 1, form: 0 };
@@ -13,10 +14,12 @@ const empty = squad({});
 // Comp: we already hold a Marksman; a second Marksman loses to another class at equal meta and mastery.
 {
   const [M1, M2] = of('Marksman', 3), [G] = of('Mage', 2);
-  const players = squad({ 3: { [M2]: 0.85, [G]: 1 } }); // effProf: M2 on-role 0.85, Mage off-role 0.85
-  const d = pickDraft({ 4: M1, 0: of('Fighter', 0)[0], 1: of('Tank', 1)[0], 2: of('Assassin', 2)[0] }); // open slot 3 only, but frontline present
+  const players = squad({ 3: { [M2]: 0.86, [G]: 1 } }); // effProf: M2 on-role 0.86, Mage off-role 0.85 (M2 slightly ahead)
+  const d = pickDraft({ 4: M1, 0: of('Fighter', 0)[0], 1: of('Tank', 1)[0], 2: of('Mage', 2)[1] }); // open slot 3 only; frontline and both damage types present
   const c = aiChoice(d, 0, players, empty, half, { meta: {}, w: NEUTRAL });
   assert.notEqual(CHAMPS[c.id].cls, 'Marksman', 'no second Marksman at equal value');
+  DRAFT_CFG.dupMarksman = 0; // the test must depend on the penalty
+  try { assert.equal(CHAMPS[aiChoice(d, 0, players, empty, half, { meta: {}, w: NEUTRAL }).id].cls, 'Marksman'); } finally { DRAFT_CFG.dupMarksman = -0.05; }
   // frontline: last two picks, no Tank/Fighter yet -> a frontline pick wins even against a slightly stronger meta pick
   const [MG] = of('Mage', 1);
   const d2 = pickDraft({ 2: of('Mage', 2)[0], 3: M1, 4: of('Enchanter', 4)[0] });
