@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import { TIER_SIZE, TIERS, REGION_INFO, REGIONS, ESPORTS_CLUBS, ACADEMY_SQUAD_IDS, isAcademySquad, isV2 } from '../js/data.js';
+import TEAMS from '../data/lol-2026/teams.json' with { type: 'json' };
+assert.deepEqual(TIER_SIZE, [16, 10, 10]);
+assert.equal(TIERS[2], 'Amateur');
+for (const r of REGIONS) for (const n of REGION_INFO[r].tiers) assert.ok(!/academy/i.test(n ?? ''), `${r} tier name ${n}`);
+assert.equal(ACADEMY_SQUAD_IDS.size, 27);
+assert.ok(isAcademySquad(TEAMS.find(t => t.id === 'lec-t1-g2-nord')));
+assert.ok(!isAcademySquad(TEAMS.find(t => t.name === 'Unicorns of Love Sexy Edition')));
+assert.ok(!isAcademySquad(TEAMS.find(t => t.name === 'NRG')));
+const names = Object.values(ESPORTS_CLUBS).flat().map(x => x[0]);
+assert.equal(new Set(names).size, names.length, 'no duplicate org names');
+assert.ok(names.length >= 120, `pool ${names.length}`);
+assert.ok(ESPORTS_CLUBS['Eastern Crown'].length >= 26 && ESPORTS_CLUBS['Jade Delta'].length >= 22);
+// ruling: pool must not collide with real teams.json club names
+const real = new Set(TEAMS.filter(t => t.name).map(t => t.name.toLowerCase()));
+assert.deepEqual(names.filter(n => real.has(n.toLowerCase())), [], 'pool names colliding with teams.json');
+for (const r of REGIONS) assert.ok(ESPORTS_CLUBS[r].length >= 16, `${r} pool`);
+assert.ok(isV2({ leagueFormat: 2 }) && !isV2({}));
+console.log('league-data ok');

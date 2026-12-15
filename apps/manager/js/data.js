@@ -29,14 +29,28 @@ export const CHAMP_IDS = Object.keys(CHAMPS);
 export const REGIONS = ['Eastern Crown', 'Jade Delta', 'Westmark', 'Frontier', 'Sunward'];
 // league/tag: real league short name. tiers[1]/tiers[2]: per-region lower-tier names when known.
 export const REGION_INFO = {
-  'Eastern Crown': { league: 'LCK', tag: 'LCK', clubs: 10, sponsor: 1.2, talent: 1.15, blurb: 'Korea — League of Legends Champions Korea', tiers: [null, 'LCK CL', 'LCK Academy'] },
-  'Jade Delta':    { league: 'LPL', tag: 'LPL', clubs: 14, sponsor: 1.1, talent: 1.1,  blurb: 'China — Tencent LoL Pro League', tiers: [null, 'LPL Youth Academy', 'LPL Challengers'] },
+  'Eastern Crown': { league: 'LCK', tag: 'LCK', clubs: 10, sponsor: 1.2, talent: 1.15, blurb: 'Korea — League of Legends Champions Korea', tiers: [null, 'LCK CL', 'LCK Amateur'] },
+  'Jade Delta':    { league: 'LPL', tag: 'LPL', clubs: 14, sponsor: 1.1, talent: 1.1,  blurb: 'China — Tencent LoL Pro League', tiers: [null, 'LDL', 'LPL Amateur'] },
   'Westmark':      { league: 'LEC', tag: 'LEC', clubs: 10, sponsor: 1.0, talent: 1.0,  blurb: 'EMEA — LoL EMEA Championship', tiers: [null, 'EMEA Masters', 'EMEA Challengers'] },
   'Frontier':      { league: 'LCS', tag: 'LCS', clubs: 8,  sponsor: 1.05, talent: 0.9, blurb: 'North America — League of Legends Championship Series', tiers: [null, 'NACL', 'NACL Challengers'] },
   'Sunward':       { league: 'LCP', tag: 'LCP', clubs: 8,  sponsor: 0.85, talent: 1.0, blurb: 'Pacific — League of Legends Championship Pacific', tiers: [null, 'PCS', 'VCS'] },
 };
-export const TIERS = ['Top league', 'Challengers', 'Academy']; // generic labels when a screen has no region context
-export const TIER_SIZE = [null, 8, 6];
+export const TIERS = ['Top league', 'Challengers', 'Amateur']; // generic labels when a screen has no region context
+export const TIER_SIZE = [16, 10, 10]; // format 2 (16/10/10 pyramid per region)
+export const LEAGUE_FORMAT = 2;
+export const isV2 = W => W?.leagueFormat === 2;
+
+// Real teams.json squads that are academy/youth sides of a parent org (27).
+export const ACADEMY_SQUAD_IDS = new Set([
+  'lck-t1-t1-esports-academy', 'lck-t1-kt-rolster-challengers', 'lck-t1-dplus-kia-challengers', 'lck-t1-dn-soopers-challengers',
+  'lck-t1-nongshim-esports-academy', 'lck-t1-kiwoom-drx-challengers', 'lck-t1-bnk-fearx-youth', 'lck-t1-hanwha-life-esports-challengers',
+  'lck-t2-hanjin-brion-challengers', 'lck-t2-gen-g-global-academy', 'lck-t2-t1-esports-academy-rookies', 'lck-t2-dplus-kia-youth',
+  'lck-t2-dn-soopers-academy', 'lck-t2-kt-rolster-academy', 'lpl-t1-ultra-prime', 'lpl-t1-lng-esports', 'lpl-t1-lya-a',
+  'lpl-t1-weibo-gaming', 'lpl-t1-lya-b', 'lpl-t1-oh-my-god', 'lec-t1-movistar-koi-f-nix', 'lec-t1-karmine-corp-blue',
+  'lec-t1-g2-nord', 'lec-t2-team-heretics-academy', 'lcp-t1-ctbc-flying-oyster-academy', 'lcp-t1-ground-zero-academy',
+  'lcp-t2-mvk-esports-academy',
+]);
+export const isAcademySquad = td => ACADEMY_SQUAD_IDS.has(td.id);
 export const EVENTS = { vernal: 'Vernal Invitational', convergence: 'Grand Convergence' };
 
 // Well-known club primary colours (hand-picked; others keep TEAM_COLORS).
@@ -103,12 +117,20 @@ export const ESPORTS_CLUBS = {
     ['Azure Ray', 'AR', '#0EA5E9'], ['Suning', 'SN', '#FACC15'], ['Newbee', 'NB', '#3B82F6'],
     ['Titan Esports Club', 'TEC', '#F97316'], ['eStar Gaming', 'ES', '#00B4D8'], ['Snake Esports', 'SS', '#22C55E'],
     ['Dragon Ranger Gaming', 'DRG', '#DC2626'], ['Bilibili Gaming Junior', 'BLGJ', '#00A1E0'],
+    ['Qiao Gu Reapers', 'QGR', '#7C3AED'], ['I May', 'IMY', '#F43F5E'], ['Team King', 'KING', '#FACC15'],
+    ['Star Horn Royal Club', 'SHR', '#F59E0B'], ['Young Miracles', 'YM', '#22D3EE'],
   ],
   'Eastern Crown': [
     ['ROX Tigers', 'ROX', '#F97316'], ['Griffin', 'GRF', '#E11D48'], ['Jin Air Green Wings', 'JAG', '#84CC16'],
     ['CJ Entus', 'CJ', '#EF4444'], ['Afreeca Freecs', 'AF', '#2563EB'], ['MVP', 'MVP', '#0EA5E9'],
     ['Kongdoo Monster', 'KDM', '#F59E0B'], ['SANDBOX Gaming', 'SB', '#FACC15'], ['Team Dynamics', 'DYN', '#14B8A6'],
     ['bbq Olivers', 'BBQ', '#DC2626'], ['Crazy Raccoon', 'CR', '#EF4444'], ['Vision Strikers', 'VS', '#6366F1'],
+    ['Samsung Galaxy', 'SSG', '#2563EB'], ['KING-ZONE DragonX', 'KZ', '#DC2626'], ['Longzhu Gaming', 'LZ', '#F59E0B'],
+    ['Incredible Miracle', 'IM', '#EF4444'], ['Najin e-mFire', 'NJF', '#F97316'], ['SBENU Sonicboom', 'SBS', '#06B6D4'],
+    ['Samsung Ozone', 'OZN', '#3B82F6'], ['Azubu Frost', 'AZF', '#38BDF8'], ['Azubu Blaze', 'AZB', '#EF4444'],
+    ['Najin Shield', 'NJS', '#94A3B8'], ['Najin Black Sword', 'NBS', '#1E293B'], ['MBC Game Hera', 'MBC', '#10B981'],
+    ['Samsung Khan', 'KHN', '#1D4ED8'], ['Kongdoo Panthera', 'KDP', '#8B5CF6'], ['Samsung White', 'SSW', '#CBD5E1'],
+    ['Samsung Blue', 'SSB', '#60A5FA'],
   ],
   'Westmark': [
     ['Astralis', 'AST', '#EF4444'], ['Team Spirit', 'TS', '#CBD5E1'], ['MOUZ', 'MOUZ', '#E11D48'],
@@ -117,14 +139,19 @@ export const ESPORTS_CLUBS = {
     ['Misfits Gaming', 'MSF', '#E11D48'], ['Tundra Esports', 'TUN', '#06B6D4'], ['Gaimin Gladiators', 'GG', '#F59E0B'],
     ['Alliance', 'ALL', '#10B981'], ['BIG', 'BIG', '#64748B'], ['Eternal Fire', 'EF', '#F97316'],
     ['Unicorns of Love', 'UOL', '#F472B6'], ['Origen', 'OGN', '#0EA5E9'], ['Team Falcons', 'FLC', '#22C55E'],
+    ['Schalke 04 Esports', 'S04', '#2563EB'], ['Splyce', 'SPY', '#F59E0B'], ['Excel Esports', 'XL', '#FACC15'],
+    ['Giants Gaming', 'GIA', '#F97316'], ['Copenhagen Wolves', 'CW', '#3B82F6'], ['H2K-Gaming', 'H2K', '#06B6D4'],
+    ['Team ROCCAT', 'ROC', '#64748B'],
   ],
   'Frontier': [
-    ['FaZe Clan', 'FAZE', '#EF4444'], ['100 Thieves', '100T', '#DC2626'], ['NRG', 'NRG', '#CBD5E1'],
+    ['FaZe Clan', 'FAZE', '#EF4444'], ['100 Thieves', '100T', '#DC2626'],
     ['Evil Geniuses', 'EG', '#2563EB'], ['TSM', 'TSM', '#94A3B8'], ['OpTic Gaming', 'OPT', '#22C55E'],
     ['Complexity', 'COL', '#38BDF8'], ['Immortals', 'IMT', '#10B981'], ['LOUD', 'LOUD', '#22C55E'],
     ['FURIA', 'FUR', '#CBD5E1'], ['MIBR', 'MIBR', '#38BDF8'], ['paiN Gaming', 'PNG', '#E11D48'],
     ['KRÜ Esports', 'KRU', '#EC4899'], ['Leviatán', 'LEV', '#0EA5E9'], ['RED Canids', 'RED', '#DC2626'],
     ['Counter Logic Gaming', 'CLG', '#3B82F6'],
+    ['Echo Fox', 'FOX', '#F97316'], ['Golden Guardians', 'GGS', '#FACC15'], ['Phoenix1', 'P1', '#EF4444'],
+    ['Team Envy', 'ENVY', '#22C55E'], ['Version1', 'V1', '#8B5CF6'], ['Luminosity Gaming', 'LG', '#0EA5E9'],
   ],
   'Sunward': [
     ['Paper Rex', 'PRX', '#EC4899'], ['Talon Esports', 'TLN', '#EF4444'], ['ZETA DIVISION', 'ZETA', '#CBD5E1'],
@@ -132,6 +159,9 @@ export const ESPORTS_CLUBS = {
     ['Flash Wolves', 'FW', '#3B82F6'], ['ahq e-Sports Club', 'AHQ', '#DC2626'], ['J Team', 'JT', '#FACC15'],
     ['Saigon Buffalo', 'SGB', '#EF4444'], ['Team Flash', 'FL', '#F97316'], ['Chiefs Esports Club', 'CHF', '#38BDF8'],
     ['Pentanet.GG', 'PGG', '#F59E0B'], ['Sengoku Gaming', 'SG', '#DC2626'],
+    ['Taipei Assassins', 'TPA', '#DC2626'], ['Machi Esports', 'MCX', '#38BDF8'], ['Gigabyte Marines', 'GBM', '#F97316'],
+    ['Beyond Gaming', 'BYG', '#6366F1'], ['Cerberus Esports', 'CER', '#EF4444'], ['Crest Gaming Act', 'CGA', '#14B8A6'],
+    ['Dire Wolves', 'DW', '#64748B'], ['Mammoth', 'MMT', '#A16207'],
   ],
 };
 
