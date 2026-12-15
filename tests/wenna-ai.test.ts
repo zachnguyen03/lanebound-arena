@@ -2,8 +2,9 @@
 import { describe, expect, it } from "vitest";
 import { evaluateCastPolicy } from "../sim/ai/cast_policy.js";
 import { DEFAULT_CONSTANTS } from "../sim/constants.js";
+import { defaultEvenConfig, simulate } from "../sim/index.js";
 import { emptyStatus } from "../sim/status.js";
-import type { MatchState, UnitState } from "../sim/types.js";
+import type { MatchConfig, MatchState, UnitId, UnitState } from "../sim/types.js";
 
 const c = DEFAULT_CONSTANTS;
 
@@ -447,5 +448,99 @@ describe("Wenna AI cast policy", () => {
     expect(prop!.skill).toBe("Q");
     expect(prop!.tier).toBe("P2");
     expect(prop!.target_id).toBe(rootableEnemy.id);
+  });
+});
+
+function simCfg(partial: Partial<MatchConfig> = {}): MatchConfig {
+  return {
+    ...defaultEvenConfig(20261127),
+    constants: { MATCH_T: 3.0, ...(partial.constants as object) },
+    ai_enabled: false,
+    ...partial,
+  };
+}
+
+describe("Wenna R (Bramble Sanctuary) — end-to-end simulate()", () => {
+  it("heals, shields, and grants 20% DR to allies in r=2.6; damages, knocks back ~2.0t, and roots (1.2s) enemies in r=2.6", () => {
+    const wenna = "blue:support" as UnitId;
+    const allyPrimary = "blue:adc" as UnitId;
+    const allyNearby = "blue:mid" as UnitId;
+    const allyFar = "blue:top" as UnitId;
+    const enemyIn = "red:top" as UnitId;
+    const enemyOut = "red:mid" as UnitId;
+
+    const r = simulate(
+      simCfg({
+        unit_overrides: {
+          [wenna]: { x: 10, y: 8, level: 7, champ: "wenna", spawn_shield_until: 0, auto_next_start_t: 999 },
+          [allyPrimary]: { x: 13, y: 8, level: 7, champ: "isra", hp: 500, spawn_shield_until: 0, auto_next_start_t: 999 },
+          [allyNearby]: { x: 14.5, y: 8, level: 7, champ: "helvar", hp: 500, spawn_shield_until: 0, auto_next_start_t: 999 },
+          [allyFar]: { x: 5, y: 8, level: 7, champ: "brannoch", hp: 500, spawn_shield_until: 0, auto_next_start_t: 999 },
+          [enemyIn]: { x: 14.2, y: 8, level: 7, champ: "rhedan", hp: 2000, spawn_shield_until: 0, auto_next_start_t: 999 },
+          [enemyOut]: { x: 18, y: 8, level: 7, champ: "calder", hp: 2000, spawn_shield_until: 0, auto_next_start_t: 999 },
+        },
+        scripted_casts: [{ tick: 2, source_id: wenna, skill: "R", target_id: allyPrimary, force_hit: true }],
+      }),
+    );
+
+    const skillName = "Bramble Sanctuary";
+
+    // Allies inside r=2.6 receive heal, shield, and 20% DR for 3s
+    for (const a of [allyPrimary, allyNearby]) {
+      expect(r.events.some((e) => e.type === "heal" && e.skill_id === skillName && e.target_id === a)).toBe(true);
+      expect(r.events.some((e) => e.type === "shield_apply" && e.source_id === wenna && e.target_id === a)).toBe(true);
+      const dr = r.events.find((e) => e.type === "dr_buff" && e.skill_id === skillName && e.unit_id === a);
+      expect(dr).toBeDefined();
+      expect(dr!.pct).toBeCloseTo(0.2, 5);
+      expect(dr!.duration_s).toBeCloseTo(3, 5);
+    }
+
+    // Far ally outside r=2.6 receives nothing
+    expect(r.events.some((e) => e.type === "heal" && e.skill_id === skillName && e.target_id === allyFar)).toBe(false);
+    expect(r.events.some((e) => e.type === "shield_apply" && e.source_id === wenna && e.target_id === allyFar)).toBe(false);
+    expect(r.events.some((e) => e.type === "dr_buff" && e.skill_id === skillName && e.unit_id === allyFar)).toBe(false);
+
+    // Enemy inside r=2.6 takes magic damage, is rooted (~1.2s), and is knocked back ~2.0 tiles radially away from allyPrimary (13, 8)
+    const dmg = r.events.find((e) => e.type === "hit" && e.skill_id === skillName && e.target_id === enemyIn);
+    expect(dmg).toBeDefined();
+    expect(dmg!.mitigated as number).toBeGreaterThan(0);
+    expect(r.events.some((e) => e.type === "hit" && e.skill_id === skillName && e.target_id === enemyOut)).toBe(false);
+
+    const root = r.events.find((e) => e.type === "status_apply" && e.source_id === wenna && e.target_id === enemyIn && e.kind === "root");
+    expect(root).toBeDefined();
+    expect(root!.raw_duration as number).toBeCloseTo(1.2, 5);
+    expect(root!.applied_duration as number).toBeCloseTo(1.2, 5);
+    expect(r.events.some((e) => e.type === "status_apply" && e.source_id === wenna && e.target_id === enemyIn && e.kind === "slow")).toBe(false);
+    expect(r.events.some((e) => e.type === "status_apply" && e.source_id === wenna && e.target_id === enemyOut)).toBe(false);
+
+    const finalEnemyIn = r.state.units.find((u) => u.id === enemyIn)!;
+    // Started at x=14.2, ally centre at x=13.0 -> knocked back +2.0 tiles in +x to ~16.2
+    expect(finalEnemyIn.x).toBeCloseTo(16.2, 1);
+    expect(finalEnemyIn.y).toBeCloseTo(8.0, 1);
+  });
+
+  it("radial knockback passes through withWallPin against an allied Fenwick Reed Curtain", () => {
+    const wenna = "blue:support" as UnitId;
+    const fenwick = "blue:mid" as UnitId;
+    const allyPrimary = "blue:adc" as UnitId;
+    const enemyIn = "red:top" as UnitId;
+
+    const r = simulate(
+      simCfg({
+        unit_overrides: {
+          [wenna]: { x: 10, y: 8, level: 7, champ: "wenna", spawn_shield_until: 0, auto_next_start_t: 999 },
+          [fenwick]: { x: 11, y: 8, level: 7, champ: "fenwick", spawn_shield_until: 0, auto_next_start_t: 999 },
+          [allyPrimary]: { x: 13, y: 8, level: 7, champ: "isra", hp: 500, spawn_shield_until: 0, auto_next_start_t: 999 },
+          [enemyIn]: { x: 14.2, y: 8, level: 7, champ: "rhedan", hp: 2000, spawn_shield_until: 0, auto_next_start_t: 999 },
+        },
+        scripted_casts: [
+          { tick: 1, source_id: fenwick, skill: "R", aim_x: 15.2, aim_y: 8, force_hit: true },
+          { tick: 6, source_id: wenna, skill: "R", target_id: allyPrimary, force_hit: true },
+        ],
+      }),
+    );
+
+    expect(r.events.some((e) => e.type === "wall_pin" && e.unit_id === enemyIn)).toBe(true);
+    expect(r.events.some((e) => e.type === "status_apply" && e.target_id === enemyIn && e.kind === "stun")).toBe(true);
   });
 });

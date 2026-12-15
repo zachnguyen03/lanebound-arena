@@ -233,7 +233,7 @@ function abilityDesc(slug, slot, ab, st, L) {
   } else if (ab.shape === 'circle_self') {
     s1 = `${cName} erupts in a ${ab.radius ?? 2.6}-tile radius around themselves${ab.pulse_count ? ` (${ab.pulse_count} pulses)` : ''}${dmg ? `, dealing ${dmg} ${sch} damage to surrounding foes` : ''}.`;
   } else if (ab.shape === 'circle_ally' || ab.shape === 'ally_target') {
-    s1 = `${cName} targets an ally within ${ab.range} tiles${ab.radius ? ` (and allies within ${ab.radius}t)` : ''}${ab.heal ? ' to restore health' : ''}${ab.shield ? `${ab.heal ? ' and ' : ' to '}grant a protective shield` : ''}${ab.dispel ? ' while cleansing debuffs' : ''}.`;
+    s1 = `${cName} targets an ally within ${ab.range} tiles${ab.radius ? ` (and allies within ${ab.radius}t)` : ''}${ab.heal ? ' to restore health' : ''}${ab.shield ? `${ab.heal ? ' and ' : ' to '}grant a protective shield` : ''}${ab.dispel ? ' while cleansing debuffs' : ''}${dmg ? `, dealing ${dmg} ${sch} damage to enemies inside` : ''}.`;
   } else if (ab.shape === 'target') {
     s1 = `${cName} locks directly onto an enemy within ${ab.range} tiles${dmg ? `, dealing ${dmg} ${sch} damage` : ''}.`;
   } else {

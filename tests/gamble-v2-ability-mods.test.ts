@@ -23,7 +23,8 @@ const arena = (seed: number): MatchConfig => ({
 // Re-recorded: champion-counterplay phase 3 (Isra, Huntress, Maelis, Ostra, Calder power-budget & outlier tuning).
 // Re-recorded: champion-counterplay round 2 tuning (Isra/Tarq ADC range & stats, Mott/Quill/Kerrig assassin buffs, Wenna buffs).
 // Re-recorded: champion-counterplay round 3 micro-tuning (Isra, Tarq, Huntress) & Wenna AI cast policy.
-const BASELINE_DIGEST_SEED7 = "eacd9421507aef2686fc3cd434f635463faae3ad6002ec9c4a22b4a3d7475352";
+// Re-recorded: Wenna R rework (Bramble Sanctuary anti-dive peel: shield + radial knockback + root + magic dmg, CD 45s).
+const BASELINE_DIGEST_SEED7 = "26ec0794931bc2e30cd151fb07b37ecb4d8afd98b3766042fef68af2035e4311";
 
 const unitOf = (champ: string) => ({ champ, card: undefined }) as unknown as UnitState;
 

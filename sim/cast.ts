@@ -1393,6 +1393,50 @@ function resolveOnTargets(
     }
   }
 
+  // Hostile effects on circle_ally (damage, CC, radial knockback from ally centre).
+  if (ab.shape === "circle_ally" && primary) {
+    const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow);
+    const hasHostile =
+      base > 0 || (ab.cc && ab.cc.length > 0) || (ab.knockback !== undefined && ab.knockback > 0);
+    if (hasHostile) {
+      const centreX = primary.x;
+      const centreY = primary.y;
+      const r = ab.radius ?? 0;
+      const enemies = unitsInCircle(
+        state.units,
+        centreX,
+        centreY,
+        r,
+        c.BODY_RADIUS,
+        (e) => e.team !== source.team && !isBanished(e.status),
+        c,
+        source.team,
+      );
+      for (const e of enemies) {
+        if (base > 0) {
+          queueDamage(state, source, e, skill_id, base, physical, 1, c);
+        }
+        if (ab.cc && ab.cc.length > 0) {
+          queueStatus(state, source, e, ab, {
+            petrify: ab.cc.some((x) => x.petrify),
+            hex_from: ab.hex_from_caster ? source.id : undefined,
+          });
+        }
+        if (ab.knockback && ab.knockback > 0) {
+          let n = normalize(e.x - centreX, e.y - centreY);
+          if (n.len <= 1e-12) {
+            n = normalize(centreX - source.x, centreY - source.y);
+          }
+          const nx = n.len > 1e-12 ? n.x : 1;
+          const ny = n.len > 1e-12 ? n.y : 0;
+          withWallPin(state, e, source.id, c, emit, () =>
+            applyDisplacementGuarded(e, nx * ab.knockback!, ny * ab.knockback!, c, state.t),
+          );
+        }
+      }
+    }
+  }
+
   void skill;
   void land_y;
 }
