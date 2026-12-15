@@ -37,6 +37,12 @@ const empty = squad({});
   assert.notEqual(aiChoice(d, 0, ours, their, half, { w: NEUTRAL }).id, C, 'protected');
 }
 
+// First ban hits the top meta champion even when it is our own best pick candidate.
+{
+  const [C] = of('Fighter', 0), s = squad({ 0: { [C]: 1.1 } });
+  assert.equal(aiChoice(newDraft(), 0, s, s, half, { meta: { [C]: 0.15 }, w: NEUTRAL }).id, C);
+}
+
 // Determinism with a constant rng.
 {
   const [C] = of('Fighter', 0), p = { meta: { [C]: 0.03 }, w: NEUTRAL };
@@ -62,7 +68,7 @@ const empty = squad({});
 {
   const [C, A] = of('Fighter', 0), s = squad({ 0: { [C]: 1 } });
   const d = () => pickDraft({});
-  assert.match(aiChoice(d(), 0, empty, empty, half, { meta: { [A]: 0.12 }, w: NEUTRAL }).why, /% this patch/);
+  assert.match(aiChoice(d(), 0, empty, empty, half, { meta: { [A]: 0.12 }, w: NEUTRAL }).why, /staff read 62%/);
   const c = aiChoice(d(), 0, s, empty, half, { meta: {}, w: NEUTRAL });
   assert.equal(c.id, C);
   assert.match(c.why, /mastery/);

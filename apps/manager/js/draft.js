@@ -81,11 +81,12 @@ export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
   };
 
   if (turn(d)[1] === 'ban') {
-    const protect = bestPick(sum)?.id;
-    const cands = free.filter(id => id !== protect);
-    if (!d.bans[side].length) {
+    const first = !d.bans[side].length;
+    // The first ban hits the patch's strongest champion even if it is our own best pick; later bans spare our best pick.
+    const cands = first ? free : free.filter(id => id !== bestPick(sum)?.id);
+    if (first) {
       const id = cands.map(id => [id, edge(id) + turb()]).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
-      return { id, why: `Ban ${CHAMPS[id].name}: strongest this patch (${Math.round((0.5 + edge(id)) * 100)}%).` };
+      return { id, why: `Ban ${CHAMPS[id].name}: strongest this patch (staff read ${Math.round((0.5 + edge(id)) * 100)}%).` };
     }
     const threat = (id, i) => gain(id, i) + form * C.FORM_PT * formThreat(theirs[i], id);
     let best = null;
@@ -107,7 +108,7 @@ export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
   const { t } = best, cls = CHAMPS[best.id].cls;
   const needs = best.sc - t.comp < bestNc && ours.length <= 2 && !classes.some(FRONT) && FRONT(cls) ? 'team needs a frontline'
     : best.sc - t.comp < bestNc && ours.length === 1 ? ['magic', 'physical'].filter(x => !classes.some(c => DMG[c] === x) && DMG[cls] === x).map(x => `team needs ${x} damage`)[0] : null;
-  const reason = needs ?? (t.m >= t.mast ? `${Math.round((0.5 + edge(best.id)) * 100)}% this patch` : `${grade(effProf(mine[best.slot], best.slot, best.id))} mastery`);
+  const reason = needs ?? (t.m >= t.mast ? `staff read ${Math.round((0.5 + edge(best.id)) * 100)}%` : `${grade(effProf(mine[best.slot], best.slot, best.id))} mastery`);
   best.why = `${CHAMPS[best.id].name} for ${mine[best.slot].name}: ${reason}.`;
   delete best.t;
   return best;
