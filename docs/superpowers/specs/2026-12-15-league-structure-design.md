@@ -55,8 +55,11 @@ to lower-tier clubs in their region instead.
   academy concept (e.g. LCK `LCK CL` / `LCK Amateur`; LPL `LDL` / `LPL Amateur`); generic label
   `TIERS[2]` becomes `Amateur`.
 - **Loans:** user academy players can be loaned only to Challengers/Amateur clubs of the same
-  region (first-team loans keep today's rules). AI top-league clubs loan 0–2 academy
-  prospects per split to same-region lower-tier clubs with open slots. A loan ends when the
+  region (first-team loans keep today's rules). AI clubs loan academy prospects
+  only when interested (no fixed quota): a judgement per prospect, e.g. a prospect who would
+  get stage time at a same-region lower-tier club with an open slot. Unloaned academy players
+  stay in the parent academy, keep developing and can be called up, until their contract
+  ends (today's academy behaviour, unchanged). A loan ends when the
   host club is promoted into the top league (player returns to the parent academy).
 - **Solo queue tag:** a loaned academy player shows `Academy · <parent tag>` next to their
   name on the ladder; loaned academy players count as youth/amateur for games-per-day.
