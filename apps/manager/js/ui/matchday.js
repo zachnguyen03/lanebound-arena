@@ -1,13 +1,15 @@
 // Match day: draft (04), live view (05), post-game (05b) and the match report (15).
 // Live and report play the game in the Watch match view (watch.jsx), re-simulated from the summary's MatchConfig.
 import { ROLES, roleLabel, CHAMPS, CHAMP_IDS, fmt } from '../data.js';
+import { CHAMPIONS } from '@data/champions/defs';
+import { KITS } from '@data/champions/kits';
 import { DRAFT_ORDER, newDraft, turn, draftDone, applyDraft, aiChoice, effProf } from '../draft.js';
 import { runPayload } from '../fastsim.js';
 import { resummarizeConfig } from '../engine.ts';
-import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint, bonusPct, fmtViewers, pocketPicksOf } from '../career.js';
+import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint, bonusPct, fmtViewers, pocketPicksOf, patchStats, metaValue, ARENAS, arenaOf, rollArena, cardArenaFit, champArenaStats } from '../career.js';
 import { CARDS, LOADOUT, bestLoadout, loadoutError, costOf, cardView, triggerStatus } from '../cards.js';
 import { DOCTRINES, DOCTRINE_IDS, SHOUTS, SHOUT_IDS, SHOUT_COOLDOWN_S, SHOUT_MAX_USES, compFit, counterState, doctrineOfPlan } from '../strategy.js';
-import { cardHTML } from './cards.js';
+import { cardArt } from './cards.js';
 import { state, go, save } from './state.js';
 import { esc, $, on, crest, kfmt, empty, toast, card, ROLE_SHORT } from './dom.js';
 import { champSprite } from './screens.js';
@@ -25,7 +27,16 @@ function postPassive(t) {
 }
 function newGame(W, s) {
   const [blue, red] = nextGameSides(s);
-  md = { sid: s.id, blue, red, userSide: blue === W.userTeamId ? 0 : 1, phase: W.classic ? 'draft' : 'cards', draft: newDraft(), sel: null, role: '', q: '', hide: false, swap: null, clock: CLOCK, players: [blue, red].map(id => starterPlayers(W, team(W, id))) };
+  const arena = rollArena();
+  md = {
+    sid: s.id, blue, red, userSide: blue === W.userTeamId ? 0 : 1,
+    arena,
+    phase: 'reveal',
+    draft: newDraft(), sel: null, role: '', q: '', hide: false, sort: 'default', swap: null, clock: CLOCK,
+    cardFilter: 'all', cardSynOnly: false,
+    railTab: [0, 0], // 0 = Plan/Scouting, 1 = Series history
+    players: [blue, red].map(id => starterPlayers(W, team(W, id))),
+  };
   if (W.classic) { md.load = [[], []]; return; }
   // Both coaches pick before the draft: the analyst pre-selects the user's best loadout; the opponent's stays hidden.
   const us = team(W, W.userTeamId), opp = team(W, blue === us.id ? red : blue);
@@ -41,7 +52,7 @@ export function match(app, sid) {
     if (s.winner) return go('#/home');
     newGame(W, s);
   }
-  ({ cards: renderCards, draft: renderDraft, live: renderLive, post: renderPost })[md.phase](app);
+  ({ reveal: renderReveal, cards: renderCards, draft: renderDraft, live: renderLive, post: renderPost })[md.phase](app);
 }
 
 const sideName = side => (side ? 'Red' : 'Blue');
@@ -49,77 +60,341 @@ function seriesHeader(W, s) {
   const c = W.comps[s.comp];
   return `${esc(c.name)} · ${esc(s.label)} · Game ${s.games.length + 1} of ${s.bestOf}`;
 }
+function arenaPill(arenaId) {
+  const a = arenaOf(arenaId);
+  return `<span class="ar-pill" style="--ar-c:${a.accent}" title="${esc(`${a.name}: ${a.rule} ${a.hint}`)}"><i class="ar-dot"></i><b>${esc(a.name)}</b><span class="dim">· ${esc(a.shortRule)}</span></span>`;
+}
+function matchTopBar(W, s, teams, phase) {
+  const steps = W.classic
+    ? [['reveal', '1. Arena'], ['draft', '2. Draft']]
+    : [['reveal', '1. Arena'], ['cards', '2. Cards'], ['draft', '3. Draft']];
+  return `<header class="md-bar">
+    <div class="md-bar-l"><span class="blue"><b>${esc(teams[0].tag)}</b></span><span class="dim">vs</span><span class="red"><b>${esc(teams[1].tag)}</b></span><span class="dim small">· ${seriesHeader(W, s)}</span></div>
+    <nav class="md-steps" aria-label="Matchday steps">${steps.map(([k, l], i) => `${i ? '<span class="dim">›</span>' : ''}<span class="md-step ${phase === k ? 'on' : ''}">${l}</span>`).join('')}</nav>
+    <div class="md-bar-r">${arenaPill(md.arena)}</div>
+  </header>`;
+}
 
-// ================= Card select (CARD_PLAN §3, §14) =================
+// ================= Phase 1: Arena Reveal (Understated Style A) =================
+function renderReveal(app) {
+  const W = state.W, s = W.series[md.sid], teams = [team(W, md.blue), team(W, md.red)];
+  const a = arenaOf(md.arena);
+  const nextLabel = W.classic ? 'Proceed to Draft ▸' : 'Proceed to Cards ▸';
+  app.innerHTML = `<div class="ar-stage" style="--ar-c:${a.accent}">
+    <div class="ar-bg" style="background-image:url('${a.bg}');filter:${a.bgFilter}"></div>
+    <div class="ar-scrim"></div>
+    <div class="ar-top">
+      <div class="ar-kicker-top"><span class="caps dim">Game ${s.games.length + 1} of ${s.bestOf}</span><span class="dim">·</span><span class="small dim">${esc(W.comps[s.comp]?.name ?? '')}</span></div>
+      <div class="ar-match-pill">${crest(teams[0], 20)}<b class="blue">${esc(teams[0].tag)}</b><span class="dim small">vs</span><b class="red">${esc(teams[1].tag)}</b>${crest(teams[1], 20)}</div>
+    </div>
+    <div class="ar-hero">
+      <span class="ar-eyebrow">MAP ${s.games.length + 1} // ARENA REVEAL</span>
+      <h1 class="ar-title disp">${esc(a.name.toUpperCase())}</h1>
+      <div class="ar-rule-card">
+        <div class="ar-rule-head">${esc(a.shortRule)}</div>
+        <p class="ar-rule-body">${esc(a.rule)}</p>
+        <span class="ar-rule-hint">${esc(a.hint)}</span>
+      </div>
+    </div>
+    <footer class="ar-foot">
+      <div class="ar-steps">${W.classic ? '<b>1. ARENA</b> <span class="dim">› 2. DRAFT</span>' : '<b>1. ARENA</b> <span class="dim">› 2. CARDS › 3. DRAFT</span>'}</div>
+      <div class="ar-prog"><i></i></div>
+      <button class="btn btn-blue btn-lg" id="arNext">${nextLabel}</button>
+    </footer>
+  </div>`;
+  const proceed = () => {
+    window.removeEventListener('keydown', onKey);
+    md.phase = W.classic ? 'draft' : 'cards';
+    (md.phase === 'cards' ? renderCards : renderDraft)(app);
+  };
+  const onKey = e => {
+    if (md?.phase !== 'reveal') return window.removeEventListener('keydown', onKey);
+    if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); proceed(); }
+  };
+  window.addEventListener('keydown', onKey);
+  $('#arNext', app).onclick = proceed;
+}
+
+// ================= Phase 2: Card Select (Option A — 2-Panel Deckbuilder) =================
 function renderCards(app) {
   const W = state.W, s = W.series[md.sid], teams = [team(W, md.blue), team(W, md.red)], mine = md.mine;
+  const starters = md.players[md.userSide];
   const keys = mine.map(c => c.key), focus = mine.reduce((n, c) => n + costOf(c), 0), err = loadoutError(mine, md.used);
-  const col = (p, i) => `<section class="cs-col"><header><span class="caps">${roleLabel(ROLES[i])}</span><b>${esc(p.name)}</b></header>${md.pool.filter(c => c.slot === i).map(c => {
-    const v = cardView(c), used = md.used.includes(c.key), on = keys.includes(c.key);
-    return `<div class="cs-card ${on ? 'on' : ''} ${used ? 'used' : ''}" data-key="${c.key}" role="button" tabindex="0" aria-pressed="${on}" ${used ? 'aria-disabled="true" title="Loaded earlier this series or in the last match"' : ''}>${cardHTML(c, 'hand')}
-      <div class="cs-text"><p><b>When</b> ${esc(v.when.replace(/\[\[|\]\]/g, ''))}</p><p><b>Then</b> ${esc(v.then.replace(/\[\[|\]\]/g, ''))}</p>${v.fail ? `<p class="bad">${esc(v.fail.replace(/\[\[|\]\]/g, ''))}</p>` : ''}<span class="caps ${used ? 'bad' : 'dim'}">${used ? (md.rest[c.key] ? `Resting · ${md.rest[c.key]}` : 'Used this series') : triggerStatus(c, md.draft, md.userSide)}</span></div></div>`;
-  }).join('')}</section>`;
-  app.innerHTML = `<div class="cards-select">
-    <header class="cs-head"><div><span class="dim small">${seriesHeader(W, s)} · <span class="blue">${esc(teams[0].name)}</span> v <span class="red">${esc(teams[1].name)}</span></span><h1 class="disp xl">Tactic Cards</h1>
-      <span class="small dim">Load up to ${LOADOUT.size} cards from your starters: at most ${LOADOUT.perPlayer} from one player, one Signature. Hidden until they fire; a loaded card can't be loaded again this series, and rests for your next 1 (Common), 2 (Rare) or 3 (Epic, Signature) matches.</span></div>
-      <div class="cs-meter"><span class="caps">Focus</span><b class="disp score ${focus > LOADOUT.budget ? 'bad' : ''}">${focus}/${LOADOUT.budget}</b><span class="caps">${mine.length}/${LOADOUT.size} cards</span></div></header>
-    <div class="cs-cols">${md.players[md.userSide].map(col).join('')}</div>
-    <footer class="cs-foot"><span class="${err ? 'bad' : 'dim'} small">${err ?? (mine.length ? mine.map(c => esc(cardView(c).name)).join(' · ') : 'No cards loaded')}</span><span class="sp"></span>
-      <button class="btn btn-ghost" id="cardsauto">Analyst pick</button><button class="btn btn-ghost" id="cardsclear">Clear</button><button class="btn btn-blue btn-lg" id="lockcards" ${err ? 'disabled' : ''}>Lock cards ▸</button></footer></div>`;
+  const filt = md.cardFilter ?? 'all';
+  const poolFiltered = md.pool.filter(c => {
+    if (filt !== 'all' && c.slot !== +filt) return false;
+    if (md.cardSynOnly && !cardArenaFit(CARDS[c.id], md.arena)) return false;
+    return true;
+  });
+
+  const stripText = t => esc(String(t ?? '').replace(/\[\[|\]\]/g, ''));
+  const slotCard = i => {
+    const c = mine[i];
+    if (!c) return `<div class="csa-slot empty"><span class="caps dim">Slot ${i + 1}</span><span class="small dim">Select a card</span></div>`;
+    const v = cardView(c), owner = starters[c.slot];
+    return `<div class="csa-slot filled" data-rm="${c.key}" title="Click to remove">
+      <div class="csa-slot-art"><img class="px" src="${cardArt(v.id, v.sky, v.art)}" alt=""><span class="csa-cost">${v.cost}</span></div>
+      <div class="csa-slot-meta">
+        <div class="row between"><b class="small">${esc(v.name)}</b><span class="csa-rm" aria-label="Remove">×</span></div>
+        <span class="dim csa-owner">${ROLE_SHORT[ROLES[c.slot]]} · ${esc(owner?.name ?? '')}</span>
+      </div>
+    </div>`;
+  };
+
+  const gridCard = c => {
+    const v = cardView(c), used = md.used.includes(c.key), onSel = keys.includes(c.key);
+    const owner = starters[c.slot], fit = cardArenaFit(CARDS[c.id], md.arena);
+    const rarCls = `rar-${v.rarity}`;
+    return `<button class="csa-card ${rarCls} ${onSel ? 'on' : ''} ${used ? 'used' : ''}" data-key="${c.key}" ${used ? `disabled title="${md.rest[c.key] ? `Resting (${md.rest[c.key]} games)` : 'Used earlier this series'}"` : ''}>
+      <div class="csa-art">
+        <img class="px" src="${cardArt(v.id, v.sky, v.art)}" alt="">
+        <span class="csa-cost">${v.cost}</span>
+        ${onSel ? '<span class="csa-chk" aria-label="Selected">✓</span>' : ''}
+        ${fit && !used ? '<span class="csa-syn">Arena Fit</span>' : ''}
+        ${used ? `<span class="csa-rest">${md.rest[c.key] ? `Resting · ${md.rest[c.key]}` : 'Used'}</span>` : ''}
+      </div>
+      <div class="csa-body">
+        <div class="csa-title-row"><b>${esc(v.name)}</b><span class="csa-rar">${esc(v.R.label)}</span></div>
+        <p class="csa-rule"><b>When</b> ${stripText(v.when)}</p>
+        <p class="csa-rule"><b>Then</b> ${stripText(v.then)}</p>
+        ${v.fail ? `<p class="csa-rule bad">${stripText(v.fail)}</p>` : ''}
+      </div>
+      <div class="csa-foot">
+        <span class="csa-own-tag">${ROLE_SHORT[ROLES[c.slot]]} · ${esc(owner?.name ?? '')}</span>
+        <span class="dim">${v.gamble ? 'Gamble' : `Lv ${v.lv}`}</span>
+      </div>
+    </button>`;
+  };
+
+  const pips = Array.from({ length: LOADOUT.budget }, (_, i) => `<i class="${i < focus ? (focus > LOADOUT.budget ? 'bad' : 'on') : ''}"></i>`).join('');
+
+  app.innerHTML = `<div class="csa-wrap">
+    ${matchTopBar(W, s, teams, 'cards')}
+    <div class="csa-main">
+      <aside class="csa-left">
+        <div class="csa-lhead">
+          <div class="row between"><span class="caps">Your Loadout</span><b class="num">${mine.length} / ${LOADOUT.size}</b></div>
+          <div class="csa-focus-row"><span class="small dim">Focus</span><div class="csa-pips">${pips}</div><b class="num small ${focus > LOADOUT.budget ? 'bad' : ''}">${focus}/${LOADOUT.budget}</b></div>
+        </div>
+        <div class="csa-slots">${[0, 1, 2].map(slotCard).join('')}</div>
+        <div class="csa-lfoot">
+          ${err ? `<div class="csa-err small bad">${esc(err)}</div>` : `<div class="small dim">Max ${LOADOUT.perPlayer}/player · 1 Signature · hidden until triggered.</div>`}
+          <div class="row" style="gap:6px"><button class="btn btn-ghost btn-xs" id="cardsauto">Analyst pick</button><button class="btn btn-ghost btn-xs" id="cardsclear">Clear</button></div>
+          <button class="btn btn-blue btn-lg" id="lockcards" ${err ? 'disabled' : ''}>Lock Cards &amp; Draft ▸</button>
+        </div>
+      </aside>
+      <section class="csa-right">
+        <div class="csa-tabs">
+          <button class="chip ${filt === 'all' ? 'on' : ''}" data-cf="all">All (${md.pool.length})</button>
+          ${starters.map((p, i) => `<button class="chip ${filt === String(i) ? 'on' : ''}" data-cf="${i}">${ROLE_SHORT[ROLES[i]]} · ${esc(p.name)}</button>`).join('')}
+          <span class="sp"></span>
+          ${md.arena !== 'sanctum' ? `<button class="chip ${md.cardSynOnly ? 'on' : ''}" id="csSyn">Arena Fit only</button>` : ''}
+        </div>
+        <div class="csa-grid">${poolFiltered.map(gridCard).join('') || empty('No cards match this filter')}</div>
+      </section>
+    </div>
+  </div>`;
+
   on(app, '[data-key]', 'click', el => {
-    if (el.getAttribute('aria-disabled')) return toast(el.title, true);
     const c = md.pool.find(x => x.key === el.dataset.key);
+    if (!c || md.used.includes(c.key)) return;
     md.mine = keys.includes(c.key) ? mine.filter(x => x !== c) : [...mine, c];
     renderCards(app);
   });
+  on(app, '[data-rm]', 'click', el => {
+    md.mine = mine.filter(x => x.key !== el.dataset.rm);
+    renderCards(app);
+  });
+  on(app, '[data-cf]', 'click', b => { md.cardFilter = b.dataset.cf; renderCards(app); });
+  $('#csSyn', app)?.addEventListener('click', () => { md.cardSynOnly = !md.cardSynOnly; renderCards(app); });
   $('#cardsauto', app).onclick = () => { md.mine = bestLoadout(md.pool, md.used, userTeam(W).plan); renderCards(app); };
   $('#cardsclear', app).onclick = () => { md.mine = []; renderCards(app); };
   $('#lockcards', app).onclick = () => { md.phase = 'draft'; md.load = md.userSide ? [md.theirs, md.mine] : [md.mine, md.theirs]; renderDraft(app); };
 }
 
-// ================= Draft (04) =================
+// ================= Phase 3: Draft v2 (100% Flat TFM2 / LEC Analytics Draft) =================
 function lockReason(d, id) {
   for (const sd of [0, 1]) if (d.bans[sd].includes(id)) return `Banned by ${sideName(sd)}`;
   for (const sd of [0, 1]) if (d.picks[sd].includes(id)) return `Picked by ${sideName(sd)}`;
   return null;
 }
+function compProfileHtml(W, picks, side) {
+  const picked = picks.filter(Boolean);
+  let phys = 0, mag = 0, front = 0;
+  for (const id of picked) {
+    const k = KITS[id], c = CHAMPS[id];
+    const sch = k?.Q?.school ?? 'physical';
+    if (sch === 'magic') mag++; else phys++;
+    if (c?.cls === 'Tank' || c?.cls === 'Fighter') front++;
+  }
+  const tot = Math.max(1, phys + mag);
+  const physPct = Math.round((phys / tot) * 100);
+  const uPlan = team(W, side ? md.red : md.blue).plan;
+  const docId = doctrineOfPlan(uPlan);
+  const fit = compFit(picked, docId);
+  const cls = fit >= 80 ? 'good' : fit < 60 ? 'bad' : 'warn';
+  return `<div class="dv2-prof">
+    <div class="row between small"><span class="dim">Plan</span><b>${esc(DOCTRINES[docId].short)} · <span class="${cls}">${fit}% fit</span></b></div>
+    <div class="row between small"><span class="dim">Damage</span><span>${phys} Phys / ${mag} Mag · ${front} Front</span></div>
+    <div class="dv2-dmgbar"><i class="ph" style="width:${physPct}%"></i><i class="mg" style="width:${100 - physPct}%"></i></div>
+    ${md.load[side].length ? `<div class="dv2-card-tags">${md.load[side].map(c => { const st = triggerStatus(c, md.draft, side); return `<span class="dv2-ctag ${st === 'Live' ? 'good' : st === 'Dead' ? 'bad' : ''}">${esc(cardView(c).name)} <i>${st}</i></span>`; }).join('')}</div>` : ''}
+  </div>`;
+}
 function renderDraft(app) {
   const W = state.W, s = W.series[md.sid], d = md.draft, us = md.userSide, cur = turn(d), done = draftDone(d);
   const myTurn = cur && cur[0] === us, mine = md.players[us], theirs = md.players[1 - us];
   if (!done && !myTurn) setTimeout(() => aiStep(app), 500);
-  const steady = () => 0.5; // steady rng: the suggestion doesn't flicker between renders
   const prefs = draftPrefs(W, team(W, us ? md.red : md.blue)), strat = userTeam(W).staff.strategy;
   const suggestion = myTurn && strat ? strategyHint(d, us, mine, theirs, prefs, strat.rating, d.i + 7 * s.games.length) : null;
   if (myTurn && cur[1] === 'pick' && (md.slot == null || d.picks[us][md.slot])) md.slot = suggestion?.slot ?? d.picks[us].indexOf(null);
   const teams = [team(W, md.blue), team(W, md.red)];
-  const used = side => s.games.map(gid => W.games.find(g => g.id === gid)).filter(Boolean).map((g, i) => { const tid = side ? md.red : md.blue, sd = g.blue === tid ? 0 : 1; return `<div class="used"><span class="caps">G${i + 1}</span>${g.picks[sd].map(id => champSprite(id, 28)).join('')}<span class="f ${g.winner === tid ? 'w' : 'l'}">${g.winner === tid ? 'W' : 'L'}</span></div>`; }).join('');
-  const bans = side => Array.from({ length: DRAFT_ORDER.filter(x => x[0] === side && x[1] === 'ban').length }, (_, i) => (d.bans[side][i] ? `<span class="ban">${champSprite(d.bans[side][i], 30)}</span>` : '<span class="ban empty"></span>')).join('');
-  const col = side => `<aside class="d-col ${side ? 'rside' : ''}">${ROLES.map((role, i) => { const p = md.players[side][i], id = d.picks[side][i], me = side === us; const active = me && ((myTurn && cur[1] === 'pick' && md.slot === i) || md.swap === i); return `<div class="d-slot ${active ? 'active' : ''} ${cur && cur[0] === side && cur[1] === 'pick' && !id ? 'turn' : ''}" ${me ? `data-slot="${i}" role="button" tabindex="0"` : ''}>${id ? champSprite(id, 56) : `<span class="d-empty">${active ? '?' : ''}</span>`}<div><span class="caps">${roleLabel(role)}${id ? ` · ${esc(p.name)}` : ''}</span><b class="${id ? 'disp lg' : ''}">${id ? esc(CHAMPS[id].name) : esc(p.name)}</b>${id && me ? `<span class="small dim">Mastery ${MASTERY(effProf(p, i, id))}</span>` : ''}</div></div>`; }).join('')}
-    ${side !== us ? intel(W, team(W, side ? md.red : md.blue)) : (() => { const uPlan = team(W, us ? md.red : md.blue).plan; const docId = doctrineOfPlan(uPlan); const picked = d.picks[us].filter(Boolean); const fit = compFit(picked, docId); const cls = fit >= 80 ? 'good' : fit < 60 ? 'bad' : 'warn'; return `<div class="d-used"><span class="caps">Strategy</span><div class="small"><b>${esc(DOCTRINES[docId].name)}</b> · Comp fit <b class="${cls}">${fit}%</b></div></div>${md.load[us].length ? `<div class="d-used"><span class="caps">Your cards</span>${md.load[us].map(c => { const st = triggerStatus(c, d, us); return `<div class="small">${esc(cardView(c).name)} <b class="${st === 'Live' ? 'good' : st === 'Dead' ? 'bad' : 'dim'}">${st}</b></div>`; }).join('')}</div>` : ''}`; })()}<div class="d-used"><span class="caps">Used this series</span>${used(side) || '<span class="dim small">First game</span>'}</div></aside>`;
-  const list = CHAMP_IDS.filter(id => (!md.role || CHAMPS[id].roles.includes(md.role)) && (!md.q || CHAMPS[id].name.toLowerCase().includes(md.q.toLowerCase())) && (!md.hide || !lockReason(d, id)));
+  const pStats = patchStats(W, W.patch?.id);
+
+  const usedHtml = side => s.games.map(gid => W.games.find(g => g.id === gid)).filter(Boolean).map((g, i) => {
+    const tid = side ? md.red : md.blue, sd = g.blue === tid ? 0 : 1;
+    return `<div class="used"><span class="caps">G${i + 1}</span>${g.picks[sd].map(id => champSprite(id, 24)).join('')}<span class="f ${g.winner === tid ? 'w' : 'l'}">${g.winner === tid ? 'W' : 'L'}</span></div>`;
+  }).join('') || '<span class="dim small">First game of series</span>';
+
+  const bansHtml = side => Array.from({ length: DRAFT_ORDER.filter(x => x[0] === side && x[1] === 'ban').length }, (_, i) => (
+    d.bans[side][i] ? `<span class="dv2-ban">${champSprite(d.bans[side][i], 28)}</span>` : '<span class="dv2-ban empty"></span>'
+  )).join('');
+
+  const rail = side => {
+    const isMe = side === us, tab = md.railTab[side] ?? 0;
+    const rows = ROLES.map((role, i) => {
+      const p = md.players[side][i], id = d.picks[side][i];
+      const active = isMe && ((myTurn && cur[1] === 'pick' && md.slot === i) || md.swap === i);
+      const isTurnSlot = cur && cur[0] === side && cur[1] === 'pick' && !id;
+      return `<div class="dv2-slot ${active ? 'active' : ''} ${isTurnSlot ? 'turn' : ''} ${side ? 'r' : 'b'}" ${isMe ? `data-slot="${i}" role="button" tabindex="0"` : ''}>
+        <div class="dv2-port">${id ? champSprite(id, 42) : `<span class="dv2-empty">${ROLE_SHORT[role]}</span>`}</div>
+        <div class="dv2-smeta">
+          <div class="dv2-stop"><span class="caps dim">${ROLE_SHORT[role]}</span>${id && isMe ? `<span class="dv2-mast">${MASTERY(effProf(p, i, id))}</span>` : ''}</div>
+          <b class="dv2-sname">${id ? esc(CHAMPS[id].name) : esc(p.name)}</b>
+          ${id ? `<span class="dv2-splay dim">${esc(p.name)}</span>` : `<span class="dv2-splay dim">${active ? 'Picking…' : 'Open'}</span>`}
+        </div>
+      </div>`;
+    }).join('');
+    const panelBody = tab === 1
+      ? `<div class="dv2-rbody">${usedHtml(side)}</div>`
+      : isMe ? `<div class="dv2-rbody">${compProfileHtml(W, d.picks[side], side)}</div>`
+      : `<div class="dv2-rbody">${intel(W, teams[side])}</div>`;
+    return `<aside class="dv2-rail ${side ? 'rside' : 'bside'}">
+      <div class="dv2-slots">${rows}</div>
+      <div class="dv2-rbox">
+        <div class="dv2-rtabs">
+          <button class="dv2-rtab ${tab === 0 ? 'on' : ''}" data-rtab="${side}:0">${isMe ? 'Comp & Cards' : 'Scouting'}</button>
+          <button class="dv2-rtab ${tab === 1 ? 'on' : ''}" data-rtab="${side}:1">Series (${s.games.length})</button>
+        </div>
+        ${panelBody}
+      </div>
+    </aside>`;
+  };
+
+  let list = CHAMP_IDS.filter(id => (!md.role || CHAMPS[id].roles.includes(md.role)) && (!md.q || CHAMPS[id].name.toLowerCase().includes(md.q.toLowerCase())) && (!md.hide || !lockReason(d, id)));
+  const slotP = md.slot != null ? mine[md.slot] : null;
+  if (md.sort === 'wr') list = list.slice().sort((a, b) => (pStats.rows[b]?.win ?? 0.5) - (pStats.rows[a]?.win ?? 0.5));
+  else if (md.sort === 'pres') list = list.slice().sort((a, b) => (pStats.rows[b]?.presence ?? 0) - (pStats.rows[a]?.presence ?? 0));
+  else if (md.sort === 'mast' && slotP) list = list.slice().sort((a, b) => effProf(slotP, md.slot, b) - effProf(slotP, md.slot, a));
+
   const unavailable = CHAMP_IDS.filter(id => lockReason(d, id)).length;
-  const selId = md.sel && !lockReason(d, md.sel) ? md.sel : suggestion?.id;
-  const selC = selId && CHAMPS[selId], slotP = md.slot != null ? mine[md.slot] : null, mod = selId && W.patch?.mods?.[selId];
+  const selId = md.sel && !lockReason(d, md.sel) ? md.sel : suggestion?.id ?? list.find(id => !lockReason(d, id));
+  const selC = selId && CHAMPS[selId], selDef = selId && CHAMPIONS[selId], selKit = selId && KITS[selId];
+  const selMod = selId && W.patch?.mods?.[selId];
+  const selRow = selId && pStats.rows[selId];
+  const selAr = selId && champArenaStats(W, selId, md.arena);
   const diff = s.wins[W.userTeamId] - s.wins[md.userSide ? md.blue : md.red];
-  const talk = md.talk ? `<div class="small">${md.talk.map(r => `${esc(r.name)} <b class="${r.d > 0 ? 'good' : r.d < 0 ? 'bad' : ''}">${r.mood}</b>`).join(' · ')}</div>`
-    : `<div class="row wrap"><span class="caps">Team talk</span>${Object.entries(TALKS).map(([k, l]) => `<button class="btn btn-ghost" data-talk="${k}">${l}</button>`).join('')}</div>`;
-  const analyst = done ? `Draft complete. Click two of your slots to trade champions between players, then start.${isRivalry(W, s.a, s.b) ? ' <b class="bad">Rivalry game</b>: higher stakes, bigger mood swings.' : ''}${talk}` : !myTurn ? `${sideName(cur[0])} is ${cur[1] === 'ban' ? 'banning' : 'picking'}…`
-    : suggestion ? `Strategy coach: ${esc(suggestion.why)}` : 'No strategy coach: hire one for pick suggestions.';
-  app.innerHTML = `<div class="draft">
-    <header class="d-head"><div class="d-team">${crest(teams[0], 40)}<div><h2 class="disp xl">${esc(teams[0].name)}</h2><span class="blue caps">Blue side</span></div><div class="bans">${bans(0)}</div></div>
-      <div class="d-mid"><span class="dim small">${seriesHeader(W, s)}</span><b class="disp score">${s.wins[md.blue]} – ${s.wins[md.red]}</b><span class="caps ${cur ? (cur[0] ? 'red' : 'blue') : ''}">${cur ? `${sideName(cur[0])} ${cur[1]}s · step ${d.i + 1} of ${DRAFT_ORDER.length}` : 'Draft complete'}</span>${myTurn ? `<b class="disp clock" id="clock">0:${String(md.clock).padStart(2, '0')}</b>` : ''}</div>
-      <div class="d-team right"><div class="bans">${bans(1)}</div><div><h2 class="disp xl">${esc(teams[1].name)}</h2><span class="red caps">Red side</span></div>${crest(teams[1], 40)}</div></header>
-    <div class="d-body">${col(0)}
-      <section class="d-center">
-        <div class="d-filters">${[['', 'All'], ...ROLES.map(r => [r, ROLE_SHORT[r]])].map(([r, l]) => `<button class="chip ${md.role === r ? 'on' : ''}" data-role="${r}">${l}</button>`).join('')}<button class="chip ${md.hide ? 'on' : ''}" id="hide">Hide unavailable · ${unavailable}</button><input type="search" id="q" placeholder="Search champions" value="${esc(md.q)}" aria-label="Search champions"></div>
-        <div class="d-legend small">${suggestion ? '<span class="gold">◆</span> Strategy coach pick · ' : ''}Off-role champions play at 85% mastery</div>
-        <div class="d-grid">${list.map(id => { const why = lockReason(d, id), by = [0, 1].find(sd => d.picks[sd].includes(id)); return `<button class="d-tile ${why ? 'locked' : ''} ${id === selId ? 'sel' : ''} ${d.bans.flat().includes(id) ? 'banned' : ''}" data-champ="${id}" ${why ? `title="${esc(why)}" aria-disabled="true"` : `title="${esc(CHAMPS[id].name)} · ${CHAMPS[id].cls}"`}>${champSprite(id, 64)}${by != null ? `<span class="d-by ${by ? 'red' : 'blue'}">${by ? 'RED' : 'BLUE'}</span>` : ''}${suggestion?.id === id ? '<span class="d-ana">◆</span>' : ''}<span class="small">${esc(CHAMPS[id].name)}</span></button>`; }).join('') || empty('No champions match')}</div>
-        <div class="d-analyst"><b class="gold">Staff:</b> ${analyst}</div>
-        <div class="d-detail">${selC ? `${champSprite(selId, 72)}<div><h2 class="disp xl">${esc(selC.name)}</h2><span class="dim">${selC.cls} · ${selC.roles.map(roleLabel).join('/')}${slotP && cur?.[1] === 'pick' ? ` · for ${esc(slotP.name)}` : ''}</span>
-          <div class="row"><span><span class="caps">Mastery</span><b>${slotP ? MASTERY(effProf(slotP, md.slot, selId)) : '–'}</b></span>${mod ? `<span class="pill">Patch ${Object.entries(mod).map(([k, v]) => `${{ hp: 'HP', atk: 'ATK', cd: 'CD' }[k]} ${v > 0 ? '+' : ''}${Math.round(v * 100)}%`).join(' ')}</span>` : ''}</div></div>` : ''}
-          <span class="sp"></span>${done ? '<button class="btn btn-blue btn-lg" id="start">Start game ▸</button>' : myTurn ? `<button class="btn btn-blue btn-lg" id="lock" ${selId ? '' : 'disabled'}>${cur[1] === 'ban' ? 'Ban' : 'Lock in'}</button>` : ''}</div>
-      </section>${col(1)}</div></div>`;
+
+  const talkHtml = md.talk ? `<div class="small">${md.talk.map(r => `${esc(r.name)} <b class="${r.d > 0 ? 'good' : r.d < 0 ? 'bad' : ''}">${r.mood}</b>`).join(' · ')}</div>`
+    : `<div class="row wrap" style="gap:4px"><span class="caps dim">Team talk</span>${Object.entries(TALKS).map(([k, l]) => `<button class="btn btn-ghost btn-xs" data-talk="${k}">${l}</button>`).join('')}</div>`;
+
+  const patchNotesHtml = (() => {
+    const mods = W.patch?.mods ?? {};
+    const entries = Object.entries(mods).map(([cid, m]) => ({ cid, m, mv: metaValue(m) })).filter(x => x.mv !== 0).sort((a, b) => (a.cid === selId ? -1 : b.cid === selId ? 1 : Math.abs(b.mv) - Math.abs(a.mv))).slice(0, 5);
+    if (!entries.length) return '<span class="dim small">No balance changes this patch.</span>';
+    return entries.map(({ cid, m, mv }) => {
+      const ch = Object.entries(m).filter(([, v]) => v).map(([k, v]) => `${{ hp: 'HP', atk: 'ATK', cd: 'CD' }[k]} ${v > 0 ? '+' : ''}${Math.round(v * 100)}%`).join(', ');
+      return `<div class="dv2-pnote ${cid === selId ? 'hi' : ''}"><span class="${mv > 0 ? 'good' : 'bad'}">${mv > 0 ? '▲' : '▼'}</span> <b>${esc(CHAMPS[cid]?.name ?? cid)}</b> <span class="dim">${ch}</span></div>`;
+    }).join('');
+  })();
+
+  const clockPct = Math.max(0, Math.min(100, (md.clock / CLOCK) * 100));
+
+  app.innerHTML = `<div class="dv2-wrap">
+    ${matchTopBar(W, s, teams, 'draft')}
+    <div class="dv2-head">
+      <div class="dv2-team b">${crest(teams[0], 30)}<div><b class="disp lg">${esc(teams[0].name)}</b><span class="blue caps">Blue</span></div><div class="dv2-bans">${bansHtml(0)}</div></div>
+      <div class="dv2-mid">
+        <div class="dv2-score-line"><b class="disp score">${s.wins[md.blue]} – ${s.wins[md.red]}</b><span class="caps ${cur ? (cur[0] ? 'red' : 'blue') : ''}">${cur ? `${sideName(cur[0])} ${cur[1]} · ${d.i + 1}/${DRAFT_ORDER.length}` : 'Draft complete'}</span>${myTurn ? `<b class="num dv2-clk" id="clock">0:${String(md.clock).padStart(2, '0')}</b>` : ''}</div>
+        <div class="dv2-tbar"><i class="${cur?.[0] ? 'r' : 'b'}" style="width:${myTurn ? clockPct : 100}%"></i></div>
+      </div>
+      <div class="dv2-team r"><div class="dv2-bans">${bansHtml(1)}</div><div style="text-align:right"><b class="disp lg">${esc(teams[1].name)}</b><span class="red caps">Red</span></div>${crest(teams[1], 30)}</div>
+    </div>
+
+    <div class="dv2-body">
+      ${rail(0)}
+      <section class="dv2-center">
+        <div class="dv2-filters">
+          ${[['', 'All'], ...ROLES.map(r => [r, ROLE_SHORT[r]])].map(([r, l]) => `<button class="chip ${md.role === r ? 'on' : ''}" data-role="${r}">${l}</button>`).join('')}
+          <select id="dsort" class="dv2-sel" aria-label="Sort champions">
+            <option value="default" ${md.sort === 'default' ? 'selected' : ''}>Sort: Default</option>
+            <option value="wr" ${md.sort === 'wr' ? 'selected' : ''}>Sort: Win Rate</option>
+            <option value="pres" ${md.sort === 'pres' ? 'selected' : ''}>Sort: Presence</option>
+            <option value="mast" ${md.sort === 'mast' ? 'selected' : ''}>Sort: Mastery</option>
+          </select>
+          <button class="chip ${md.hide ? 'on' : ''}" id="hide">Hide taken (${unavailable})</button>
+          <input type="search" id="q" placeholder="Search…" value="${esc(md.q)}" aria-label="Search champions">
+        </div>
+
+        <div class="dv2-grid">${list.map(id => {
+          const why = lockReason(d, id), by = [0, 1].find(sd => d.picks[sd].includes(id));
+          const mv = metaValue(W.patch?.mods?.[id]);
+          return `<button class="dv2-tile ${why ? 'locked' : ''} ${id === selId ? 'sel' : ''} ${d.bans.flat().includes(id) ? 'banned' : ''}" data-champ="${id}" ${why ? `title="${esc(why)}" aria-disabled="true"` : `title="${esc(CHAMPS[id].name)} · ${CHAMPS[id].cls}"`}>
+            ${champSprite(id, 46)}
+            ${mv ? `<span class="dv2-pdot ${mv > 0 ? 'up' : 'dn'}" title="${mv > 0 ? 'Buffed' : 'Nerfed'} this patch">${mv > 0 ? '▲' : '▼'}</span>` : ''}
+            ${suggestion?.id === id ? '<span class="dv2-ana" title="Staff suggestion">◆</span>' : ''}
+            ${by != null ? `<span class="dv2-by ${by ? 'r' : 'b'}">${by ? 'R' : 'B'}</span>` : ''}
+            <span class="dv2-tname">${esc(CHAMPS[id].name)}</span>
+          </button>`;
+        }).join('') || empty('No champions match')}</div>
+
+        <div class="dv2-analytics">
+          <div class="dv2-apanel">
+            <div class="dv2-ahead"><span class="caps dim">Champion Stats</span>${selC ? `<span class="small dim">${selC.cls} · ${selC.roles.map(r => ROLE_SHORT[r]).join('/')}</span>` : ''}</div>
+            ${selC && selDef ? `<div class="dv2-cstats">
+              <div class="row" style="gap:8px;align-items:center">${champSprite(selId, 44)}<div><b class="disp lg">${esc(selC.name)}</b><div class="small dim">${slotP ? `${esc(slotP.name)} Mastery <b class="good">${MASTERY(effProf(slotP, md.slot, selId))}</b>` : 'Select slot'}</div></div></div>
+              <div class="dv2-snums">
+                <span>HP <b>${Math.round(selDef.l1.hp)}</b></span><span>ATK <b>${Math.round(selDef.l1.atk)}</b></span><span>POW <b>${Math.round(selDef.l1.pow)}</b></span>
+                <span>ARM <b>${Math.round(selDef.l1.pres)}</b></span><span>MR <b>${Math.round(selDef.l1.mres)}</b></span><span>MS <b>${selDef.l1.ms}</b></span>
+              </div>
+              ${selKit ? `<div class="dv2-kit small dim"><b>Q</b> ${esc(selKit.Q.name)} · <b>W</b> ${esc(selKit.W.name)} · <b>R</b> ${esc(selKit.R.name)}</div>` : ''}
+            </div>` : '<span class="dim small">Select a champion to inspect stats.</span>'}
+          </div>
+
+          <div class="dv2-apanel">
+            <div class="dv2-ahead"><span class="caps dim">Split &amp; Arena Analytics</span><span class="small dim">${pStats.n} games</span></div>
+            ${selRow ? `<div class="dv2-ametrics">
+              <div class="dv2-mrow"><span class="dim">Patch Win Rate</span><b class="${selRow.win >= 0.52 ? 'good' : selRow.win <= 0.47 ? 'bad' : ''}">${selRow.picks ? `${(selRow.win * 100).toFixed(1)}%` : '–'}</b></div>
+              <div class="dv2-mrow"><span class="dim">Presence (P/B)</span><b>${(selRow.presence * 100).toFixed(0)}% <span class="dim small">(${selRow.picks}P/${selRow.bans}B)</span></b></div>
+              <div class="dv2-mrow"><span class="dim">${esc(arenaOf(md.arena).name)} WR</span><b>${selAr?.arenaWr != null ? `${(selAr.arenaWr * 100).toFixed(0)}% <span class="${selAr.delta >= 0 ? 'good' : 'bad'} small">(${selAr.delta >= 0 ? '+' : ''}${(selAr.delta * 100).toFixed(0)}%)</span>` : '<span class="dim">Sample &lt; 3</span>'}</b></div>
+              <div class="dv2-staff small">${done ? talkHtml : myTurn && suggestion ? `<b class="gold">Staff:</b> ${esc(suggestion.why)}` : !myTurn ? `${sideName(cur[0])} is ${cur[1]}ing…` : '<span class="dim">No strategy coach hired.</span>'}</div>
+            </div>` : ''}
+          </div>
+
+          <div class="dv2-apanel dv2-act-panel">
+            <div class="dv2-ahead"><span class="caps dim">Patch ${esc(W.patch?.id ?? '1.0')} Notes</span>${selMod ? '<span class="pill hi">Patched</span>' : ''}</div>
+            <div class="dv2-pnotes">${patchNotesHtml}</div>
+            <div class="dv2-cta">
+              ${done ? '<button class="btn btn-blue btn-lg" id="start">Start Game ▸</button>' : myTurn ? `<button class="btn btn-blue btn-lg" id="lock" ${selId ? '' : 'disabled'}>${cur[1] === 'ban' ? `Ban ${selC ? esc(selC.name) : ''}` : `Lock In ${selC ? esc(selC.name) : ''}`} ▸</button>` : '<span class="dim small">Waiting for opponent…</span>'}
+            </div>
+          </div>
+        </div>
+      </section>
+      ${rail(1)}
+    </div>
+  </div>`;
+
   on(app, '[data-role]', 'click', b => { md.role = b.dataset.role; renderDraft(app); });
+  $('#dsort', app).onchange = e => { md.sort = e.target.value; renderDraft(app); };
   $('#hide', app).onclick = () => { md.hide = !md.hide; renderDraft(app); };
   $('#q', app).oninput = e => { md.q = e.target.value; const pos = e.target.selectionStart; renderDraft(app); const q = $('#q', app); q.focus(); q.setSelectionRange(pos, pos); };
   on(app, '[data-champ]', 'click', b => { if (b.getAttribute('aria-disabled')) return toast(b.title, true); md.sel = b.dataset.champ; renderDraft(app); });
@@ -129,6 +404,7 @@ function renderDraft(app) {
     else if (myTurn && cur[1] === 'pick' && !d.picks[us][i]) md.slot = i;
     renderDraft(app);
   });
+  on(app, '[data-rtab]', 'click', b => { const [sd, t] = b.dataset.rtab.split(':').map(Number); md.railTab[sd] = t; renderDraft(app); });
   $('#lock', app)?.addEventListener('click', () => lockIn(app, selId));
   $('#start', app)?.addEventListener('click', () => startLive(app));
   on(app, '[data-talk]', 'click', b => { md.talk = teamTalk(W, userTeam(W), b.dataset.talk, diff); renderDraft(app); });
@@ -138,7 +414,9 @@ function renderDraft(app) {
       if (!$('#clock', app)) return clearInterval(md.timer);
       md.clock--;
       $('#clock', app).textContent = `0:${String(Math.max(0, md.clock)).padStart(2, '0')}`;
-      if (md.clock <= 0) { clearInterval(md.timer); toast('Time! The analyst locked in their pick.'); lockIn(app, suggestion.id, suggestion.slot); }
+      const bar = app.querySelector('.dv2-tbar i');
+      if (bar) bar.style.width = `${Math.max(0, (md.clock / CLOCK) * 100)}%`;
+      if (md.clock <= 0) { clearInterval(md.timer); toast('Time! The analyst locked in their pick.'); lockIn(app, suggestion?.id ?? selId, suggestion?.slot ?? md.slot); }
     }, 1000);
   }
 }
@@ -231,7 +509,7 @@ function startLive(app) {
   md.load.forEach((cs, side) => loadCards(s, team(W, side ? md.red : md.blue), cs));
   md.teamA = engineTeam(W, b, md.draft.picks[0], b.plan, md.load[0]);
   md.teamB = engineTeam(W, r, md.draft.picks[1], r.plan, md.load[1]);
-  md.sum = runPayload({ teamA: md.teamA, teamB: md.teamB, seed: Math.floor(Math.random() * 2 ** 31), fast: false, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods } });
+  md.sum = runPayload({ teamA: md.teamA, teamB: md.teamB, seed: Math.floor(Math.random() * 2 ** 31), fast: false, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods, arena: md.arena } });
   const myCfg = md.sum.config?.strategy?.[md.userSide ? 'red' : 'blue'];
   md.live = {
     doctrine: myCfg?.doctrine ?? doctrineOfPlan(team(W, W.userTeamId).plan),
@@ -250,7 +528,7 @@ function renderLive(app) {
   const teams = [team(W, md.blue), team(W, md.red)], names = teams.map(t => t.name);
   app.innerHTML = `<div class="live"><div class="l-stage" id="stage"></div>
     <div class="l-low">
-      <div class="l-ctl"><span class="caps dim">${seriesHeader(W, ser)} · series ${ser.wins[md.blue]} – ${ser.wins[md.red]}</span>
+      <div class="l-ctl"><div class="row between" style="gap:6px"><span class="caps dim">${seriesHeader(W, ser)} · series ${ser.wins[md.blue]} – ${ser.wins[md.red]}</span>${arenaPill(md.arena)}</div>
         <div class="row"><span class="seg">${[[0, '❚❚'], [1, '1×'], [2, '2×'], [4, '4×']].map(([v, l]) => `<span role="button" tabindex="0" data-speed="${v}" class="${(md.paused ? 0 : md.speed) === v ? 'on' : ''}" aria-label="${v ? `Speed ${l}` : 'Pause'}">${l}</span>`).join('')}</span><button class="btn btn-ghost" id="skip">Skip to end</button></div>
         <div id="lmatchup" class="l-matchup small"></div>
         <div class="l-strat">
@@ -376,7 +654,7 @@ function renderPost(app) {
   const win = teams[sum.winner], mvp = sum.players.find(p => p.pid === sum.mvp);
   const done = !!s.winner;
   app.innerHTML = `<div class="post pad">
-    <header class="post-head"><span class="caps">${seriesHeader(W, s).replace(/Game \d+/, `Game ${s.games.length}`)}</span><h1 class="disp xxl">${esc(win.name)} win ${sum.score[sum.winner]}–${sum.score[1 - sum.winner]}</h1><span class="dim">${fmt(sum.duration)} · ${howEnded(sum)} · series ${s.wins[md.blue]} – ${s.wins[md.red]}${sum.viewers ? ` · <b>${fmtViewers(sum.viewers)}</b> viewers` : ''}</span></header>
+    <header class="post-head"><div class="row" style="gap:10px;align-items:center"><span class="caps">${seriesHeader(W, s).replace(/Game \d+/, `Game ${s.games.length}`)}</span>${arenaPill(md.arena)}</div><h1 class="disp xxl">${esc(win.name)} win ${sum.score[sum.winner]}–${sum.score[1 - sum.winner]}</h1><span class="dim">${fmt(sum.duration)} · ${howEnded(sum)} · series ${s.wins[md.blue]} – ${s.wins[md.red]}${sum.viewers ? ` · <b>${fmtViewers(sum.viewers)}</b> viewers` : ''}</span></header>
     <div class="g3 post-top">
       <section class="card potg"><div class="ch"><h3>Player of the game</h3></div><div class="pad-s row">${champSprite(mvp.champ, 72)}<div><h2 class="disp xl">${esc(mvp.name)}</h2><span class="dim">${esc(CHAMPS[mvp.champ].name)} · rating <b>${mvp.rating}</b></span><p class="small">${potgReason(mvp)}</p></div></div></section>
       <section class="card"><div class="ch"><h3>Team comparison</h3><span class="meta"><span class="blue">${esc(teams[0].tag)}</span> v <span class="red">${esc(teams[1].tag)}</span></span></div><div class="pad-s">${compareBars(sum)}</div></section>
@@ -387,7 +665,7 @@ function renderPost(app) {
     <div class="g2 mt">${[0, 1].map(side => `<section class="card"><div class="ch"><h3 class="${side ? 'red' : 'blue'}">${esc(teams[side].name)}</h3><span class="meta">${sum.score[side]} points · ${sum.kills[side]} kills · ${sum.caps[side]} captures${milestoneText(sum, side)}</span></div><div class="scroll">${statTable(sum, side)}</div></section>`).join('')}</div>
     <div class="post-foot"><a class="btn btn-secondary" href="#/report/${md.gid}">Match report</a>${done ? `<b>${esc(team(W, s.winner).name)} take the series ${s.wins[s.winner]}–${s.wins[s.winner === s.a ? s.b : s.a]}.</b><button class="btn btn-primary btn-lg" id="done">Finish ▸</button>` : '<button class="btn btn-primary btn-lg" id="next">Next game ▸</button>'}</div></div>`;
   $('#done', app)?.addEventListener('click', () => { md = null; go('#/home'); });
-  $('#next', app)?.addEventListener('click', () => { newGame(W, s); (md.phase === 'cards' ? renderCards : renderDraft)(app); });
+  $('#next', app)?.addEventListener('click', () => { newGame(W, s); renderReveal(app); });
 }
 
 // ================= Match report (15) =================

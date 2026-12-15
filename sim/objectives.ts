@@ -72,8 +72,9 @@ export function tickObjectives(
   let scored = false;
   // Majority / zone ticks stay 1 point. next_score (Second Act) is claim_award only.
   const score = (team: Team, extra: Record<string, unknown>) => {
-    if (team === "blue") state.score_blue += 1;
-    else state.score_red += 1;
+    const pts = (extra.pts as number | undefined) ?? 1;
+    if (team === "blue") state.score_blue += pts;
+    else state.score_red += pts;
     scored = true;
     emit("zone_tick", {
       team,
@@ -125,7 +126,9 @@ export function tickObjectives(
       const needTicks = Math.max(1, Math.round((c.MAJORITY_TICK_S * rate) / c.DT));
       if (++majority.timer >= needTicks) {
         majority.timer = 0;
-        score(holder, { point: "majority" });
+        const centreOwner = points.find((p) => p.id === "centre")?.owner;
+        const pts = state.config.arena_effect === "kings_pit" && centreOwner === holder ? 2 : 1;
+        score(holder, { point: "majority", ...(pts > 1 ? { pts } : {}) });
       }
     }
     // Spectator HUD feed: capture progress, contest and majority countdown.

@@ -23,6 +23,7 @@ import { healthDaily, healthAttrPenalty } from './health.js';
 import { soloqDaily, offseasonSoloQ } from './soloq.js';
 import { worldcupAppointCoaches, worldcupAssembleSquads, worldcupStartGroups, worldcupCheckAdvance, worldcupSummary } from './worldcup.js';
 import { recordsAfterGame, hofInductClass, hofScore, HOF_KEEP_MIN } from './records.js';
+import { rollArena } from './arenas.js';
 
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
@@ -646,7 +647,8 @@ export function gameJob(W, s) {
   const [cb, cr] = [blue, red].map(t => loadCards(s, t, aiLoadout(W, s, t)));
   const cards = [cb, cr].flatMap((loadout, side) => loadout.map(c => ({ side, id: c.id, pid: c.pid, rarity: c.rarity })));
   const playoffs = c.kind === 'playoffs' || c.kind === 'intl' || isWC;
-  return { s, blue: blue.id, red: red.id, draft: { picks: d.picks, bans: d.bans }, cards, payload: { teamA: engineTeam(W, blue, d.picks[0], blue.plan, cb, { playoffs }), teamB: engineTeam(W, red, d.picks[1], red.plan, cr, { playoffs }), seed: Math.floor(Math.random() * 2 ** 31), fast: !full, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods } } };
+  const arena = rollArena();
+  return { s, blue: blue.id, red: red.id, draft: { picks: d.picks, bans: d.bans }, cards, arena, payload: { teamA: engineTeam(W, blue, d.picks[0], blue.plan, cb, { playoffs }), teamB: engineTeam(W, red, d.picks[1], red.plan, cr, { playoffs }), seed: Math.floor(Math.random() * 2 ** 31), fast: !full, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods, arena } } };
 }
 
 // obj = seconds on capture points.
@@ -658,9 +660,10 @@ const REPORT_KEEP = 40;
 export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
   const winner = sum.winner === 0 ? blue : red, c = W.comps[s.comp];
   const isWC = c.kind === 'worldcup' || c.kind === 'wc-playin';
+  const arena = sum.config?.arena_effect ?? 'sanctum';
   const g = {
     id: W.nextGame++, comp: s.comp, sid: s.id, year: W.year, day: W.day, n: s.games.length + 1, blue, red, winner, dur: Math.round(sum.duration),
-    kills: sum.kills, score: sum.score, caps: sum.caps, fb: sum.fbSide, mvp: sum.mvp, picks: draft.picks, bans: draft.bans,
+    kills: sum.kills, score: sum.score, caps: sum.caps, fb: sum.fbSide, mvp: sum.mvp, picks: draft.picks, bans: draft.bans, arena,
     pl: c.tier === 0 || c.kind === 'intl' || isWC || involvesUser(W, s) ? sum.players.map(p => [p.pid, p.champ, p.k, p.d, p.a, p.obj, p.dmg, p.rating]) : null, // lower tiers: result only (save size)
     fast: !!sum.fast, pt: W.patch?.id,
   };

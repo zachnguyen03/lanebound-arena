@@ -26,3 +26,4 @@ export * from './soloq.js';
 export * from './worldcup.js';
 export * from './records.js';
 export * from './sim-control.js';
+export * from './arenas.js';

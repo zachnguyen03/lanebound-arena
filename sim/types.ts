@@ -137,6 +137,9 @@ export interface AttrScaling {
   teamwork_in: number;
 }
 
+/** Permanent 5-map arena variants rolled per game (equal 20% odds). */
+export type ArenaEffectId = "sanctum" | "mire" | "overclock" | "kings_pit" | "ascension";
+
 export interface MatchConfig {
   seed: number;
   /** Experimental, see {@link Objectives}. */
@@ -155,6 +158,8 @@ export interface MatchConfig {
   milestones?: true | Partial<import("./milestones.js").Milestones>;
   /** Experimental deep in-game strategy (sim/strategy.ts: doctrines, comp fit, role duties, conditional rules, live coaching orders); absent = off. */
   strategy?: import("./strategy.js").StrategyConfig;
+  /** Rolled arena map variant (absent or "sanctum" = standard neutral rules). */
+  arena_effect?: ArenaEffectId;
   constants?: Partial<Record<string, unknown>>;
   blue: SideConfig;
   red: SideConfig;

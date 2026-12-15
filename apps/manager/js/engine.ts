@@ -5,7 +5,7 @@ import { SANDBOX_KIT_PATCH, type KitPatch } from "@sim/balance";
 import { SANDBOX_CONSTANTS, TEAMFIGHT_R3 } from "@sim/cadence";
 import { CHAMPIONS } from "@data/champions/defs";
 import { KITS } from "@data/champions/kits";
-import type { MatchConfig, PlayerConfig, SideConfig, Slot, Tactics } from "@sim/types";
+import type { ArenaEffectId, MatchConfig, PlayerConfig, SideConfig, Slot, Tactics } from "@sim/types";
 import type { CardSpec } from "@sim/cards";
 import type { Doctrine, RoleDuty, SideStrategy, StrategyRule } from "@sim/strategy";
 import { compFitScore, counterRelation, doctrineToPreset } from "@sim/strategy";
@@ -35,7 +35,7 @@ export interface Plan {
 /** Loaded Tactic Cards (js/cards.js cardSpec): the sim spec plus rarity and the holder's id. */
 export type TeamCard = CardSpec & { rarity?: string; pid?: string | null; passive?: true };
 export interface EngineTeam { name: string; ai?: boolean; plan?: Plan; coach?: number; lineup: EnginePlayer[]; cards?: TeamCard[] }
-export interface Opts { stakes?: number; attr_scaling?: MatchConfig["attr_scaling"]; milestones?: MatchConfig["milestones"] | false; patch?: Record<string, { hp?: number; atk?: number; cd?: number }> }
+export interface Opts { stakes?: number; attr_scaling?: MatchConfig["attr_scaling"]; milestones?: MatchConfig["milestones"] | false; patch?: Record<string, { hp?: number; atk?: number; cd?: number }>; arena?: ArenaEffectId }
 
 export function rngFrom(seed: number): () => number { // mulberry32
   let a = seed >>> 0;
@@ -188,6 +188,7 @@ export function matchConfig(teamA: EngineTeam, teamB: EngineTeam, seed: number, 
     seed, blue: side(teamA), red: side(teamB), objectives: { mode: "points" }, teamfight: { ...TEAMFIGHT_R3 }, attr_scaling: opts.attr_scaling ?? true,
     ...(opts.milestones === false ? {} : { milestones: opts.milestones ?? true }),
     constants: { ...SANDBOX_CONSTANTS }, kit_patch: kitPatch(opts.patch), ai_enabled: true, draft_mode: "fixed", forced_clock_end: false,
+    ...(opts.arena && opts.arena !== "sanctum" ? { arena_effect: opts.arena } : {}),
     strategy: { blue: simStrategy(teamA), red: simStrategy(teamB), live_orders: [] },
     ...(teamA.cards?.length || teamB.cards?.length ? { cards: { blue: teamA.cards ?? [], red: teamB.cards ?? [] } } : {}),
   };

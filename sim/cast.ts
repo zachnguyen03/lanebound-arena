@@ -1824,7 +1824,8 @@ export function beginCast(
 
   if (cast.skill === "R") source.last_r_cast_at = state.t;
   const cdKey = cast.skill === "Q" ? "cd_q" : cast.skill === "W" ? "cd_w" : "cd_r";
-  source[cdKey] = cast.skill === "R" ? ab.CD_s * (state.config?.teamfight?.r_cd_mult ?? 1) : ab.CD_s;
+  const arenaCd = state.config?.arena_effect === "overclock" ? 0.5 : 1;
+  source[cdKey] = (cast.skill === "R" ? ab.CD_s * (state.config?.teamfight?.r_cd_mult ?? 1) : ab.CD_s) * arenaCd;
   // Tilt Proof free casts intentionally skip Q-charge accounting (cooldown stays 0).
   if (state.t < (source.free_cast_until ?? 0)) source[cdKey] = 0;
   else if (cast.skill === "Q" && source.card?.q_charge) {
@@ -1832,7 +1833,7 @@ export function beginCast(
     if (source.q_charges === 0) source.q_charges = undefined;
     else {
       source.q_charges = 0;
-      source.q_refill = ab.CD_s;
+      source.q_refill = ab.CD_s * arenaCd;
       source.cd_q = Math.min(source.cd_q, 0.5);
     }
   }

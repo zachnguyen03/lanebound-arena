@@ -755,6 +755,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
     seed: state.seed,
     constants_hash: chash,
     data_hash: dhash,
+    ...(config.arena_effect ? { arena_effect: config.arena_effect } : {}),
     blue_lineup: config.blue.picks.slice(),
     red_lineup: config.red.picks.slice(),
     blue_cards: [],
@@ -1395,10 +1396,11 @@ function simulateInner(config: MatchConfig): SimulateResult {
           }
 
           const bm = (l: number) => (state.milestones ? bountyMult(u.level - l, state.milestones.k) : 1);
-          grantXp(killer, c.KILL_XP * bm(killer.level), "kill", emit);
+          const xpMult = config.arena_effect === "ascension" ? 2 : 1;
+          grantXp(killer, c.KILL_XP * bm(killer.level) * xpMult, "kill", emit);
           for (const aid of assists) {
             const asst = state.units.find((x) => x.id === aid);
-            if (asst && asst.alive) grantXp(asst, c.ASSIST_XP * bm(asst.level), "assist", emit);
+            if (asst && asst.alive) grantXp(asst, c.ASSIST_XP * bm(asst.level) * xpMult, "assist", emit);
           }
           if (s3Live) {
             // Team takedown score +1 (S3); log before phase-11 score events.
@@ -1583,7 +1585,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
         s3Live && catchupEligible(u, state.units, arena, c)
           ? timeXpBase * (1 + c.CATCHUP_BONUS)
           : timeXpBase;
-      grantXp(u, amt, "time", emit);
+      grantXp(u, amt * (config.arena_effect === "ascension" ? 2 : 1), "time", emit);
     }
 
     applyLevelUps(state, c, emit);

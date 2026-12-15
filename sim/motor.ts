@@ -109,8 +109,9 @@ function fightSpread(state: MatchState, unit: UnitState): { r: number; k: number
   return { r: 1.2, k: isBackliner(unit) ? 1.5 : 1 };
 }
 
-function flankMsMult(unit: UnitState, t: number, c: Constants): number {
-  return (unit.flank_buff_until > t + 1e-12 ? 1 + c.BUFF_MS : 1) * (unit.card?.ms ?? 1) * (unit.milestone?.ms ?? 1) * (unit.strategy?.ms ?? 1);
+function flankMsMult(unit: UnitState, t: number, c: Constants, state?: MatchState): number {
+  const arenaMs = state?.config?.arena_effect === "mire" ? 0.8 : 1;
+  return arenaMs * (unit.flank_buff_until > t + 1e-12 ? 1 + c.BUFF_MS : 1) * (unit.card?.ms ?? 1) * (unit.milestone?.ms ?? 1) * (unit.strategy?.ms ?? 1);
 }
 
 export function desiredVelocity(
@@ -121,7 +122,7 @@ export function desiredVelocity(
   state?: MatchState,
 ): Vec2 {
   const updraft = state ? localUpdraftMs(unit, state, now) : 0;
-  const ms = unit.stats.ms * flankMsMult(unit, now, c) * (1 + updraft);
+  const ms = unit.stats.ms * flankMsMult(unit, now, c, state) * (1 + updraft);
   let dx = 0;
   let dy = 0;
   if (unit.waypoint) {
@@ -295,7 +296,7 @@ export function integrateSteering(
     }
     const n = normalize(unit.x - src.x, unit.y - src.y);
     const ms =
-      unit.stats.ms * flankMsMult(unit, state.t, c) * (1 - strongestSlow(unit.status));
+      unit.stats.ms * flankMsMult(unit, state.t, c, state) * (1 - strongestSlow(unit.status));
     const dx = n.x * ms * c.DT;
     const dy = n.y * ms * c.DT;
     unit.vx = n.x * ms;
@@ -318,7 +319,7 @@ export function integrateSteering(
     const dest = hexSteerTarget(unit, poses, c);
     const n = normalize(dest.x - unit.x, dest.y - unit.y);
     const ms =
-      unit.stats.ms * flankMsMult(unit, state.t, c) * (1 - strongestSlow(unit.status));
+      unit.stats.ms * flankMsMult(unit, state.t, c, state) * (1 - strongestSlow(unit.status));
     const dx = n.x * ms * c.DT;
     const dy = n.y * ms * c.DT;
     unit.vx = n.x * ms;
@@ -354,7 +355,7 @@ export function integrateSteering(
           const slow = strongestSlow(unit.status);
           const updraft = localUpdraftMs(unit, state, state.t);
           const maxMs =
-            unit.stats.ms * flankMsMult(unit, state.t, c) * (1 + updraft) * (1 - slow);
+            unit.stats.ms * flankMsMult(unit, state.t, c, state) * (1 + updraft) * (1 - slow);
           let dx = sep.x + drift.x;
           let dy = sep.y + drift.y;
           if (hypot(dx, dy) <= 1e-12) return { x: 0, y: 0 };
