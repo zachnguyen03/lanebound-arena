@@ -129,13 +129,13 @@ describe("Wenna AI cast policy", () => {
       index: 1,
     });
     farAlly.status.effects.push({
-      id: 1,
       kind: "stun",
       category: "lock",
       school: "magic",
       remaining: 1.5,
+      raw_duration: 1.5,
+      applied_duration: 1.5,
       source_id: "red:mid",
-      skill_id: "Q",
     });
     const nearAlly = bare({
       id: "blue:adc",
@@ -147,13 +147,13 @@ describe("Wenna AI cast policy", () => {
       index: 2,
     });
     nearAlly.status.effects.push({
-      id: 2,
       kind: "stun",
       category: "lock",
       school: "magic",
       remaining: 1.2,
+      raw_duration: 1.2,
+      applied_duration: 1.2,
       source_id: "red:mid",
-      skill_id: "Q",
     });
     const enemy = bare({
       id: "red:mid",
@@ -211,13 +211,13 @@ describe("Wenna AI cast policy", () => {
     // Physical Lock (stun)
     ally.status.effects = [
       {
-        id: 1,
         kind: "stun",
         category: "lock",
         school: "physical",
         remaining: 1.0,
+        raw_duration: 1.0,
+        applied_duration: 1.0,
         source_id: enemy.id,
-        skill_id: "Q",
       },
     ];
     let prop = evaluateCastPolicy(makeState([wenna, ally, enemy]), wenna, {
@@ -232,13 +232,13 @@ describe("Wenna AI cast policy", () => {
     // Physical Bind (root)
     ally.status.effects = [
       {
-        id: 2,
         kind: "root",
         category: "bind",
         school: "physical",
         remaining: 0.6,
+        raw_duration: 0.6,
+        applied_duration: 0.6,
         source_id: enemy.id,
-        skill_id: "Q",
       },
     ];
     prop = evaluateCastPolicy(makeState([wenna, ally, enemy]), wenna, {
@@ -253,13 +253,13 @@ describe("Wenna AI cast policy", () => {
     // Knockup cannot be strong-dispelled; enemy far away so P2 doesn't fire either
     ally.status.effects = [
       {
-        id: 3,
         kind: "knockup",
         category: "lock",
         school: "physical",
         remaining: 1.0,
+        raw_duration: 1.0,
+        applied_duration: 1.0,
         source_id: enemy.id,
-        skill_id: "R",
       },
     ];
     prop = evaluateCastPolicy(makeState([wenna, ally, enemy]), wenna, {
