@@ -1,5 +1,6 @@
 // 16-step draft: three bans each (B R B R B R), then picks B R R B B R R B B R. Side 0 = Blue (first pick).
 import { CHAMPS, CHAMP_IDS, ROLES } from './data.js';
+import { effMastery } from './mastery.js';
 
 export const DRAFT_ORDER = [
   [0, 'ban'], [1, 'ban'], [0, 'ban'], [1, 'ban'], [0, 'ban'], [1, 'ban'],
@@ -13,7 +14,7 @@ export const turn = d => DRAFT_ORDER[d.i] ?? null;
 export const draftDone = d => d.i >= DRAFT_ORDER.length;
 
 // Effective proficiency of a player (in role slot) on a champion.
-export const effProf = (player, slot, id) => (player.prof[id] ?? 0.7) * (CHAMPS[id].roles.includes(ROLES[slot]) ? 1 : OFF_ROLE);
+export const effProf = (player, slot, id) => effMastery(player, id) * (CHAMPS[id].roles.includes(ROLES[slot]) ? 1 : OFF_ROLE);
 
 export function applyDraft(d, id, slot) {
   const [side, type] = turn(d);
@@ -34,12 +35,7 @@ export function formThreat(player, id) {
     const avg = player.form.reduce((a, b) => a + b, 0) / player.form.length;
     f += Math.max(-0.18, Math.min(0.28, (avg - 6.0) * 0.14));
   }
-  const cs = player?.champStats?.[id];
-  if (cs && cs.gp >= 2) {
-    const wr = cs.w / cs.gp;
-    f += Math.max(-0.1, Math.min(0.18, (wr - 0.5) * 0.36));
-  }
-  return f;
+  return f + (player?.conf?.[id] ?? 0) * 3;
 }
 
 // mine / theirs = 5 players each, in ROLES order. prefs = { meta: { id: strength delta } }.

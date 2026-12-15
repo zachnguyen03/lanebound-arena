@@ -167,3 +167,29 @@ console.log('mastery.test ok');
   }
   console.log('mastery task3 ok');
 }
+
+// Task 4: confidence feeds match mastery, draft reads, and recordGame
+{
+  const { effProf, formThreat } = await import('../js/draft.js');
+  const { createWorld } = await import('../js/career.js');
+  const { newSeries, recordGame } = await import('../js/calendar.js');
+  const { CHAMP_IDS, CHAMPS, ROLES } = await import('../js/data.js');
+  const id = CHAMP_IDS.find(c => CHAMPS[c].roles.includes(ROLES[0])), off = CHAMP_IDS.find(c => !CHAMPS[c].roles.includes(ROLES[0]));
+  const p = mk({ prof: { [id]: 1.0, [off]: 1.0 }, conf: { [id]: 0.05, [off]: 0.05 } });
+  near(effProf(p, 0, id), 1.05, 'on-role');
+  near(effProf(p, 0, off), 1.05 * 0.85, 'off-role');
+  near(formThreat({ conf: { [id]: 0.06 } }, id), 0.18, 'formThreat conf');
+  near(formThreat({ form: [6], champStats: { [id]: { gp: 5, w: 5 } } }, id), 0, 'no winrate term');
+
+  const W = createWorld();
+  const comp = { key: 'tf', kind: 'intl', tier: 0, left: 0 }; W.comps.tf = comp;
+  const [a, b] = W.teams.map(t => t.id);
+  const s = newSeries(W, comp, a, b, 5, W.day, 'F', 'F');
+  const pl = W.players[W.teams[0].starters[0]]; pl.conf = {}; pl.prof[id] = 0.8;
+  const before = pl.prof[id];
+  const sum = { winner: 0, duration: 900, kills: [1, 0], score: [1, 0], caps: [0, 0], fbSide: 0, mvp: pl.id, players: [{ pid: pl.id, side: 0, role: pl.role, champ: id, k: 1, d: 0, a: 0, obj: 0, dmg: 0, taken: 0, heal: 0, rating: 7 }] };
+  try { recordGame(W, s, sum, a, b, { picks: [[], []], bans: [[], []] }); } catch (e) { if (!/stakes|series|seriesDone/i.test(e.message)) throw e; }
+  near(pl.conf[id], 0.04, 'final win conf');
+  assert.ok(pl.prof[id] > before && pl.prof[id] < before + 0.02, 'prof only by grind');
+  console.log('mastery task4 ok');
+}

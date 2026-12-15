@@ -8,7 +8,7 @@ import {
   START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE, coachAttr,
 } from './world.js';
 import { newPatch } from './meta.js';
-import { grind } from './mastery.js';
+import { grind, stageResult } from './mastery.js';
 import { poolOf, bestLoadout, cardSpec, grantSignature, sigLevel, SIG_MULT, CARDS, RARITY } from './cards.js';
 import { cardGameRecord } from './card-stats.js';
 import { newsSeries, newsChampion, newsIntlStart, newsAward } from './news.js';
@@ -677,6 +677,7 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
     const ids = Object.keys(W.reports).map(Number).sort((a, b) => a - b);
     for (const id of ids.slice(0, Math.max(0, ids.length - REPORT_KEEP))) delete W.reports[id];
   }
+  const stakes = stakesOf(W, s);
   const statKey = isWC ? `${W.year}-wc` : s.comp;
   for (const pl of sum.players) {
     const p = W.players[pl.pid];
@@ -698,6 +699,7 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
     p.history.length = Math.min(p.history.length, 5);
     p.form.push(pl.rating); if (p.form.length > 5) p.form.shift();
     grind(p, pl.champ, W.day, 0.5);
+    stageResult(p, pl.champ, won, stakes);
   }
   matchFatigue(W, sum.players.map(p => p.pid));
   moraleAfterGame(W, sum, blue, red);
