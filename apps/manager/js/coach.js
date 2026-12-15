@@ -163,7 +163,7 @@ export function strategyHint(d, side, mine, theirs, prefs, ratingOrCoach, seed =
   const steady = () => 0.5, best = aiChoice(d, side, mine, theirs, steady, prefs);
   const roll = (Math.imul(seed + 1, 2654435761) >>> 0) / 2 ** 32;
   if (roll < styleScale(rating)) return best;
-  return aiChoice({ ...d, bans: [[...d.bans[0], best.id], d.bans[1]] }, side, mine, theirs, steady, prefs);
+  return aiChoice({ ...d, bans: d.bans.map((b, s) => (s === side ? [...b, best.id] : b)) }, side, mine, theirs, steady, prefs);
 }
 
 // Draft preferences of a club: the staff's read of the patch's real win rates plus the club's coach-driven weights.
