@@ -34,12 +34,18 @@ describe("Selfless Pact effects", () => {
   it("every holder heal has a same-tick paired heal on another ally; no recursion", () => {
     let total = 0;
     for (const seed of SEEDS) {
-      const ev = run(seed).events.filter((e) => e.type === "heal" && e.source_id === HOLDER && e.t > 1);
+      const r = run(seed);
+      const ev = r.events.filter((e) => e.type === "heal" && e.source_id === HOLDER && e.t > 1);
+      const deaths = r.events.filter((e) => e.type === "death" && String(e.unit_id).startsWith("blue:") && e.unit_id !== HOLDER);
+      const aliveAlliesAt = (t: number) =>
+        ["blue:top", "blue:jungle", "blue:mid", "blue:adc"].filter(
+          (id) => !deaths.some((d) => d.unit_id === id && d.t <= t && Number(d.respawn_at) > t),
+        ).length;
       // Per tick the emitted heals are (original, mirror) adjacent pairs: equal raw, distinct targets, mirror never the holder.
       const byT = new Map<number, typeof ev>();
       for (const e of ev) byT.set(e.t, [...(byT.get(e.t) ?? []), e]);
-      for (const g of byT.values()) {
-        if (g.length % 2) continue; // an original with no eligible ally to mirror to
+      for (const [t, g] of byT) {
+        if (g.length % 2 || aliveAlliesAt(t) < 2) continue; // an original with no distinct eligible ally to mirror to
         for (let i = 0; i < g.length; i += 2) {
           total++;
           expect(g[i + 1]!.raw).toBe(g[i]!.raw);

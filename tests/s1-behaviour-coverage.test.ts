@@ -182,7 +182,7 @@ describe("S1 behaviour coverage", () => {
       (e) => e.type === "hit" && e.skill_id === KITS.huntress!.R.name && e.target_id === victim,
     )!;
     const s = statsAtLevel("huntress", 7);
-    const base = kitBase("huntress", "R", s.atk, s.pow) * Math.min(2, s.as / 0.84); // batch 2: R scales with AS
+    const base = kitBase("huntress", "R", s.atk, s.pow) * Math.min(1.5, s.as / 0.84); // R scales with AS (cap 1.5)
     expect(hit.raw as number).toBeCloseTo(base * 1.35, 6);
   });
 

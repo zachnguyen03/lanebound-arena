@@ -32,7 +32,7 @@ describe("M1 authored kits present for all champions", () => {
     expect(KITS.huntress!.Q.CD_s).toBe(8);
     expect(KITS.kerrig!.R.cast_s).toBe(0.45);
     expect(KITS.kerrig!.R.CD_s).toBe(42);
-    expect(KITS.maelis!.R.damage).toEqual({ base: 350, atk: 2.83 });
+    expect(KITS.maelis!.R.damage).toEqual({ base: 350, atk: 2.35 });
     expect(KITS.huntress!.R.damage).toEqual({ base: 230, atk: 1.05 });
     expect(KITS.kerrig!.R.damage).toEqual({ base: 330, atk: 1.4, pow: 0.15 });
     expect(KITS.tolle!.W.cc![0]!.duration_s).toBe(1.8);

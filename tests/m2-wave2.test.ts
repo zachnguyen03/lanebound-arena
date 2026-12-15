@@ -68,7 +68,7 @@ describe("Wave-2 damage formulas + CC/CD at L7", () => {
     expect(kitBase("ostra", "R", s.atk, s.pow)).toBeCloseTo(135 + 0.4 * s.pow, 10);
     expect(KITS.ostra!.passive!.breakwater_dr).toBe(0.08);
     expect(KITS.ostra!.passive!.breakwater_far).toBe(4.0);
-    expect(KITS.ostra!.R.outside_circle_dr?.pct).toBe(0.2);
+    expect(KITS.ostra!.R.outside_circle_dr?.pct).toBe(0.15);
     expect(KITS.ostra!.R.slow?.duration_s).toBe(3.0);
     expect(KITS.ostra!.R.CD_s).toBe(70);
     expect(KITS.ostra!.Q.CD_s).toBe(9);
@@ -262,18 +262,19 @@ describe("Wave-2 config flags", () => {
       );
     }
 
-    // Shipped default (false): ally gets Seawall 20% DR; Ostra does not.
+    // Shipped default (false): ally gets Breakwater 8% DR + Seawall 15% DR; Ostra does not get Seawall DR.
     const def = run(false);
     const allyHit = def.events.find((e) => e.type === "hit" && e.target_id === ally && e.skill_id === "scripted")!;
     const ostraHit = def.events.find((e) => e.type === "hit" && e.target_id === ostra && e.skill_id === "scripted")!;
-    expect(allyHit.mitigated as number).toBeLessThan(ostraHit.mitigated as number);
+    const allyPlain = 1000 * (100 / (100 + statsAtLevel("huntress", 7).pres));
+    expect(allyHit.mitigated as number).toBeCloseTo(allyPlain * 0.92 * 0.85, 5);
 
     const withSelf = run(true);
     const ostraHitSelf = withSelf.events.find(
       (e) => e.type === "hit" && e.target_id === ostra && e.skill_id === "scripted",
     )!;
     expect(ostraHitSelf.mitigated as number).toBeLessThan(ostraHit.mitigated as number);
-    expect(ostraHitSelf.mitigated as number).toBeCloseTo((ostraHit.mitigated as number) * 0.8, 5);
+    expect(ostraHitSelf.mitigated as number).toBeCloseTo((ostraHit.mitigated as number) * 0.85, 5);
   });
 
   it('(b) displacement_centerline: default "caster_facing"; also "caster_right"', () => {

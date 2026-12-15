@@ -41,9 +41,9 @@ export const SANDBOX_KIT_PATCH: KitPatch = {
   },
   maelis: {
     l1: { hp: 950 },
-    Q: { damage: { base: 155, atk: 2.25 } },
+    Q: { damage: { base: 155, atk: 1.85 } },
     W: { shield: { base: 120, pow: 0.4, duration_s: 2.5 } },
-    R: { CD_s: 42 },
+    R: { CD_s: 50 },
   },
   tolle: {
     l1: { hp: 1450 },

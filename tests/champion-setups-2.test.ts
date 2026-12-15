@@ -233,9 +233,9 @@ describe("Smoke Drink (Calder W)", () => {
   const Rout = (tick: number): Cast => ({ tick, src: out, skill: "R", target: ally });
   const Rin = (tick: number): Cast => ({ tick, src: inn, skill: "R", target: ally });
 
-  it("still heals the caster and puts a 2.2-tile, 4 s cloud at its position", () => {
+  it("still heals the caster and puts a 2.2-tile, 3 s cloud at its position", () => {
     const t = run({ ...spots, [calder]: { champ: "calder", x: 8, y: 8, hp: 1000 } }, [W], 2);
-    expect(t.of("smoke_start")[0]).toMatchObject({ unit_id: calder, x: 8, y: 8, radius: 2.2, duration_s: 4 });
+    expect(t.of("smoke_start")[0]).toMatchObject({ unit_id: calder, x: 8, y: 8, radius: 2.2, duration_s: 3 });
     expect(t.of("heal").some((h) => h.target_id === calder)).toBe(true);
   });
 
@@ -260,10 +260,10 @@ describe("Smoke Drink (Calder W)", () => {
     expect(autosOn(run(sp, [W], 2.5), 1.0)).toBe(0);
   });
 
-  it("the cloud lasts 4 s (targeting is legal again after it)", () => {
-    // W lands ~0.5 s, ends ~4.5 s: refused at 3 s, allowed at 5.5 s.
-    expect(run(spots, [W, Rout(30)], 4).of("cast_start").filter((e) => e.unit_id === out).length).toBe(0);
-    expect(run(spots, [W, Rout(56)], 6).of("cast_start").filter((e) => e.unit_id === out).length).toBe(1);
+  it("the cloud lasts 3 s (targeting is legal again after it)", () => {
+    // W lands ~0.5 s, ends ~3.5 s: refused at 2.5 s, allowed at 4.1 s.
+    expect(run(spots, [W, Rout(25)], 3.5).of("cast_start").filter((e) => e.unit_id === out).length).toBe(0);
+    expect(run(spots, [W, Rout(41)], 5).of("cast_start").filter((e) => e.unit_id === out).length).toBe(1);
   });
 
   it("enemy AI retargets: with the ally smoked, brainDecide does not pick it; units inside the cloud are targeted normally", () => {
@@ -298,7 +298,7 @@ describe("Huntress: Trophies, mark autos, Horizon Volley", () => {
   const hun = "blue:adc" as UnitId;
   const reds = ["red:top", "red:jungle", "red:mid", "red:adc", "red:support"] as UnitId[];
 
-  it("Trophies: +4% ATK per champion kill, stops at 10 stacks, kept through death", () => {
+  it("Trophies: +2.5% ATK per champion kill, stops at 8 stacks, kept through death", () => {
     const spots: Partial<Record<UnitId, Spot>> = { [hun]: { champ: "huntress", x: 6, y: 8 } };
     reds.forEach((id, i) => (spots[id] = { champ: "kerrig", x: 20, y: 2 + i, hp: 100 }));
     const kill = (tick: number) => reds.map((id) => ({ tick, source_id: hun, target_id: id, raw: 99999 }));
@@ -306,12 +306,12 @@ describe("Huntress: Trophies, mark autos, Horizon Volley", () => {
     const dmg = [...kill(10), ...kill(250), ...kill(500).slice(0, 2), { tick: 400, source_id: reds[0]!, target_id: hun, raw: 99999 }];
     const t = run(spots, [], 60, {}, dmg);
     const stacks = t.of("trophy").filter((e) => e.unit_id === hun).map((e) => e.stacks);
-    expect(stacks).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); // 12 kills, capped at 10
+    expect(stacks).toEqual([1, 2, 3, 4, 5, 6, 7, 8]); // 12 kills, capped at 8
     const u = t.unit(hun);
-    expect(u.trophies).toBe(10);
+    expect(u.trophies).toBe(8);
     expect(t.of("death").some((e) => e.unit_id === hun)).toBe(true);
     expect(u.alive).toBe(true);
-    expect(u.stats.atk).toBeCloseTo(statsAtLevel("huntress", u.level).atk * 1.4, 6);
+    expect(u.stats.atk).toBeCloseTo(statsAtLevel("huntress", u.level).atk * 1.2, 6);
   });
 
   it("Trophies: kills only - an assist gives no stack, the last-hitter gets one", () => {
@@ -342,17 +342,17 @@ describe("Huntress: Trophies, mark autos, Horizon Volley", () => {
     expect(t.of("mark_consume").length).toBe(0);
   });
 
-  it("Horizon Volley scales with attack speed (x current / L1 base) and caps at x2.0", () => {
+  it("Horizon Volley scales with attack speed (x current / L1 base) and caps at x1.5", () => {
     const base = CHAMPIONS.huntress!.l1.as;
     const st = run({ [hun]: { champ: "huntress", x: 6, y: 8 } }, [], 0.3).r.state;
     const u = st.units.find((x) => x.id === hun)!;
     const ab = abilityFor(u, "R");
     u.stats.as = base;
     expect(asScaleMult(ab, u, 0)).toBeCloseTo(1, 9);
-    u.stats.as = base * 1.5;
-    expect(asScaleMult(ab, u, 0)).toBeCloseTo(1.5, 9);
+    u.stats.as = base * 1.25;
+    expect(asScaleMult(ab, u, 0)).toBeCloseTo(1.25, 9);
     u.stats.as = base * 2.6;
-    expect(asScaleMult(ab, u, 0)).toBe(2);
+    expect(asScaleMult(ab, u, 0)).toBe(1.5);
     // Other skills are untouched.
     expect(asScaleMult(abilityFor(u, "Q"), u, 0)).toBe(1);
     // Through the loop: the hit is the formula times the multiplier (patched run vs the same run with the scaling removed).
@@ -364,9 +364,9 @@ describe("Huntress: Trophies, mark autos, Horizon Volley", () => {
       return t.of("hit").find((h) => h.skill_id === "Horizon Volley")!.raw as number;
     };
     for (const [level, as] of [[7, statsAtLevel("huntress", 7).as], [10, statsAtLevel("huntress", 10).as]] as const) {
-      expect(hitRaw(level, false) / hitRaw(level, true)).toBeCloseTo(Math.min(2, as / base), 6);
+      expect(hitRaw(level, false) / hitRaw(level, true)).toBeCloseTo(Math.min(1.5, as / base), 6);
     }
-    expect(Math.min(2, statsAtLevel("huntress", 10).as / base)).toBe(2); // L10 is capped
+    expect(Math.min(1.5, statsAtLevel("huntress", 10).as / base)).toBe(1.5); // L10 is capped
   });
 });
 
@@ -374,7 +374,7 @@ describe("Maelis: Prism Charge, ATK scaling, Duskburst refund", () => {
   const mae = "blue:adc" as UnitId;
   const foe = "red:mid" as UnitId;
 
-  it("Prism Charge: every auto takes 0.5 s off Q's remaining cooldown", () => {
+  it("Prism Charge: every auto takes 0.35 s off Q's remaining cooldown", () => {
     const sp = (auto: boolean) => ({ [mae]: { champ: "maelis", x: 6, y: 8, level: 1, auto }, [foe]: { champ: "torun", x: 11, y: 8, level: 7 } }) as Record<UnitId, Spot>;
     const Q: Cast = { tick: 3, src: mae, skill: "Q", aim: [11, 8] };
     const none = run(sp(false), [Q], 4);
@@ -382,44 +382,38 @@ describe("Maelis: Prism Charge, ATK scaling, Duskburst refund", () => {
     const n = autos.of("prism_charge").length;
     expect(n).toBeGreaterThanOrEqual(2);
     expect(none.of("prism_charge").length).toBe(0);
-    // Q is still on cooldown in both runs, so the difference is exactly n x 0.5 s.
+    // Q is still on cooldown in both runs, so the difference is exactly n x 0.35 s.
     expect(none.unit(mae).cd_q).toBeGreaterThan(0.1);
-    expect(none.unit(mae).cd_q - autos.unit(mae).cd_q).toBeCloseTo(0.5 * n, 6);
+    expect(none.unit(mae).cd_q - autos.unit(mae).cd_q).toBeCloseTo(0.35 * n, 6);
     // Each event reports the cooldown after the cut.
     for (const e of autos.of("prism_charge")) expect(Number(e.cd_q)).toBeGreaterThanOrEqual(0);
   });
 
-  it("Prism Split / Duskburst level-1 damage stays within 5% of the POW version (plain and sandbox-patched kits)", () => {
+  it("Prism Split / Duskburst scale with ATK as magic damage (plain and sandbox-patched kits)", () => {
     const s = statsAtLevel("maelis", 1);
-    // Before this batch: Q 160 + 1.35 POW (patched 155 + 1.35 POW), R 350 + 1.7 POW.
-    const before = { Q: 160 + 1.35 * s.pow, Qp: 155 + 1.35 * s.pow, R: 350 + 1.7 * s.pow };
-    const near = (a: number, b: number) => Math.abs(a / b - 1);
-    expect(near(abilityBaseRaw(KITS.maelis!.Q, s.atk, s.pow), before.Q)).toBeLessThan(0.05);
-    expect(near(abilityBaseRaw(KITS.maelis!.R, s.atk, s.pow), before.R)).toBeLessThan(0.05);
+    expect(abilityBaseRaw(KITS.maelis!.Q, s.atk, s.pow)).toBeCloseTo(160 + 1.85 * s.atk, 6);
+    expect(abilityBaseRaw(KITS.maelis!.R, s.atk, s.pow)).toBeCloseTo(350 + 2.35 * s.atk, 6);
     withKitPatch(SANDBOX_KIT_PATCH, () => {
-      expect(near(abilityBaseRaw(KITS.maelis!.Q, s.atk, s.pow), before.Qp)).toBeLessThan(0.05);
+      expect(abilityBaseRaw(KITS.maelis!.Q, s.atk, s.pow)).toBeCloseTo(155 + 1.85 * s.atk, 6);
     });
     expect(KITS.maelis!.Q.school).toBe("magic");
     expect(KITS.maelis!.R.school).toBe("magic");
-    // It is a hyper-carry: by level 7 ATK growth has overtaken the POW version.
-    const s7 = statsAtLevel("maelis", 7);
-    expect(abilityBaseRaw(KITS.maelis!.Q, s7.atk, s7.pow)).toBeGreaterThan(160 + 1.35 * s7.pow);
-    // And through the real loop at level 1 (hit raw = base x skill_scale(1)).
+    // And through the real loop at level 1 (hit raw = patched base x skill_scale(1)).
     const t = run({ [mae]: { champ: "maelis", x: 6, y: 8, level: 1 }, [foe]: { champ: "torun", x: 11, y: 8, level: 7 } }, [{ tick: 3, src: mae, skill: "Q", aim: [11, 8] }], 2);
     const h = t.of("hit").find((e) => e.skill_id === "Prism Split")!;
-    expect(near(h.raw as number, before.Qp * skillScale(1))).toBeLessThan(0.05);
+    expect(h.raw as number).toBeCloseTo((155 + 1.85 * s.atk) * skillScale(1), 6);
   });
 
   const killSpots = (hp: number) => ({ [mae]: { champ: "maelis", x: 6, y: 8 }, [foe]: { champ: "kerrig", x: 11, y: 8, hp } }) as Record<UnitId, Spot>;
 
-  it("Duskburst: a champion kill by the skill refunds 70% of its cooldown", () => {
+  it("Duskburst: a champion kill by the skill refunds 50% of its cooldown", () => {
     const t = run(killSpots(50), [{ tick: 3, src: mae, skill: "R", aim: [11, 8] }], 3);
     const ref = t.of("kill_refund")[0]!;
     expect(ref).toMatchObject({ unit_id: mae, skill_id: "Duskburst" });
-    // R is 42 s in the sandbox kit; refund 29.4 s of it (minus the ~0.6 s already elapsed).
-    expect(Number(ref.cd_r)).toBeGreaterThan(12.6 - 1);
-    expect(Number(ref.cd_r)).toBeLessThan(12.6 + 0.01);
-    expect(t.unit(mae).cd_r).toBeLessThan(12.6);
+    // R is 50 s in the sandbox kit; refund 25 s of it (minus the ~0.6 s already elapsed).
+    expect(Number(ref.cd_r)).toBeGreaterThan(25 - 1);
+    expect(Number(ref.cd_r)).toBeLessThan(25 + 0.01);
+    expect(t.unit(mae).cd_r).toBeLessThan(25);
   });
 
   it("no refund when Duskburst does not kill, or when something else lands the kill", () => {
@@ -452,5 +446,23 @@ describe("determinism with all five champions in play", () => {
     expect(a.digest).toBe(b.digest);
     const types = new Set(a.events.map((e: SimEvent) => e.type));
     for (const k of ["smoke_start", "prism_charge", "trophy"]) expect(types.has(k), k).toBe(true);
+  });
+});
+
+describe("Phase 3 power-budget & outlier tuning", () => {
+  it("Isra W and Maelis W no longer grant post-dash AS buffs; Isra W dash is 1.8 tiles", () => {
+    expect(KITS.isra!.W.as_buff).toBeUndefined();
+    expect(KITS.isra!.W.dash_tiles).toBe(1.8);
+    expect(KITS.maelis!.W.as_buff).toBeUndefined();
+    expect(KITS.maelis!.W.dash_tiles).toBe(2.5);
+    expect(KITS.maelis!.W.shield).toBeDefined();
+  });
+
+  it("Ostra W shield and Calder W cooldown/smoke match Phase 3 tuning", () => {
+    expect(KITS.ostra!.W.shield?.base).toBe(85);
+    expect(KITS.ostra!.W.shield?.max_hp).toBe(0.03);
+    expect(KITS.ostra!.R.outside_circle_dr?.pct).toBe(0.15);
+    expect(KITS.calder!.W.CD_s).toBe(15);
+    expect(KITS.calder!.W.smoke?.duration_s).toBe(3);
   });
 });

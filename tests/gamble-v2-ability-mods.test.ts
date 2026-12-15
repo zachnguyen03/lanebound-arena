@@ -20,7 +20,8 @@ const arena = (seed: number): MatchConfig => ({
 // Re-recorded: wall-pin AI aim + Reed Curtain 6.0 tiles / 5.0 s (exp/champion-setups).
 // Re-recorded: champion-setups batch 2 (Lock-Tide carry, Turncoat ally swap, Smoke Drink, Trophies, Prism Charge, new AI rules).
 // Re-recorded: champion-counterplay phase 2 (Kerrig Sever + R 0.45s/no self-break, Sedge Bog Wilt, Rhedan Hullbreaker, Tarq %HP, Helvar Fracture, Fenwick true sight, Tavi/Ves grounding).
-const BASELINE_DIGEST_SEED7 = "1c9905719a8f6b0f731cdaf5bcf54076acddc97e57730821d932114a1c075010";
+// Re-recorded: champion-counterplay phase 3 (Isra, Huntress, Maelis, Ostra, Calder power-budget & outlier tuning).
+const BASELINE_DIGEST_SEED7 = "dc07afcab0eda5d40d4de3376451a36faa74dbb24582f83bb630c5db6d134a21";
 
 const unitOf = (champ: string) => ({ champ, card: undefined }) as unknown as UnitState;
 
