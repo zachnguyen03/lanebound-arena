@@ -61,8 +61,9 @@ to lower-tier clubs in their region instead.
   stay in the parent academy, keep developing and can be called up, until their contract
   ends (today's academy behaviour, unchanged). A loan ends when the
   host club is promoted into the top league (player returns to the parent academy).
-- **Solo queue tag:** a loaned academy player shows `Academy · <parent tag>` next to their
-  name on the ladder; loaned academy players count as youth/amateur for games-per-day.
+- **Solo queue tag:** every academy player (in a parent academy or on an academy loan) shows
+  `Academy · <parent tag>` next to their name on the ladder; loaned academy players still count
+  as youth/amateur for games-per-day.
 - **Format flag:** new worlds set `W.leagueFormat = 2`. Old saves (no flag) keep today's
   6-team top-league playoffs, summer-only promotion, double round robin. No save migration.
 - **Mid-year tier change (after Spring):** handled by one shared "apply tier moves" step.
