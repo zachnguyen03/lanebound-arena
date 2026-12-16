@@ -40,9 +40,14 @@ for (let i = 0; i < n; i++) {
   // @ts-ignore untyped helper
   const [a, b] = game(gap, 5000 + i) as [any, any];
   const cfg = matchConfig(a, b, seed);
-  const withOpts = argv.includes("--angle")
-    ? { ...cfg, teamfight: { ...cfg.teamfight, ult_angle_search: true } }
-    : cfg;
+  const withOpts = {
+    ...cfg,
+    teamfight: {
+      ...cfg.teamfight,
+      ...(argv.includes("--angle") ? { ult_angle_search: true } : {}),
+      ...(argv.includes("--behavior") ? { behavior_commitment: true } : {}),
+    },
+  };
   const r = simulate({ ...withOpts, ai_trace: true });
   const trace = (r.ai_trace ?? []) as AiTraceEvent[];
   const before = { ...acc };

@@ -120,6 +120,8 @@ export interface Teamfight {
   position_cells?: boolean;
   /** S2: seeded dual-utility target choice (Decision-gated near-best randomness on the AI RNG stream). */
   ai_imperfection?: boolean;
+  /** S1: committed stance behaviour (hold a movement stance briefly across equivalent updates). */
+  behavior_commitment?: boolean;
 }
 
 /**
@@ -468,6 +470,16 @@ export interface UnitState {
    * expires at regroup_s.
    */
   ai_retreat_suppress_until: number;
+  /** S1: current committed stance behaviour (branch/intent/target + since). */
+  ai_behavior?: {
+    branch: string;
+    intent: string;
+    target_id: UnitId | null;
+    commit: string;
+    tactic: string;
+    since: number;
+    waypoint: { x: number; y: number } | null;
+  };
   /** Q3: sim t when the low-HP retreat latch opened (undefined = not latched). */
   ai_low_hp_retreat_since?: number;
   /**

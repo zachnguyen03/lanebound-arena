@@ -629,6 +629,63 @@ export function tickAi(
       u.ai_no_trickle_until = Math.max(u.ai_no_trickle_until, state.t + 1.0);
     }
 
+    // S1 committed stance behaviour (opt-in): hold a movement stance for a short
+    // commit window across equivalent re-evaluations (same target/commit/tactic,
+    // both branches are combat stances). Any interrupt branch, target switch or
+    // L1 commit/tactic flip replaces it immediately (value margin/higher priority).
+    let behaviorHeld = false;
+    if (config.teamfight?.behavior_commitment === true) {
+      // Same-family stances only: holding Kite over Engage would delay attacks
+      // and movement; close/far Kite or Approach variants are the oscillation.
+      const FAMILY: Record<string, string> = {
+        backline_kite_close: "kite",
+        backline_kite_far: "kite",
+        hold_melee_approach: "approach",
+        engage_approach: "approach",
+        melee_hold_close_threat: "approach",
+      };
+      const prev = u.ai_behavior;
+      const candBranch = decision.branch;
+      const sameTarget = prev?.target_id === targetId && targetId !== null;
+      const sameCall =
+        prev?.commit === ai.commit[team] && prev?.tactic === ai.active_tactic[team];
+      const withinWindow = prev !== undefined && state.t - prev.since < 0.4 - 1e-9;
+      const sameFamily =
+        prev !== undefined &&
+        FAMILY[prev.branch] !== undefined &&
+        FAMILY[prev.branch] === FAMILY[candBranch];
+      if (
+        prev &&
+        withinWindow &&
+        sameCall &&
+        sameTarget &&
+        sameFamily &&
+        prev.branch !== candBranch &&
+        prev.intent !== intent
+      ) {
+        intent = prev.intent as typeof intent;
+        waypoint = prev.waypoint ? { ...prev.waypoint } : null;
+        behaviorHeld = true;
+      } else if (
+        !prev ||
+        prev.branch !== candBranch ||
+        prev.target_id !== targetId ||
+        prev.intent !== intent ||
+        prev.commit !== ai.commit[team] ||
+        prev.tactic !== ai.active_tactic[team]
+      ) {
+        u.ai_behavior = {
+          branch: candBranch,
+          intent,
+          target_id: targetId,
+          commit: ai.commit[team],
+          tactic: ai.active_tactic[team],
+          since: state.t,
+          waypoint: waypoint ? { ...waypoint } : null,
+        };
+      }
+    }
+
     ai.intent_target[u.id] = targetId;
     u.ai_target_id = targetId;
     // Smoke Drink: the old target went into a cloud this unit stands outside of.
@@ -663,7 +720,7 @@ export function tickAi(
     // cooldown, so reading it afterwards under-counted every cast as not-ready.
     const rReadyAtDecision = u.level >= rMinLevel(state) && u.cd_r <= 1e-9;
     let castApplied = false;
-    if (decision.cast && intent === decision.intent) {
+    if (decision.cast && (intent === decision.intent || behaviorHeld)) {
       castApplied = true;
       const skill = decision.cast.skill;
       const cdBefore = skill === "Q" ? u.cd_q : skill === "W" ? u.cd_w : u.cd_r;
@@ -797,6 +854,7 @@ export function tickAi(
           : null,
         cast_trace: decision.cast_trace ?? null,
         cast_applied: castApplied,
+        behavior_held: behaviorHeld,
         target_scores: targetScores ?? null,
       });
     }

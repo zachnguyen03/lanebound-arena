@@ -14,12 +14,22 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
 - Next: tune the threshold/temperature curve against feel KPIs and a lab A/B; consider wiring
   `decisionLagS` as a re-decide latency.
 
-## S1 — committed behaviour state (next)
-- Add `u.ai_behavior = { id, since, target }` in the runtime and update it from the final decision.
-- Continuation test first: keep the current behaviour while its target is alive/legal and the new
-  decision is not a higher-priority interrupt (death, CC, peel/dive, fresh L1 flip) or better by a
-  margin. Move side-effect writes out of `brainDecide` into `tick.ts`.
-- Accept at least: intent changes/unit-minute, A→B→A pairs within 1 s, scenario suite green.
+## S1 — committed behaviour state (first slice landed, opt-in)
+`MatchConfig.teamfight.behavior_commitment = true` (default off):
+- `u.ai_behavior = { branch, intent, target_id, commit, tactic, since, waypoint }` is stored from
+  the final decision in `tick.ts`.
+- Same-family stance continuation: within a 0.4 s window, same target + same L1 commit/tactic,
+  `backline_kite_close` ↔ `backline_kite_far` (kite) and
+  `hold_melee_approach` ↔ `engage_approach` / `melee_hold_close_threat` (approach) keep the previous
+  intent/waypoint. Any interrupt branch (peel, retreat, dodge, locked, cast-gated paths), target change,
+  commit flip or tactic flip replaces the behaviour immediately.
+- Trace `behavior_held` flags held decisions; feel lab `--behavior` runs the arm; `behavior_held_pct` is
+  reported. 20-game arm: idle_in_range 1.06 -> 0.65, AoE R hits/cast 2.08 -> 2.22, casts 28.7 -> 27.3,
+  idle engaged 92.7 -> 97.0, behavior_held 0.25% of decisions. Not enabled in `TEAMFIGHT_R3` yet.
+- Tests: `tests/ai-s1-s2-structural.test.ts`.
+- Next: extend `ai_behavior` to full continuation across higher-priority interrupts with a value
+  margin, move remaining `brainDecide` side-effect writes into `tick.ts`, and measure intent
+  changes/unit-minute + A→B→A pairs within 1 s at larger n.
 
 ## S5 — fight/position evaluator (next after S1)
 - Extend `powerRatio` beyond autos + R + sqrt(HP): ready Q/W over the window, CC seconds, effective

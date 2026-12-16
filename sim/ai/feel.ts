@@ -109,6 +109,8 @@ export interface FeelSummary {
   cast_move_mismatch: number;
   cast_target_sources: Record<string, number>;
   cast_reject_reasons: Record<string, number>;
+  /** S1: decisions whose movement stance was held from the committed behaviour. */
+  behavior_held_decisions: number;
 }
 
 export function emptyFeelSummary(): FeelSummary {
@@ -150,6 +152,7 @@ export function emptyFeelSummary(): FeelSummary {
     cast_move_mismatch: 0,
     cast_target_sources: {},
     cast_reject_reasons: {},
+    behavior_held_decisions: 0,
   };
 }
 
@@ -178,6 +181,7 @@ export function addFeelTrace(acc: FeelSummary, trace: readonly AiTraceEvent[], d
     acc.decisions += 1;
     const branch = String(e.branch ?? "unknown");
     bump(acc.branches, branch);
+    if (e.behavior_held === true) acc.behavior_held_decisions += 1;
     const idle = IDLE_LIKE_BRANCHES.has(branch);
     const safeIdle = SAFE_IDLE_BRANCHES.has(branch);
     const combat = COMBAT_BRANCHES.has(branch);
@@ -330,5 +334,6 @@ export function feelRates(s: FeelSummary): Record<string, number> {
     casts_per_game: round(s.casts / games),
     cast_apply_pct: round(100 * (s.cast_applied / Math.max(1, s.casts))),
     cast_move_mismatch_pct: round(100 * (s.cast_move_mismatch / Math.max(1, s.casts))),
+    behavior_held_pct: round(100 * (s.behavior_held_decisions / Math.max(1, s.decisions))),
   };
 }

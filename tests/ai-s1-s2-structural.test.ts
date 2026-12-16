@@ -13,6 +13,32 @@ function flagConfig(flag: boolean, seed = 20261122) {
   return { ...cfg, teamfight: { ...(cfg.teamfight ?? {}), ai_imperfection: flag } };
 }
 
+describe("S1 committed stance behaviour (opt-in)", () => {
+  it("holds same-family stances briefly, is deterministic, and is a no-op when the flag is off", () => {
+    const make = (flag: boolean): any => {
+      const cfg: any = evenOvrConfig(20261122, "hold_the_pit");
+      cfg.teamfight = { behavior_commitment: flag };
+      cfg.constants = { ...cfg.constants, MATCH_T: 20 };
+      cfg.ai_trace = true;
+      return cfg;
+    };
+    const on = simulate(make(true));
+    const on2 = simulate(make(true));
+    expect(on.digest).toBe(on2.digest);
+    const heldOn = (on.ai_trace ?? []).filter(
+      (e) => e.type === "ai_decision" && (e as any).behavior_held === true,
+    );
+    expect(heldOn.length).toBeGreaterThan(0);
+    // Every held decision keeps the previous intent (kite/approach family).
+    for (const e of heldOn) expect(["Kite", "Approach"]).toContain((e as any).intent);
+    const off = simulate(make(false));
+    const heldOff = (off.ai_trace ?? []).filter(
+      (e) => e.type === "ai_decision" && (e as any).behavior_held === true,
+    );
+    expect(heldOff).toHaveLength(0);
+  });
+});
+
 describe("S2 seeded imperfection (opt-in)", () => {
   it("is off by default: missing flag leaves the digest of the unmodified config", () => {
     const cfg = evenOvrConfig(20261122, "hunt");
