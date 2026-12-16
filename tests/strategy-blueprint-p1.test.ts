@@ -147,7 +147,10 @@ describe("Phase 1: Teamfight Blueprint schema, spacing, positioning, posture, pa
         { spacing, posture: "engage", engage_patience: "instant" },
         { spacing: "balanced", posture: "front_to_back", engage_patience: "instant" },
       );
-      cfg.constants = { MATCH_T: 1.8 };
+      // Sample before the two formations converge into melee (at 1.5–2 s both
+      // are ~2.9 tiles in this fixture regardless of spacing); over a full
+      // fight wide averages ~7.0 vs tight ~5.1 tiles.
+      cfg.constants = { MATCH_T: 1.0 };
       cfg.unit_overrides = {
         "blue:top": { x: 9.2, y: 7.5, level: 7 },
         "blue:jungle": { x: 9.0, y: 7.6, level: 7 },
@@ -312,7 +315,11 @@ describe("Phase 1: Teamfight Blueprint schema, spacing, positioning, posture, pa
       bAdc.hp = bAdc.max_hp * 0.33; // below 0.35 (kite_back), above 0.30
       expect(lowHpRetreat(stateKite, bAdc)).toBe(true);
 
-      bAdc.hp = bAdc.max_hp * 0.36;
+      // Q3 latch: heal above the entry threshold stays latched until the minimum
+      // commit time has elapsed, then exits once HP ≥ exit threshold (0.55).
+      bAdc.hp = bAdc.max_hp * 0.56;
+      expect(lowHpRetreat(stateKite, bAdc)).toBe(true);
+      stateKite.t += 1.6;
       expect(lowHpRetreat(stateKite, bAdc)).toBe(false);
 
       // chaseRelax: engage posture multiplies by 1.25 for non-frontline; frontline is Infinity

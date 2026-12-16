@@ -327,6 +327,12 @@ export interface CastPolicyOpts {
   currentTarget?: UnitId | null;
   /** Mobile Retreat/Regroup: only P1 (§9.4.1.2 gate 4). */
   p1Only?: boolean;
+  /**
+   * Q5: the movement target the Unit Brain chose this tick. `undefined` keeps
+   * the legacy independent pick; `null` means the brain named no target.
+   * A hint outside this unit's perception still falls back to the perceived pool.
+   */
+  brainTargetId?: UnitId | null;
   /** Q1 trace: filled in with why a cast was proposed or rejected. */
   trace?: CastTrace;
 }
@@ -336,6 +342,10 @@ export interface CastTrace {
   reason: string | null;
   attempts?: Array<{ tier: CastTier; skill: SkillKey; ok: boolean }>;
   proposal?: { skill: SkillKey; tier?: CastTier; target_id: UnitId | null };
+  /** Q5: how the cast target was resolved. */
+  target_source?: "brain" | "brain_null" | "hint_not_perceived" | "legacy";
+  brain_target?: UnitId | null;
+  lock_target?: UnitId | null;
 }
 
 function d(a: { x: number; y: number }, b: { x: number; y: number }): number {
@@ -3046,21 +3056,46 @@ function buildCtx(state: MatchState, u: UnitState, opts: CastPolicyOpts): Ctx {
   const F = focusId ? state.units.find((x) => x.id === focusId && x.alive && !isBanished(x.status)) ?? null : null;
   const pool = perceived.filter((e) => fightIds.length === 0 || fightIds.includes(e.id));
   const usePool = pool.length > 0 ? pool : perceived;
-  const tid = pickUnitTarget(u, usePool, {
-    c: opts.c,
-    focusId,
-    peeling: opts.peeling === true,
-    peelDiverId: opts.peelDiverId ?? null,
-    tactic: opts.tactic ?? "hold_the_pit",
-    currentTarget: opts.currentTarget ?? null,
-    zoneCenter: [opts.c.ZONE_CENTER[0]!, opts.c.ZONE_CENTER[1]!],
-    zoneR: opts.c.ZONE_RADIUS,
-    all: state.units,
-    intentTarget: opts.intentTarget ?? {},
-    teamwork: u.attrs.teamwork,
-    commitDisengage: opts.commit === "disengage",
-    tf: state.config?.teamfight,
-  });
+  const pickPerceived = (): UnitId | null =>
+    pickUnitTarget(u, usePool, {
+      c: opts.c,
+      focusId,
+      peeling: opts.peeling === true,
+      peelDiverId: opts.peelDiverId ?? null,
+      tactic: opts.tactic ?? "hold_the_pit",
+      currentTarget: opts.currentTarget ?? null,
+      zoneCenter: [opts.c.ZONE_CENTER[0]!, opts.c.ZONE_CENTER[1]!],
+      zoneR: opts.c.ZONE_RADIUS,
+      all: state.units,
+      intentTarget: opts.intentTarget ?? {},
+      teamwork: u.attrs.teamwork,
+      commitDisengage: opts.commit === "disengage",
+      tf: state.config?.teamfight,
+    });
+  // Q5: reuse the Brain's movement target (still gated by perception) instead of
+  // re-scoring a target from a different pool/precedence.
+  let tid: UnitId | null;
+  let targetSource: CastTrace["target_source"];
+  if (opts.brainTargetId === undefined) {
+    tid = pickPerceived();
+    targetSource = "legacy";
+  } else if (opts.brainTargetId === null) {
+    tid = null;
+    targetSource = "brain_null";
+  } else {
+    const hint = perceived.find((e) => e.id === opts.brainTargetId);
+    if (hint) {
+      tid = hint.id;
+      targetSource = "brain";
+    } else {
+      tid = pickPerceived();
+      targetSource = "hint_not_perceived";
+    }
+  }
+  if (opts.trace) {
+    opts.trace.brain_target = opts.brainTargetId ?? null;
+    opts.trace.target_source = targetSource;
+  }
   let T = tid ? state.units.find((x) => x.id === tid) ?? null : null;
   // exp/teamfight-dynamics combo_target: per-kit rules aim at the nearest
   // enemy an ally has locked, so chain windows and burst follow the CC.

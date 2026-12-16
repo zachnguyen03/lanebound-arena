@@ -29,6 +29,14 @@ export {
 } from "./ai/index.js";
 export { extractFightDiagnostics } from "./diagnostics.js";
 export type { SideFightDiagnostics, MatchFightDiagnostics } from "./diagnostics.js";
+export {
+  addFeelTrace,
+  emptyFeelSummary,
+  feelRates,
+  summarizeFeelTraces,
+  IDLE_LIKE_BRANCHES,
+} from "./ai/feel.js";
+export type { FeelSummary } from "./ai/feel.js";
 export type {
   AiTraceEvent,
   MatchConfig,

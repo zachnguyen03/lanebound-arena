@@ -17,6 +17,7 @@ import { activeBlueprint, activeSlotOrder } from "../strategy.js";
 import type { AiTraceEvent, MatchConfig, MatchState, Slot, Team, UnitId } from "../types.js";
 import { retreatImmobile } from "../retreat_combat.js";
 import { smokeBlocks } from "../wave2.js";
+import { rMinLevel } from "../teamfight.js";
 import { hystS, mistakeBand, regroupS } from "./attributes.js";
 import { brainDecide, type ChaseState } from "./brain.js";
 import {
@@ -373,9 +374,11 @@ export function tickAi(
           ai.focus_died[team] = true;
         }
       }
-      if (ai.focus_died[team]) {
-        focus = null;
-      } else if (sc) {
+      // Q6: a dead focus is replaced on the death-triggered L1 instead of being
+      // held null for the rest of the fight. The "dead focus" grace (no freelance
+      // autos) lasts only while no replacement exists.
+      const wasDead = ai.focus_died[team];
+      if (sc) {
         // Focus ×1.25 score only — no hard override (R #3 / S2-R4-4). Shotcaller
         // scores; pad Top may be the Decision tie-break shotcaller.
         focus = chooseFocus(team, state.units, sc, focusPool, {
@@ -388,6 +391,7 @@ export function tickAi(
           coachFocusMult: state.strategy?.team[team].focus_mult,
         });
       }
+      ai.focus_died[team] = wasDead && focus === null;
       ai.focus[team] = focus;
       // commit_r (§9.4.1.4 rule 6 / R7-5): engage ∧ A_commit ≥ engage+0.10 ∧ ≥3 enemies.
       // Field path: fight_call.commit_r (boolean). Lifts nA≤1 only; nE≥2 still required.
@@ -708,38 +712,52 @@ export function tickAi(
         y: waypoint ? waypoint.y : null,
       });
     }
-    trace?.({
-      t: state.t,
-      tick: state.tick,
-      type: "ai_decision",
-      unit_id: u.id,
-      intent,
-      brain_intent: decision.intent,
-      target_id: targetId ?? null,
-      branch: decision.branch,
-      commit: ai.commit[team],
-      focus_id: ai.focus[team],
-      tactic: ai.active_tactic[team],
-      peeling,
-      a_true: aTrue,
-      attrs: {
-        decision: u.attrs.decision,
-        reflexes: u.attrs.reflexes,
-        positioning: u.attrs.positioning,
-        teamwork: u.attrs.teamwork,
-      },
-      cast: decision.cast
-        ? {
-            skill: decision.cast.skill,
-            tier: decision.cast.tier ?? null,
-            target_id: decision.cast.target_id ?? null,
-            aim_x: decision.cast.aim_x ?? null,
-            aim_y: decision.cast.aim_y ?? null,
-          }
-        : null,
-      cast_trace: decision.cast_trace ?? null,
-      cast_applied: castApplied,
-      target_scores: targetScores ?? null,
-    });
+    if (trace) {
+      // Feel diagnostics (Q1 follow-on): nearest enemy and R readiness so idle
+      // exposure and ult opportunity cost can be measured from the trace alone.
+      let nearestEnemyD: number | null = null;
+      for (const e of state.units) {
+        if (!e.alive || e.team === u.team || isBanished(e.status)) continue;
+        const dd = Math.hypot(e.x - u.x, e.y - u.y);
+        if (nearestEnemyD === null || dd < nearestEnemyD) nearestEnemyD = dd;
+      }
+      trace({
+        t: state.t,
+        tick: state.tick,
+        type: "ai_decision",
+        unit_id: u.id,
+        intent,
+        brain_intent: decision.intent,
+        target_id: targetId ?? null,
+        branch: decision.branch,
+        commit: ai.commit[team],
+        focus_id: ai.focus[team],
+        tactic: ai.active_tactic[team],
+        peeling,
+        a_true: aTrue,
+        attrs: {
+          decision: u.attrs.decision,
+          reflexes: u.attrs.reflexes,
+          positioning: u.attrs.positioning,
+          teamwork: u.attrs.teamwork,
+        },
+        fight_active: brainFightIds.length > 0,
+        nearest_enemy_d: nearestEnemyD,
+        enemy_in_range: nearestEnemyD !== null && nearestEnemyD <= u.stats.range + 0.3 + 1e-9,
+        r_ready: u.level >= rMinLevel(state) && u.cd_r <= 1e-9,
+        cast: decision.cast
+          ? {
+              skill: decision.cast.skill,
+              tier: decision.cast.tier ?? null,
+              target_id: decision.cast.target_id ?? null,
+              aim_x: decision.cast.aim_x ?? null,
+              aim_y: decision.cast.aim_y ?? null,
+            }
+          : null,
+        cast_trace: decision.cast_trace ?? null,
+        cast_applied: castApplied,
+        target_scores: targetScores ?? null,
+      });
+    }
   }
 }

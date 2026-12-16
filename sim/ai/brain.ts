@@ -64,7 +64,15 @@ export interface ChaseState {
   start_t?: number;
   /** After a leash/ttk/sanctuary stop, do not re-chase this target until cleared. */
   leashed?: boolean;
+  /**
+   * Q6: targets skipped when re-targeting after chase stops, with expiry time.
+   * Carried across target switches so a unit cannot ping-pong A↔B on leashes.
+   */
+  leash_skip?: Array<{ id: UnitId; until: number }>;
 }
+
+/** Q6: how long a chase-stopped target is skipped before it can be chased again. */
+const LEASH_SKIP_S = 2.0;
 
 function dist(ax: number, ay: number, bx: number, by: number): number {
   const dx = ax - bx;
@@ -165,10 +173,10 @@ export function brainDecide(
   },
 ): BrainDecision {
   let lastCastTrace: CastTrace | undefined;
-  const runCast = (p1Only = false): CastProposal | null => {
-    if (!opts.trace) return chooseExecutionCast(state, u, opts, p1Only);
+  const runCast = (p1Only = false, brainTargetId?: UnitId | null): CastProposal | null => {
+    if (!opts.trace) return chooseExecutionCast(state, u, opts, p1Only, undefined, brainTargetId);
     const tr: CastTrace = { reason: null };
-    const p = chooseExecutionCast(state, u, opts, p1Only, tr);
+    const p = chooseExecutionCast(state, u, opts, p1Only, tr, brainTargetId);
     lastCastTrace = tr;
     return p;
   };
@@ -268,7 +276,7 @@ export function brainDecide(
     const diver = state.units.find((x) => x.id === opts.peelDiverId);
     if (diver && diver.alive) {
       const p1Only = opts.commit === "disengage" && !retreatImmobile(u, opts.c);
-      const cast = runCast(p1Only);
+      const cast = runCast(p1Only, diver.id);
       return done("peel", {
         intent: "Peel",
         target_id: diver.id,
@@ -419,9 +427,11 @@ export function brainDecide(
       ? "Retreat"
       : (u.intent as IntentName)
     : null;
-  const cast = runCast(dwellIntent === "Retreat");
 
   if (plannerPath) {
+    // Movement target is a planner waypoint (no enemy target): keep the legacy
+    // cast target pick here (the brain names no enemy target).
+    const cast = runCast(dwellIntent === "Retreat");
     if (plannerPlan) {
       const at = atPlannerWaypoint(u, plannerPlan.waypoint);
       u.ai_at_planner_wp = at;
@@ -456,6 +466,8 @@ export function brainDecide(
 
   // Hold pose while an auto windup is in progress (missile spawns from fire pose).
   if (u.auto_windup_left > 1e-12) {
+    // Q5: the movement target is the locked auto target; casts follow it.
+    const cast = runCast(false, u.auto_windup_target);
     return done("auto_windup", {
       intent: "Engage",
       target_id: u.auto_windup_target,
@@ -538,7 +550,7 @@ export function brainDecide(
     const huntOrEngage = opts.tactic === "hunt" || effectiveCommit === "engage";
     if (!huntOrEngage) {
       if (isLabParked(u)) {
-        return done("outside_fight_lab_idle", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast });
+        return done("outside_fight_lab_idle", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast: runCast(false, null) });
       }
       if (!u.ai_first_auto_done) {
         const aa = state.units.find(
@@ -555,10 +567,10 @@ export function brainDecide(
             target_id: aa.id,
             waypoint: null,
             chase: null,
-            cast,
+            cast: runCast(false, aa.id),
           });
         }
-        return done("outside_fight_idle", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast });
+        return done("outside_fight_idle", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast: runCast(false, null) });
       }
     }
   }
@@ -567,36 +579,74 @@ export function brainDecide(
     (e) => e.alive && e.team !== u.team && !isBanished(e.status) && !smokeBlocks(state, u, e) && opts.fightIds.includes(e.id),
   );
   const allEnemies = state.units.filter((e) => e.alive && e.team !== u.team && !isBanished(e.status) && !smokeBlocks(state, u, e));
-  const pool = enemies.length > 0 && (isParticipant || !split) ? enemies : allEnemies;
+  const basePool = enemies.length > 0 && (isParticipant || !split) ? enemies : allEnemies;
+  // Q6: after a chase stop, re-target away from the leashed target (and recent
+  // leash-stopped targets). Fall back to the full pool if nothing else is legal.
+  const nowT = state.t;
+  const leashSkip = new Set<UnitId>();
+  for (const s of opts.chase?.leash_skip ?? []) if (s.until > nowT + 1e-9) leashSkip.add(s.id);
+  if (opts.chase?.leashed) leashSkip.add(opts.chase.target_id);
+  const pickable = (e: UnitState): boolean =>
+    e.alive && !isBanished(e.status) && !inOwnSanctuary(e.team, e.x, e.y, opts.c);
+  let pool = basePool;
+  let stayLeashedId: UnitId | null = null;
+  if (opts.chase?.leashed) {
+    // Q6: switch only to another legal target that is not recently leash-skipped.
+    // If none exists, hold Idle on the leashed target (no ping-pong between
+    // skipped targets; the chase-stop contract keeps the old stop semantics).
+    const alternatives = basePool.filter((e) => !leashSkip.has(e.id) && pickable(e));
+    if (alternatives.length === 0) stayLeashedId = opts.chase.target_id;
+    else pool = alternatives;
+  } else if (leashSkip.size > 0) {
+    const filtered = basePool.filter((e) => !leashSkip.has(e.id) && pickable(e));
+    pool = filtered.length > 0 ? filtered : basePool;
+  }
+  const currentTargetForPick =
+    opts.chase && !leashSkip.has(opts.chase.target_id) ? opts.chase.target_id : null;
 
   // R #4 Teamwork: follow focus via call_score vs local_score threshold (not a hard ≥50 stick).
   // Focus dead / illegal → pickUnitTarget falls through to local best.
-  const targetId = pickUnitTarget(u, pool, {
-    c: opts.c,
-    focusId: opts.focusId,
-    peeling: false,
-    peelDiverId: null,
-    tactic: opts.tactic,
-    currentTarget: opts.chase?.target_id ?? null,
-    zoneCenter: opts.c.ZONE_CENTER,
-    zoneR: opts.c.ZONE_RADIUS,
-    all: state.units,
-    intentTarget: opts.intentTarget,
-    coachFocusSlot: opts.coachFocusSlot,
-    teamwork: u.attrs.teamwork,
-    commitDisengage: opts.commit === "disengage",
-    tf: state.config?.teamfight,
-    points:
-      state.config?.objectives?.mode === "points"
-        ? state.objectives?.filter((p) => p.locked_until == null || state.t >= p.locked_until - 1e-9)
-        : undefined,
-    focusConvergence: activeBlueprint(state, u.team)?.focus_convergence,
-    slotOrder: activeSlotOrder(state, u),
-    ...(opts.onTargetScores ? { onScores: opts.onTargetScores } : {}),
-  });
+  const targetId =
+    stayLeashedId ??
+    pickUnitTarget(u, pool, {
+      c: opts.c,
+      focusId: opts.focusId,
+      peeling: false,
+      peelDiverId: null,
+      tactic: opts.tactic,
+      currentTarget: currentTargetForPick,
+      zoneCenter: opts.c.ZONE_CENTER,
+      zoneR: opts.c.ZONE_RADIUS,
+      all: state.units,
+      intentTarget: opts.intentTarget,
+      coachFocusSlot: opts.coachFocusSlot,
+      teamwork: u.attrs.teamwork,
+      commitDisengage: opts.commit === "disengage",
+      tf: state.config?.teamfight,
+      points:
+        state.config?.objectives?.mode === "points"
+          ? state.objectives?.filter((p) => p.locked_until == null || state.t >= p.locked_until - 1e-9)
+          : undefined,
+      focusConvergence: activeBlueprint(state, u.team)?.focus_convergence,
+      slotOrder: activeSlotOrder(state, u),
+      ...(opts.onTargetScores ? { onScores: opts.onTargetScores } : {}),
+    });
+
+  // Q5: evaluate casts against the movement target chosen above (perception gate
+  // preserved inside buildCtx). combo_target stays an explicit override.
+  const cast = runCast(false, targetId);
 
   if (!targetId) {
     return done("no_target", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast });
+  }
+  if (stayLeashedId) {
+    return done("chase_leashed", {
+      intent: "Idle",
+      target_id: stayLeashedId,
+      waypoint: null,
+      chase: opts.chase,
+      cast,
+    });
   }
 
   const target = state.units.find((x) => x.id === targetId)!;
@@ -607,22 +657,29 @@ export function brainDecide(
   // Preserve chase origin across in-range Engage ticks so the 10-tile leash is
   // measured from the first Chase begin, not reset every time we briefly catch up.
   let chase = opts.chase;
-  // Once leashed (ttk / leash / sanctuary), do not re-open chase on that target
-  // until the chase state is cleared externally.
+  // Q6: once leashed, clear the old chase and keep targeting (the pool above
+  // excluded the leashed target when an alternative exists). If no other legal
+  // target exists, the unit still holds Idle on the leashed target as before.
   if (chase?.leashed) {
     if (chase.target_id === targetId || !targetId) {
       return done("chase_leashed", { intent: "Idle", target_id: targetId, waypoint: null, chase, cast });
     }
+    chase = null;
   }
   // Open chase tracking only inside FIGHT_RADIUS (or an active fight). Far Hunt
   // walk-ins use Approach without the §9.4 ttk leash — otherwise est_ttk > 2
   // would Idle before the unit ever moves (R #4 far-body acquisition).
+  const carriedSkip = (opts.chase?.leash_skip ?? []).filter((s) => s.until > state.t + 1e-9);
   const inChaseBand = d <= opts.c.FIGHT_RADIUS || opts.fightIds.length > 0;
   if (!chase || chase.target_id !== targetId || chase.leashed) {
-    if (effectiveCommit === "engage" && d > u.stats.range && !chase?.leashed && inChaseBand) {
-      chase = { target_id: targetId, start_x: u.x, start_y: u.y, start_t: state.t };
-    } else if (chase?.leashed && chase.target_id !== targetId && inChaseBand) {
-      chase = { target_id: targetId, start_x: u.x, start_y: u.y, start_t: state.t };
+    if (effectiveCommit === "engage" && d > u.stats.range && inChaseBand) {
+      chase = {
+        target_id: targetId,
+        start_x: u.x,
+        start_y: u.y,
+        start_t: state.t,
+        ...(carriedSkip.length > 0 ? { leash_skip: carriedSkip } : {}),
+      };
     } else if (!chase || chase.target_id !== targetId) {
       chase = inChaseBand ? chase : null;
       if (!inChaseBand) chase = null;
@@ -636,13 +693,18 @@ export function brainDecide(
       !!opts.chase && opts.chase.target_id === targetId && !opts.chase.leashed;
     const stop = chaseShouldStop(u, target, chase, opts.c, ttk, false, chaseRelax(state, u, target));
     if (stop.stop && (stop.reason !== "ttk" || continuing)) {
+      const skipped = [...carriedSkip.filter((s) => s.id !== targetId), { id: targetId, until: state.t + LEASH_SKIP_S }];
       const stopped = {
         target_id: targetId,
         start_x: chase.start_x,
         start_y: chase.start_y,
         start_t: chase.start_t,
         leashed: true,
+        leash_skip: skipped,
       };
+      // Note: the stop still returns Idle for this tick (pinned chase-stop
+      // suite: begin chase, then stop within 1 s). Next tick the leashed state
+      // re-targets away from this enemy instead of idling on it.
       return done("chase_stop", { intent: "Idle", target_id: targetId, waypoint: null, chase: stopped, cast });
     }
   }
@@ -785,6 +847,7 @@ function chooseExecutionCast(
   },
   p1Only = false,
   trace?: CastTrace,
+  brainTargetId?: UnitId | null,
 ): CastProposal | null {
   if (!castGatesClear(u, opts.c)) {
     if (trace) trace.reason = "gates";
@@ -807,6 +870,7 @@ function chooseExecutionCast(
     peeling: opts.peeling,
     currentTarget: opts.chase?.target_id ?? null,
     p1Only,
+    ...(brainTargetId !== undefined ? { brainTargetId } : {}),
     ...(trace ? { trace } : {}),
   });
   if (!p) {
