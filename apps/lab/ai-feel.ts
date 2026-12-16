@@ -46,7 +46,6 @@ for (let i = 0; i < n; i++) {
       ...cfg.teamfight,
       ...(argv.includes("--angle") ? { ult_angle_search: true } : {}),
       ...(argv.includes("--behavior") ? { behavior_commitment: true } : {}),
-      ...(argv.includes("--fight-v2") ? { fight_eval_v2: true } : {}),
     },
   };
   const r = simulate({ ...withOpts, ai_trace: true });

@@ -11,10 +11,11 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
 - `tickAi` passes the AI stream to `brainDecide`; combat/skillshot streams are untouched, digest is
   deterministic per seed. Flag off preserves all existing digests.
 - Tests: `tests/ai-s1-s2-structural.test.ts` (determinism, AI stream only, near-best choice varies with RNG).
-- n=100 paired A/B (`apps/lab/opt-in-ab.ts --flag ai_imperfection --n 100 --gap 0`): off blue 46.0%,
-  duration 134.2 s, deaths 31.8, ult casts 24.68, opportunity cast 29.49%, held 37.03, mismatch 9.05%;
-  on blue 51.0%, duration 134.4 s, deaths 32.3, ult casts 25.73, opportunity cast 28.19%, held 40.14,
-  mismatch 9.40%. No clear win; stays opt-in/off.
+- n=200 paired A/B (`apps/lab/opt-in-ab.ts --flag ai_imperfection --n 200 --gap 0`, attr_scaling 0.5
+  default): off blue **47.5%**, duration 132.4 s, deaths 31.8, ult casts 24.52, opportunity cast
+  27.51%, held 39.81, mismatch 9.12%; on blue **43.5%**, duration 133.5 s, deaths 31.9, ult casts
+  25.48, opportunity cast 28.0%, held 39.79, mismatch 9.05%. At n=200 the flag does not improve win
+  rate or feel KPIs -> **decision: default rollout rejected, remains opt-in/off**.
 - `decisionLagS` is now wired into S3 `behaviorHoldS` (re-decide latency under `attr_decisions`).
 
 ## S1 — committed behaviour state (incremental, opt-in)
@@ -44,39 +45,20 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   while a higher-priority intent replaces immediately (Kite -> Engage replaces; Engage -> Kite
   waits). Tested in `tests/ai-s1-s2-structural.test.ts`.
 
-## S5 — fight/position evaluator (first slice landed, opt-in)
-`MatchConfig.teamfight.fight_eval_v2 = true` (default off):
-- `powerRatioV2` adds ready Q/W/R burst damage (not just autos + R), CC-seconds factor, effective HP
-  including shield pool + 50% of ready heal/shield amounts, and combines sides with a Lanchester
-  square-law ratio. Old `powerRatio` remains default until validated as a fight-winner predictor
-  (Brier/AUC) and thresholds are retuned. Tests in `tests/ai-s1-s2-structural.test.ts` (determinism,
-  mirrored symmetry).
-- Feel lab arm: `npx tsx apps/lab/ai-feel.ts --fight-v2`.
-- Position cells: landed as `position_cells` (backline hold ring candidate scoring).
-- Validation (new `apps/lab/fight-eval-lab.ts`, n=60 Manager games, 604 fights, gap 0; first blue call
-  vs deaths window as ground truth):
-  - v1: Brier **0.227**, AUC **0.680**, logloss **0.666**
-  - v2: Brier **0.250**, AUC **0.662**, logloss **0.749**
-- Tuning grid (`apps/lab/fight-eval-tune.ts`, n=25 games, 255 fights; weights via
-  `teamfight.fight_eval_v2_weights`; v1 reference .228 / .675 / .647):
-  - square-law default: .245 / .672 / .719 (overconfident)
-  - linear (`squareMix: 0`): .228 / .672 / .649
-  - linear + skill .5: .226 / .684 / .643
-  - linear + skill .5 + cc .05: **.225 / .685 / .642** (best in grid)
-  - linear + skill .5, cc 0: .225 / .685 / .641
-  - linear + skill .75: .227 / .678 / .645; linear + skill 1.2: .229 / .669 / .651
-  - linear + skill .5 + sustain .25: .226 / .683 / .643
-- **Validation at n=150 games / 1,393 fights (cleaner label: first blue call to last blue call + 0.6 s):**
-  - v1: Brier **0.2271**, AUC **0.6775**, logloss **0.6463**
-  - tuned v2 (defaults now linear, skill .5, cc .05, sustain .5, ccCap .6): Brier **0.2291**,
-    AUC **0.6724**, logloss **0.6509**
-  - The small n=25 grid win did not replicate at n=150. Linear is still much better calibrated than
-    square-law; v2 has not beat v1 robustly yet. Tuned defaults are kept for future experiments, but
-    `fight_eval_v2` stays opt-in/off.
-- Lab: `apps/lab/fight-eval-lab.ts` (v1/v2 Brier/AUC/logloss), `apps/lab/fight-eval-tune.ts` (grid).
-- Position cells: backline hold ring landed (`position_cells`); `melee_hold_close_threat` uses S5
-  approach cells; retreat waypoints now score a small fan of cells toward the pad by enemy reach
-  (lateral 0 / ±0.9 / ±1.6 + direct pad) under `position_cells`.
+## S5 — fight/position evaluator (v2 RETIRED; position cells landed)
+- **Fight evaluator v2 retired.** Tested on the clean-label set (first blue call to last blue call + 0.6 s):
+  - n=150 games / 1,460 fights: v1 Brier **0.2137**, AUC **0.7216**, logloss **0.6161**;
+    tuned v2 (linear, R full, Q/W .5, cc .05, sustain .5) Brier **0.2173**, AUC **0.7116**,
+    logloss **0.6244**.
+  - Earlier 1,393-fight run: v1 .2271/.6775/.6463 vs tuned v2 .2291/.6724/.6509.
+  - Grid (n=25): square-law overconfident; linear variants and Q/W/R weights (qw 0–.75, r 1) never beat
+    v1 on Brier + AUC together. `fight_eval_v2`, its weights, and the v2 labs were removed from the
+    codebase; v1 `powerRatio` is canonical.
+- **Position cells:**
+  - backline hold ring candidate scoring (`position_cells`)
+  - `melee_hold_close_threat` approach cells (cell around target out of other enemies' reach)
+  - retreat cells: `retreatWaypoint` scores direct/step/±0.9/±1.6 lateral cells toward the pad by enemy
+    reach (used by disengage/low-HP retreat).
 
 ## S3 — attribute-driven perception/deliberation (incremental, opt-in)
 `MatchConfig.teamfight.attr_decisions = true` (default off):
@@ -116,15 +98,18 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   reflexes .045, teamwork_in .055`). Fastsim refit on 2026-12-16 (3,000 games, half scaling):
   `FIT.c -0.1110, k 0.0752, kp 2.1824`; full-vs-fast gap rows: 0 47.8/46.0, 4 53.7/58.1,
   8 61.8/69.4, 16 75.0/83.7; drift guard at n=30: gap 0 4.0 pp, gap 8 15.3 pp (within 20 pp).
-  `attr-ablation.ts --n 12 --gaps 0,4,8,16` (blue win %, n=12 each cell, noisy):
-  | gap | default_0.5 | full_1.0 | off | default_0.5+attr_decisions |
-  |---:|---:|---:|---:|---:|
-  | 0 | 66.7 | 50.0 | 41.7 | 41.7 |
-  | 4 | 41.7 | 50.0 | 50.0 | 58.3 |
-  | 8 | 41.7 | 50.0 | 33.3 | 41.7 |
-  | 16 | 91.7 | 100.0 | 58.3 | 41.7 |
-  The shrink arm keeps a clear high-gap edge (91.7% vs 58.3% off at gap 16) and fastsim is refit;
-  larger n is needed to smooth the mid-gap noise before treating the 0.5 default as final.
+  **Validation at n=30 per cell** (`attr-ablation.ts --n 30 --gaps 0,4,8,16 --brief`, blue win %):
+  | gap | default_0.5 | full_1.0 | off |
+  |---:|---:|---:|---:|
+  | 0 | 53.3 | 46.7 | 46.7 |
+  | 4 | 46.7 | 43.3 | 53.3 |
+  | 8 | 56.7 | 60.0 | 46.7 |
+  | 16 | 76.7 | 90.0 | 53.3 |
+  The 0.5 shrink arm keeps a clear high-gap edge (76.7% vs 53.3% off at gap 16; 90% at full scaling),
+  while mid-gap cells are still noisy at n=30. Applied default 0.5 + refit stands as the current
+  experimental Manager branch state; higher-N gap validation is the remaining balance check.
+  **Higher-N fastsim drift (`FASTSIM_DRIFT_N=100`):** gap 0 full 46.0% vs fast 48.5% (2.5 pp),
+  gap 8 full 63.0% vs fast 64.8% (1.8 pp) — guard passes.
 
 ## Ult conversion fallback (opt-in)
 `MatchConfig.teamfight.ult_fallback = true` (default off):
@@ -132,13 +117,13 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   (circle -> bestCircle with ally friendly-fire cap, line -> bestLine, cone -> bestCone, else target),
   respecting `holdRBlocks`. Trace records it as a normal proposal; test in
   `tests/ai-s1-s2-structural.test.ts`.
-- n=100 validation (`apps/lab/opt-in-ab.ts --flag ult_fallback --n 100 --gap 0`, with attr_scaling 0.5
-  default): off R casts 24.03/game, opportunity cast 26.16%, held 41.19/game, mismatch 9.26%,
-  duration 132.8 s, deaths 31.7, blue win 46.0%; on R casts **34.18**, opportunity cast **43.5%**,
-  held **21.68**, mismatch **8.56%**, duration 131.8 s, deaths 31.5, blue win 44.0%. Conversion
-  effectively doubles cast share without changing game length/deaths; win delta is within noise.
-- S2 n=100 validation is documented above (off 46.0% vs on 51.0% win; no clear win).
-  Both flags remain opt-in/off in `R3` until a larger n and an owner call.
+- n=200 validation (`apps/lab/opt-in-ab.ts --flag ult_fallback --n 200 --gap 0`, attr_scaling 0.5
+  default): off blue **47.5%**, R casts **24.52/game**, opportunity cast **27.51%**, held **39.81/game**,
+  mismatch 9.12%, duration 132.4 s, deaths 31.8; on blue **44.0%**, R casts **32.78**, opportunity cast
+  **43.72%**, held **21.06**, mismatch **8.69%**, duration 131.0 s, deaths 31.4. Conversion halves held
+  opportunities and raises R casts ~34%, but win rate is slightly negative/no gain at n=200 ->
+  **decision: default rollout rejected for now; stays opt-in/off**. Larger balance validation or targeted
+  per-kit conversion would be needed before defaulting.
 
 ## Evidence / labs
 `apps/lab/ai-feel.ts` (`--n`, `--gap`, `--angle`) and `docs/ai-feel-targets.md`; fastsim drift guard

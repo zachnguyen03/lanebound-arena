@@ -4,7 +4,7 @@
  *   npx tsx apps/lab/opt-in-ab.ts --flag ai_imperfection --n 100
  *   npx tsx apps/lab/opt-in-ab.ts --flag ult_fallback --n 40
  */
-import { simulate, summarizeFeelTraces, feelRates } from "../../sim/index.js";
+import { simulate, emptyFeelSummary, addFeelTrace, feelRates } from "../../sim/index.js";
 import { matchConfig } from "../manager/js/engine.js";
 // @ts-ignore untyped test helper
 import { game } from "../manager/test/fit.mjs";
@@ -26,7 +26,7 @@ function run(on: boolean) {
   let wins = 0;
   let dur = 0;
   let deaths = 0;
-  const traces: any[] = [];
+  const feel = emptyFeelSummary();
   for (let i = 0; i < N; i++) {
     const seed = 7000 + i;
     // @ts-ignore untyped helper
@@ -37,9 +37,9 @@ function run(on: boolean) {
     if (r.state.winner === "blue") wins++;
     dur += r.state.t;
     deaths += r.events.filter((e) => e.type === "death").length;
-    traces.push(r.ai_trace ?? []);
+    addFeelTrace(feel, r.ai_trace ?? [], 0.1);
   }
-  const rates = feelRates(summarizeFeelTraces(traces));
+  const rates = feelRates(feel);
   return {
     n: N,
     flag,

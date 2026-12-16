@@ -35,6 +35,7 @@ function withAttrs(team: any, value: number) {
 const sweep = argv.includes("--sweep");
 const scaled = (factor: number) =>
   Object.fromEntries(Object.entries(ATTR_SCALING).map(([k, v]) => [k, v * factor])) as any;
+const brief = argv.includes("--brief");
 const CONFIGS: Array<{ name: string; attr_scaling: any; attr_decisions: boolean }> = sweep
   ? [1, 0.75, 0.5, 0.25, 0].map((s) => ({
       name: `scale_${s}`,
@@ -45,8 +46,12 @@ const CONFIGS: Array<{ name: string; attr_scaling: any; attr_decisions: boolean 
       { name: "default_0.5", attr_scaling: undefined, attr_decisions: false },
       { name: "full_1.0", attr_scaling: true, attr_decisions: false },
       { name: "off", attr_scaling: false, attr_decisions: false },
-      { name: "default_0.5+attr_decisions", attr_scaling: undefined, attr_decisions: true },
-      { name: "full_1.0+attr_decisions", attr_scaling: true, attr_decisions: true },
+      ...(brief
+        ? []
+        : [
+            { name: "default_0.5+attr_decisions", attr_scaling: undefined, attr_decisions: true },
+            { name: "full_1.0+attr_decisions", attr_scaling: true, attr_decisions: true },
+          ]),
     ];
 
 const out: any[] = [];

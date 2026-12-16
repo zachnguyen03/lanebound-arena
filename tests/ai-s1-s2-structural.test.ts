@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { evenOvrConfig } from "../sim/match_config.js";
 import { simulate } from "../sim/index.js";
 import { pickUnitTarget, targetSwitchGate } from "../sim/ai/target.js";
-import { evaluateFight } from "../sim/ai/fight.js";
 import { detectDives } from "../sim/ai/peel.js";
 import { behaviorHoldS, behaviorPriority, shouldHoldStance, targetBreadth } from "../sim/ai/attributes.js";
 import { DEFAULT_CONSTANTS } from "../sim/constants.js";
@@ -16,48 +15,6 @@ function flagConfig(flag: boolean, seed = 20261122) {
   const cfg = evenOvrConfig(seed, "hunt");
   return { ...cfg, teamfight: { ...(cfg.teamfight ?? {}), ai_imperfection: flag } };
 }
-
-describe("S5 fight evaluator v2 (opt-in)", () => {
-  it("is deterministic and changes fight-call evaluation vs the default evaluator", () => {
-    const make = (flag: boolean): any => {
-      const cfg: any = evenOvrConfig(20261122, "hold_the_pit");
-      cfg.teamfight = { fight_eval_v2: flag };
-      cfg.constants = { ...cfg.constants, MATCH_T: 12 };
-      return cfg;
-    };
-    const on = simulate(make(true));
-    const on2 = simulate(make(true));
-    expect(on.digest).toBe(on2.digest);
-    const off = simulate(make(false));
-    expect(on.digest).not.toBe(off.digest);
-  });
-
-  it("keeps mirrored 2v2 symmetric and returns a valid ratio in (0,1)", () => {
-    const st = simulate({
-      ...evenOvrConfig(20261122, "hold_the_pit"),
-      teamfight: { fight_eval_v2: true },
-      constants: { ...evenOvrConfig(20261122, "hold_the_pit").constants, MATCH_T: 0 },
-    }).state;
-    const blue = st.units.filter((u) => u.team === "blue").slice(0, 2);
-    const red = st.units.filter((u) => u.team === "red").slice(0, 2).map((u) => ({
-      ...u,
-      champ: blue[st.units.indexOf(u) % 2]!.champ,
-      hp: blue[st.units.indexOf(u) % 2]!.hp,
-      max_hp: blue[st.units.indexOf(u) % 2]!.max_hp,
-      stats: blue[st.units.indexOf(u) % 2]!.stats,
-      status: blue[st.units.indexOf(u) % 2]!.status,
-    }));
-    const u = [...blue, ...red];
-    for (const x of u) {
-      x.x = 12 + (x.team === "blue" ? -1 : 1) * (u.indexOf(x) % 2 ? 1 : 1.2);
-      x.y = 8;
-    }
-    const snap = evaluateFight(u, DEFAULT_CONSTANTS, null, false, true);
-    expect(snap.a_true_blue).toBeGreaterThan(0);
-    expect(snap.a_true_blue).toBeLessThan(1);
-    expect(snap.a_true_blue + snap.a_true_red).toBeCloseTo(1, 10);
-  });
-});
 
 describe("S3 attribute-gated perception arm (opt-in)", () => {
   it("Decision scales the target-switch margin only when attr_decisions is on", () => {

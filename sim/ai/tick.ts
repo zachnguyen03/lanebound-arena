@@ -170,16 +170,7 @@ export function tickAi(
 
   updatePerceptionSeen(state.units, ai.seen_at, state.t);
 
-  const fightV2 = config.teamfight?.fight_eval_v2 === true;
-  const fightV2Weights = config.teamfight?.fight_eval_v2_weights;
-  const snap = evaluateFight(
-    state.units,
-    c,
-    ai.fight_id,
-    !!config.objectives,
-    fightV2,
-    fightV2Weights,
-  );
+  const snap = evaluateFight(state.units, c, ai.fight_id, !!config.objectives);
   ai.last_snap = snap;
   const geomFight = snap.exists;
 
@@ -269,7 +260,7 @@ export function tickAi(
   }
   const softIssue = !geomFight && state.t <= ai.soft_until + 1e-9 && ai.soft_until > 0;
   const graceSnap = softIssue
-    ? evaluateFight(state.units, c, ai.fight_id, !!config.objectives, fightV2, fightV2Weights)
+    ? evaluateFight(state.units, c, ai.fight_id, !!config.objectives)
     : null;
 
   for (const team of ["blue", "red"] as Team[]) {
@@ -376,7 +367,6 @@ export function tickAi(
         team,
         fight_id: useSnap.fight_id ?? ai.fight_id,
         a_true: aTrue,
-        a_true_v2: team === "blue" ? useSnap.a_true_v2_blue : 1 - useSnap.a_true_v2_blue,
         prev_commit: prevCommit,
         commit: next,
         tactic: ai.active_tactic[team],
