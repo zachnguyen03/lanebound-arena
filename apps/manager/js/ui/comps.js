@@ -318,9 +318,22 @@ function fitBrackets(root) {
   });
 }
 function bracket(el, W, u) {
-  const r = REGIONS.indexOf(ui.region), c = W.comps[`${W.year}-${ui.split}-po-${r}`];
-  el.innerHTML = `<div class="pad"><div class="filters">${regionPick()}${splitPick()}<span class="sp"></span><span class="dim">${c ? `${esc(c.name)} · double elimination${c.done ? ` · champion <b>${esc(team(W, c.champion).name)}</b>` : ''}` : ''}</span></div>
-    ${c ? bracketView(W, c, u, DOUBLE_LAYOUT) : card('Playoffs', '', `<div class="pad">${empty('Playoffs not set yet', 'The top six of the regular season enter a double-elimination bracket after week 9.')}</div>`)}</div>`;
+  const v2 = isV2(W);
+  if (ui.poTier == null) ui.poTier = String(u.tier ?? 0);
+  const tIdx = v2 ? +ui.poTier : 0;
+  const r = REGIONS.indexOf(ui.region);
+  const c = W.comps[`${W.year}-${ui.split}-po-${r}${tIdx ? `-${tIdx}` : ''}`];
+  const layout = c
+    ? (c.matches?.some(m => m.id === 'L1A') ? DOUBLE_ELIM_16_LAYOUT : c.matches?.some(m => m.id === 'UQ1') ? DOUBLE_ELIM_8_LAYOUT : DOUBLE_LAYOUT)
+    : DOUBLE_LAYOUT;
+  const tierPick = v2 ? seg('potier', TIERS.map((_, i) => [String(i), tierName(ui.region, i)]), ui.poTier) : '';
+  const meta = c ? `${esc(c.name)} · double elimination${c.done ? ` · champion <b class="gold">${esc(team(W, c.champion)?.name ?? '')}</b>` : ''}` : '';
+  el.innerHTML = `<div class="lg-dash"><div class="filters" style="flex-shrink:0;margin-bottom:0">${regionPick()}${tierPick}${splitPick()}<span class="sp"></span><span class="dim small">${meta}</span></div>
+    ${c
+      ? `<section class="card" style="flex:1;min-height:0"><div class="ch"><h3>${esc(c.name)}</h3><span class="meta">${c.done ? `Champion: <b class="gold">${esc(team(W, c.champion)?.name ?? '')}</b>` : `${c.seeds?.length ?? 8}-team double elimination`}</span></div><div class="wc-body ${layout.fit ? 'bx-fit-body' : ''}">${bracketView(W, c, u, layout)}</div></section>`
+      : card('Playoffs', '', `<div class="pad">${empty('Playoffs not set yet', `The top ${v2 ? 'eight' : 'six'} of the regular season enter a double-elimination bracket after week 9.`)}</div>`)}</div>`;
+  on(el, '[data-potier]', 'click', b => { ui.poTier = b.dataset.potier; rr(); });
+  fitBrackets(el);
 }
 
 // ---------- International Tournament Hub (Vernal Invitational & Grand Convergence) ----------

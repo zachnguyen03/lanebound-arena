@@ -9,7 +9,7 @@ import { resummarizeConfig } from '../engine.ts';
 import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint, bonusPct, fmtViewers, pocketPicksOf, patchStats, metaValue, ARENAS, arenaOf, rollArena, cardArenaFit, champArenaStats } from '../career.js';
 import { CARDS, LOADOUT, bestLoadout, loadoutError, costOf, cardView, triggerStatus } from '../cards.js';
 import { DOCTRINES, DOCTRINE_IDS, SHOUTS, SHOUT_IDS, SHOUT_COOLDOWN_S, SHOUT_MAX_USES, compFit, counterState, doctrineOfPlan } from '../strategy.js';
-import { cardArt } from './cards.js';
+import { cardArt, cardHTML } from './cards.js';
 import { state, go, save } from './state.js';
 import { esc, $, on, crest, kfmt, empty, toast, card, ROLE_SHORT } from './dom.js';
 import { champSprite } from './screens.js';
@@ -19,12 +19,6 @@ let md = null; // the game in progress (survives re-renders, not reloads)
 let replaySpeed = 2; // persists across replay games (1x / 2x / 4x)
 const CLOCK = 30;
 
-/** One-line post-game summary of the passive bonuses: training sharpness and coach fit. */
-function postPassive(t) {
-  const s = sharpness(t), f = coachFit(t), pct = bonusPct;
-  const tr = [['dmg', 'damage'], ['ms', 'move speed'], ['cap', 'capture'], ['taken', 'damage taken']].filter(([k]) => s[k]).map(([k, n]) => `${pct(s[k])} ${n}`).join(', ');
-  return `<div class="post-cards small dim">Training ${tr || 'none'} · Coach fit ${f.fit ? `${pct(f.dmg)} damage` : f.want ? `no (wants ${f.want})` : 'no head coach'}</div>`;
-}
 function newGame(W, s) {
   const [blue, red] = nextGameSides(s);
   const arena = rollArena();
@@ -141,28 +135,41 @@ function renderReveal(app) {
   $('#arNext', app).onclick = proceed;
 }
 
-// ================= Phase 2: Card Select (Option A — 2-Panel Deckbuilder) =================
+// ================= Phase 2: Card Select (Broadcast Tactical Deckbuilder) =================
 function renderCards(app) {
   const W = state.W, s = W.series[md.sid], teams = [team(W, md.blue), team(W, md.red)], mine = md.mine;
   const starters = md.players[md.userSide];
   const keys = mine.map(c => c.key), focus = mine.reduce((n, c) => n + costOf(c), 0), err = loadoutError(mine, md.used);
   const filt = md.cardFilter ?? 'all';
+  const arena = arenaOf(md.arena);
+  const fitCount = mine.filter(c => cardArenaFit(CARDS[c.id], md.arena)).length;
   const poolFiltered = md.pool.filter(c => {
     if (filt !== 'all' && c.slot !== +filt) return false;
     if (md.cardSynOnly && !cardArenaFit(CARDS[c.id], md.arena)) return false;
     return true;
   });
 
-  const stripText = t => esc(String(t ?? '').replace(/\[\[|\]\]/g, ''));
   const slotCard = i => {
     const c = mine[i];
-    if (!c) return `<div class="csa-slot empty"><span class="caps dim">Slot ${i + 1}</span><span class="small dim">Select a card</span></div>`;
-    const v = cardView(c), owner = starters[c.slot];
-    return `<div class="csa-slot filled" data-rm="${c.key}" title="Click to remove">
-      <div class="csa-slot-art"><img class="px" src="${cardArt(v.id, v.sky, v.art)}" alt=""><span class="csa-cost">${v.cost}</span></div>
+    if (!c) {
+      return `<div class="csa-slot empty">
+        <span class="csa-slot-idx num">0${i + 1}</span>
+        <div class="csa-slot-empty-copy"><span class="caps">Open Slot</span><span class="small dim">Select a card from pool</span></div>
+      </div>`;
+    }
+    const v = cardView(c), owner = starters[c.slot], fit = cardArenaFit(CARDS[c.id], md.arena);
+    return `<div class="csa-slot filled rar-${v.rarity}" data-rm="${c.key}" title="Click to remove">
+      <div class="csa-slot-mini">${cardHTML(c, 'mini', { inert: true })}</div>
       <div class="csa-slot-meta">
-        <div class="row between"><b class="small">${esc(v.name)}</b><span class="csa-rm" aria-label="Remove">×</span></div>
-        <span class="dim csa-owner">${ROLE_SHORT[ROLES[c.slot]]} · ${esc(owner?.name ?? '')}</span>
+        <div class="csa-slot-top">
+          <b class="csa-slot-name">${esc(v.name)}</b>
+          <span class="csa-rm" aria-label="Remove">×</span>
+        </div>
+        <div class="csa-slot-sub">
+          <span class="csa-role-tag">${ROLE_SHORT[ROLES[c.slot]]}</span>
+          <span class="dim csa-owner">${esc(owner?.name ?? '')}</span>
+          ${fit ? '<span class="csa-slot-fit">★ FIT</span>' : ''}
+        </div>
       </div>
     </div>`;
   };
@@ -170,51 +177,58 @@ function renderCards(app) {
   const gridCard = c => {
     const v = cardView(c), used = md.used.includes(c.key), onSel = keys.includes(c.key);
     const owner = starters[c.slot], fit = cardArenaFit(CARDS[c.id], md.arena);
-    const rarCls = `rar-${v.rarity}`;
-    return `<button class="csa-card ${rarCls} ${onSel ? 'on' : ''} ${used ? 'used' : ''}" data-key="${c.key}" ${used ? `disabled title="${md.rest[c.key] ? `Resting (${md.rest[c.key]} games)` : 'Used earlier this series'}"` : ''}>
-      <div class="csa-art">
-        <img class="px" src="${cardArt(v.id, v.sky, v.art)}" alt="">
-        <span class="csa-cost">${v.cost}</span>
-        ${onSel ? '<span class="csa-chk" aria-label="Selected">✓</span>' : ''}
-        ${fit && !used ? '<span class="csa-syn">Arena Fit</span>' : ''}
-        ${used ? `<span class="csa-rest">${md.rest[c.key] ? `Resting · ${md.rest[c.key]}` : 'Used'}</span>` : ''}
+    return `<div role="button" tabindex="${used ? -1 : 0}" ${used ? 'aria-disabled="true"' : ''} class="cs-card csa-tile rar-${v.rarity} ${onSel ? 'on' : ''} ${used ? 'used' : ''}" data-key="${c.key}" ${used ? `title="${md.rest[c.key] ? `Resting (${md.rest[c.key]} games)` : 'Used earlier this series'}"` : ''}>
+      <div class="csa-tile-head">
+        <span class="csa-own-tag"><span class="csa-role-tag">${ROLE_SHORT[ROLES[c.slot]]}</span>${esc(owner?.name ?? '')}</span>
+        ${onSel ? '<span class="csa-chk" aria-label="Selected">✓ EQUIPPED</span>' : fit && !used ? '<span class="csa-syn">★ ARENA FIT</span>' : ''}
       </div>
-      <div class="csa-body">
-        <div class="csa-title-row"><b>${esc(v.name)}</b><span class="csa-rar">${esc(v.R.label)}</span></div>
-        <p class="csa-rule"><b>When</b> ${stripText(v.when)}</p>
-        <p class="csa-rule"><b>Then</b> ${stripText(v.then)}</p>
-        ${v.fail ? `<p class="csa-rule bad">${stripText(v.fail)}</p>` : ''}
+      <div class="csa-tile-stage">
+        ${cardHTML(c, 'full', { inert: true })}
+        ${used ? `<div class="csa-rest"><span>${md.rest[c.key] ? `RESTING · ${md.rest[c.key]}G` : 'USED'}</span></div>` : ''}
       </div>
-      <div class="csa-foot">
-        <span class="csa-own-tag">${ROLE_SHORT[ROLES[c.slot]]} · ${esc(owner?.name ?? '')}</span>
-        <span class="dim">${v.gamble ? 'Gamble' : `Lv ${v.lv}`}</span>
-      </div>
-    </button>`;
+    </div>`;
   };
 
   const pips = Array.from({ length: LOADOUT.budget }, (_, i) => `<i class="${i < focus ? (focus > LOADOUT.budget ? 'bad' : 'on') : ''}"></i>`).join('');
 
-  app.innerHTML = `<div class="csa-wrap">
+  app.innerHTML = `<div class="cards-select csa-wrap">
     ${matchTopBar(W, s, teams, 'cards')}
     <div class="csa-main">
       <aside class="csa-left">
         <div class="csa-lhead">
-          <div class="row between"><span class="caps">Your Loadout</span><b class="num">${mine.length} / ${LOADOUT.size}</b></div>
-          <div class="csa-focus-row"><span class="small dim">Focus</span><div class="csa-pips">${pips}</div><b class="num small ${focus > LOADOUT.budget ? 'bad' : ''}">${focus}/${LOADOUT.budget}</b></div>
+          <div class="row between">
+            <span class="csa-ltitle disp"><i class="pm-dot gold"></i>Tactical Loadout</span>
+            <span class="csa-count num"><b>${mine.length}</b><span class="dim"> / ${LOADOUT.size}</span></span>
+          </div>
+          <div class="csa-focus-box">
+            <div class="row between"><span class="caps">Focus Budget</span><b class="num small ${focus > LOADOUT.budget ? 'bad' : 'gold'}">${focus} / ${LOADOUT.budget}</b></div>
+            <div class="csa-pips">${pips}</div>
+          </div>
         </div>
         <div class="csa-slots">${[0, 1, 2].map(slotCard).join('')}</div>
+        <div class="csa-arena-box" style="--ar-c:${arena.accent}">
+          <div class="row between">
+            <span class="csa-ar-lbl"><i class="ar-dot"></i><b>${esc(arena.name)}</b></span>
+            <span class="num small ${fitCount ? 'gold' : 'dim'}">${fitCount} Arena Fit</span>
+          </div>
+          <span class="dim csa-ar-rule">${esc(arena.shortRule)}</span>
+        </div>
         <div class="csa-lfoot">
-          ${err ? `<div class="csa-err small bad">${esc(err)}</div>` : `<div class="small dim">Max ${LOADOUT.perPlayer}/player · 1 Signature · hidden until triggered.</div>`}
-          <div class="row" style="gap:6px"><button class="btn btn-ghost btn-xs" id="cardsauto">Analyst pick</button><button class="btn btn-ghost btn-xs" id="cardsclear">Clear</button></div>
-          <button class="btn btn-blue btn-lg" id="lockcards" ${err ? 'disabled' : ''}>Lock Cards &amp; Draft ▸</button>
+          ${err ? `<div class="csa-err small bad">${esc(err)}</div>` : `<div class="csa-hint">Max ${LOADOUT.perPlayer}/player · 1 Signature · Hidden until triggered</div>`}
+          <div class="csa-lacts">
+            <button class="btn btn-secondary csa-act-btn" id="cardsauto">✦ Analyst Pick</button>
+            <button class="btn btn-ghost csa-act-btn" id="cardsclear">Clear</button>
+          </div>
+          <button class="btn btn-primary btn-lg csa-lock" id="lockcards" ${err ? 'disabled' : ''}>Lock Cards &amp; Draft ▸</button>
         </div>
       </aside>
       <section class="csa-right">
-        <div class="csa-tabs">
-          <button class="chip ${filt === 'all' ? 'on' : ''}" data-cf="all">All (${md.pool.length})</button>
-          ${starters.map((p, i) => `<button class="chip ${filt === String(i) ? 'on' : ''}" data-cf="${i}">${ROLE_SHORT[ROLES[i]]} · ${esc(p.name)}</button>`).join('')}
-          <span class="sp"></span>
-          ${md.arena !== 'sanctum' ? `<button class="chip ${md.cardSynOnly ? 'on' : ''}" id="csSyn">Arena Fit only</button>` : ''}
+        <div class="csa-toolbar">
+          <div class="csa-tabs">
+            <button class="csa-tab ${filt === 'all' ? 'on' : ''}" data-cf="all">All <span class="num">${md.pool.length}</span></button>
+            ${starters.map((p, i) => `<button class="csa-tab ${filt === String(i) ? 'on' : ''}" data-cf="${i}"><span class="csa-tab-role">${ROLE_SHORT[ROLES[i]]}</span>${esc(p.name)}</button>`).join('')}
+          </div>
+          ${md.arena !== 'sanctum' ? `<button class="csa-tab csa-syn-tog ${md.cardSynOnly ? 'on' : ''}" id="csSyn">★ Arena Fit</button>` : ''}
         </div>
         <div class="csa-grid">${poolFiltered.map(gridCard).join('') || empty('No cards match this filter')}</div>
       </section>
@@ -483,13 +497,30 @@ export const scoreGraph = (tl, w = 340, h = 110, marker = null, upto = Infinity)
   const pts0 = tl.filter(x => x.t <= upto);
   if (pts0.length < 2) return `<svg width="100%" viewBox="0 0 ${w} ${h + 14}"></svg>`;
   const diffs = pts0.map(x => x.s[0] - x.s[1]), m = Math.max(5, ...tl.map(x => Math.abs(x.s[0] - x.s[1]))), T = Math.max(240, tl.at(-1).t);
-  const X = t => (t / T) * w, Y = v => h / 2 - (v / m) * (h / 2 - 6);
+  const X = t => (t / T) * w, Y = v => h / 2 - (v / m) * (h / 2 - 7);
   const pts = pts0.map((x, i) => `${X(x.t).toFixed(1)},${Y(diffs[i]).toFixed(1)}`).join(' '), end = X(pts0.at(-1).t);
-  return `<svg width="100%" viewBox="0 0 ${w} ${h + 14}" preserveAspectRatio="none" class="gold-graph" role="img" aria-label="Score lead over time"><line x1="0" x2="${w}" y1="${h / 2}" y2="${h / 2}" stroke="var(--c-line-2)"/>
-    <clipPath id="gtop${++gid}"><rect x="0" y="0" width="${w}" height="${h / 2}"/></clipPath><clipPath id="gbot${gid}"><rect x="0" y="${h / 2}" width="${w}" height="${h / 2}"/></clipPath>
-    <polygon points="0,${h / 2} ${pts} ${end},${h / 2}" fill="var(--c-blue)" opacity=".25" clip-path="url(#gtop${gid})"/><polygon points="0,${h / 2} ${pts} ${end},${h / 2}" fill="var(--c-red)" opacity=".25" clip-path="url(#gbot${gid})"/>
-    <polyline points="${pts}" fill="none" stroke="var(--c-text)" stroke-width="1.5"/>${marker != null ? `<line x1="${X(marker)}" x2="${X(marker)}" y1="0" y2="${h}" stroke="var(--c-action)" stroke-width="1.5"/>` : ''}
-    <text x="2" y="10" fill="var(--c-faint)" font-size="9">+${m}</text><text x="2" y="${h - 2}" fill="var(--c-faint)" font-size="9">−${m}</text>${[0, 1, 2, 3, 4].filter(t => t * 60 <= T).map(t => `<text x="${X(t * 60)}" y="${h + 12}" fill="var(--c-faint)" font-size="9">${t}m</text>`).join('')}</svg>`;
+  const lastY = Y(diffs.at(-1)), lastV = diffs.at(-1);
+  const id = ++gid;
+  const strokeC = lastV > 0 ? 'var(--c-blue)' : lastV < 0 ? 'var(--c-red)' : 'var(--c-text)';
+  return `<svg width="100%" viewBox="0 0 ${w} ${h + 14}" preserveAspectRatio="none" class="gold-graph" role="img" aria-label="Score lead over time">
+    <defs>
+      <linearGradient id="gbf${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--c-blue)" stop-opacity=".42"/><stop offset="100%" stop-color="var(--c-blue)" stop-opacity=".04"/></linearGradient>
+      <linearGradient id="grf${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--c-red)" stop-opacity=".04"/><stop offset="100%" stop-color="var(--c-red)" stop-opacity=".42"/></linearGradient>
+      <clipPath id="gtop${id}"><rect x="0" y="0" width="${w}" height="${h / 2}"/></clipPath>
+      <clipPath id="gbot${id}"><rect x="0" y="${h / 2}" width="${w}" height="${h / 2}"/></clipPath>
+    </defs>
+    <line x1="0" x2="${w}" y1="${h * 0.25}" y2="${h * 0.25}" stroke="var(--c-line)" stroke-dasharray="3 3" stroke-width="0.7"/>
+    <line x1="0" x2="${w}" y1="${h * 0.75}" y2="${h * 0.75}" stroke="var(--c-line)" stroke-dasharray="3 3" stroke-width="0.7"/>
+    <line x1="0" x2="${w}" y1="${h / 2}" y2="${h / 2}" stroke="var(--c-line-2)" stroke-width="1"/>
+    <polygon points="0,${h / 2} ${pts} ${end},${h / 2}" fill="url(#gbf${id})" clip-path="url(#gtop${id})"/>
+    <polygon points="0,${h / 2} ${pts} ${end},${h / 2}" fill="url(#grf${id})" clip-path="url(#gbot${id})"/>
+    <polyline points="${pts}" fill="none" stroke="var(--c-text)" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${end.toFixed(1)}" cy="${lastY.toFixed(1)}" r="2.8" fill="${strokeC}" stroke="var(--c-field)" stroke-width="1"/>
+    ${marker != null ? `<line x1="${X(marker)}" x2="${X(marker)}" y1="0" y2="${h}" stroke="var(--c-action)" stroke-width="1.6"/>` : ''}
+    <text x="3" y="10" fill="var(--c-blue)" font-size="9" font-family="var(--f-mono)" opacity=".85">+${m}</text>
+    <text x="3" y="${h - 2}" fill="var(--c-red)" font-size="9" font-family="var(--f-mono)" opacity=".85">−${m}</text>
+    ${[0, 1, 2, 3, 4].filter(t => t * 60 <= T).map(t => `<text x="${Math.min(w - 14, Math.max(2, X(t * 60)))}" y="${h + 11}" fill="var(--c-faint)" font-size="9" font-family="var(--f-mono)">${t}m</text>`).join('')}
+  </svg>`;
 };
 
 // Feed line for a summary event; players = summary players (pid -> name).
@@ -654,80 +685,256 @@ function finishGame(app) {
 }
 
 // ================= Post-game (05b) =================
-const potgReason = p => `${p.k}/${p.d}/${p.a} · ${Math.round(p.share * 100)}% of team damage · ${p.obj} s on points${p.heal ? ` · ${p.heal} healing` : ''}`;
-function compareBars(sum) {
-  const agg = side => { const ps = sum.players.filter(p => p.side === side), tot = k => ps.reduce((n, p) => n + p[k], 0); return { Score: sum.score[side], 'Kill points': sum.split[side].kills, 'Objective points': sum.split[side].obj, Captures: sum.caps[side], Shutdowns: tot('sd') || 0, Sweeps: sum.sweeps?.[side] ?? 0, Damage: tot('dmg'), Healing: tot('heal') }; };
-  const a = agg(0), b = agg(1);
-  return Object.keys(a).map(k => { const t = a[k] + b[k] || 1, f = v => (v >= 10000 ? kfmt(v) : v); return `<div class="cmp"><div class="row between"><b class="num blue">${f(a[k])}</b><span class="caps">${k}</span><b class="num red">${f(b[k])}</b></div><div class="cmpbar"><i class="bl" style="flex:${Math.max(0.02, a[k] / t)}"></i><i class="rd" style="flex:${Math.max(0.02, b[k] / t)}"></i></div></div>`; }).join('');
-}
-const statTable = (sum, side, short = false) => `<table><thead><tr><th>Player</th><th>Champion</th><th class="n">K/D/A</th><th class="n">DMG</th>${short ? '' : '<th class="n">Taken</th><th class="n">Heal</th><th class="n" title="Seconds on capture points">Points</th>'}<th class="n">Rating</th></tr></thead><tbody>${sum.players.filter(p => p.side === side).map(p => `<tr class="${p.pid === sum.mvp ? 'me' : ''}"><td><a href="#/player/${p.pid}">${esc(p.name)}</a> <span class="dim small">${ROLE_SHORT[p.role]}</span></td><td><span class="tm">${champSprite(p.champ, 20)} ${short ? '' : esc(CHAMPS[p.champ].name)}</span></td><td class="n">${p.k}/${p.d}/${p.a}</td><td class="n">${kfmt(p.dmg)}</td>${short ? '' : `<td class="n">${kfmt(p.taken)}</td><td class="n">${p.heal >= 1000 ? kfmt(p.heal) : p.heal}</td><td class="n">${p.obj}s</td>`}<td class="n"><b>${p.rating}</b></td></tr>`).join('')}</tbody></table>`;
-const milestoneText = (sum, side) => { const ps = sum.players.filter(p => p.side === side), n = k => ps.reduce((a, p) => a + (p[k] ?? 0), 0); return n('sp') + n('anc') ? ` · ${n('sp')} sprees · ${n('anc')} s anchored` : ''; };
-const howEnded = sum => (sum.endReason === 'score' ? `first to ${Math.max(...sum.score)}` : 'on the clock');
+const ratingTier = r => (r >= 8.5 ? 'elite' : r >= 7.5 ? 'good' : r >= 6.2 ? 'mid' : 'low');
 
-const postStrategy = (sum, teams) => {
-  const st = sum.strategy;
-  if (!st) return '';
-  const fmtSide = side => {
-    const s = DOCTRINES[st.start[side]]?.short ?? st.start[side];
-    const e = DOCTRINES[st.end[side]]?.short ?? st.end[side];
-    return `<b class="${side ? 'red' : 'blue'}">${esc(teams[side].tag)}</b> ${esc(s === e ? s : `${s} → ${e}`)} (${st.compFit[side]}% fit)`;
+function compareBars(sum) {
+  const agg = side => {
+    const ps = sum.players.filter(p => p.side === side), tot = k => ps.reduce((n, p) => n + p[k], 0);
+    return {
+      Score: sum.score[side],
+      'Kill pts': sum.split[side].kills,
+      'Obj pts': sum.split[side].obj,
+      Captures: sum.caps[side],
+      Shutdowns: tot('sd') || 0,
+      Sweeps: sum.sweeps?.[side] ?? 0,
+      Damage: tot('dmg'),
+      Healing: tot('heal'),
+    };
   };
-  return `<div class="post-cards small dim">Strategy: ${fmtSide(0)} vs ${fmtSide(1)} · ${st.shifts} shifts · ${st.shouts} shouts</div>`;
+  const a = agg(0), b = agg(1);
+  return Object.keys(a).map(k => {
+    const t = a[k] + b[k] || 1, f = v => (v >= 10000 ? kfmt(v) : v);
+    const bWin = a[k] > b[k], rWin = b[k] > a[k];
+    return `<div class="pm-cmp-row">
+      <div class="pm-cmp-top"><b class="num blue ${bWin ? 'lead' : ''}">${f(a[k])}</b><span class="pm-cmp-lbl">${k}</span><b class="num red ${rWin ? 'lead' : ''}">${f(b[k])}</b></div>
+      <div class="pm-cmp-bar"><i class="bl ${bWin ? 'lead' : ''}" style="flex:${Math.max(0.03, a[k] / t)}"></i><i class="rd ${rWin ? 'lead' : ''}" style="flex:${Math.max(0.03, b[k] / t)}"></i></div>
+    </div>`;
+  }).join('');
+}
+
+const statTable = (sum, side, short = false) => {
+  const ps = sum.players.filter(p => p.side === side);
+  const maxDmg = Math.max(1, ...ps.map(p => p.dmg));
+  return `<table class="pm-tbl ${short ? 'pm-tbl-short' : ''}">
+    <thead><tr>
+      <th>Player</th>
+      <th>Champ</th>
+      <th class="n">K/D/A</th>
+      <th class="n">DMG</th>
+      ${short ? '' : '<th class="n">Taken</th><th class="n">Heal</th><th class="n" title="Seconds on capture points">Obj</th>'}
+      <th class="n">Rtg</th>
+    </tr></thead>
+    <tbody>${ps.map(p => {
+      const isMvp = p.pid === sum.mvp;
+      const pct = Math.max(6, Math.round((p.dmg / maxDmg) * 100));
+      return `<tr class="${isMvp ? 'me pm-mvp-row' : ''}">
+        <td class="pm-pcell"><a href="#/player/${p.pid}">${esc(p.name)}</a><span class="pm-role">${ROLE_SHORT[p.role]}</span>${isMvp ? '<span class="pm-mvp-tag" title="Player of the Game">MVP</span>' : ''}</td>
+        <td><span class="tm pm-chcell">${champSprite(p.champ, short ? 18 : 20)}${short ? '' : `<span class="pm-chname">${esc(CHAMPS[p.champ].name)}</span>`}</span></td>
+        <td class="n pm-kda"><b>${p.k}</b><span class="dim">/</span>${p.d}<span class="dim">/</span>${p.a}</td>
+        <td class="n pm-dmg-cell"><span>${kfmt(p.dmg)}</span><i class="pm-dmg-bar ${side ? 'rd' : 'bl'}"><b style="width:${pct}%"></b></i></td>
+        ${short ? '' : `<td class="n dim">${kfmt(p.taken)}</td><td class="n dim">${p.heal >= 1000 ? kfmt(p.heal) : p.heal}</td><td class="n dim">${p.obj}s</td>`}
+        <td class="n"><span class="pm-rtg ${ratingTier(p.rating)} ${isMvp ? 'mvp' : ''}">${p.rating}</span></td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table>`;
 };
 
-const diagnosticsCard = (sum, teams, userSide = null) => {
-  if (!Array.isArray(sum.diagnostics) || sum.diagnostics.length < 2 || !sum.diagnostics[0] || !sum.diagnostics[1]) return '';
+const milestoneText = (sum, side) => { const ps = sum.players.filter(p => p.side === side), n = k => ps.reduce((a, p) => a + (p[k] ?? 0), 0); return n('sp') + n('anc') ? ` · ${n('sp')} sprees · ${n('anc')}s anc` : ''; };
+const howEnded = sum => (sum.endReason === 'score' ? `first to ${Math.max(...sum.score)}` : 'on the clock');
+
+const diagnosticsCompact = (sum, teams, userSide = null) => {
+  if (!Array.isArray(sum.diagnostics) || sum.diagnostics.length < 2 || !sum.diagnostics[0] || !sum.diagnostics[1]) {
+    return '<div class="pm-diag-empty dim small">No teamfight diagnostics recorded.</div>';
+  }
   const [b, r] = sum.diagnostics;
   const userDiag = userSide !== null ? sum.diagnostics[userSide] : null;
   const aoeTip = userDiag && userDiag.avg_allies_hit_per_enemy_aoe > 1.6
-    ? '<span class="warn small">Tip: Consider Wide spacing</span>'
+    ? '<span class="pm-tip-warn">Tip: Wide spacing</span>'
     : '';
   const rows = [
-    [
-      'AoE Exposure',
-      `${b.avg_allies_hit_per_enemy_aoe.toFixed(2)} allies/AoE`,
-      `${r.avg_allies_hit_per_enemy_aoe.toFixed(2)} allies/AoE`,
-    ],
-    [
-      'Ult Execution',
-      `${b.ult_combos_landed} combos · ${b.ult_overlaps} overlaps · ${b.deaths_holding_r} died w/ R`,
-      `${r.ult_combos_landed} combos · ${r.ult_overlaps} overlaps · ${r.deaths_holding_r} died w/ R`,
-    ],
-    [
-      'Carry Safety',
-      `${b.peel_saves} peel saves · ${b.carry_pressure_s.toFixed(1)}s Carry pressure`,
-      `${r.peel_saves} peel saves · ${r.carry_pressure_s.toFixed(1)}s Carry pressure`,
-    ],
-    [
-      'Focus Convergence',
-      `${Math.round(b.focus_convergence_pct * 100)}%`,
-      `${Math.round(r.focus_convergence_pct * 100)}%`,
-    ],
+    ['AoE Hit', `${b.avg_allies_hit_per_enemy_aoe.toFixed(2)}`, `${r.avg_allies_hit_per_enemy_aoe.toFixed(2)}`, b.avg_allies_hit_per_enemy_aoe < r.avg_allies_hit_per_enemy_aoe],
+    ['Ult Combos', `${b.ult_combos_landed}c · ${b.ult_overlaps}ov · ${b.deaths_holding_r}R`, `${r.ult_combos_landed}c · ${r.ult_overlaps}ov · ${r.deaths_holding_r}R`, b.ult_combos_landed > r.ult_combos_landed],
+    ['Carry Peel', `${b.peel_saves}s · ${b.carry_pressure_s.toFixed(0)}s pr`, `${r.peel_saves}s · ${r.carry_pressure_s.toFixed(0)}s pr`, b.peel_saves > r.peel_saves],
+    ['Focus Conv', `${Math.round(b.focus_convergence_pct * 100)}%`, `${Math.round(r.focus_convergence_pct * 100)}%`, b.focus_convergence_pct > r.focus_convergence_pct],
   ];
-  return card(
-    'Teamfight Diagnostics',
-    `<span class="blue">${esc(teams[0]?.tag ?? 'Blue')}</span> vs <span class="red">${esc(teams[1]?.tag ?? 'Red')}</span>${aoeTip ? ` · ${aoeTip}` : ''}`,
-    `<div class="scroll"><table><thead><tr><th>Metric</th><th class="blue">${esc(teams[0]?.tag ?? 'Blue')}</th><th class="red">${esc(teams[1]?.tag ?? 'Red')}</th></tr></thead><tbody>${rows.map(([m, bv, rv]) => `<tr><td><b>${m}</b></td><td class="small">${bv}</td><td class="small">${rv}</td></tr>`).join('')}</tbody></table></div>`,
-    'mt',
-  );
+  return `<div class="pm-diag">
+    <div class="pm-diag-head"><span class="caps">Teamfight Diagnostics</span>${aoeTip}<span class="pm-diag-tags"><b class="blue">${esc(teams[0]?.tag ?? 'BLU')}</b><span class="dim">/</span><b class="red">${esc(teams[1]?.tag ?? 'RED')}</b></span></div>
+    <div class="pm-diag-grid">${rows.map(([lbl, bv, rv, bBetter]) => `<div class="pm-diag-row">
+      <span class="pm-diag-m">${lbl}</span>
+      <span class="num blue ${bBetter ? 'lead' : ''}">${bv}</span>
+      <span class="num red ${!bBetter && bv !== rv ? 'lead' : ''}">${rv}</span>
+    </div>`).join('')}</div>
+  </div>`;
+};
+
+const postTelemetryRibbon = (W, sum, teams) => {
+  const userT = team(W, md.userSide ? md.red : md.blue);
+  const sh = sharpness(userT), cf = coachFit(userT), pct = bonusPct;
+  const tr = [['dmg', 'DMG'], ['ms', 'MS'], ['cap', 'CAP'], ['taken', 'TKN']].filter(([k]) => sh[k]).map(([k, n]) => `${pct(sh[k])} ${n}`).join(', ');
+  const passiveSeg = `<span class="pm-rib-seg"><b class="pm-rib-k">PREP</b><span>Train ${tr || 'none'}</span><span class="dim">·</span><span>Coach ${cf.fit ? `${pct(cf.dmg)} DMG` : cf.want ? `no (${esc(cf.want)})` : 'none'}</span></span>`;
+
+  let stratSeg = '';
+  if (sum.strategy) {
+    const st = sum.strategy;
+    const fmtSide = side => {
+      const s0 = DOCTRINES[st.start[side]]?.short ?? st.start[side];
+      const e0 = DOCTRINES[st.end[side]]?.short ?? st.end[side];
+      return `<b class="${side ? 'red' : 'blue'}">${esc(teams[side].tag)}</b> ${esc(s0 === e0 ? s0 : `${s0}→${e0}`)} <span class="dim">(${st.compFit[side]}%)</span>`;
+    };
+    stratSeg = `<span class="pm-rib-seg"><b class="pm-rib-k">STRAT</b>${fmtSide(0)} <span class="dim">v</span> ${fmtSide(1)} <span class="dim">· ${st.shifts}sh · ${st.shouts}sh</span></span>`;
+  }
+
+  let cardsSeg = '';
+  if (md.load[0].length + md.load[1].length) {
+    const pills = [md.userSide, 1 - md.userSide].map(side => {
+      const fired = sum.events.filter(e => e.type === 'card' && e.side === side);
+      const shown = side === md.userSide ? md.load[side] : md.load[side].filter(c => fired.some(e => e.id === c.id && e.pid === c.pid));
+      if (!shown.length && side !== md.userSide) return '';
+      const label = side === md.userSide ? 'CARDS' : 'REV';
+      return `<span class="pm-rib-seg"><b class="pm-rib-k ${side ? 'red' : 'blue'}">${label}</b>${shown.map(c => {
+        const f = fired.find(e => e.id === c.id && e.pid === c.pid);
+        const fail = !f && sum.events.some(e => e.type === 'card_fail' && e.side === side && e.id === c.id && e.pid === c.pid);
+        return `<span class="pm-cpill ${f ? 'fired' : fail ? 'failed' : ''}">${esc(cardView(c).name)} <i>${f ? fmt(f.t) : fail ? 'fail' : '—'}</i></span>`;
+      }).join('') || '<span class="dim">none</span>'}</span>`;
+    }).filter(Boolean).join('');
+    cardsSeg = pills;
+  }
+
+  return `<div class="post-cards pm-ribbon">${stratSeg}${passiveSeg}${cardsSeg}</div>`;
 };
 
 function renderPost(app) {
   const W = state.W, s = W.series[md.sid], sum = md.sum, teams = [team(W, md.blue), team(W, md.red)];
-  const win = teams[sum.winner], mvp = sum.players.find(p => p.pid === sum.mvp);
+  const win = teams[sum.winner], mvp = sum.players.find(p => p.pid === sum.mvp) ?? sum.players[0];
+  const mvpSide = mvp.side;
   const done = !!s.winner;
-  app.innerHTML = `<div class="post pad">
-    <header class="post-head"><div class="row" style="gap:10px;align-items:center"><span class="caps">${seriesHeader(W, s).replace(/Game \d+/, `Game ${s.games.length}`)}</span>${arenaPill(md.arena)}</div><h1 class="disp xxl">${esc(win.name)} win ${sum.score[sum.winner]}–${sum.score[1 - sum.winner]}</h1><span class="dim">${fmt(sum.duration)} · ${howEnded(sum)} · series ${s.wins[md.blue]} – ${s.wins[md.red]}${sum.viewers ? ` · <b>${fmtViewers(sum.viewers)}</b> viewers` : ''}</span></header>
-    <div class="g3 post-top">
-      <section class="card potg"><div class="ch"><h3>Player of the game</h3></div><div class="pad-s row">${champSprite(mvp.champ, 72)}<div><h2 class="disp xl">${esc(mvp.name)}</h2><span class="dim">${esc(CHAMPS[mvp.champ].name)} · rating <b>${mvp.rating}</b></span><p class="small">${potgReason(mvp)}</p></div></div></section>
-      <section class="card"><div class="ch"><h3>Team comparison</h3><span class="meta"><span class="blue">${esc(teams[0].tag)}</span> v <span class="red">${esc(teams[1].tag)}</span></span></div><div class="pad-s">${compareBars(sum)}</div></section>
-      <section class="card"><div class="ch"><h3>Score lead</h3></div><div class="pad-s">${scoreGraph(sum.timeline)}</div></section></div>
-    ${postPassive(team(W, md.userSide ? md.red : md.blue))}
-    ${postStrategy(sum, teams)}
-    ${diagnosticsCard(sum, teams, md.userSide)}
-    ${md.load[0].length + md.load[1].length ? `<div class="post-cards small">${[md.userSide, 1 - md.userSide].map(side => { const fired = sum.events.filter(e => e.type === 'card' && e.side === side); const shown = side === md.userSide ? md.load[side] : md.load[side].filter(c => fired.some(e => e.id === c.id && e.pid === c.pid)); return `<span class="caps ${side ? 'red' : 'blue'}">${side === md.userSide ? 'Your cards' : 'Revealed'}</span>${shown.map(c => { const f = fired.find(e => e.id === c.id && e.pid === c.pid); return `<span class="pill ${f ? 'hi' : ''}">${esc(cardView(c).name)} · ${f ? `fired ${fmt(f.t)}` : sum.events.some(e => e.type === 'card_fail' && e.side === side && e.id === c.id && e.pid === c.pid) ? 'failed' : 'not fired'}</span>`; }).join('') || '<span class="dim">none</span>'}`; }).join('')}</div>` : ''}
-    <div class="g2 mt">${[0, 1].map(side => `<section class="card"><div class="ch"><h3 class="${side ? 'red' : 'blue'}">${esc(teams[side].name)}</h3><span class="meta">${sum.score[side]} points · ${sum.kills[side]} kills · ${sum.caps[side]} captures${milestoneText(sum, side)}</span></div><div class="scroll">${statTable(sum, side)}</div></section>`).join('')}</div>
-    <div class="post-foot"><a class="btn btn-secondary" href="#/report/${md.gid}">Match report</a>${done ? `<b>${esc(team(W, s.winner).name)} take the series ${s.wins[s.winner]}–${s.wins[s.winner === s.a ? s.b : s.a]}.</b><button class="btn btn-primary btn-lg" id="done">Finish ▸</button>` : '<button class="btn btn-primary btn-lg" id="next">Next game ▸</button>'}</div></div>`;
+  const need = Math.ceil(s.bestOf / 2);
+  const seriesPips = (wins, side) => Array.from({ length: need }, (_, i) => `<i class="pm-pip ${i < wins ? (side ? 'r' : 'b') : ''}"></i>`).join('');
+  const peakDiff = sum.timeline.reduce((best, x) => { const d = x.s[0] - x.s[1]; return Math.abs(d) > Math.abs(best) ? d : best; }, 0);
+  const peakBadge = peakDiff === 0 ? 'Even' : `${peakDiff > 0 ? esc(teams[0].tag) : esc(teams[1].tag)} +${Math.abs(peakDiff)}`;
+  const winCls = sum.winner ? 'win-red' : 'win-blue';
+
+  app.innerHTML = `<div class="post pm-shell ${winCls}">
+    <header class="post-head pm-hero">
+      <div class="pm-hside blue ${sum.winner === 0 ? 'is-win' : ''}">
+        <div class="pm-hcrest">${crest(teams[0], 42)}</div>
+        <div class="pm-hmeta">
+          <div class="pm-hname-row">
+            <h2 class="disp">${esc(teams[0].name)}</h2>
+            <span class="pm-wl ${sum.winner === 0 ? 'w' : 'l'}">${sum.winner === 0 ? 'VICTORY' : 'DEFEAT'}</span>
+          </div>
+          <div class="pm-hsub">
+            <span class="pm-pips" title="Series wins">${seriesPips(s.wins[md.blue], 0)}</span>
+            <span class="num">${sum.kills[0]} K</span><span class="dim">·</span><span class="num">${sum.caps[0]} CAP</span>${(sum.sweeps?.[0] ?? 0) ? `<span class="dim">·</span><span class="num gold">${sum.sweeps[0]} SWP</span>` : ''}
+          </div>
+        </div>
+      </div>
+
+      <div class="pm-hcenter">
+        <div class="pm-heyebrow">
+          <span class="caps">${seriesHeader(W, s).replace(/Game \d+/, `Game ${s.games.length}`)}</span>
+          ${arenaPill(md.arena)}
+        </div>
+        <div class="pm-hscore disp">
+          <span class="pm-snum blue ${sum.winner === 0 ? 'is-win' : ''}">${sum.score[0]}</span>
+          <span class="pm-ssep">–</span>
+          <span class="pm-snum red ${sum.winner === 1 ? 'is-win' : ''}">${sum.score[1]}</span>
+        </div>
+        <div class="pm-hfoot dim">
+          <span>${fmt(sum.duration)}</span><span>·</span><span>${howEnded(sum)}</span><span>·</span><span>Series <b class="num">${s.wins[md.blue]}–${s.wins[md.red]}</b></span>${sum.viewers ? `<span>·</span><span><b>${fmtViewers(sum.viewers)}</b> viewers</span>` : ''}
+        </div>
+      </div>
+
+      <div class="pm-hside red r ${sum.winner === 1 ? 'is-win' : ''}">
+        <div class="pm-hmeta">
+          <div class="pm-hname-row">
+            <span class="pm-wl ${sum.winner === 1 ? 'w' : 'l'}">${sum.winner === 1 ? 'VICTORY' : 'DEFEAT'}</span>
+            <h2 class="disp">${esc(teams[1].name)}</h2>
+          </div>
+          <div class="pm-hsub">
+            ${(sum.sweeps?.[1] ?? 0) ? `<span class="num gold">${sum.sweeps[1]} SWP</span><span class="dim">·</span>` : ''}<span class="num">${sum.caps[1]} CAP</span><span class="dim">·</span><span class="num">${sum.kills[1]} K</span>
+            <span class="pm-pips" title="Series wins">${seriesPips(s.wins[md.red], 1)}</span>
+          </div>
+        </div>
+        <div class="pm-hcrest">${crest(teams[1], 42)}</div>
+      </div>
+    </header>
+
+    <section class="pm-mid">
+      <article class="card pm-card pm-mvp ${mvpSide ? 'mvp-red' : 'mvp-blue'}">
+        <div class="pm-ch pm-ch-gold">
+          <div class="pm-ch-l"><i class="pm-dot gold"></i><h3>Player of the Game</h3></div>
+          <span class="pm-mvp-badge disp">★ MVP</span>
+        </div>
+        <div class="pm-mvp-body">
+          <div class="pm-mvp-top">
+            <div class="pm-mvp-art">${champSprite(mvp.champ, 68)}</div>
+            <div class="pm-mvp-id">
+              <div class="pm-mvp-tags"><span class="pm-tag-side ${mvpSide ? 'red' : 'blue'}">${esc(teams[mvpSide].tag)}</span><span class="pm-role">${ROLE_SHORT[mvp.role]}</span><span class="dim small">${esc(CHAMPS[mvp.champ].name)}</span></div>
+              <h2 class="disp"><a href="#/player/${mvp.pid}">${esc(mvp.name)}</a></h2>
+            </div>
+            <div class="pm-mvp-rtg">
+              <span class="caps">RATING</span>
+              <b class="disp">${mvp.rating}</b>
+            </div>
+          </div>
+          <div class="pm-mvp-share">
+            <div class="pm-mvp-share-top"><span class="caps">Team Damage Share</span><b class="num gold">${Math.round(mvp.share * 100)}%</b></div>
+            <div class="pm-mvp-share-bar"><i style="width:${Math.min(100, Math.max(8, Math.round(mvp.share * 100)))}%"></i></div>
+          </div>
+          <div class="pm-mvp-stats">
+            <div class="pm-mstat"><span>K / D / A</span><b class="num">${mvp.k}/${mvp.d}/${mvp.a}</b></div>
+            <div class="pm-mstat"><span>DMG</span><b class="num">${kfmt(mvp.dmg)}</b></div>
+            <div class="pm-mstat"><span>OBJ TIME</span><b class="num">${mvp.obj}s</b></div>
+            <div class="pm-mstat"><span>${mvp.heal >= 1000 ? 'HEAL' : 'TAKEN'}</span><b class="num">${kfmt(mvp.heal >= 1000 ? mvp.heal : mvp.taken)}</b></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card pm-card pm-cmp">
+        <div class="pm-ch">
+          <div class="pm-ch-l"><i class="pm-dot blue"></i><h3>Team Comparison</h3></div>
+          <span class="meta"><b class="blue">${esc(teams[0].tag)}</b> <span class="dim">vs</span> <b class="red">${esc(teams[1].tag)}</b></span>
+        </div>
+        <div class="pm-cmp-body">${compareBars(sum)}</div>
+      </article>
+
+      <article class="card pm-card pm-intel">
+        <div class="pm-ch">
+          <div class="pm-ch-l"><i class="pm-dot red"></i><h3>Score Lead &amp; Diagnostics</h3></div>
+          <span class="meta">Peak <b class="${peakDiff > 0 ? 'blue' : peakDiff < 0 ? 'red' : ''}">${peakBadge}</b></span>
+        </div>
+        <div class="pm-intel-body">
+          <div class="pm-graph-wrap">${scoreGraph(sum.timeline, 360, 82)}</div>
+          ${diagnosticsCompact(sum, teams, md.userSide)}
+        </div>
+      </article>
+    </section>
+
+    ${postTelemetryRibbon(W, sum, teams)}
+
+    <section class="pm-boards">
+      ${[0, 1].map(side => `<article class="card pm-card pm-board ${side ? 'is-red' : 'is-blue'}">
+        <div class="pm-ch">
+          <div class="pm-ch-l">${crest(teams[side], 18)}<h3 class="${side ? 'red' : 'blue'}">${esc(teams[side].name)}</h3>${sum.winner === side ? '<span class="pm-win-dot">WIN</span>' : ''}</div>
+          <span class="meta num">${sum.score[side]} pts · ${sum.kills[side]} K · ${sum.caps[side]} cap${milestoneText(sum, side)}</span>
+        </div>
+        <div class="pm-tbl-wrap">${statTable(sum, side)}</div>
+      </article>`).join('')}
+    </section>
+
+    <footer class="post-foot pm-foot">
+      <a class="btn btn-secondary pm-rep-link" href="#/report/${md.gid}">Match report</a>
+      <div class="pm-foot-mid">
+        ${done
+          ? `<span class="pm-series-win"><b class="gold">★</b> <b>${esc(team(W, s.winner).name)}</b> take the series <b class="num">${s.wins[s.winner]}–${s.wins[s.winner === s.a ? s.b : s.a]}</b></span>`
+          : `<span class="dim small">${esc(win.name)} win Game ${s.games.length} · Series <b class="num">${s.wins[md.blue]}–${s.wins[md.red]}</b> (Bo${s.bestOf})</span>`}
+      </div>
+      ${done
+        ? '<button class="btn btn-primary pm-cta" id="done">Finish ▸</button>'
+        : '<button class="btn btn-primary pm-cta" id="next">Next game ▸</button>'}
+    </footer>
+  </div>`;
   $('#done', app)?.addEventListener('click', () => { md = null; go('#/home'); });
   $('#next', app)?.addEventListener('click', () => { newGame(W, s); renderReveal(app); });
 }
@@ -741,23 +948,90 @@ export function report(app, gid, startT = null) {
   const others = s ? s.games.filter(id => W.reports[id]) : [+gid];
   const hl = highlights(r, +gid, teams.map((t, i) => t?.tag ?? sideName(i))).slice(0, 6);
   const replay = !!r.config;
+  const userSide = r.blue === W.userTeamId ? 0 : r.red === W.userTeamId ? 1 : null;
+  const recap = gameSummary(W, +gid);
   let t = startT ?? 0;
-  app.innerHTML = `${top}<main class="view pad report">
-    <div class="row between"><div><span class="caps">${esc(W.comps[r.comp]?.name ?? '')} ${s ? `· ${esc(s.label)}` : ''}</span><h1 class="disp xxl"><span class="blue">${esc(names[0])}</span> ${r.score[0]} – ${r.score[1]} <span class="red">${esc(names[1])}</span></h1><span class="dim">${esc(names[r.winner])} win · ${fmt(r.duration)} · ${howEnded(r)}${r.fast ? ' · statistical sim (no replay)' : ''}</span>${gameSummary(W, +gid) ? `<p class="small aw-recap">${esc(gameSummary(W, +gid))}</p>` : ''}</div>
-      <nav class="seg">${others.map((id, i) => `<a href="#/report/${id}"><span class="${id === +gid ? 'on' : ''}">Game ${s ? s.games.indexOf(id) + 1 : i + 1}</span></a>`).join('')}</nav></div>
-    <div class="r-body mt">
-      <section class="card r-watch">${replay ? `<div id="rstage"></div><div class="row pad-s"><button class="btn btn-ghost" id="play">▶ Play</button><span class="seg">${[[1, '1×'], [2, '2×'], [4, '4×']].map(([v, l]) => `<span role="button" tabindex="0" data-rspeed="${v}" class="${replaySpeed === v ? 'on' : ''}" aria-label="Replay speed ${l}">${l}</span>`).join('')}</span><input type="range" id="scrub" min="0" max="${Math.ceil(r.duration)}" step="1" value="${t}" aria-label="Game time"><b class="num" id="tm">${fmt(t)}</b></div>
-        ${hl.length ? `<div class="chips">${hl.map(h => `<button class="chip" data-seek="${Math.max(0, Math.round(h.t) - 5)}" title="${esc(h.text)}">${fmt(h.t)} ${esc(h.text)}</button>`).join('')}</div>` : ''}` : `<div class="pad-s">${empty('No replay', 'Games played on the statistical engine record results only.')}</div>`}
-        <div class="pad-s" id="rgold">${scoreGraph(r.timeline, 340, 70, replay ? t : null)}</div></section>
-      <div class="stack r-side">${[0, 1].map(side => card(`<span class="${side ? 'red' : 'blue'}">${esc(names[side])}</span>`, `${r.split[side].kills} kill + ${r.split[side].obj} objective points · ${r.caps[side]} caps · ban ${(r.bans?.[side] ?? []).map(id => CHAMPS[id]?.name).join(', ') || '–'}`, statTable(r, side, true))).join('')}
-        ${r.config ? card('Game plans', '', `<div class="pad-s small">${[0, 1].map(side => `<div><b class="${side ? 'red' : 'blue'}">${esc(teams[side]?.tag ?? '')}</b> ${esc(planText(r.config[side ? 'red' : 'blue'].tactics))}</div>`).join('')}</div>`) : ''}
-        ${diagnosticsCard(r, teams, r.blue === W.userTeamId ? 0 : r.red === W.userTeamId ? 1 : null)}
-        ${card('Key events', '', `<div class="feed pad-s r-feed">${(r.events ?? []).map(e => feedLine(r.players, names, e, replay)).join('') || '<span class="dim">No events recorded</span>'}</div>`)}</div></div></main>`;
+
+  const eventsHtml = (r.events ?? []).map(e => feedLine(r.players, names, e, replay)).join('') || '<span class="dim small">No events recorded</span>';
+  const plansHtml = r.config
+    ? `<div class="rep-plans">${[0, 1].map(side => `<div class="rep-plan-row"><b class="${side ? 'red' : 'blue'}">${esc(teams[side]?.tag ?? sideName(side))}</b><span class="small">${esc(planText(r.config[side ? 'red' : 'blue'].tactics))}</span></div>`).join('')}</div>`
+    : '<div class="dim small">Statistical sim — no replay game plans recorded.</div>';
+
+  app.innerHTML = `${top}<main class="rep-shell report ${r.winner ? 'win-red' : 'win-blue'}">
+    <header class="rep-hero">
+      <div class="rep-hero-l">
+        <div class="rep-matchup">
+          ${crest(teams[0], 26)}<b class="disp blue rep-tname">${esc(names[0])}</b>
+          <span class="rep-score disp"><b class="blue">${r.score[0]}</b><i class="dim">–</i><b class="red">${r.score[1]}</b></span>
+          <b class="disp red rep-tname">${esc(names[1])}</b>${crest(teams[1], 26)}
+        </div>
+        <div class="rep-sub dim small">
+          <span class="caps">${esc(W.comps[r.comp]?.name ?? '')}${s ? ` · ${esc(s.label)}` : ''}</span>
+          <span>·</span><span>${esc(names[r.winner])} win</span><span>·</span><span class="num">${fmt(r.duration)}</span><span>·</span><span>${howEnded(r)}${r.fast ? ' · fast sim' : ''}</span>
+          ${recap ? `<span class="rep-recap" title="${esc(recap)}">· ${esc(recap)}</span>` : ''}
+        </div>
+      </div>
+      <nav class="seg rep-games">${others.map((id, i) => `<a href="#/report/${id}"><span class="${id === +gid ? 'on' : ''}">Game ${s ? s.games.indexOf(id) + 1 : i + 1}</span></a>`).join('')}</nav>
+    </header>
+
+    <div class="r-body rep-body">
+      <section class="card pm-card r-watch rep-watch">
+        ${replay ? `<div class="rep-stage-box"><div id="rstage"></div></div>
+          <div class="rep-ctl">
+            <button class="btn btn-primary rep-play" id="play">▶ Play</button>
+            <span class="seg rep-spd">${[[1, '1×'], [2, '2×'], [4, '4×']].map(([v, l]) => `<span role="button" tabindex="0" data-rspeed="${v}" class="${replaySpeed === v ? 'on' : ''}" aria-label="Replay speed ${l}">${l}</span>`).join('')}</span>
+            <input type="range" id="scrub" min="0" max="${Math.ceil(r.duration)}" step="1" value="${t}" aria-label="Game time">
+            <b class="num rep-tm" id="tm">${fmt(t)}</b>
+          </div>
+          ${hl.length ? `<div class="rep-hl">${hl.map(h => `<button class="rep-hl-chip" data-seek="${Math.max(0, Math.round(h.t) - 5)}" title="${esc(h.text)}"><b class="num">${fmt(h.t)}</b><span>${esc(h.text)}</span></button>`).join('')}</div>` : ''}`
+        : `<div class="rep-noreplay">${empty('No replay', 'Games played on the statistical engine record results only.')}</div>`}
+        <div class="rep-graph" id="rgold">${scoreGraph(r.timeline, 420, 68, replay ? t : null)}</div>
+      </section>
+
+      <aside class="r-side rep-side">
+        <div class="rep-boards">
+          ${[0, 1].map(side => `<section class="card pm-card pm-board ${side ? 'is-red' : 'is-blue'}">
+            <div class="pm-ch">
+              <div class="pm-ch-l">${crest(teams[side], 16)}<h3 class="${side ? 'red' : 'blue'}">${esc(names[side])}</h3></div>
+              <span class="meta small">${r.split[side].kills}K+${r.split[side].obj}O · ${r.caps[side]} cap${r.bans?.[side]?.length ? ` · ban ${r.bans[side].map(id => CHAMPS[id]?.name).join(', ')}` : ''}</span>
+            </div>
+            <div class="pm-tbl-wrap">${statTable(r, side, true)}</div>
+          </section>`).join('')}
+        </div>
+
+        <section class="card pm-card rep-deck">
+          <div class="pm-ch rep-deck-ch">
+            <div class="rep-tabs" role="tablist">
+              <button class="rep-tab on" data-rtab="events" role="tab" aria-selected="true">Events</button>
+              <button class="rep-tab" data-rtab="diag" role="tab" aria-selected="false">Diagnostics</button>
+              <button class="rep-tab" data-rtab="cmp" role="tab" aria-selected="false">Comparison</button>
+            </div>
+            <span class="dim rep-hint">${replay ? 'Click event to seek' : 'Telemetry'}</span>
+          </div>
+          <div class="rep-tab-pane on" data-rpane="events"><div class="feed r-feed rep-feed">${eventsHtml}</div></div>
+          <div class="rep-tab-pane" data-rpane="diag">
+            <div class="rep-diag-wrap">
+              ${diagnosticsCompact(r, teams, userSide)}
+              <div class="rep-plans-wrap"><span class="caps">Game Plans</span>${plansHtml}</div>
+            </div>
+          </div>
+          <div class="rep-tab-pane" data-rpane="cmp"><div class="pm-cmp-body rep-cmp-body">${compareBars(r)}</div></div>
+        </section>
+      </aside>
+    </div>
+  </main>`;
+
+  on(app, '[data-rtab]', 'click', b => {
+    const k = b.dataset.rtab;
+    app.querySelectorAll('[data-rtab]').forEach(x => { const onTab = x.dataset.rtab === k; x.classList.toggle('on', onTab); x.setAttribute('aria-selected', String(onTab)); });
+    app.querySelectorAll('[data-rpane]').forEach(x => x.classList.toggle('on', x.dataset.rpane === k));
+  });
+
   if (!replay) return;
   let playing = false, sec = -1;
   const ctl = mountMatch($('#rstage', app), r.config, {
-    names, tags: teams.map(x => x?.tag), paused: true, startT: t, scale: 0.6,
-    onTick: x => { t = x; if (Math.floor(x) === sec) return; sec = Math.floor(x); $('#scrub', app).value = Math.floor(t); $('#tm', app).textContent = fmt(t); $('#rgold', app).innerHTML = scoreGraph(r.timeline, 340, 70, t); },
+    names, tags: teams.map(x => x?.tag), paused: true, startT: t, scale: 0.56,
+    onTick: x => { t = x; if (Math.floor(x) === sec) return; sec = Math.floor(x); $('#scrub', app).value = Math.floor(t); $('#tm', app).textContent = fmt(t); $('#rgold', app).innerHTML = scoreGraph(r.timeline, 420, 68, t); },
     onEnd: () => setPlaying(false),
   });
   const setPlaying = v => { playing = v; ctl.setSpeed(v ? replaySpeed : 0); $('#play', app).textContent = v ? '❚❚ Pause' : '▶ Play'; };
