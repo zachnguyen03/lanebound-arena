@@ -7,6 +7,7 @@
  * - OQ-S2-4: fight_call carries a_commit + shotcaller_id; dive events.
  * - OQ-S2-7: intent only when it changes (first-class digest event).
  */
+import { abilityFor } from "../ability_mods.js";
 import { beginCast } from "../cast.js";
 import { shapeFormation } from "./formation.js";
 import { createCastMemory, notePolicyCast, observeCastMemory } from "./cast_policy.js";
@@ -64,8 +65,10 @@ export interface AiRuntime {
   last_geom_fight_t: number;
   /** Soft L1 window end (grace and/or pending hyst flip). */
   soft_until: number;
-  /** Focus died this fight — do not auto-pick a replacement (Teamwork stick). */
+  /** Focus died this fight — only true while no replacement focus exists (Q6). */
   focus_died: Record<Team, boolean>;
+  /** Last time this team emitted a fight_call (for feel trace: fight_called). */
+  last_call_t: Record<Team, number>;
   /** §9.4.1 disable / spill / cast-sight memory. Not digested. */
   cast_memory: ReturnType<typeof createCastMemory>;
   /**
@@ -113,6 +116,7 @@ export function createAiRuntime(): AiRuntime {
     last_geom_fight_t: -Infinity,
     soft_until: -Infinity,
     focus_died: { blue: false, red: false },
+    last_call_t: { blue: -Infinity, red: -Infinity },
     active_tactic: { blue: "hold_the_pit", red: "hold_the_pit" },
     cast_memory: createCastMemory(),
     fight_start_t: null,
@@ -403,6 +407,7 @@ export function tickAi(
       }
       const commit_r =
         next === "engage" && a_commit + 1e-9 >= th.engage + 0.1 && enemiesInFight >= 3;
+      ai.last_call_t[team] = state.t;
       emit("fight_call", {
         team,
         a_true: aTrue,
@@ -742,9 +747,30 @@ export function tickAi(
           teamwork: u.attrs.teamwork,
         },
         fight_active: brainFightIds.length > 0,
+        fight_called: state.t - ai.last_call_t[team] <= 1.0 + 1e-9,
         nearest_enemy_d: nearestEnemyD,
-        enemy_in_range: nearestEnemyD !== null && nearestEnemyD <= u.stats.range + 0.3 + 1e-9,
+        enemy_in_range: nearestEnemyD !== null && nearestEnemyD <= u.stats.range + 1e-9,
         r_ready: u.level >= rMinLevel(state) && u.cd_r <= 1e-9,
+        cast_angle_hits: (() => {
+          if (!decision.cast || decision.cast.skill !== "R") return null;
+          const ab = abilityFor(u, "R");
+          if (!ab || !ab.radius) return null;
+          const centre =
+            ab.shape === "circle_self"
+              ? { x: u.x, y: u.y }
+              : decision.cast.aim_x !== undefined && decision.cast.aim_y !== undefined
+                ? { x: decision.cast.aim_x, y: decision.cast.aim_y }
+                : decision.cast.target_id
+                  ? state.units.find((x) => x.id === decision.cast!.target_id) ?? null
+                  : null;
+          if (!centre) return null;
+          let hits = 0;
+          for (const e of state.units) {
+            if (!e.alive || e.team === u.team || isBanished(e.status) || e.is_decoy) continue;
+            if (Math.hypot(e.x - centre.x, e.y - centre.y) <= ab.radius + c.BODY_RADIUS) hits += 1;
+          }
+          return hits;
+        })(),
         cast: decision.cast
           ? {
               skill: decision.cast.skill,

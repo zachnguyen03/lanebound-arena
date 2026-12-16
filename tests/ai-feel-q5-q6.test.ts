@@ -13,6 +13,7 @@ import {
   type AiTraceEvent,
 } from "../sim/index.js";
 import { matchConfig } from "../apps/manager/js/engine.js";
+import { TEAMFIGHT_R3 } from "../sim/cadence.js";
 
 describe("Q6 focus replacement on the death-triggered L1", () => {
   it("a dead focus is replaced by a living enemy instead of staying null", () => {
@@ -74,21 +75,59 @@ describe("Q5 cast target follows the brain movement target (perception gate pres
   });
 });
 
+describe("ult angle search (ult_angle_search flag)", () => {
+  it("finds a shifted circle centre that catches more enemies than an enemy-centred aim", () => {
+    const sc = {
+      T: 2,
+      units: {
+        ["blue:mid" as UId]: { champ: "sedge", level: 7, x: 11, y: 4, auto: true },
+        ["blue:top" as UId]: { champ: "brannoch", level: 7, x: 10.5, y: 4.5, auto: false },
+        ["blue:jungle" as UId]: { champ: "kerrig", level: 7, x: 10.5, y: 3.5, auto: false },
+        ["red:top" as UId]: { champ: "rhedan", level: 7, x: 13, y: 4, auto: false },
+        ["red:mid" as UId]: { champ: "tolle", level: 7, x: 18.5, y: 4, auto: false },
+        ["red:adc" as UId]: { champ: "maelis", level: 7, x: 16, y: 8, auto: false },
+      },
+    };
+    const run = (flag: boolean) => {
+      const cfg = configOf(sc);
+      const r = simulate({
+        ...cfg,
+        teamfight: { ...TEAMFIGHT_R3, ult_angle_search: flag },
+        ai_trace: true,
+      });
+      return (r.ai_trace ?? []).filter(
+        (e) => e.type === "ai_decision" && e.unit_id === "blue:mid" && (e as any).cast?.skill === "R",
+      ) as Array<Record<string, any>>;
+    };
+    const off = run(false);
+    const on = run(true);
+    expect(off.length).toBeGreaterThan(0);
+    expect(on.length).toBeGreaterThan(0);
+    expect(on[0]!.cast_angle_hits).toBeGreaterThan(off[0]!.cast_angle_hits as number);
+    expect(on[0]!.cast_angle_hits).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe("feel trace analyzer", () => {
   it("counts idle exposure, idle in range, focus gaps, ult opportunity cost and mismatches", () => {
     const trace: AiTraceEvent[] = [
-      { t: 0.1, tick: 1, type: "ai_decision", unit_id: "blue:top", branch: "planner_idle", fight_active: false, enemy_in_range: false, r_ready: false, focus_id: null, cast: null, cast_applied: false, target_id: null, cast_trace: null },
-      { t: 0.1, tick: 1, type: "ai_decision", unit_id: "blue:mid", branch: "chase_leashed", fight_active: true, enemy_in_range: true, r_ready: true, focus_id: null, cast: null, cast_applied: false, target_id: "red:mid", cast_trace: { reason: "ult_gate" } },
-      { t: 0.1, tick: 1, type: "ai_decision", unit_id: "blue:adc", branch: "backline_engage", fight_active: true, enemy_in_range: true, r_ready: true, focus_id: "red:adc", cast: { skill: "Q", tier: "P4", target_id: "red:mid" }, cast_applied: true, target_id: "red:adc", cast_trace: { reason: null, target_source: "brain" } },
+      { t: 0.1, tick: 1, type: "ai_decision", unit_id: "blue:top", branch: "planner_idle", fight_active: false, fight_called: false, nearest_enemy_d: 20, enemy_in_range: false, r_ready: false, focus_id: null, cast: null, cast_applied: false, target_id: null, cast_trace: null },
+      { t: 0.1, tick: 1, type: "ai_decision", unit_id: "blue:mid", branch: "chase_leashed", fight_active: true, fight_called: false, nearest_enemy_d: 2, enemy_in_range: true, r_ready: true, focus_id: null, cast: null, cast_applied: false, target_id: "red:mid", cast_trace: { reason: "ult_gate" } },
+      { t: 0.1, tick: 1, type: "ai_decision", unit_id: "blue:adc", branch: "backline_engage", fight_active: true, fight_called: true, nearest_enemy_d: 4, enemy_in_range: true, r_ready: true, focus_id: "red:adc", cast: { skill: "Q", tier: "P4", target_id: "red:mid" }, cast_applied: true, target_id: "red:adc", cast_trace: { reason: null, target_source: "brain" } },
     ];
     const acc = emptyFeelSummary();
     addFeelTrace(acc, trace, 0.1);
     expect(acc.decisions).toBe(3);
     expect(acc.idle_decisions).toBe(2);
+    expect(acc.idle_engaged_decisions).toBe(1);
     expect(acc.idle_in_range_decisions).toBe(1);
     expect(acc.idle_in_fight_decisions).toBe(1);
     expect(acc.focus_null_fight_decisions).toBe(1);
+    expect(acc.focus_null_combat_decisions).toBe(1);
+    expect(acc.focus_null_combat_uncalled_decisions).toBe(1);
     expect(acc.ult_ready_fight_decisions).toBe(2);
+    expect(acc.ult_ready_combat_decisions).toBe(2);
+    expect(acc.ult_ready_combat_in_range_decisions).toBe(2);
     expect(acc.ult_no_cast_reasons.ult_gate).toBe(1);
     expect(acc.cast_move_mismatch).toBe(1);
     expect(acc.cast_target_sources.brain).toBe(1);

@@ -114,6 +114,8 @@ export interface Teamfight {
   retreat_min_commit_s?: number;
   /** Q3 retreat latch: also exit when no enemy is within this radius (default 6). */
   retreat_exit_r?: number;
+  /** Feel: R circle angle search scores pair midpoints / triple centroids, preserving the primary target hit. */
+  ult_angle_search?: boolean;
 }
 
 /**

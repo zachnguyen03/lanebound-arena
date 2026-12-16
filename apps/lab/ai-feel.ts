@@ -15,6 +15,7 @@ import {
   addFeelTrace,
   emptyFeelSummary,
   feelRates,
+  IDLE_LIKE_BRANCHES,
   simulate,
 } from "../../sim/index.js";
 import type { AiTraceEvent } from "../../sim/index.js";
@@ -39,7 +40,10 @@ for (let i = 0; i < n; i++) {
   // @ts-ignore untyped helper
   const [a, b] = game(gap, 5000 + i) as [any, any];
   const cfg = matchConfig(a, b, seed);
-  const r = simulate({ ...cfg, ai_trace: true });
+  const withOpts = argv.includes("--angle")
+    ? { ...cfg, teamfight: { ...cfg.teamfight, ult_angle_search: true } }
+    : cfg;
+  const r = simulate({ ...withOpts, ai_trace: true });
   const trace = (r.ai_trace ?? []) as AiTraceEvent[];
   const before = { ...acc };
   addFeelTrace(acc, trace, 0.1);
@@ -72,10 +76,7 @@ if (asJson) {
   for (const [k, v] of Object.entries(rates)) console.log(`  ${k}: ${v}`);
   console.log("idle-like branches (decisions):");
   for (const [b, c] of Object.entries(result.branches)) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    if (["planner_idle", "chase_leashed", "melee_hold_idle", "outside_fight_idle", "outside_fight_lab_idle", "disengage_at_pad_idle", "no_target", "sanctuary_lab_parked", "sanctuary_hold_pad"].includes(b)) {
-      console.log(`  ${b}: ${c}`);
-    }
+    if (IDLE_LIKE_BRANCHES.has(b)) console.log(`  ${b}: ${c}`);
   }
   console.log("ult no-cast reasons (unit-ticks):", result.ult_no_cast_reasons);
   console.log("cast target sources:", result.cast_target_sources);

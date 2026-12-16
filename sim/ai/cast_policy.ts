@@ -514,6 +514,8 @@ interface Ctx {
   peeling: boolean;
   currentTarget: UnitId | null;
   p1Only: boolean;
+  /** Skill currently being evaluated (set by evaluateFull; lets angle search stay R-only). */
+  activeSkill?: SkillKey;
   ex: number;
   perceived: UnitState[];
   allies: UnitState[];
@@ -1016,12 +1018,63 @@ function bestCircle(
   predicted = false,
 ): Pick | null {
   const picks: Pick[] = [];
-  for (const who of kCandidates(ctx, ctx.T)) {
-    if (!inRange(ctx.u, who, range)) continue;
-    const pos = predicted ? predict(who, 0) : who;
-    const hits = circleAt(ctx, pos.x, pos.y, radius, "enemy", false);
+  const seenCentres = new Set<string>();
+  const angleSearch =
+    ctx.activeSkill === "R" && ctx.state.config?.teamfight?.ult_angle_search === true;
+  const pushPick = (x: number, y: number, who: UnitState | null, requireHit: UnitState | null = null) => {
+    if (!inRange(ctx.u, { x, y }, range)) return;
+    const key = `${x.toFixed(3)},${y.toFixed(3)}`;
+    if (seenCentres.has(key)) return;
+    seenCentres.add(key);
+    const hits = circleAt(ctx, x, y, radius, "enemy", false);
+    if (requireHit && !hits.some((h) => h.id === requireHit.id)) return;
+    // Angle search must not hand the caller a centre that friendlyOk will then
+    // veto (two allies in the circle without commit-R) while missing the
+    // enemy-centred aim that was castable before.
+    if (angleSearch && circleAt(ctx, x, y, radius, "ally").length >= 2 && !commitR(ctx)) return;
     const score = scoreOf ? scoreOf(hits) : hits.length;
-    picks.push({ x: pos.x, y: pos.y, who, n: hits.length, hits, score });
+    picks.push({ x, y, who, n: hits.length, hits, score });
+  };
+  const cands = kCandidates(ctx, ctx.T).filter((who) => inRange(ctx.u, who, range));
+  for (const who of cands) {
+    const pos = predicted ? predict(who, 0) : who;
+    pushPick(pos.x, pos.y, who);
+  }
+  // Angle search for ults: an enemy-centred circle is not always the best aim.
+  // Also score pair midpoints and triple centroids, so a clump whose optimal
+  // centre sits between bodies (two enemies ~2r apart, or a triangle) is found
+  // instead of missing one. Scoped to R so Q/W targeting stays unchanged.
+  if (angleSearch) {
+    const pts = cands.map((who) => (predicted ? predict(who, 0) : who));
+    // Keep the primary (movement/focus) target in the ult when it is reachable:
+    // a wider angle must not trade away focus convergence for extra bodies.
+    const anchor =
+      ctx.T && cands.includes(ctx.T)
+        ? ctx.T
+        : ctx.F && cands.includes(ctx.F)
+          ? ctx.F
+          : null;
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const a = pts[i]!;
+        const b = pts[j]!;
+        if (Math.hypot(a.x - b.x, a.y - b.y) > radius * 2 + 1e-9) continue;
+        // Midpoint plus centres pulled toward each body (40%/60%) for asymmetric clumps.
+        for (const t of [0.5, 0.4, 0.6]) {
+          pushPick(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, anchor, anchor);
+        }
+      }
+    }
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        for (let k = j + 1; k < pts.length; k++) {
+          const a = pts[i]!;
+          const b = pts[j]!;
+          const cpt = pts[k]!;
+          pushPick((a.x + b.x + cpt.x) / 3, (a.y + b.y + cpt.y) / 3, anchor, anchor);
+        }
+      }
+    }
   }
   return choosePick(ctx, picks, true, null);
 }
@@ -3307,6 +3360,7 @@ function evaluateFull(state: MatchState, u: UnitState, opts: CastPolicyOpts): Ca
     if (opts.p1Only && !tier.startsWith("P1")) continue;
     if (blockWind && !tier.startsWith("P1")) continue;
     for (const skill of skillOrder(u, tier)) {
+      ctx.activeSkill = skill;
       const got = trySkill(ctx, tier, skill);
       if (tr) tr.attempts!.push({ tier, skill, ok: got !== null });
       if (got) {
