@@ -8,6 +8,7 @@ import {
   chooseShopList, canSell, repairSquad, overall, teamPlayers,
   renewDecision, aiPreContracts, runFreeAgency, offseasonPlayers, transferWindow, payroll, wageCap,
   runAiLoans, tryAiTrade, aiBids, inboundOfferChance, fairnessFloor, setNotForSale, setUserTeam,
+  runTransferAI, weekly, ROSTER_MIN,
 } from '../js/career.js';
 
 const W = createWorld();
@@ -256,6 +257,40 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
     assert.ok(o.fromPlan, 'offer carries the club direction');
     assert.ok(o.fee >= fairnessFloor(W, W.players[o.pid]), 'never below the fairness floor');
   }
+}
+
+// 12. Orchestration, caps and determinism
+{
+  W.day = 160;
+  W.rngSalt = 11;
+  W.transferRngState = undefined;
+  const mkHooks = () => ({
+    money: (W2, t, amt) => { t.cash += amt; },
+    join: (W2, t, p, { wage, years, squad }) => {
+      W2.freeAgents = W2.freeAgents.filter(id => id !== p.id);
+      p.teamId = t.id; p.wage = wage; p.contractEnd = W2.year + years - 1; p.squad = squad ?? 'first';
+      (squad === 'academy' ? t.academy : t.players).push(p.id); t.marketPlan = null;
+    },
+    removeFromClub: (W2, p) => { const ft = team(W2, p.teamId); if (ft) { ft.players = ft.players.filter(id => id !== p.id); ft.academy = ft.academy.filter(id => id !== p.id); } p.teamId = null; },
+    autoStarters: () => {},
+    aiMarket: () => {},
+  });
+  const clone = structuredClone(W);
+  const len0 = W.transferLog.length;
+  const s1 = runTransferAI(W, mkHooks());
+  const s2 = runTransferAI(clone, mkHooks());
+  assert.equal(s1.clubs, W.teams.filter(t => t.id !== W.userTeamId).length, 'every AI club evaluated');
+  assert.ok(s1.talks <= 12, 'talk cap');
+  for (const t of W.teams) assert.ok((t.marketPlan?.windowDeals ?? 0) <= 3, 'deal cap per club');
+  assert.deepEqual(s1, s2, 'same state -> same stats');
+  assert.deepEqual(
+    W.transferLog.slice(0, W.transferLog.length - len0),
+    clone.transferLog.slice(0, clone.transferLog.length - len0),
+    'same state -> same transfer log',
+  );
+
+  weekly(W);
+  for (const t of W.teams) assert.ok(t.players.length >= ROSTER_MIN, `${t.name} keeps a legal roster`);
 }
 
 console.log('transfer-ai state ok');

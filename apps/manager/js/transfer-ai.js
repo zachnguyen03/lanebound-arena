@@ -28,9 +28,11 @@ export function ensureTransferState(W) {
   for (const t of W.teams ?? []) t.marketPlan ??= null;
 }
 
-/** Seeded RNG for this world/day. Same seed -> same market, so tests and balance runs reproduce. */
+/** Seeded RNG stream for this world. Advances per call, so repeated ticks differ but clones replay identically. */
 export function transferRng(W) {
-  return mulberry32(hashStr([W.userTeamId ?? '', W.year ?? 0, W.day ?? 0, W.rngSalt ?? 0].join(':')));
+  const seed = W.transferRngState ?? hashStr([W.userTeamId ?? '', W.year ?? 0, W.day ?? 0, W.rngSalt ?? 0].join(':'));
+  W.transferRngState = (seed + 0x9E3779B9) >>> 0;
+  return mulberry32(seed);
 }
 
 /** Mean overall of a club's best 12 players (first team + academy). The relative yardstick for need slots. */
@@ -62,6 +64,7 @@ export function clubPlan(W, t) {
   const key = marketWindowKey(W);
   if (t.marketPlan && t.marketPlan.year === W.year && t.marketPlan.windowKey === key) return t.marketPlan;
   const identity = t.marketPlan?.identity ?? identityOf(t);
+  const sameWindow = t.marketPlan?.year === W.year && t.marketPlan?.windowKey === key;
   const starters = teamPlayers(W, t).filter(p => t.starters.includes(p.id));
   const avgAge = starters.length ? starters.reduce((n, p) => n + p.age, 0) / starters.length : 24;
   const q = squadQuality(W, t);
@@ -75,10 +78,10 @@ export function clubPlan(W, t) {
   if (direction === 'rebuild' && t.cash >= 0 && q > 74 && t.tier === 0 && identity.starBias > 0.7) direction = 'win-now';
   t.marketPlan = {
     year: W.year, windowKey: key, direction, horizonYears: 3, identity,
-    protectedIds: t.marketPlan?.protectedIds ?? [],
-    shopIds: t.marketPlan?.shopIds ?? [],
-    needs: t.marketPlan?.needs ?? [],
-    windowDeals: t.marketPlan?.windowDeals ?? 0,
+    protectedIds: sameWindow ? (t.marketPlan?.protectedIds ?? []) : [],
+    shopIds: sameWindow ? (t.marketPlan?.shopIds ?? []) : [],
+    needs: sameWindow ? (t.marketPlan?.needs ?? []) : [],
+    windowDeals: sameWindow ? (t.marketPlan?.windowDeals ?? 0) : 0,
   };
   return t.marketPlan;
 }
@@ -640,6 +643,85 @@ export function tryAiTrade(W, a, b, hooks) {
   logTransfer(W, { kind: 'deal', from: a.id, to: b.id, pid: fromB.id, fee: 0, value: vB, fromTier: a.tier, toTier: b.tier, reason: 'trade' });
   logTransfer(W, { kind: 'deal', from: b.id, to: a.id, pid: fromA.id, fee: 0, value: vA, fromTier: b.tier, toTier: a.tier, reason: 'trade' });
   return { a: fromA.id, b: fromB.id, cash };
+}
+
+/**
+ * One weekly pass of the whole AI market. Every AI club is planned and evaluated; expensive
+ * shortlisting/talks only run for clubs with an open urgent slot and deal room. Hooks:
+ * { money, join, removeFromClub, autoStarters, aiMarket }.
+ */
+export function runTransferAI(W, hooks = {}) {
+  ensureTransferState(W);
+  const stats = { clubs: 0, slots: 0, talks: 0, deals: 0, loans: 0, trades: 0, free: 0, preContracts: 0 };
+  if (!transferWindow(W).open) return stats;
+  const rng = transferRng(W);
+  const aiTeams = W.teams.filter(t => t.id !== W.userTeamId);
+  stats.clubs = aiTeams.length;
+
+  // 1. Plans, protection and shop lists.
+  for (const t of aiTeams) { clubPlan(W, t); chooseShopList(W, t); }
+
+  // 2. Needs and shortlists.
+  const index = buildMarketIndex(W);
+  for (const t of aiTeams) {
+    if ((t.marketPlan.windowDeals ?? 0) >= TRANSFER_TUNING.maxDealsPerClubPerWindow) continue;
+    for (const slot of clubNeeds(W, t)) {
+      if (slot.status !== 'open' || slot.urgency < 0.3) continue;
+      const cands = shortlistSlot(W, t, slot, index).slice(0, 3);
+      if (!cands.length) { slot.status = 'paused'; continue; }
+      slot.candidates = cands;
+      slot.status = 'shortlisting';
+      stats.slots++;
+    }
+  }
+
+  // 3. Open talks where clubs shortlist the same player (capped).
+  const byPlayer = new Map();
+  for (const t of aiTeams) {
+    for (const slot of t.marketPlan?.needs ?? []) {
+      if (slot.status !== 'shortlisting') continue;
+      for (const c of slot.candidates.slice(0, 3)) {
+        if (!byPlayer.has(c.pid)) byPlayer.set(c.pid, []);
+        byPlayer.get(c.pid).push({ club: t, slot });
+      }
+    }
+  }
+  const nearDeadline = (transferWindow(W).daysLeft ?? 99) <= 10;
+  for (const [pid, suitors] of byPlayer) {
+    if (stats.talks >= 12) break;
+    const p = W.players[pid];
+    if (!p || !p.teamId || p.teamId === W.userTeamId) continue;
+    if (['bidding', 'terms'].includes(W.transferTalks[pid]?.stage)) continue;
+    const seller = team(W, p.teamId);
+    if (!seller) continue;
+    if (!canSell(W, seller, p, buyerValuation(W, suitors[0].club, p, suitors[0].slot), { nearDeadline })) continue;
+    openTalks(W, p, suitors.slice(0, 3));
+    for (const s of suitors) s.slot.status = 'talking';
+    stats.talks++;
+  }
+
+  // 4. Advance bid rounds and complete fee + terms.
+  advanceTalks(W, rng);
+  const done = resolveTalks(W, hooks);
+  stats.deals += done.length;
+  for (const d of done) {
+    const buyer = team(W, d.to);
+    if (buyer?.marketPlan) buyer.marketPlan.windowDeals = (buyer.marketPlan.windowDeals ?? 0) + 1;
+    const seller = team(W, d.from);
+    if (seller) repairSquad(W, seller, W.players[d.pid]?.role, hooks);
+  }
+
+  // 5. Loans, rare trades, pre-contracts and free agency.
+  stats.loans = runAiLoans(W);
+  if (rng() < TRANSFER_TUNING.tradeRate * 0.1 && aiTeams.length >= 2) {
+    const a = aiTeams[Math.floor(rng() * aiTeams.length)];
+    const b = aiTeams[Math.floor(rng() * aiTeams.length)];
+    if (a && b && tryAiTrade(W, a, b, hooks)) stats.trades++;
+  }
+  stats.preContracts = aiPreContracts(W);
+  stats.free = runFreeAgency(W, hooks);
+  if (rng() < 0.3) hooks.aiMarket?.(W, false); // leftover squad maintenance only, never preempting
+  return stats;
 }
 
 /** Append a transfer event (newest first, capped). */

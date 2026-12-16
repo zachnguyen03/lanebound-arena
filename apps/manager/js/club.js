@@ -11,10 +11,10 @@ import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, 
 import { moraleWeekly } from './morale.js';
 import {
   transferWindow, smartAskingPrice, sellerAcceptRatio, checkBiddingWar,
-  aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts, interestedClubs, recordTransfer, marketValue,
+  returnExpiredLoans, signPreContract, resolvePreContracts, interestedClubs, recordTransfer, marketValue,
 } from './transfers.js';
 import { patchWeekly } from './meta.js';
-import { ensureTransferState, renewDecision, aiPreContracts, runFreeAgency, clubPlan } from './transfer-ai.js';
+import { ensureTransferState, renewDecision, clubPlan, runTransferAI } from './transfer-ai.js';
 import { devLabWeekly } from './devlab.js';
 import { buildSponsorPackage, sponsorEventsWeekly, resolveSponsorEvent } from './sponsors.js';
 import { fansWeekly } from './fans.js';
@@ -664,10 +664,7 @@ export function weekly(W) {
     agentHeadsUpWeekly(W);
     if (Math.random() < 0.14) sponsorOffer(W);
   }
-  if (Math.random() < 0.3) aiMarket(W, false);
-  aiTransfers(W, money, join, removeFromClub);
-  aiPreContracts(W);
-  runFreeAgency(W, { join, autoStarters });
+  runTransferAI(W, { money, join, removeFromClub, autoStarters, aiMarket });
   peopleWeekly(W);
   moraleWeekly(W);
   patchWeekly(W);
