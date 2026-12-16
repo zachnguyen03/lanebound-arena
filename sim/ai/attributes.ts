@@ -70,6 +70,45 @@ export function targetBreadth(decision: number): number {
   return clamp(2 + Math.floor((decision - 20) / 20), 2, 5);
 }
 
+/** S1: intent priority for cross-family stance continuation. */
+export function behaviorPriority(intent: string): number {
+  if (intent === "Engage") return 3;
+  if (intent === "Approach" || intent === "Chase") return 2;
+  if (intent === "Kite") return 1;
+  return 0;
+}
+
+/**
+ * S1 cross-family continuation: within the commit window, same target/call,
+ * a committed stance is kept unless the new stance has strictly higher priority
+ * (e.g. Kite -> Engage replaces immediately; Engage/Approach -> Kite waits).
+ */
+export function shouldHoldStance(
+  prevIntent: string,
+  candIntent: string,
+  opts: {
+    sameTarget: boolean;
+    sameCall: boolean;
+    withinWindow: boolean;
+    prevBranch: string;
+    candBranch: string;
+    holdable: (branch: string) => boolean;
+  },
+): boolean {
+  if (
+    !opts.sameTarget ||
+    !opts.sameCall ||
+    !opts.withinWindow ||
+    opts.prevBranch === opts.candBranch ||
+    !opts.holdable(opts.prevBranch) ||
+    !opts.holdable(opts.candBranch)
+  ) {
+    return false;
+  }
+  if (prevIntent === candIntent) return behaviorPriority(prevIntent) > 0;
+  return behaviorPriority(prevIntent) >= behaviorPriority(candIntent) && behaviorPriority(prevIntent) > 0;
+}
+
 export function mistakeBand(decision: number): number {
   return clamp(0.08 - 0.0015 * (decision - 50), 0.02, 0.12);
 }

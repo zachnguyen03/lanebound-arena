@@ -39,7 +39,10 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
 - Tests: `tests/ai-s1-s2-structural.test.ts`.
 - Explicit value margin: with `behavior_commitment`, `targetSwitchGate` is at least 1.5 (a different
   target must beat the current one by 50% unless focus overrides), on top of the 1.4 default.
-- Next: cross-family continuation before default rollout.
+- Cross-family continuation (`behaviorPriority` / `shouldHoldStance`): within the commit window,
+  same target + commit + tactic, a lower-priority re-decide waits (Engage > Approach/Chase > Kite),
+  while a higher-priority intent replaces immediately (Kite -> Engage replaces; Engage -> Kite
+  waits). Tested in `tests/ai-s1-s2-structural.test.ts`.
 
 ## S5 — fight/position evaluator (first slice landed, opt-in)
 `MatchConfig.teamfight.fight_eval_v2 = true` (default off):
@@ -129,9 +132,13 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   (circle -> bestCircle with ally friendly-fire cap, line -> bestLine, cone -> bestCone, else target),
   respecting `holdRBlocks`. Trace records it as a normal proposal; test in
   `tests/ai-s1-s2-structural.test.ts`.
-- n=40 A/B (`apps/lab/opt-in-ab.ts --flag ult_fallback`): R casts 25.95 -> 29.48/game, opportunity
-  cast 28.54% -> 40.21%, held 37.25 -> 22.38/game, duration 132.9 -> 125.5 s, deaths 31.3 -> 29.9,
-  blue win 47.5% -> 52.5% (small sample; validate at n>=100 before defaulting).
+- n=100 validation (`apps/lab/opt-in-ab.ts --flag ult_fallback --n 100 --gap 0`, with attr_scaling 0.5
+  default): off R casts 24.03/game, opportunity cast 26.16%, held 41.19/game, mismatch 9.26%,
+  duration 132.8 s, deaths 31.7, blue win 46.0%; on R casts **34.18**, opportunity cast **43.5%**,
+  held **21.68**, mismatch **8.56%**, duration 131.8 s, deaths 31.5, blue win 44.0%. Conversion
+  effectively doubles cast share without changing game length/deaths; win delta is within noise.
+- S2 n=100 validation is documented above (off 46.0% vs on 51.0% win; no clear win).
+  Both flags remain opt-in/off in `R3` until a larger n and an owner call.
 
 ## Evidence / labs
 `apps/lab/ai-feel.ts` (`--n`, `--gap`, `--angle`) and `docs/ai-feel-targets.md`; fastsim drift guard

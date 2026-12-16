@@ -8,7 +8,7 @@ import { simulate } from "../sim/index.js";
 import { pickUnitTarget, targetSwitchGate } from "../sim/ai/target.js";
 import { evaluateFight } from "../sim/ai/fight.js";
 import { detectDives } from "../sim/ai/peel.js";
-import { behaviorHoldS, targetBreadth } from "../sim/ai/attributes.js";
+import { behaviorHoldS, behaviorPriority, shouldHoldStance, targetBreadth } from "../sim/ai/attributes.js";
 import { DEFAULT_CONSTANTS } from "../sim/constants.js";
 import { configOf, type UId } from "./acceptance/s2/_harness.js";
 
@@ -137,6 +137,37 @@ describe("ult conversion fallback (opt-in)", () => {
   });
 });
 
+describe("S1 cross-family stance continuation", () => {
+  const H = () => true;
+  const base = { sameTarget: true, sameCall: true, withinWindow: true, holdable: H };
+  it("holds lower-priority re-decides but replaces on a higher-priority intent", () => {
+    expect(behaviorPriority("Engage")).toBeGreaterThan(behaviorPriority("Approach"));
+    expect(behaviorPriority("Approach")).toBeGreaterThan(behaviorPriority("Kite"));
+    expect(behaviorPriority("Kite")).toBeGreaterThan(0);
+    expect(
+      shouldHoldStance("Engage", "Kite", { ...base, prevBranch: "backline_engage", candBranch: "backline_kite_far" }),
+    ).toBe(true);
+    expect(
+      shouldHoldStance("Approach", "Kite", { ...base, prevBranch: "engage_approach", candBranch: "backline_kite_far" }),
+    ).toBe(true);
+    expect(
+      shouldHoldStance("Kite", "Engage", { ...base, prevBranch: "backline_kite_far", candBranch: "backline_engage" }),
+    ).toBe(false);
+    expect(
+      shouldHoldStance("Kite", "Approach", { ...base, prevBranch: "backline_kite_far", candBranch: "engage_approach" }),
+    ).toBe(false);
+    expect(
+      shouldHoldStance("Engage", "Kite", { ...base, sameTarget: false, prevBranch: "backline_engage", candBranch: "backline_kite_far" }),
+    ).toBe(false);
+    expect(
+      shouldHoldStance("Engage", "Kite", { ...base, sameCall: false, prevBranch: "backline_engage", candBranch: "backline_kite_far" }),
+    ).toBe(false);
+    expect(
+      shouldHoldStance("Engage", "Kite", { ...base, withinWindow: false, prevBranch: "backline_engage", candBranch: "backline_kite_far" }),
+    ).toBe(false);
+  });
+});
+
 describe("S1 committed stance behaviour (opt-in)", () => {
   it("holds same-family stances briefly, is deterministic, and is a no-op when the flag is off", () => {
     const make = (flag: boolean): any => {
@@ -154,7 +185,7 @@ describe("S1 committed stance behaviour (opt-in)", () => {
     );
     expect(heldOn.length).toBeGreaterThan(0);
     // Every held decision keeps the previous intent (kite/approach family).
-    for (const e of heldOn) expect(["Kite", "Approach"]).toContain((e as any).intent);
+    for (const e of heldOn) expect(["Kite", "Approach", "Chase", "Engage"]).toContain((e as any).intent);
     const off = simulate(make(false));
     const heldOff = (off.ai_trace ?? []).filter(
       (e) => e.type === "ai_decision" && (e as any).behavior_held === true,

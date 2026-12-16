@@ -20,7 +20,7 @@ import type { AiTraceEvent, MatchConfig, MatchState, Slot, Team, UnitId } from "
 import { retreatImmobile } from "../retreat_combat.js";
 import { smokeBlocks } from "../wave2.js";
 import { rMinLevel } from "../teamfight.js";
-import { behaviorHoldS, hystS, mistakeBand, regroupS } from "./attributes.js";
+import { behaviorHoldS, hystS, mistakeBand, regroupS, shouldHoldStance } from "./attributes.js";
 import { brainDecide, type ChaseState } from "./brain.js";
 import {
   canFlipCommit,
@@ -703,12 +703,14 @@ export function tickAi(
         prev !== undefined && HOLDABLE.has(prev.branch) && HOLDABLE.has(candBranch);
       if (
         prev &&
-        withinWindow &&
-        sameCall &&
-        sameTarget &&
-        bothHoldable &&
-        prev.branch !== candBranch &&
-        prev.intent === intent
+        shouldHoldStance(prev.intent, intent, {
+          sameTarget,
+          sameCall,
+          withinWindow,
+          prevBranch: prev.branch,
+          candBranch,
+          holdable: (b) => HOLDABLE.has(b),
+        })
       ) {
         intent = prev.intent as typeof intent;
         waypoint = prev.waypoint ? { ...prev.waypoint } : null;
