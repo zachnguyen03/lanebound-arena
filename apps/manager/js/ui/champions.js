@@ -1055,7 +1055,11 @@ export function championsView(el, args) {
   for (const p of (W?.patches ?? []).slice().reverse()) {
     for (const n of p.notes ?? []) {
       if (n.id === slug) {
-        patchHist.push({ patchId: p.id, dir: n.dir, text: n.text.replace(/^[^:]+:\s*/, '') });
+        if (Array.isArray(n.changes) && n.changes.length) {
+          patchHist.push({ patchId: p.id, dir: n.dir, kind: n.kind, reason: n.reason, changes: n.changes });
+        } else {
+          patchHist.push({ patchId: p.id, dir: n.dir, text: n.text.replace(/^[^:]+:\s*/, '') });
+        }
       }
     }
   }
@@ -1283,10 +1287,15 @@ export function championsView(el, args) {
           <div class="cs-ssec cs-patch-sec">
             <div class="cs-ssec-h"><span>Patch &amp; Adjustment History</span><span>${patch ? `Patch ${esc(patch.id)}` : 'Live'}</span></div>
             ${patchHist.length
-              ? `<div class="cs-phist">${patchHist.slice(0, 4).map(h => `<div class="cs-prow">
-                  <span class="cs-pver">v${esc(h.patchId)}</span>
-                  <span class="${h.dir > 0 ? 'good' : 'bad'}">${h.dir > 0 ? '▲' : '▼'} ${esc(h.text)}</span>
-                </div>`).join('')}</div>`
+              ? `<div class="cs-phist">${patchHist.slice(0, 4).map(h => h.changes
+                ? `<div class="cs-prow" style="flex-direction:column;align-items:flex-start;gap:3px">
+                    <div class="row" style="gap:6px;align-items:center"><span class="cs-pver">v${esc(h.patchId)}</span><span class="small ${h.kind === 'adjust' ? 'dim' : h.dir > 0 ? 'good' : 'bad'}">${h.kind === 'adjust' ? '⇄ Adjust' : h.dir > 0 ? '▲ Buff' : '▼ Nerf'}</span></div>
+                    ${h.changes.map(ch => `<div class="small ${ch.dir > 0 ? 'good' : 'bad'}" style="padding-left:6px">${ch.dir > 0 ? '▲' : '▼'} ${esc(ch.text)}</div>`).join('')}
+                  </div>`
+                : `<div class="cs-prow">
+                    <span class="cs-pver">v${esc(h.patchId)}</span>
+                    <span class="${h.dir > 0 ? 'good' : 'bad'}">${h.dir > 0 ? '▲' : '▼'} ${esc(h.text)}</span>
+                  </div>`).join('')}</div>`
               : `<div class="dim small">No patch adjustments recorded for ${esc(c.name)} in this save.</div>`}
           </div>
         </div>

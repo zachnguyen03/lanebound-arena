@@ -95,15 +95,25 @@ export function newSeason(W) {
   ev(D(W, 0, 5), 'split', 'Spring Split begins');
   if (isV2(W)) aiAcademyLoans(W);
   startLeagues(W, 'spring');
+  // Monthly balance patches + dedicated tournament patches 4 days before every international event.
+  ev(D(W, 1, 1), 'patch', 'Monthly balance patch');
+  ev(D(W, 2, 1), 'patch', 'Monthly balance patch');
+  ev(D(W, 3, 1), 'patch', 'Monthly balance patch');
+  ev(D(W, 4, 2), 'patch', `${EVENTS.vernal} patch`);
   ev(D(W, 4, 6), 'vernal', `${EVENTS.vernal} begins`);
+  ev(D(W, 5, 1), 'patch', 'Monthly balance patch');
   ev(D(W, 6, 6), 'summer', 'Summer Split begins');
   ev(D(W, 6, 6), 'patch', 'Mid-season patch');
-  ev(D(W, 8, 27), 'patch', 'Worlds patch');
+  ev(D(W, 7, 1), 'patch', 'Monthly balance patch');
+  ev(D(W, 8, 1), 'patch', 'Monthly balance patch');
+  ev(D(W, 8, 27), 'patch', `${EVENTS.convergence} patch`);
   if (isV2(W)) { ev(D(W, 3, 4), 'promo_spring', 'Spring promotion series'); ev(D(W, 8, 24), 'promo', 'Promotion series'); }
   else ev(D(W, 6, 6) + 75, 'promo', 'Promotion play-ins');
   ev(D(W, 9, 1), 'convergence', `${EVENTS.convergence} begins`);
+  ev(D(W, 10, 1), 'patch', 'Monthly balance patch');
   ev(D(W, 10, 22), 'wc_coaches', 'World Cup federations appoint coaches');
   ev(D(W, 10, 25), 'wc_squads', 'World Cup squads & Play-In announced');
+  ev(D(W, 10, 27), 'patch', 'World Cup patch');
   ev(D(W, 11, 1), 'wc_groups', 'Lanebound World Cup begins');
   ev(D(W, 11, 31), 'rollover', 'Season review');
 }
@@ -717,7 +727,7 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
   const g = {
     id: W.nextGame++, comp: s.comp, sid: s.id, year: W.year, day: W.day, n: s.games.length + 1, blue, red, winner, dur: Math.round(sum.duration),
     kills: sum.kills, score: sum.score, caps: sum.caps, fb: sum.fbSide, mvp: sum.mvp, picks: draft.picks, bans: draft.bans, arena,
-    pl: c.tier === 0 || c.kind === 'intl' || isWC || involvesUser(W, s) ? sum.players.map(p => [p.pid, p.champ, p.k, p.d, p.a, p.obj, p.dmg, p.rating]) : null, // lower tiers: result only (save size)
+    pl: c.tier === 0 || c.kind === 'intl' || isWC || involvesUser(W, s) ? sum.players.map(p => [p.pid, p.champ, p.k, p.d, p.a, p.obj, p.dmg, p.rating, Math.round(p.taken ?? 0), Math.round(p.heal ?? 0)]) : null, // lower tiers: result only (save size)
     fast: !!sum.fast, pt: W.patch?.id,
   };
   const cards = cardGameRecord(W, sum, cardLoadouts);

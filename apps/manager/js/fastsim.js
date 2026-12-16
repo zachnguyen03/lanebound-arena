@@ -8,6 +8,7 @@ import { CARD_STATS, winGain } from './cards.js';
 import { PASSIVE_STATS } from './coach.js';
 import { compFit, counterState, doctrineOfPlan } from './strategy.js';
 import { runFull, rngFrom, formRoll, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM, classMeans } from './engine.ts';
+import { modPower } from './meta.js';
 
 const KPM = Object.values(RM).reduce((n, m) => n + m.k, 0); // team kills per minute
 // Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-12-16): logit p(blue wins) =
@@ -19,8 +20,8 @@ const LOSER = { mean: 18.1, sd: 5.7 }, P_CLOCK = 0.000, CLOCK_S = 240, PTS_PER_S
 const SWEEP_SHARE = [0.192, 0.149]; // sweeps per objective point (winner, loser); shutdowns per game 2.25
 const ANC_PM = { Top: 0.40, Jungle: 0.01, Mid: 0.05, Carry: 0.02, Support: 0.52 }; // anchor seconds per minute
 
-/** Net balance-patch buff of a lineup's champions (sum of hp + atk - cd fractions). */
-export const patchValue = (lineup, patch) => lineup.reduce((n, p) => { const m = patch?.[p.champ]; return n + (m ? (m.hp ?? 0) + (m.atk ?? 0) - (m.cd ?? 0) : 0); }, 0);
+/** Net balance-patch buff of a lineup's champions (weighted sum of all active stat & kit levers). */
+export const patchValue = (lineup, patch) => lineup.reduce((n, p) => n + modPower(patch?.[p.champ]), 0);
 
 const SOLOQ_ATTR_MULT = { aim: 1.4, reflexes: 1.35, execution: 1.4, positioning: 1.0, decision: 0.7, teamwork: 0.65 };
 

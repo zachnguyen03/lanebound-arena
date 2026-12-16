@@ -10,7 +10,7 @@ import {
   nextUserSeries, involvesUser, userLeague, sortedTable, currentSplit, autoStarters, setStarter, promote, demote, transferList, releaseCompensation, releasePlayer,
   termsLikelihood, playerAsk, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
   staffMarket, employedCoaches, hireStaff, poachCoach, poachWillingness, renewCoach, fireStaff, buyoutOf, upgradeFacility, FACILITIES, STAFF_ROLES, COACH_ATTRS, COACH_ATTR_LABEL, COACH_TRAITS, COACH_ROLE_WEIGHTS, coachAttr, roleRating, ensureCoach, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
-  conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
+  conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, metaValue, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
   financeSummary, shiftBudget, transferRoom, effectiveWageBudget, takeLoan, repayLoan, maxLoanAmount, executeForcedSale, LOAN_APR, LOAN_WEEKS,
   moraleFormNudge, moraleLabel, moraleColor, moraleRules,
   transferWindow, marketValue, counterIncomingOffer, loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, canPreContract, offerPreContract, interestedClubs, isRivalry, dynamicsData,
@@ -1525,7 +1525,7 @@ export function player(el, [pid]) {
 
   const champCard = card('Champion pool', `${comfortPool(p).length} at A/S · patch ${esc(W.patch?.id ?? '')}`, `<div class="pp-pad pp-champs">${topChamps.map(id => {
     const prof = p.prof[id] ?? 0, tier = MASTERY(prof), cs = p.champStats?.[id];
-    const mod = W.patch?.mods?.[id], netMod = mod ? (mod.hp ?? 0) + (mod.atk ?? 0) - (mod.cd ?? 0) : 0;
+    const mod = W.patch?.mods?.[id], netMod = metaValue(mod);
     const modTag = netMod > 0.01 ? '<span class="tag good">↑</span>' : netMod < -0.01 ? '<span class="tag bad">↓</span>' : '';
     const statLine = cs?.gp ? `${cs.w}-${cs.gp - cs.w} · ${num((cs.k + cs.a) / Math.max(1, cs.d), 1)}` : '—';
     const cf = p.conf?.[id] ?? 0;

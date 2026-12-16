@@ -37,7 +37,22 @@ export interface Plan {
 /** Loaded Tactic Cards (js/cards.js cardSpec): the sim spec plus rarity and the holder's id. */
 export type TeamCard = CardSpec & { rarity?: string; pid?: string | null; passive?: true };
 export interface EngineTeam { name: string; ai?: boolean; plan?: Plan; coach?: number; lineup: EnginePlayer[]; cards?: TeamCard[] }
-export interface Opts { stakes?: number; attr_scaling?: MatchConfig["attr_scaling"]; milestones?: MatchConfig["milestones"] | false; patch?: Record<string, { hp?: number; atk?: number; cd?: number }>; arena?: ArenaEffectId }
+export interface ChampPatchMod {
+  // Base stats (fractional deltas, e.g. -0.08 = -8%)
+  hp?: number; atk?: number; pow?: number; as?: number; pres?: number; mres?: number; ms?: number;
+  // Legacy all-skills cooldown delta (negative = shorter CD / buff)
+  cd?: number;
+  // Per-skill cooldown deltas (negative = shorter CD / buff)
+  q_cd?: number; w_cd?: number; r_cd?: number;
+  // Per-skill damage deltas (scales base + atk/pow ratios)
+  q_dmg?: number; w_dmg?: number; r_dmg?: number;
+  // Per-skill heal / shield / CC-or-slow / DR-or-ward deltas
+  q_heal?: number; w_heal?: number; r_heal?: number;
+  q_shield?: number; w_shield?: number; r_shield?: number;
+  q_cc?: number; w_cc?: number; r_cc?: number;
+  q_dr?: number; w_dr?: number; r_dr?: number;
+}
+export interface Opts { stakes?: number; attr_scaling?: MatchConfig["attr_scaling"]; milestones?: MatchConfig["milestones"] | false; patch?: Record<string, ChampPatchMod>; arena?: ArenaEffectId }
 
 export function rngFrom(seed: number): () => number { // mulberry32
   let a = seed >>> 0;
@@ -114,21 +129,27 @@ export const BASE_MODS: NonNullable<Opts["patch"]> = {
   maelis: { atk: -0.2 }, brannoch: { hp: -0.05 }, rhedan: { hp: -0.03 }, tolle: { hp: -0.04 }, torun: { hp: -0.04 },
 };
 
-/** Career patch mods layered on BASE_MODS (summed) and the sandbox kit patch. */
+/** Career patch mods layered on BASE_MODS, CLASS_DMG/CHAMP_DMG, KIT_OVERRIDES, and SANDBOX_KIT_PATCH. */
 export function kitPatch(patch: Opts["patch"] = {}): KitPatch {
-  const out: KitPatch = { ...SANDBOX_KIT_PATCH }, mods: NonNullable<Opts["patch"]> = {};
-  for (const id of new Set([...Object.keys(BASE_MODS), ...Object.keys(patch)])) {
-    const a = BASE_MODS[id] ?? {}, b = patch[id] ?? {};
-    mods[id] = { hp: (a.hp ?? 0) + (b.hp ?? 0), atk: (a.atk ?? 0) + (b.atk ?? 0), cd: (a.cd ?? 0) + (b.cd ?? 0) };
+  const out: KitPatch = {};
+  for (const [id, p] of Object.entries(SANDBOX_KIT_PATCH)) {
+    out[id] = {
+      ...(p.l1 ? { l1: { ...p.l1 } } : {}),
+      ...(p.Q ? { Q: { ...p.Q } } : {}),
+      ...(p.W ? { W: { ...p.W } } : {}),
+      ...(p.R ? { R: { ...p.R } } : {}),
+    };
   }
-  for (const [id, m] of Object.entries(mods)) {
-    const def = CHAMPIONS[id], kit = KITS[id], base = SANDBOX_KIT_PATCH[id] ?? {};
+  // 1. Baseline career balance (BASE_MODS)
+  for (const [id, m] of Object.entries(BASE_MODS)) {
+    const def = CHAMPIONS[id], kit = KITS[id], base = out[id] ?? {};
     if (!def || !kit) continue;
     const l1 = { ...def.l1, ...base.l1 }, p: KitPatch[string] = { ...base };
     if (m.hp || m.atk) p.l1 = { ...base.l1, hp: l1.hp * (1 + (m.hp ?? 0)), atk: l1.atk * (1 + (m.atk ?? 0)), pow: l1.pow * (1 + (m.atk ?? 0)) };
     if (m.cd) for (const s of ["Q", "W", "R"] as const) p[s] = { ...base[s], CD_s: (base[s]?.CD_s ?? kit[s].CD_s) * (1 + m.cd) };
     out[id] = p;
   }
+  // 2. Class & champion damage/heal tuning
   for (const [id, def] of Object.entries(CHAMPIONS)) {
     const c = CLASS_DMG[def.class] ?? {}, h = CHAMP_DMG[id] ?? {}, kit = KITS[id];
     const skill = (c.skill ?? 1) * (h.skill ?? 1), atk = (c.atk ?? 1) * (h.atk ?? 1), cd = (c.cd ?? 1) * (h.cd ?? 1), heal = (c.heal ?? 1) * (h.heal ?? 1);
@@ -137,7 +158,7 @@ export function kitPatch(patch: Opts["patch"] = {}): KitPatch {
     if (atk !== 1) p.l1 = { ...p.l1, atk: { ...def.l1, ...p.l1 }.atk * atk };
     for (const s of ["Q", "W", "R"] as const) {
       const cur = { ...kit[s], ...p[s] }, d = cur.damage;
-      const dmg = d && d !== "none" && skill !== 1 ? { damage: { base: d.base * skill, ...(d.atk ? { atk: d.atk * skill } : {}), ...(d.pow ? { pow: d.pow * skill } : {}) } } : {};
+      const dmg = d && d !== "none" && skill !== 1 ? { damage: { base: d.base * skill, ...(d.atk ? { atk: d.atk * skill } : {}), ...(d.pow ? { pow: d.pow * skill } : {}), ...(d.target_max_hp ? { target_max_hp: d.target_max_hp } : {}) } } : {};
       const hl = heal === 1 ? {} : {
         ...(cur.heal ? { heal: { base: cur.heal.base * heal, pow: cur.heal.pow * heal } } : {}),
         ...(cur.shield ? { shield: { ...cur.shield, base: cur.shield.base * heal, pow: cur.shield.pow * heal, ...(cur.shield.max_hp ? { max_hp: cur.shield.max_hp * heal } : {}) } } : {}),
@@ -147,12 +168,100 @@ export function kitPatch(patch: Opts["patch"] = {}): KitPatch {
     }
     out[id] = p;
   }
+  // 3. Per-skill absolute overrides (e.g. Wenna)
   for (const [id, o] of Object.entries(KIT_OVERRIDES)) {
     const p: KitPatch[string] = { ...out[id], ...(o.l1 ? { l1: { ...out[id]?.l1, ...o.l1 } } : {}) };
     for (const s of ["Q", "W", "R"] as const) if (o[s]) p[s] = { ...p[s], ...o[s] };
     out[id] = p;
   }
+  // 4. Dynamic career balance patch (granular l1 + per-skill levers, plus legacy hp/atk/cd)
+  for (const [id, m] of Object.entries(patch ?? {})) {
+    if (!m) continue;
+    const def = CHAMPIONS[id], kit = KITS[id];
+    if (!def || !kit) continue;
+    const p: KitPatch[string] = { ...out[id] };
+    const curL1 = { ...def.l1, ...p.l1 };
+    const l1Over: Partial<typeof def.l1> = {};
+    if (m.hp) l1Over.hp = curL1.hp * (1 + m.hp);
+    if (m.atk) {
+      l1Over.atk = curL1.atk * (1 + m.atk);
+      // Legacy compatibility: if a legacy mod only set `atk` without explicit `pow` or per-skill levers, also scale `pow`.
+      const isLegacyOnly = Object.keys(m).every(k => k === "hp" || k === "atk" || k === "cd");
+      if (isLegacyOnly && !m.pow) l1Over.pow = curL1.pow * (1 + m.atk);
+    }
+    if (m.pow) l1Over.pow = curL1.pow * (1 + m.pow);
+    if (m.as) l1Over.as = curL1.as * (1 + m.as);
+    if (m.pres) l1Over.pres = curL1.pres * (1 + m.pres);
+    if (m.mres) l1Over.mres = curL1.mres * (1 + m.mres);
+    if (m.ms) l1Over.ms = curL1.ms * (1 + m.ms);
+    if (Object.keys(l1Over).length) p.l1 = { ...p.l1, ...l1Over };
+
+    for (const s of ["Q", "W", "R"] as const) {
+      const k = s.toLowerCase() as "q" | "w" | "r";
+      const cur = { ...kit[s], ...p[s] };
+      const sOver: Record<string, unknown> = {};
+      const cdMod = (m.cd ?? 0) + (m[`${k}_cd`] ?? 0);
+      if (cdMod) sOver.CD_s = Math.max(1, cur.CD_s * (1 + cdMod));
+      const dmgMod = m[`${k}_dmg`] ?? 0;
+      if (dmgMod && cur.damage && cur.damage !== "none") {
+        const d = cur.damage;
+        const mult = 1 + dmgMod;
+        sOver.damage = {
+          base: d.base * mult,
+          ...(d.atk ? { atk: d.atk * mult } : {}),
+          ...(d.pow ? { pow: d.pow * mult } : {}),
+          ...(d.target_max_hp ? { target_max_hp: d.target_max_hp * mult } : {}),
+        };
+      }
+      const healMod = m[`${k}_heal`] ?? 0;
+      if (healMod && cur.heal) {
+        const mult = 1 + healMod;
+        sOver.heal = { base: cur.heal.base * mult, pow: cur.heal.pow * mult };
+      }
+      const shieldMod = m[`${k}_shield`] ?? 0;
+      if (shieldMod && cur.shield) {
+        const mult = 1 + shieldMod;
+        sOver.shield = {
+          ...cur.shield,
+          base: cur.shield.base * mult,
+          pow: cur.shield.pow * mult,
+          ...(cur.shield.max_hp ? { max_hp: cur.shield.max_hp * mult } : {}),
+        };
+      }
+      const ccMod = m[`${k}_cc`] ?? 0;
+      if (ccMod) {
+        const mult = 1 + ccMod;
+        if (cur.cc?.length) {
+          sOver.cc = cur.cc.map((c, idx) => (idx === 0 ? { ...c, duration_s: Math.max(0.2, c.duration_s * mult) } : c));
+        } else if (cur.slow) {
+          sOver.slow = { ...cur.slow, pct: clamp(cur.slow.pct * mult, 0.08, 0.75) };
+        }
+      }
+      const drMod = m[`${k}_dr`] ?? 0;
+      if (drMod) {
+        const mult = 1 + drMod;
+        if (cur.self_dr) sOver.self_dr = { ...cur.self_dr, pct: clamp(cur.self_dr.pct * mult, 0.05, 0.70) };
+        if (cur.ally_dr) sOver.ally_dr = { ...cur.ally_dr, pct: clamp(cur.ally_dr.pct * mult, 0.05, 0.70) };
+        if (cur.spellward_s) sOver.spellward_s = Math.max(1, cur.spellward_s * mult);
+      }
+      if (Object.keys(sOver).length) p[s] = { ...p[s], ...sOver };
+    }
+    out[id] = p;
+  }
   return out;
+}
+
+/** Resolved effective L1 stats and Q/W/R ability definitions for a champion under a given career patch. */
+export function effectiveChamp(id: string, patch: Opts["patch"] = {}) {
+  const def = CHAMPIONS[id], kit = KITS[id];
+  if (!def || !kit) return null;
+  const kp = kitPatch(patch)[id] ?? {};
+  return {
+    l1: { ...def.l1, ...kp.l1 },
+    Q: { ...kit.Q, ...kp.Q },
+    W: { ...kit.W, ...kp.W },
+    R: { ...kit.R, ...kp.R },
+  };
 }
 
 /** Manager per-skill overrides, applied last as absolute values (after the class and champion multipliers below). */

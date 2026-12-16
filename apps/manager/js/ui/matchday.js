@@ -6,7 +6,7 @@ import { KITS } from '@data/champions/kits';
 import { DRAFT_ORDER, newDraft, turn, draftDone, applyDraft, aiChoice, effProf } from '../draft.js';
 import { runPayload } from '../fastsim.js';
 import { resummarizeConfig } from '../engine.ts';
-import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint, bonusPct, fmtViewers, pocketPicksOf, patchStats, metaValue, ARENAS, arenaOf, rollArena, cardArenaFit, champArenaStats } from '../career.js';
+import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint, bonusPct, fmtViewers, pocketPicksOf, patchStats, metaValue, formatModSummary, ARENAS, arenaOf, rollArena, cardArenaFit, champArenaStats } from '../career.js';
 import { CARDS, LOADOUT, bestLoadout, loadoutError, costOf, cardView, triggerStatus } from '../cards.js';
 import { DOCTRINES, DOCTRINE_IDS, SHOUTS, SHOUT_IDS, SHOUT_COOLDOWN_S, SHOUT_MAX_USES, compFit, counterState, doctrineOfPlan } from '../strategy.js';
 import { cardArt, cardHTML } from './cards.js';
@@ -349,11 +349,12 @@ function renderDraft(app) {
 
   const patchNotesHtml = (() => {
     const mods = W.patch?.mods ?? {};
-    const entries = Object.entries(mods).map(([cid, m]) => ({ cid, m, mv: metaValue(m) })).filter(x => x.mv !== 0).sort((a, b) => (a.cid === selId ? -1 : b.cid === selId ? 1 : Math.abs(b.mv) - Math.abs(a.mv))).slice(0, 5);
+    const entries = Object.entries(mods).map(([cid, m]) => ({ cid, m, mv: metaValue(m), sum: formatModSummary(m, 3) })).filter(x => x.sum.length).sort((a, b) => (a.cid === selId ? -1 : b.cid === selId ? 1 : Math.abs(b.mv) - Math.abs(a.mv))).slice(0, 5);
     if (!entries.length) return '<span class="dim small">No balance changes this patch.</span>';
-    return entries.map(({ cid, m, mv }) => {
-      const ch = Object.entries(m).filter(([, v]) => v).map(([k, v]) => `${{ hp: 'HP', atk: 'ATK', cd: 'CD' }[k]} ${v > 0 ? '+' : ''}${Math.round(v * 100)}%`).join(', ');
-      return `<div class="dv2-pnote ${cid === selId ? 'hi' : ''}"><span class="${mv > 0 ? 'good' : 'bad'}">${mv > 0 ? '▲' : '▼'}</span> <b>${esc(CHAMPS[cid]?.name ?? cid)}</b> <span class="dim">${ch}</span></div>`;
+    return entries.map(({ cid, mv, sum }) => {
+      const ch = sum.map(x => `${x.label} ${x.pct > 0 ? '+' : ''}${x.pct}%`).join(', ');
+      const icon = Math.abs(mv) < 0.01 ? '<span class="dim">⇄</span>' : `<span class="${mv > 0 ? 'good' : 'bad'}">${mv > 0 ? '▲' : '▼'}</span>`;
+      return `<div class="dv2-pnote ${cid === selId ? 'hi' : ''}">${icon} <b>${esc(CHAMPS[cid]?.name ?? cid)}</b> <span class="dim">${esc(ch)}</span></div>`;
     }).join('');
   })();
 

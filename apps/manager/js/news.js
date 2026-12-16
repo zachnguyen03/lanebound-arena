@@ -69,10 +69,19 @@ export function newsIntlStart(W, c, top) {
   story(W, 'intl', 60, `The ${c.name} begins`, `${c.teams.length} clubs from every region meet in the group stage. ${top.name} start as top seed.`, { clubs: [top.id] });
 }
 export function newsPatch(W, p, reactions = null) {
-  const nerf = p.notes.filter(x => x.dir < 0).sort((a, b) => b.pct - a.pct)[0];
+  const nerf = p.notes.filter(x => x.dir < 0).sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))[0];
   const head = nerf ? `Patch ${p.id}: ${nerf.text.split(':')[0]} toned down` : `Patch ${p.id} is live`;
   const extra = reactions?.length ? `\n\nSquad reaction: ${reactions.join(', ')} morale.` : '';
-  story(W, 'patch', 65, head, `Balance changes:\n${p.notes.map(x => `• ${x.text}`).join('\n')}\n\nBuffed champions are worth more in the draft; check Competitions › Meta.${extra}`);
+  const bodyLines = p.notes.map(x => {
+    if (Array.isArray(x.changes) && x.changes.length) {
+      const tag = x.kind === 'adjust' ? 'Adjust' : x.severity === 'hard' ? 'Hard Nerf' : x.severity === 'major' ? 'Major Buff' : x.dir < 0 ? 'Nerf' : 'Buff';
+      const champName = x.text.split(':')[0];
+      const ctx = x.reason ? ` — ${x.reason}` : '';
+      return `• ${champName} [${tag}]${ctx}\n${x.changes.map(c => `    ${c.dir > 0 ? '▲' : '▼'} ${c.text}`).join('\n')}`;
+    }
+    return `• ${x.text}`;
+  }).join('\n');
+  story(W, 'patch', 65, head, `Balance changes:\n${bodyLines}\n\nBuffed champions are worth more in the draft; check Competitions › Meta.${extra}`);
 }
 export function newsAward(W, c, mvp, rating) {
   story(W, 'award', 60, `${mvp.name} named ${c.name} MVP`, `${mvp.name} of ${team(W, mvp.teamId)?.name ?? 'no club'} averaged a ${rating.toFixed(2)} rating across the split.`, { clubs: [mvp.teamId], players: [mvp.id], tone: 1 });
