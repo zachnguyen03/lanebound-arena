@@ -171,7 +171,15 @@ export function tickAi(
   updatePerceptionSeen(state.units, ai.seen_at, state.t);
 
   const fightV2 = config.teamfight?.fight_eval_v2 === true;
-  const snap = evaluateFight(state.units, c, ai.fight_id, !!config.objectives, fightV2);
+  const fightV2Weights = config.teamfight?.fight_eval_v2_weights;
+  const snap = evaluateFight(
+    state.units,
+    c,
+    ai.fight_id,
+    !!config.objectives,
+    fightV2,
+    fightV2Weights,
+  );
   ai.last_snap = snap;
   const geomFight = snap.exists;
 
@@ -261,7 +269,7 @@ export function tickAi(
   }
   const softIssue = !geomFight && state.t <= ai.soft_until + 1e-9 && ai.soft_until > 0;
   const graceSnap = softIssue
-    ? evaluateFight(state.units, c, ai.fight_id, !!config.objectives, fightV2)
+    ? evaluateFight(state.units, c, ai.fight_id, !!config.objectives, fightV2, fightV2Weights)
     : null;
 
   for (const team of ["blue", "red"] as Team[]) {
@@ -335,8 +343,21 @@ export function tickAi(
           if (next === "engage") bypassHyst = true;
         }
       }
+      const ownZoneThresholds = commitThresholds(ai.active_tactic[team], ownZone);
       if (next !== ai.commit[team]) {
-        if (!bypassHyst && !canFlipCommit(state.t, ai.last_flip_t[team], decision, deathForL1)) {
+        let canFlip = bypassHyst || canFlipCommit(state.t, ai.last_flip_t[team], decision, deathForL1);
+        if (!bypassHyst && deathForL1 && config.teamfight?.behavior_commitment === true) {
+          // S1: a death-triggered flip still needs a value margin beyond the
+          // threshold (or the full hyst window), instead of bypassing it outright.
+          const adj = side.tactics.aggression === 0 ? 0 : -side.tactics.aggression * 0.03;
+          const margin =
+            next === "engage"
+              ? aTrue - (ownZoneThresholds.engage + adj + engageShift)
+              : ownZoneThresholds.disengage + adj + disengageShift - aTrue;
+          const intervalElapsed = state.t - ai.last_flip_t[team] >= hystS(decision) - 1e-9;
+          canFlip = canFlip && (margin >= 0.05 - 1e-9 || intervalElapsed);
+        }
+        if (!canFlip) {
           next = ai.commit[team];
         } else {
           ai.last_flip_t[team] = state.t;
@@ -344,7 +365,6 @@ export function tickAi(
       }
       ai.commit[team] = next;
       const a_commit = aTrue; // incoming-wave −0.08 is S3; log equals raw until then
-      const ownZoneThresholds = commitThresholds(ai.active_tactic[team], ownZone);
       trace?.({
         t: state.t,
         tick: state.tick,
@@ -600,6 +620,15 @@ export function tickAi(
           }
         : {}),
     });
+    // S1: apply state updates returned by brainDecide (brain is now side-effect free).
+    if (decision.planner_at !== undefined) u.ai_at_planner_wp = decision.planner_at;
+    if (decision.no_trickle_until !== undefined) {
+      u.ai_no_trickle_until = Math.max(u.ai_no_trickle_until, decision.no_trickle_until);
+    }
+    if (decision.low_hp_retreat_since !== undefined) {
+      u.ai_low_hp_retreat_since =
+        decision.low_hp_retreat_since === null ? undefined : decision.low_hp_retreat_since;
+    }
     if (decision.chase) ai.chase[u.id] = decision.chase;
     else delete ai.chase[u.id];
 
@@ -641,33 +670,38 @@ export function tickAi(
     // L1 commit/tactic flip replaces it immediately (value margin/higher priority).
     let behaviorHeld = false;
     if (config.teamfight?.behavior_commitment === true) {
-      // Same-family stances only: holding Kite over Engage would delay attacks
-      // and movement; close/far Kite or Approach variants are the oscillation.
-      const FAMILY: Record<string, string> = {
-        backline_kite_close: "kite",
-        backline_kite_far: "kite",
-        hold_melee_approach: "approach",
-        engage_approach: "approach",
-        melee_hold_close_threat: "approach",
-      };
+      // Hold any same-intent stance within the commit window (Kite/Approach/Engage
+      // variants); intent changes and interrupt branches replace immediately.
+      const HOLDABLE = new Set([
+        "backline_kite_close",
+        "backline_kite_far",
+        "backline_engage",
+        "hold_melee_engage",
+        "hold_melee_approach",
+        "engage_chase",
+        "engage_approach",
+        "melee_kite",
+        "final_engage",
+        "melee_hold_inrange",
+        "melee_hold_close_threat",
+        "chase_leashed_engage",
+      ]);
       const prev = u.ai_behavior;
       const candBranch = decision.branch;
       const sameTarget = prev?.target_id === targetId && targetId !== null;
       const sameCall =
         prev?.commit === ai.commit[team] && prev?.tactic === ai.active_tactic[team];
       const withinWindow = prev !== undefined && state.t - prev.since < 0.4 - 1e-9;
-      const sameFamily =
-        prev !== undefined &&
-        FAMILY[prev.branch] !== undefined &&
-        FAMILY[prev.branch] === FAMILY[candBranch];
+      const bothHoldable =
+        prev !== undefined && HOLDABLE.has(prev.branch) && HOLDABLE.has(candBranch);
       if (
         prev &&
         withinWindow &&
         sameCall &&
         sameTarget &&
-        sameFamily &&
+        bothHoldable &&
         prev.branch !== candBranch &&
-        prev.intent !== intent
+        prev.intent === intent
       ) {
         intent = prev.intent as typeof intent;
         waypoint = prev.waypoint ? { ...prev.waypoint } : null;

@@ -14,22 +14,25 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
 - Next: tune the threshold/temperature curve against feel KPIs and a lab A/B; consider wiring
   `decisionLagS` as a re-decide latency.
 
-## S1 — committed behaviour state (first slice landed, opt-in)
+## S1 — committed behaviour state (incremental, opt-in)
 `MatchConfig.teamfight.behavior_commitment = true` (default off):
-- `u.ai_behavior = { branch, intent, target_id, commit, tactic, since, waypoint }` is stored from
-  the final decision in `tick.ts`.
-- Same-family stance continuation: within a 0.4 s window, same target + same L1 commit/tactic,
-  `backline_kite_close` ↔ `backline_kite_far` (kite) and
-  `hold_melee_approach` ↔ `engage_approach` / `melee_hold_close_threat` (approach) keep the previous
-  intent/waypoint. Any interrupt branch (peel, retreat, dodge, locked, cast-gated paths), target change,
-  commit flip or tactic flip replaces the behaviour immediately.
-- Trace `behavior_held` flags held decisions; feel lab `--behavior` runs the arm; `behavior_held_pct` is
-  reported. 20-game arm: idle_in_range 1.06 -> 0.65, AoE R hits/cast 2.08 -> 2.22, casts 28.7 -> 27.3,
-  idle engaged 92.7 -> 97.0, behavior_held 0.25% of decisions. Not enabled in `TEAMFIGHT_R3` yet.
+- `u.ai_behavior = { branch, intent, target_id, commit, tactic, since, waypoint }` stored from the
+  final decision in `tick.ts`.
+- Same-intent stance continuation: within a 0.4 s window, same target + same L1 commit/tactic, any two
+  holdable stance branches with the same intent (Kite / Approach / Engage variants) keep the previous
+  intent/waypoint. Interrupt branches (peel, retreat, dodge, locked, etc.), target changes, commit/tactic
+  flips replace immediately.
+- Death-triggered L1 commit flips now require a 0.05 value margin beyond threshold or the full hyst
+  interval (instead of bypassing hysteresis outright).
+- `brainDecide` is side-effect free for planner/trickle/latch state: returns `planner_at`,
+  `no_trickle_until`, `low_hp_retreat_since`; `tick.ts` applies them. `lowHpRetreatDecision` is the pure
+  latch function (old `lowHpRetreat` kept as a test/caller wrapper).
+- 20-game arm (`--behavior`): idle_in_range 1.11 (default 1.06), idle_engaged 103.7 (92.7), casts 28.3,
+  AoE R hits/cast 2.27, attention-free opportunity cast 30.4%, cast/move mismatch 8.96%,
+  behavior_held 0.41% of decisions. Still not clearly better overall -> stays opt-in/off in `R3`.
 - Tests: `tests/ai-s1-s2-structural.test.ts`.
-- Next: extend `ai_behavior` to full continuation across higher-priority interrupts with a value
-  margin, move remaining `brainDecide` side-effect writes into `tick.ts`, and measure intent
-  changes/unit-minute + A→B→A pairs within 1 s at larger n.
+- Next: measure intent changes/unit-minute and A→B→A pairs at n≥100; add explicit value-margin target
+  switches and cross-family continuation before considering default rollout.
 
 ## S5 — fight/position evaluator (first slice landed, opt-in)
 `MatchConfig.teamfight.fight_eval_v2 = true` (default off):
@@ -45,9 +48,18 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   vs deaths window as ground truth):
   - v1: Brier **0.227**, AUC **0.680**, logloss **0.666**
   - v2: Brier **0.250**, AUC **0.662**, logloss **0.749**
-  v2 does not beat v1 on this sample yet; keep `fight_eval_v2` off. Next: tune the v2 feature weights
-  (CC/heal/shield coefficients, square-law vs linear mix) and collect 1,000+ fights / use a cleaner
-  fight-winner label, then retune thresholds as lab arms.
+- Tuning grid (`apps/lab/fight-eval-tune.ts`, n=25 games, 255 fights; weights via
+  `teamfight.fight_eval_v2_weights`):
+  - `v2_default` (square, cc .12, sustain .5): Brier .245, AUC .672, logloss .719 (v1 in same run:
+    .228 / .675 / .647)
+  - `v2_linear` (squareMix 0): .228 / .672 / .649 — calibration recovers, no AUC gain
+  - `v2_skill50`: .239 / **.684** / .701 — only variant that beats v1 AUC, but worse Brier/logloss
+  - `v2_no_cc` .242/.678/.708; `v2_no_sustain` .246/.672/.720; `v2_cc05` .243/.675/.712;
+    `v2_mix50` .234/.672/.667; `v2_mix50_nosustain_skill50` .230/.683/.657
+  - Conclusion: square-law overconfidence hurts calibration; no weight config beats v1 on Brier and
+    AUC together. `fight_eval_v2` stays opt-in/off; next collect 1,000+ fights with a cleaner winner
+    label and tune a linear/combined feature model (threshold retune only after that).
+  - Defaults left at skill 1, cc 0.12, ccCap 0.6, sustain 0.5, squareMix 1; override per-lab-experiment.
 
 ## S3 — attribute-driven perception/deliberation (first slice landed, opt-in)
 `MatchConfig.teamfight.attr_decisions = true` (default off):

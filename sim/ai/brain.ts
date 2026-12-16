@@ -34,7 +34,7 @@ import { smokeBlocks } from "../wave2.js";
 import {
   blueprintUltGate,
   dodgeWaypoint,
-  lowHpRetreat,
+  lowHpRetreatDecision,
   rangedHoldWaypoint,
   ultWorthIt,
   type BlueprintUltContext,
@@ -138,6 +138,11 @@ export interface BrainDecision {
   branch: string;
   /** Q1 trace: cast evaluation detail (only when opts.trace is true). */
   cast_trace?: CastTrace;
+  /** S1: state updates returned to tick.ts instead of being written inside brainDecide. */
+  planner_at?: boolean;
+  no_trickle_until?: number;
+  /** undefined = no change; null = clear the latch; number = set latch to this sim time. */
+  low_hp_retreat_since?: number | null;
 }
 
 export function brainDecide(
@@ -182,6 +187,9 @@ export function brainDecide(
     lastCastTrace = tr;
     return p;
   };
+  let plannerAtNext: boolean | undefined;
+  let noTrickleNext: number | undefined;
+  let lowLatchNext: number | null | undefined;
   const done = (
     branch: string,
     d: {
@@ -195,6 +203,9 @@ export function brainDecide(
     ...d,
     branch,
     ...(opts.trace && lastCastTrace ? { cast_trace: lastCastTrace } : {}),
+    ...(plannerAtNext !== undefined ? { planner_at: plannerAtNext } : {}),
+    ...(noTrickleNext !== undefined ? { no_trickle_until: noTrickleNext } : {}),
+    ...(lowLatchNext !== undefined ? { low_hp_retreat_since: lowLatchNext } : {}),
   });
 
   if (!u.alive) return done("dead", { intent: "Dead", target_id: null, waypoint: null, chase: null, cast: null });
@@ -258,7 +269,7 @@ export function brainDecide(
     }
     const plan = planObjective(state, u, opts.tactic, opts.c);
     if (plan && !atPlannerWaypoint(u, plan.waypoint)) {
-      u.ai_at_planner_wp = false;
+      plannerAtNext = false;
       return done("sanctuary_planner", {
         intent: plan.intent,
         target_id: null,
@@ -267,7 +278,7 @@ export function brainDecide(
         cast: null,
       });
     }
-    if (plan) u.ai_at_planner_wp = true;
+    if (plan) plannerAtNext = true;
   }
 
   if (isLocked(u.status) || isTimeStopped(u.status) || isBanished(u.status)) {
@@ -348,9 +359,9 @@ export function brainDecide(
   if (effectiveCommit === "disengage") {
     const pad = u.team === "blue" ? opts.c.BLUE_SPAWN : opts.c.RED_SPAWN;
     const atPad = dist(u.x, u.y, pad[0]!, pad[1]!) <= 1.0 + 1e-9;
-    // §9.2: open the 1 s no-trickle window once per retreat march.
+    // §9.2: open the 1 s no-trickle window once per retreat march (applied in tick).
     if (!atPad && u.ai_no_trickle_until < state.t - 1e-9) {
-      u.ai_no_trickle_until = state.t + 1.0;
+      noTrickleNext = state.t + 1.0;
     }
     if (
       atPad &&
@@ -404,7 +415,9 @@ export function brainDecide(
   if (dodge) {
     return done("dodge", { intent: "Kite", target_id: null, waypoint: dodge, chase: null, cast: runCast(false) });
   }
-  if (lowHpRetreat(state, u)) {
+  const lowRetreat = lowHpRetreatDecision(state, u, u.ai_low_hp_retreat_since);
+  lowLatchNext = lowRetreat.since ?? null;
+  if (lowRetreat.active) {
     const pad = u.team === "blue" ? opts.c.BLUE_SPAWN : opts.c.RED_SPAWN;
     const cast = runCast(true);
     return done("low_hp_retreat", { intent: "Retreat", target_id: cast?.target_id ?? null, waypoint: { x: pad[0]!, y: pad[1]! }, chase: null, cast });
@@ -436,7 +449,7 @@ export function brainDecide(
     const cast = runCast(dwellIntent === "Retreat");
     if (plannerPlan) {
       const at = atPlannerWaypoint(u, plannerPlan.waypoint);
-      u.ai_at_planner_wp = at;
+      plannerAtNext = at;
       if (!at) {
         if (dwellIntent !== null) {
           const pad = u.team === "blue" ? opts.c.BLUE_SPAWN : opts.c.RED_SPAWN;

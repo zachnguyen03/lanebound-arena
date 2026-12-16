@@ -5,7 +5,7 @@ import { CHAMPIONS, type ChampClass } from "../../data/champions/defs.js";
 import type { Constants } from "../constants.js";
 import { inOwnSanctuary } from "../map.js";
 import { isBanished, isLocked, isTimeStopped } from "../status.js";
-import type { Team, UnitId, UnitState } from "../types.js";
+import type { FightEvalV2Weights, Team, UnitId, UnitState } from "../types.js";
 import { abilityFor } from "../ability_mods.js";
 import { abilityBaseRaw } from "../formula.js";
 import { skillScale } from "../stats.js";
@@ -116,6 +116,7 @@ export function evaluateFight(
   fightId: string | null,
   split = false,
   fightEvalV2 = false,
+  v2Weights?: FightEvalV2Weights,
 ): FightSnapshot {
   const cands = fightCandidates(units, c, split);
   if (cands.length === 0) {
@@ -147,7 +148,7 @@ export function evaluateFight(
   const red = participants.filter((u) => u.team === "red").map((u) => u.id);
   const exists = blue.length >= 2 && red.length >= 2;
 
-  const a_true_v2_blue = powerRatioV2(participants, "blue");
+  const a_true_v2_blue = powerRatioV2(participants, "blue", v2Weights);
   const a_true_blue = fightEvalV2
     ? a_true_v2_blue
     : powerRatio(participants, "blue");
@@ -225,7 +226,16 @@ function readySkillImpact(u: UnitState): { damage: number; cc: number; sustain: 
  * in effective HP, and combines sides with a Lanchester square law. The old
  * powerRatio stays the default until this is validated as a fight-winner predictor.
  */
-function powerRatioV2(participants: UnitState[], us: Team): number {
+function powerRatioV2(
+  participants: UnitState[],
+  us: Team,
+  weights?: FightEvalV2Weights,
+): number {
+  const skillW = weights?.skill ?? 1;
+  const ccW = weights?.cc ?? 0.12;
+  const ccCap = weights?.ccCap ?? 0.6;
+  const sustainW = weights?.sustain ?? 0.5;
+  const squareMix = weights?.squareMix ?? 1;
   let usP = 0;
   let themP = 0;
   for (const u of participants) {
@@ -234,18 +244,20 @@ function powerRatioV2(participants: UnitState[], us: Team): number {
     const crit = Math.min(u.stats.crit, 0.8);
     const auto5 = u.stats.atk * u.stats.as * 5 * (1 + crit * 0.75);
     const imp = readySkillImpact(u);
-    const dps = (auto5 + imp.damage) / 5;
-    const effHp = Math.max(0, u.hp) + Math.max(0, u.status.shield_pool) + imp.sustain * 0.5;
+    const dps = (auto5 + imp.damage * skillW) / 5;
+    const effHp = Math.max(0, u.hp) + Math.max(0, u.status.shield_pool) + imp.sustain * sustainW;
     const hpFactor = Math.sqrt(Math.max(0.05, effHp / Math.max(1, u.max_hp)));
-    const ccFactor = 1 + Math.min(0.6, imp.cc * 0.12);
+    const ccFactor = 1 + Math.min(ccCap, imp.cc * ccW);
     let p = w * dps * hpFactor * ccFactor;
     if (isLocked(u.status) || isTimeStopped(u.status)) p *= 0.4;
     if (u.team === us) usP += p;
     else themP += p;
   }
+  const linear = usP / (usP + themP + 1e-12);
   const us2 = usP * usP;
   const them2 = themP * themP;
-  return us2 / (us2 + them2 + 1e-12);
+  const square = us2 / (us2 + them2 + 1e-12);
+  return squareMix * square + (1 - squareMix) * linear;
 }
 
 export type CommitKind = "engage" | "hold" | "disengage";

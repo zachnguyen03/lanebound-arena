@@ -53,24 +53,23 @@ export function dodgeWaypoint(state: MatchState, u: UnitState): Pt | null {
  * or no enemy is within `retreat_exit_r`. Without the latch the ratio test
  * flipped Retreat↔fight every tick (lab/teamfight3: ~110 retreats/game vs 18).
  */
-export function lowHpRetreat(state: MatchState, u: UnitState): boolean {
+export function lowHpRetreatDecision(
+  state: MatchState,
+  u: UnitState,
+  since: number | undefined,
+): { active: boolean; since: number | undefined } {
   const bp = activeBlueprint(state, u.team);
   const kiteBack = bp?.posture === "kite_back";
   const tf = state.config?.teamfight;
-  if (!tf?.disengage && !kiteBack) {
-    u.ai_low_hp_retreat_since = undefined;
-    return false;
-  }
+  if (!tf?.disengage && !kiteBack) return { active: false, since: undefined };
   const thresh = kiteBack ? 0.35 : 0.3;
   const hpFrac = u.hp / Math.max(1, u.max_hp);
   const enemies = enemiesOf(state, u);
-  const since = u.ai_low_hp_retreat_since;
   if (since === undefined) {
     if (hpFrac < thresh && enemies.some((e) => d2(u, e) <= 4)) {
-      u.ai_low_hp_retreat_since = state.t;
-      return true;
+      return { active: true, since: state.t };
     }
-    return false;
+    return { active: false, since: undefined };
   }
   const exitHp = tf?.retreat_exit_hp ?? 0.55;
   const minCommit = tf?.retreat_min_commit_s ?? 1.5;
@@ -78,11 +77,15 @@ export function lowHpRetreat(state: MatchState, u: UnitState): boolean {
   const committed = state.t - since >= minCommit - 1e-9;
   const healed = hpFrac >= exitHp - 1e-9;
   const noEnemy = !enemies.some((e) => d2(u, e) <= exitR);
-  if (committed && (healed || noEnemy)) {
-    u.ai_low_hp_retreat_since = undefined;
-    return false;
-  }
-  return true;
+  if (committed && (healed || noEnemy)) return { active: false, since: undefined };
+  return { active: true, since };
+}
+
+/** Compatibility wrapper for tests/callers that keep the latch on the unit. */
+export function lowHpRetreat(state: MatchState, u: UnitState): boolean {
+  const res = lowHpRetreatDecision(state, u, u.ai_low_hp_retreat_since);
+  u.ai_low_hp_retreat_since = res.since;
+  return res.active;
 }
 
 /** `ranged_hold` or blueprint backline/kite_back: step back from close melee, else stop at holdFactor× range from target. */

@@ -124,6 +124,8 @@ export interface Teamfight {
   behavior_commitment?: boolean;
   /** S5: fight evaluator v2 (ready Q/W/R burst, CC, shields/heals, Lanchester square law). */
   fight_eval_v2?: boolean;
+  /** S5 tuning weights for v2 (defaults: skill 1, cc 0.12 cap 0.6, sustain 0.5, squareMix 1). */
+  fight_eval_v2_weights?: FightEvalV2Weights;
   /** S3: let attribute-gated perception/reaction apply even when peel uses the wide/blueprint shortcuts. */
   attr_decisions?: boolean;
 }
@@ -157,6 +159,19 @@ export interface AttrScaling {
 
 /** Permanent 5-map arena variants rolled per game (equal 20% odds). */
 export type ArenaEffectId = "sanctum" | "mire" | "overclock" | "kings_pit" | "ascension";
+
+export interface FightEvalV2Weights {
+  /** Multiplier on ready Q/W/R burst damage relative to autos (default 1). */
+  skill?: number;
+  /** CC-seconds factor per second (default 0.12). */
+  cc?: number;
+  /** Cap on the CC factor bonus (default 0.6). */
+  ccCap?: number;
+  /** Fraction of ready heal/shield amounts added to effective HP (default 0.5). */
+  sustain?: number;
+  /** 1 = pure Lanchester square law, 0 = linear power ratio (default 1). */
+  squareMix?: number;
+}
 
 export interface MatchConfig {
   seed: number;
