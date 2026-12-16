@@ -31,12 +31,18 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   margin, move remaining `brainDecide` side-effect writes into `tick.ts`, and measure intent
   changes/unit-minute + A→B→A pairs within 1 s at larger n.
 
-## S5 — fight/position evaluator (next after S1)
-- Extend `powerRatio` beyond autos + R + sqrt(HP): ready Q/W over the window, CC seconds, effective
-  HP including shields/heals; Lanchester form. Validate as a fight-winner predictor (Brier/AUC) before
-  retuning commit thresholds.
-- Position cells: current slice landed as `position_cells` (backline hold ring candidate scoring);
-  next add candidate scoring for retreat/approach and fight positioning.
+## S5 — fight/position evaluator (first slice landed, opt-in)
+`MatchConfig.teamfight.fight_eval_v2 = true` (default off):
+- `powerRatioV2` adds ready Q/W/R burst damage (not just autos + R), CC-seconds factor, effective HP
+  including shield pool + 50% of ready heal/shield amounts, and combines sides with a Lanchester
+  square-law ratio. Old `powerRatio` remains default until validated as a fight-winner predictor
+  (Brier/AUC) and thresholds are retuned. Tests in `tests/ai-s1-s2-structural.test.ts` (determinism,
+  mirrored symmetry).
+- Feel lab arm: `npx tsx apps/lab/ai-feel.ts --fight-v2`.
+- Position cells: landed as `position_cells` (backline hold ring candidate scoring); next add
+  candidate scoring for retreat/approach and fight positioning.
+- Next: log A_true v1/v2 at fight start with actual fight winner over 1,000+ fights, compare Brier/AUC,
+  then tune thresholds as lab arms (the old 0.45/0.33-style cuts don't transfer to square-law values).
 
 ## S3 — attribute-driven perception/deliberation
 - Route Decision into option breadth (candidate targets/casts, re-decide latency), Reflexes into real

@@ -122,6 +122,8 @@ export interface Teamfight {
   ai_imperfection?: boolean;
   /** S1: committed stance behaviour (hold a movement stance briefly across equivalent updates). */
   behavior_commitment?: boolean;
+  /** S5: fight evaluator v2 (ready Q/W/R burst, CC, shields/heals, Lanchester square law). */
+  fight_eval_v2?: boolean;
 }
 
 /**

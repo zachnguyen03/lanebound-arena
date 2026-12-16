@@ -6,6 +6,9 @@ import type { Constants } from "../constants.js";
 import { inOwnSanctuary } from "../map.js";
 import { isBanished, isLocked, isTimeStopped } from "../status.js";
 import type { Team, UnitId, UnitState } from "../types.js";
+import { abilityFor } from "../ability_mods.js";
+import { abilityBaseRaw } from "../formula.js";
+import { skillScale } from "../stats.js";
 import { hystS } from "./attributes.js";
 import { dpsEst } from "./dps.js";
 
@@ -110,6 +113,7 @@ export function evaluateFight(
   c: Constants,
   fightId: string | null,
   split = false,
+  fightEvalV2 = false,
 ): FightSnapshot {
   const cands = fightCandidates(units, c, split);
   if (cands.length === 0) {
@@ -140,7 +144,9 @@ export function evaluateFight(
   const red = participants.filter((u) => u.team === "red").map((u) => u.id);
   const exists = blue.length >= 2 && red.length >= 2;
 
-  const a_true_blue = powerRatio(participants, "blue");
+  const a_true_blue = fightEvalV2
+    ? powerRatioV2(participants, "blue")
+    : powerRatio(participants, "blue");
   const a_true_red = 1 - a_true_blue;
 
   let escalate_2v2 = false;
@@ -179,6 +185,60 @@ function powerRatio(participants: UnitState[], us: Team): number {
     else themP += p;
   }
   return usP / (usP + themP + 1e-6);
+}
+
+function readySkillImpact(u: UnitState): { damage: number; cc: number; sustain: number } {
+  let damage = 0;
+  let cc = 0;
+  let sustain = 0;
+  for (const skill of ["Q", "W", "R"] as const) {
+    const cd = skill === "Q" ? u.cd_q : skill === "W" ? u.cd_w : u.cd_r;
+    if (cd > 1e-9) continue;
+    if (skill === "R" && u.level < 5) continue;
+    const ab = abilityFor(u, skill);
+    if (!ab) continue;
+    if (ab.damage && ab.damage !== "none") {
+      damage += abilityBaseRaw(ab, u.stats.atk, u.stats.pow) * skillScale(u.level);
+    }
+    for (const eff of ab.cc ?? []) cc += eff.duration_s;
+    if (ab.heal) {
+      sustain += (ab.heal.base + (ab.heal.pow ?? 0) * u.stats.pow) * skillScale(u.level);
+    }
+    if (ab.shield) {
+      sustain +=
+        (ab.shield.base + (ab.shield.pow ?? 0) * u.stats.pow + (ab.shield.max_hp ?? 0) * u.max_hp) *
+        skillScale(u.level);
+    }
+  }
+  return { damage, cc, sustain };
+}
+
+/**
+ * S5 fight evaluator v2 (opt-in): includes ready Q/W/R burst, CC seconds, shields/heals
+ * in effective HP, and combines sides with a Lanchester square law. The old
+ * powerRatio stays the default until this is validated as a fight-winner predictor.
+ */
+function powerRatioV2(participants: UnitState[], us: Team): number {
+  let usP = 0;
+  let themP = 0;
+  for (const u of participants) {
+    const cls = CHAMPIONS[u.champ]?.class ?? "Fighter";
+    const w = CLASS_WEIGHT[cls] ?? 1;
+    const crit = Math.min(u.stats.crit, 0.8);
+    const auto5 = u.stats.atk * u.stats.as * 5 * (1 + crit * 0.75);
+    const imp = readySkillImpact(u);
+    const dps = (auto5 + imp.damage) / 5;
+    const effHp = Math.max(0, u.hp) + Math.max(0, u.status.shield_pool) + imp.sustain * 0.5;
+    const hpFactor = Math.sqrt(Math.max(0.05, effHp / Math.max(1, u.max_hp)));
+    const ccFactor = 1 + Math.min(0.6, imp.cc * 0.12);
+    let p = w * dps * hpFactor * ccFactor;
+    if (isLocked(u.status) || isTimeStopped(u.status)) p *= 0.4;
+    if (u.team === us) usP += p;
+    else themP += p;
+  }
+  const us2 = usP * usP;
+  const them2 = themP * themP;
+  return us2 / (us2 + them2 + 1e-12);
 }
 
 export type CommitKind = "engage" | "hold" | "disengage";
