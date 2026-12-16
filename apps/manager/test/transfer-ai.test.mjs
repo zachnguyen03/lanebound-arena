@@ -6,6 +6,7 @@ import {
   interestScore, FIRST_TEAM_MAX, marketValue, buyerValuation, sellerReservation,
   openTalks, advanceTalks, team, willingnessScore, negotiateTerms, addRivalry, wageFor,
   chooseShopList, canSell, repairSquad, overall, teamPlayers,
+  renewDecision, aiPreContracts, runFreeAgency, offseasonPlayers, transferWindow, payroll, wageCap,
 } from '../js/career.js';
 
 const W = createWorld();
@@ -146,6 +147,48 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
   const rep = repairSquad(W, seller, star.role);
   assert.ok(rep.ok);
   assert.ok(rep.via === 'academy' || clubPlan(W, seller).needs.some(s => s.role === star.role && s.level === 'starter'));
+}
+
+// 9. Free agency, renewals and pre-contracts
+{
+  // Off-season free agency signs players, one winner each, all free.
+  W.day = 340;
+  assert.ok(transferWindow(W).open);
+  const joinHook = (W2, t, p, { wage, squad }) => {
+    W2.freeAgents = W2.freeAgents.filter(id => id !== p.id);
+    p.teamId = t.id; p.wage = wage; p.squad = squad;
+    (squad === 'academy' ? t.academy : t.players).push(p.id);
+    t.marketPlan = null;
+  };
+  const n = runFreeAgency(W, { join: joinHook, autoStarters: () => {} });
+  assert.ok(n > 0, `free agency signs players (${n})`);
+  const freeDeals = W.transferLog.filter(e => e.kind === 'deal' && e.reason === 'free');
+  assert.equal(freeDeals.length, n);
+  assert.ok(freeDeals.every(e => !e.fee));
+  const pids = new Set(freeDeals.map(e => e.pid));
+  assert.equal(pids.size, freeDeals.length, 'one deal per player');
+  for (const pid of pids) assert.equal(W.teams.filter(t => t.players.includes(pid) || t.academy.includes(pid)).length, 1, 'single winner');
+
+  // Renewals respect the wage cap.
+  const tc = W.teams.find(t => t.id !== W.userTeamId && t.players.length > 5);
+  const pc = W.players[tc.players[0]];
+  tc.budgets = { ...(tc.budgets ?? {}), wage: payroll(W, tc) };
+  pc.contractEnd = W.year;
+  const dec = renewDecision(W, tc, pc);
+  const after = payroll(W, tc) - pc.wage + (dec.renew ? dec.terms.wage : 0);
+  assert.ok(after <= wageCap(tc), `renewal keeps ${tc.name} within the cap (${after} <= ${wageCap(tc)})`);
+
+  // AI pre-contracts are agreed and arrive at the rollover.
+  W.day = 200;
+  for (const p of Object.values(W.players)) if (p.teamId && p.teamId !== W.userTeamId) p.contractEnd = W.year;
+  const pre = aiPreContracts(W);
+  assert.ok(pre > 0, `AI signs pre-contracts (${pre})`);
+  const sample = Object.values(W.players).find(p => p.preContract && p.age < 25);
+  assert.ok(sample, 'a young pre-contract exists');
+  const dest = sample.preContract.to;
+  offseasonPlayers(W);
+  assert.equal(sample.teamId, dest, 'pre-contract player joins at rollover');
+  assert.ok(!sample.preContract, 'pre-contract clears on arrival');
 }
 
 console.log('transfer-ai state ok');

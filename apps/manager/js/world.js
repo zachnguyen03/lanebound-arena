@@ -561,9 +561,13 @@ export function autoStarters(W, t) {
     for (const p of top[i]) if (!used.has(p.id)) { used.add(p.id); chosen.push(p.id); rec(i + 1, used, sc + fit(p, ROLES[i]), chosen); chosen.pop(); used.delete(p.id); }
   };
   rec(0, new Set(), 0, []);
-  if (!best) { // fewer distinct candidates than roles: fill greedily
+  if (!best) { // fewer distinct candidates than roles: fill greedily, never past the available pool
     best = []; const used = new Set();
-    for (const r of ROLES) { const p = cand.filter(x => !used.has(x.id)).sort((a, b) => fit(b, r) - fit(a, r))[0]; used.add(p.id); best.push(p.id); }
+    for (const r of ROLES) {
+      const p = cand.filter(x => !used.has(x.id)).sort((a, b) => fit(b, r) - fit(a, r))[0];
+      if (!p) break;
+      used.add(p.id); best.push(p.id);
+    }
   }
   t.starters = best;
 }

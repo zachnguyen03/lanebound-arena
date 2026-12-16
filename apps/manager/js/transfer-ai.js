@@ -1,9 +1,9 @@
 // AI-to-AI transfer engine: club plans, need slots, valuation, talks, free agency and telemetry.
 // Pure data logic (no DOM). World mutation (money/join/remove) goes through hooks passed by club.js,
 // so this module never imports club.js and stays free of cycles.
-import { hashStr, mulberry32, teamPlayers, academyPlayers, team, payroll, ROSTER_MIN, FIRST_TEAM_MAX, ACADEMY_MAX, wageFor } from './world.js';
+import { hashStr, mulberry32, teamPlayers, academyPlayers, team, payroll, wageCap, ROSTER_MIN, FIRST_TEAM_MAX, ACADEMY_MAX, wageFor } from './world.js';
 import { ROLES, overall, clamp } from './data.js';
-import { transferWindow, smartAskingPrice, marketValue } from './transfers.js';
+import { transferWindow, smartAskingPrice, marketValue, interestScore } from './transfers.js';
 import { transferRoom, effectiveWageBudget } from './finance.js';
 import { metaFit } from './meta.js';
 import { isRivalry } from './people.js';
@@ -464,6 +464,103 @@ export function repairSquad(W, t, role, hooks = {}) {
     slot.urgency = 1;
   }
   return { ok: true, via: 'need', slot };
+}
+
+/** Whether an AI club renews an expiring player, and on what terms. Replaces the flat 70% roll. */
+export function renewDecision(W, t, p) {
+  const plan = clubPlan(W, t);
+  const q = squadQuality(W, t);
+  const keeper = plan.protectedIds.includes(p.id) || (overall(p) >= q * 0.9 && !plan.shopIds.includes(p.id));
+  const need = (plan.needs ?? []).some(s => s.role === p.role);
+  if (!keeper && !need) return { renew: false, reason: 'plan' };
+  const room = effectiveWageBudget(t) - payroll(W, t) + p.wage;
+  if (wageFor(p) > room) return { renew: false, reason: 'cap' };
+  const terms = {
+    wage: Math.round(wageFor(p) * (keeper ? 1.1 : 1) / 500) * 500,
+    years: keeper ? 3 : 1,
+    role: p.role,
+  };
+  const willing = willingnessScore(W, p, t, terms);
+  return willing >= 0.5 ? { renew: true, terms } : { renew: false, reason: 'player' };
+}
+
+/** AI clubs approach expiring players from other clubs after day 180 (same rules as the user's Bosman). */
+export function aiPreContracts(W) {
+  ensureTransferState(W);
+  if ((W.day ?? 0) < 180) return 0;
+  // Count already-agreed future arrivals so a club never stacks past its first-team cap.
+  const pendingByClub = {};
+  for (const x of Object.values(W.players)) if (x?.preContract?.to) pendingByClub[x.preContract.to] = (pendingByClub[x.preContract.to] ?? 0) + 1;
+  let n = 0;
+  for (const t of W.teams) {
+    if (t.id === W.userTeamId) continue;
+    if (t.players.length + (pendingByClub[t.id] ?? 0) >= FIRST_TEAM_MAX) continue;
+    const slot = clubNeeds(W, t)[0];
+    if (!slot) continue;
+    const cands = Object.values(W.players).filter(p =>
+      p && !p.retired && p.teamId && p.teamId !== t.id && p.teamId !== W.userTeamId &&
+      !p.preContract && !p.loan && p.contractEnd <= W.year && p.role === slot.role &&
+      overall(p) >= slot.minQuality * 0.85 && overall(p) <= slot.minQuality * 1.2 &&
+      wageFor(p) <= slot.maxWage && payroll(W, t) + wageFor(p) <= wageCap(t),
+    ).sort((a, b) => overall(b) - overall(a)).slice(0, 8);
+    const target = cands.find(p => willingnessScore(W, p, t, {
+      wage: Math.round(wageFor(p) * 1.2 / 500) * 500, years: 2, role: slot.role,
+    }) >= 0.5);
+    if (!target) continue;
+    target.preContract = {
+      to: t.id, wage: Math.round(wageFor(target) * 1.2 / 500) * 500, years: 2,
+      bonus: 0, promises: [], year: W.year + 1,
+    };
+    pendingByClub[t.id] = (pendingByClub[t.id] ?? 0) + 1;
+    logTransfer(W, { kind: 'pre-contract', from: target.teamId, to: t.id, pid: target.id, fee: 0, value: marketValue(W, target) });
+    n++;
+  }
+  return n;
+}
+
+/**
+ * Free-agent market. In the off-season every interested club competes with a package and the
+ * player picks one winner; in-season only clubs below the roster minimum may sign (emergency).
+ */
+export function runFreeAgency(W, hooks) {
+  ensureTransferState(W);
+  if (!transferWindow(W).open) return 0;
+  const offSeason = transferWindow(W).name === 'Off-season';
+  const pool = (W.freeAgents ?? []).map(id => W.players[id])
+    .filter(p => p && !p.retired && !p.teamId)
+    .sort((a, b) => (hashStr(a.id + ':' + W.day) % 997) - (hashStr(b.id + ':' + W.day) % 997));
+  let signed = 0;
+  for (const p of pool.slice(0, 80)) {
+    const suitors = [];
+    for (const t of W.teams) {
+      if (t.id === W.userTeamId) continue;
+      if (!offSeason && t.players.length >= ROSTER_MIN) continue; // emergency-only in-season
+      if (t.players.length >= FIRST_TEAM_MAX) continue;
+      const room = effectiveWageBudget(t) - payroll(W, t);
+      if (room < 5000) continue;
+      const r = interestScore(W, p, t);
+      if (!r) continue;
+      const wage = Math.round(Math.min(room, Math.max(wageFor(p), wageFor(p) * (1 + r.score / 400))) / 500) * 500;
+      const years = p.age <= 21 ? 3 : 2;
+      const willing = willingnessScore(W, p, t, { wage, years, role: p.role });
+      if (willing < 0.4) continue;
+      suitors.push({ club: t, wage, years, willing });
+    }
+    if (!suitors.length) continue;
+    suitors.sort((a, b) => (b.willing + b.wage / 1e6) - (a.willing + a.wage / 1e6));
+    const win = suitors[0];
+    hooks.join(W, win.club, p, {
+      wage: win.wage, years: win.years,
+      squad: p.age <= 20 && win.club.academy.length < ACADEMY_MAX ? 'academy' : 'first',
+    });
+    hooks.autoStarters?.(W, win.club);
+    logTransfer(W, {
+      kind: 'deal', from: null, to: win.club.id, pid: p.id, fee: 0,
+      value: marketValue(W, p), fromTier: null, toTier: win.club.tier, reason: 'free',
+    });
+    signed++;
+  }
+  return signed;
 }
 
 /** Append a transfer event (newest first, capped). */

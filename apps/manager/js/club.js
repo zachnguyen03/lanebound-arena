@@ -14,7 +14,7 @@ import {
   aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts, interestedClubs, recordTransfer,
 } from './transfers.js';
 import { patchWeekly } from './meta.js';
-import { ensureTransferState } from './transfer-ai.js';
+import { ensureTransferState, renewDecision, aiPreContracts, runFreeAgency } from './transfer-ai.js';
 import { devLabWeekly } from './devlab.js';
 import { buildSponsorPackage, sponsorEventsWeekly, resolveSponsorEvent } from './sponsors.js';
 import { fansWeekly } from './fans.js';
@@ -190,6 +190,7 @@ function join(W, t, p, { wage = wageFor(p), years = 2, squad } = {}) {
   p.squad = squad ?? (wasAmateur && p.age <= 20 && t.academy.length < ACADEMY_MAX
     ? 'academy'
     : (t.players.length < FIRST_TEAM_MAX ? 'first' : 'academy'));
+  if (p.squad === 'first' && t.players.length >= FIRST_TEAM_MAX) p.squad = 'academy'; // hard cap safety
   (p.squad === 'first' ? t.players : t.academy).push(p.id);
   migrateSoloqPlayer(W, p, t.region);
   ensurePeople(W, p); chemJoin(W, t, p);
@@ -239,6 +240,8 @@ export function fillAndStart(W, t) {
     join(W, t, fa, { wage, years: 1, squad: 'first' });
     recordTransfer(W, fa, null, t.id, 0, 'free');
   }
+  // No free agents left: the emergency trialist path guarantees a legal roster before starting.
+  if (t.players.length < ROSTER_MIN) { ensureMinRoster(W, t); return; }
   autoStarters(W, t);
 }
 
@@ -640,6 +643,8 @@ export function weekly(W) {
   }
   if (Math.random() < 0.3) aiMarket(W, false);
   aiTransfers(W, money, join, removeFromClub);
+  aiPreContracts(W);
+  runFreeAgency(W, { join, autoStarters });
   peopleWeekly(W);
   moraleWeekly(W);
   patchWeekly(W);
@@ -712,8 +717,11 @@ export function offseasonPlayers(W) {
     if (p.teamId && p.contractEnd < W.year + 1) {
       const t = team(W, p.teamId);
       if (t.id === W.userTeamId) { left.push(p.name); recordTransfer(W, p, t.id, null, 0, 'expired', 0); removeFromClub(W, p); W.freeAgents.push(p.id); }
-      else if (Math.random() < 0.7 && capRoom(W, t) + p.wage >= wageFor(p)) { p.contractEnd = W.year + randInt(1, 3); p.wage = wageFor(p); }
-      else { recordTransfer(W, p, t.id, null, 0, 'expired', 0); removeFromClub(W, p); W.freeAgents.push(p.id); }
+      else {
+        const dec = renewDecision(W, t, p);
+        if (dec.renew) { p.contractEnd = W.year + dec.terms.years; p.wage = dec.terms.wage; }
+        else { recordTransfer(W, p, t.id, null, 0, 'expired', 0); removeFromClub(W, p); W.freeAgents.push(p.id); }
+      }
     }
   }
   // Newgens: 3 per role per region, aged 15-19.

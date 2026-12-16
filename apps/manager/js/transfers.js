@@ -376,7 +376,8 @@ export function resolvePreContracts(W, joinFn, removeFn, moneyFn) {
     const prev = team(W, p.teamId);
     if (prev) removeFn(W, p);
     if (pc.bonus > 0) moneyFn(W, dest, -pc.bonus, 'bonuses');
-    joinFn(W, dest, p, { wage: pc.wage, years: pc.years, squad: 'first' });
+    const squad = dest.players.length < FIRST_TEAM_MAX ? 'first' : 'academy';
+    joinFn(W, dest, p, { wage: pc.wage, years: pc.years, squad });
     recordTransfer(W, p, prev?.id ?? null, dest.id, 0, 'pre-contract');
     newsTransfer(W, p, prev, dest, 0);
     if (dest.id === W.userTeamId) {
