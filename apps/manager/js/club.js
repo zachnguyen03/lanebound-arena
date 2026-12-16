@@ -14,6 +14,7 @@ import {
   aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts, interestedClubs, recordTransfer,
 } from './transfers.js';
 import { patchWeekly } from './meta.js';
+import { ensureTransferState } from './transfer-ai.js';
 import { devLabWeekly } from './devlab.js';
 import { buildSponsorPackage, sponsorEventsWeekly, resolveSponsorEvent } from './sponsors.js';
 import { fansWeekly } from './fans.js';
@@ -624,6 +625,7 @@ export function answerSponsorEvent(W, eventId, choiceId) {
 
 // ---------------- Weekly / daily ticks ----------------
 export function weekly(W) {
+  ensureTransferState(W);
   weeklyFinance(W, money);
   for (const t of W.teams) buildTick(W, t);
   for (const p of Object.values(W.players)) if (!p.retired) { if (p.teamId) develop(W, p); else weeklyMastery(p, absDay(W)); } // teamless (amateurs/free agents) skip develop() but still decay
