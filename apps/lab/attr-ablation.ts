@@ -17,9 +17,9 @@ const arg = (k: string, d: string) => {
   return i >= 0 && argv[i + 1] ? argv[i + 1]! : d;
 };
 const N = Number(arg("--n", "20"));
-const gap = Number(arg("--gap", "30"));
-const hi = 60 + gap / 2;
-const lo = 60 - gap / 2;
+const gaps = arg("--gaps", arg("--gap", "30"))
+  .split(",")
+  .map(Number);
 
 function withAttrs(team: any, value: number) {
   return {
@@ -42,41 +42,47 @@ const CONFIGS: Array<{ name: string; attr_scaling: any; attr_decisions: boolean 
       attr_decisions: true,
     }))
   : [
-      { name: "scaling_on", attr_scaling: true, attr_decisions: false },
-      { name: "scaling_off", attr_scaling: false, attr_decisions: false },
-      { name: "scaling_on+attr_decisions", attr_scaling: true, attr_decisions: true },
-      { name: "scaling_off+attr_decisions", attr_scaling: false, attr_decisions: true },
+      { name: "default_0.5", attr_scaling: undefined, attr_decisions: false },
+      { name: "full_1.0", attr_scaling: true, attr_decisions: false },
+      { name: "off", attr_scaling: false, attr_decisions: false },
+      { name: "default_0.5+attr_decisions", attr_scaling: undefined, attr_decisions: true },
+      { name: "full_1.0+attr_decisions", attr_scaling: true, attr_decisions: true },
     ];
 
 const out: any[] = [];
-for (const c of CONFIGS) {
-  let blueWins = 0;
-  let duration = 0;
-  let deaths = 0;
-  for (let i = 0; i < N; i++) {
-    const seed = 7000 + i;
-    // @ts-ignore untyped helper
-    const [a0, b0] = game(0, 5000 + i) as [any, any];
-    const a = withAttrs(a0, hi);
-    const b = withAttrs(b0, lo);
-    const cfg = matchConfig(a, b, seed, { attr_scaling: c.attr_scaling as any });
-    if (c.attr_decisions) {
-      cfg.teamfight = { ...cfg.teamfight, attr_decisions: true };
+for (const gap of gaps) {
+  const hi = 60 + gap / 2;
+  const lo = 60 - gap / 2;
+  for (const c of CONFIGS) {
+    let blueWins = 0;
+    let duration = 0;
+    let deaths = 0;
+    for (let i = 0; i < N; i++) {
+      const seed = 7000 + i;
+      // @ts-ignore untyped helper
+      const [a0, b0] = game(0, 5000 + i) as [any, any];
+      const a = withAttrs(a0, hi);
+      const b = withAttrs(b0, lo);
+      const opts: any = {};
+      if (c.attr_scaling !== undefined) opts.attr_scaling = c.attr_scaling;
+      const cfg = matchConfig(a, b, seed, opts);
+      if (c.attr_decisions) {
+        cfg.teamfight = { ...cfg.teamfight, attr_decisions: true };
+      }
+      const r = simulate(cfg);
+      if (r.state.winner === "blue") blueWins += 1;
+      duration += r.state.t;
+      deaths += r.events.filter((e) => e.type === "death").length;
     }
-    const r = simulate(cfg);
-    if (r.state.winner === "blue") blueWins += 1;
-    duration += r.state.t;
-    deaths += r.events.filter((e) => e.type === "death").length;
+    out.push({
+      name: c.name,
+      n: N,
+      attr_gap: gap,
+      attr_decisions: c.attr_decisions,
+      blue_win_pct: Math.round((100 * blueWins) / N * 10) / 10,
+      avg_duration_s: Math.round((duration / N) * 10) / 10,
+      avg_deaths: Math.round((deaths / N) * 10) / 10,
+    });
+    console.log(JSON.stringify(out[out.length - 1]));
   }
-  out.push({
-    name: c.name,
-    n: N,
-    attr_gap: gap,
-    attr_scaling: c.attr_scaling,
-    attr_decisions: c.attr_decisions,
-    blue_win_pct: Math.round((100 * blueWins) / N * 10) / 10,
-    avg_duration_s: Math.round((duration / N) * 10) / 10,
-    avg_deaths: Math.round((deaths / N) * 10) / 10,
-  });
-  console.log(JSON.stringify(out[out.length - 1]));
 }

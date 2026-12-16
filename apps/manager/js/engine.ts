@@ -54,6 +54,11 @@ export interface ChampPatchMod {
 }
 export interface Opts { stakes?: number; attr_scaling?: MatchConfig["attr_scaling"]; milestones?: MatchConfig["milestones"] | false; patch?: Record<string, ChampPatchMod>; arena?: ArenaEffectId }
 
+/** S3 shrink arm: attr_scaling coefficients at 0.5x (chosen from the 30-gap sweep). */
+export const ATTR_SCALING_HALF = {
+  aim: 0.045, execution: 0.11, decision: 0.09, teamwork: 0.055, positioning: 0.09, reflexes: 0.045, teamwork_in: 0.055,
+};
+
 export function rngFrom(seed: number): () => number { // mulberry32
   let a = seed >>> 0;
   return () => {
@@ -297,7 +302,7 @@ export function matchConfig(teamA: EngineTeam, teamB: EngineTeam, seed: number, 
     tactics: simTactics(t.plan, t.lineup),
   });
   return {
-    seed, blue: side(teamA), red: side(teamB), objectives: { mode: "points" }, teamfight: { ...TEAMFIGHT_R3 }, attr_scaling: opts.attr_scaling ?? true,
+    seed, blue: side(teamA), red: side(teamB), objectives: { mode: "points" }, teamfight: { ...TEAMFIGHT_R3 }, attr_scaling: opts.attr_scaling ?? ATTR_SCALING_HALF,
     ...(opts.milestones === false ? {} : { milestones: opts.milestones ?? true }),
     constants: { ...SANDBOX_CONSTANTS }, kit_patch: kitPatch(opts.patch), ai_enabled: true, draft_mode: "fixed", forced_clock_end: false,
     ...(opts.arena && opts.arena !== "sanctum" ? { arena_effect: opts.arena } : {}),
@@ -317,11 +322,11 @@ export type Ev = { t: number; type: string; side: number; [k: string]: unknown }
 // Measured on the full engine, career config with milestones (npm run manager:refit, 2026-12-03, 3,000 games at gaps 0/4/8/16 + patched):
 // per-role per-minute means; obj = seconds on capture points. No game had a death without a killer.
 export const ROLE_MEANS: Record<string, RatingRoleMeans & { taken: number }> = {
-  Top: { k: 0.86, d: 1.678, a: 2.247, dmg: 1744.6, taken: 2813.4, heal: 19.8, obj: 7.1 },
-  Jungle: { k: 1.213, d: 1.895, a: 3.095, dmg: 2235.8, taken: 3004.7, heal: 46.9, obj: 15.5 },
-  Mid: { k: 1.479, d: 1.33, a: 3.518, dmg: 2550.5, taken: 2026.1, heal: 51.2, obj: 17.5 },
-  Carry: { k: 2.528, d: 1.078, a: 3.358, dmg: 3348.3, taken: 1618.1, heal: 5.6, obj: 15.4 },
-  Support: { k: 1.083, d: 1.181, a: 3.038, dmg: 1700, taken: 1991.8, heal: 441.5, obj: 9.2 },
+  Top: { k: 0.871, d: 1.684, a: 2.248, dmg: 1748.6, taken: 2827.4, heal: 20.5, obj: 7.2 },
+  Jungle: { k: 1.204, d: 1.886, a: 3.108, dmg: 2237, taken: 2989.7, heal: 47.1, obj: 15.5 },
+  Mid: { k: 1.475, d: 1.325, a: 3.532, dmg: 2552.6, taken: 2023.2, heal: 51.4, obj: 17.5 },
+  Carry: { k: 2.522, d: 1.082, a: 3.341, dmg: 3342.4, taken: 1616.6, heal: 5.7, obj: 15.3 },
+  Support: { k: 1.092, d: 1.188, a: 3.034, dmg: 1701.8, taken: 2002.5, heal: 441.3, obj: 9.3 },
 };
 export interface ClassMean {
   k: number; d: number; a: number; dmg: number; taken: number; heal: number; obj: number;

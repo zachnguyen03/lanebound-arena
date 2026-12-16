@@ -49,8 +49,7 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   (Brier/AUC) and thresholds are retuned. Tests in `tests/ai-s1-s2-structural.test.ts` (determinism,
   mirrored symmetry).
 - Feel lab arm: `npx tsx apps/lab/ai-feel.ts --fight-v2`.
-- Position cells: landed as `position_cells` (backline hold ring candidate scoring); next add
-  candidate scoring for retreat/approach and fight positioning.
+- Position cells: landed as `position_cells` (backline hold ring candidate scoring).
 - Validation (new `apps/lab/fight-eval-lab.ts`, n=60 Manager games, 604 fights, gap 0; first blue call
   vs deaths window as ground truth):
   - v1: Brier **0.227**, AUC **0.680**, logloss **0.666**
@@ -108,8 +107,21 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   | 0.25 | 70.0 | 130.9 s | 30.7 |
   | 0.00 | 65.0 | 136.0 s | 32.4 |
   Direction: scale ~0.5 still preserves a strong gap while halving damage scaling; scale 0 with only
-  behaviour hooks leaves ~15 pp of the gap. Next: choose scale (e.g. 0.5) as a lab arm, refit fastsim,
-  and re-run across gaps 0/4/8/16 before changing Manager default.
+  behaviour hooks leaves ~15 pp of the gap.
+- **Applied scale 0.5 arm**: `apps/manager/js/engine.ts` now defaults (`opts.attr_scaling ?? ATTR_SCALING_HALF`)
+  to half coefficients (`aim .045, execution .11, decision .09, teamwork .055, positioning .09,
+  reflexes .045, teamwork_in .055`). Fastsim refit on 2026-12-16 (3,000 games, half scaling):
+  `FIT.c -0.1110, k 0.0752, kp 2.1824`; full-vs-fast gap rows: 0 47.8/46.0, 4 53.7/58.1,
+  8 61.8/69.4, 16 75.0/83.7; drift guard at n=30: gap 0 4.0 pp, gap 8 15.3 pp (within 20 pp).
+  `attr-ablation.ts --n 12 --gaps 0,4,8,16` (blue win %, n=12 each cell, noisy):
+  | gap | default_0.5 | full_1.0 | off | default_0.5+attr_decisions |
+  |---:|---:|---:|---:|---:|
+  | 0 | 66.7 | 50.0 | 41.7 | 41.7 |
+  | 4 | 41.7 | 50.0 | 50.0 | 58.3 |
+  | 8 | 41.7 | 50.0 | 33.3 | 41.7 |
+  | 16 | 91.7 | 100.0 | 58.3 | 41.7 |
+  The shrink arm keeps a clear high-gap edge (91.7% vs 58.3% off at gap 16) and fastsim is refit;
+  larger n is needed to smooth the mid-gap noise before treating the 0.5 default as final.
 
 ## Ult conversion fallback (opt-in)
 `MatchConfig.teamfight.ult_fallback = true` (default off):
