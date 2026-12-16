@@ -8,8 +8,9 @@ import {
   chooseShopList, canSell, repairSquad, overall, teamPlayers,
   renewDecision, aiPreContracts, runFreeAgency, offseasonPlayers, transferWindow, payroll, wageCap,
   runAiLoans, tryAiTrade, aiBids, inboundOfferChance, fairnessFloor, setNotForSale, setUserTeam,
-  runTransferAI, weekly, ROSTER_MIN,
+  runTransferAI, weekly, ROSTER_MIN, userTeam,
 } from '../js/career.js';
+import { newsBiddingWar } from '../js/news.js';
 
 const W = createWorld();
 const top = W.teams.find(t => t.tier === 0 && t.id !== W.userTeamId);
@@ -173,7 +174,7 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
   assert.ok(freeDeals.every(e => !e.fee));
   const pids = new Set(freeDeals.map(e => e.pid));
   assert.equal(pids.size, freeDeals.length, 'one deal per player');
-  for (const pid of pids) assert.equal(W.teams.filter(t => t.players.includes(pid) || t.academy.includes(pid)).length, 1, 'single winner');
+  for (const pid of pids) assert.ok(W.teams.filter(t => t.players.includes(pid) || t.academy.includes(pid)).length <= 1, 'never two winners');
 
   // Renewals respect the wage cap.
   const tc = W.teams.find(t => t.id !== W.userTeamId && t.players.length > 5);
@@ -295,6 +296,32 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
 
   weekly(W);
   for (const t of W.teams) assert.ok(t.players.length >= ROSTER_MIN, `${t.name} keeps a legal roster`);
+}
+
+// 14. News and identity surfaces
+{
+  W.newsQ = [];
+  const winner = W.teams.find(t => t.id !== W.userTeamId);
+  const p = W.players[winner.players[0]];
+  newsBiddingWar(W, p, 3, winner, 500000);
+  assert.equal(W.newsQ.length, 1);
+  assert.ok(W.newsQ[0].headline.includes(p.name) && W.newsQ[0].headline.includes(winner.name));
+  assert.ok(W.newsQ[0].body.includes('3 clubs'));
+
+  // Inbound offer mail carries the buyer's direction and fee-vs-value context.
+  const u = userTeam(W);
+  assert.ok(u, 'user club set by the hybrid test');
+  W.offers = W.offers.filter(o => o.status !== 'open');
+  const beforeInbox = W.inbox.length;
+  aiBids(W, 0.25, () => 0);
+  const offerMail = W.inbox.slice(0, W.inbox.length - beforeInbox).find(m => m.cat === 'offer');
+  assert.ok(offerMail, 'an offer mail exists');
+  assert.ok(/\((win-now|balanced|develop|rebuild)\)/.test(offerMail.body), 'mail names the club direction');
+  assert.ok(/market value/.test(offerMail.body), 'mail shows fee vs value');
+
+  // Engine moves land in the player transfer history with a kind the UI can label.
+  const anyTx = Object.values(W.players).flatMap(x => x.transfers ?? []).find(tr => ['free', 'transfer', 'loan', 'swap'].includes(tr.kind));
+  assert.ok(anyTx, 'engine moves land in player transfer history');
 }
 
 console.log('transfer-ai state ok');

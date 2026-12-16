@@ -427,7 +427,7 @@ export function aiBids(W, chance = 0.25, rng = Math.random) {
       fromPlan: clubPlan(W, buyer).direction,
     };
     W.offers.push(o);
-    mail(W, `${buyer.name} want ${p.name}`, `${buyer.name} (${o.fromPlan}) offer ${fmtMoney(fee)}. ${p.name} would earn ${fmtMoney(o.wage)} a year there. The offer expires in 14 days.`, 'offer', { offer: o.id });
+    mail(W, `${buyer.name} want ${p.name}`, `${buyer.name} (${o.fromPlan}) offer ${fmtMoney(fee)} against a ${fmtMoney(marketValue(W, p))} market value. ${p.name} would earn ${fmtMoney(o.wage)} a year there. The offer expires in 14 days.`, 'offer', { offer: o.id });
   }
 }
 export function acceptOffer(W, oid) {

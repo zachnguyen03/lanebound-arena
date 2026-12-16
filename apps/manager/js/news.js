@@ -93,6 +93,12 @@ export function newsTransfer(W, p, from, to, fee) {
   const head = big ? say([() => `Big money: ${p.name} joins ${to.name}`, () => `${to.name} pay ${$k(fee)} for ${p.name}`]) : `Free agent ${p.name} joins ${to.name}`;
   story(W, 'transfer', big ? 55 : 45, head, big ? `${to.name} sign ${p.name} from ${from?.name ?? 'free agency'} for ${$k(fee)}, one of the biggest fees this season.` : `${p.name}, one of the best players without a club, signs for ${to.name}.`, { clubs: [to.id, from?.id].filter(Boolean), players: [p.id] });
 }
+/** A completed AI-to-AI race with more than one suitor. */
+export function newsBiddingWar(W, p, suitors, winner, fee) {
+  story(W, 'transfer', 50, `Bidding war: ${winner.name} win the race for ${p.name}`,
+    `${suitors} clubs chased ${p.name}. ${winner.name} came out on top at ${$k(fee)}.`,
+    { clubs: [winner.id], players: [p.id] });
+}
 export function newsCoach(W, t, old, neu, reason) {
   const why = reason === 'table' ? `after a bottom-two finish` : `after a run of series defeats`;
   story(W, 'coach', 40, `${t.name} replace head coach ${old.name}`, `${t.name} part ways with ${old.name} ${why} and hire ${neu.name} (rating ${neu.rating}/20).`, { clubs: [t.id], tone: -1 });

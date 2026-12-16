@@ -3,10 +3,11 @@
 // so this module never imports club.js and stays free of cycles.
 import { hashStr, mulberry32, teamPlayers, academyPlayers, team, payroll, wageCap, autoStarters, ROSTER_MIN, FIRST_TEAM_MAX, ACADEMY_MAX, wageFor } from './world.js';
 import { ROLES, overall, clamp } from './data.js';
-import { transferWindow, smartAskingPrice, marketValue, interestScore } from './transfers.js';
+import { transferWindow, smartAskingPrice, marketValue, interestScore, recordTransfer } from './transfers.js';
 import { transferRoom, effectiveWageBudget } from './finance.js';
 import { metaFit } from './meta.js';
 import { isRivalry } from './people.js';
+import { newsTransfer, newsBiddingWar } from './news.js';
 
 // One place for every AI-market knob. Balance passes change these, not the algorithms.
 export const TRANSFER_TUNING = {
@@ -352,6 +353,9 @@ export function resolveTalks(W, hooks) {
       talk.winnerClubId = buyer.id;
       talk.fee = offer.bid;
       talk.stage = 'done';
+      recordTransfer(W, p, seller.id, buyer.id, offer.bid, 'transfer', terms.wage);
+      newsTransfer(W, p, seller, buyer, offer.bid);
+      if (talk.offers.length > 1) newsBiddingWar(W, p, talk.offers.length, buyer, offer.bid);
       logTransfer(W, {
         kind: 'deal', from: seller.id, to: buyer.id, pid: p.id, fee: offer.bid,
         value: marketValue(W, p), fromTier: seller.tier, toTier: buyer.tier, reason: 'paid',
@@ -570,6 +574,8 @@ export function runFreeAgency(W, hooks) {
     }
     hooks.join(W, win.club, p, { wage: win.wage, years: win.years, squad: win.squad });
     hooks.autoStarters?.(W, win.club);
+    recordTransfer(W, p, null, win.club.id, 0, 'free', win.wage);
+    newsTransfer(W, p, null, win.club, 0);
     logTransfer(W, {
       kind: 'deal', from: null, to: win.club.id, pid: p.id, fee: 0,
       value: marketValue(W, p), fromTier: null, toTier: win.club.tier, reason: 'free',
@@ -618,6 +624,7 @@ export function runAiLoans(W) {
         continue;
       }
       logTransfer(W, { kind: 'loan', from: parent.id, to: host.id, pid: p.id, fee: 0, value: marketValue(W, p) });
+      recordTransfer(W, p, parent.id, host.id, 0, 'loan', p.wage);
       taken.add(host.id);
       n++;
     }
@@ -653,6 +660,8 @@ export function tryAiTrade(W, a, b, hooks) {
   if (cash) { hooks.money(W, a, -cash, 'transfers'); hooks.money(W, b, cash, 'transfers'); }
   hooks.autoStarters?.(W, a);
   hooks.autoStarters?.(W, b);
+  recordTransfer(W, fromA, a.id, b.id, 0, 'swap', fromA.wage);
+  recordTransfer(W, fromB, b.id, a.id, 0, 'swap', fromB.wage);
   logTransfer(W, { kind: 'deal', from: a.id, to: b.id, pid: fromB.id, fee: 0, value: vB, fromTier: a.tier, toTier: b.tier, reason: 'trade' });
   logTransfer(W, { kind: 'deal', from: b.id, to: a.id, pid: fromA.id, fee: 0, value: vA, fromTier: b.tier, toTier: a.tier, reason: 'trade' });
   return { a: fromA.id, b: fromB.id, cash };
