@@ -208,11 +208,11 @@ export type Ev = { t: number; type: string; side: number; [k: string]: unknown }
 // Measured on the full engine, career config with milestones (npm run manager:refit, 2026-12-03, 3,000 games at gaps 0/4/8/16 + patched):
 // per-role per-minute means; obj = seconds on capture points. No game had a death without a killer.
 export const ROLE_MEANS: Record<string, RatingRoleMeans & { taken: number }> = {
-  Top: { k: 0.827, d: 1.48, a: 2.347, dmg: 1713.9, taken: 2681.7, heal: 11.9, obj: 10.3 },
-  Jungle: { k: 1.166, d: 1.512, a: 2.739, dmg: 2092.7, taken: 2522.1, heal: 60.9, obj: 18.2 },
-  Mid: { k: 1.48, d: 1.401, a: 2.76, dmg: 2556.1, taken: 2028.5, heal: 26.2, obj: 15.9 },
-  Carry: { k: 1.723, d: 0.784, a: 3.143, dmg: 2393.8, taken: 1273.6, heal: 0.5, obj: 13.3 },
-  Support: { k: 1.018, d: 1.038, a: 2.814, dmg: 1669.9, taken: 1800.2, heal: 440.1, obj: 6.9 },
+  Top: { k: 0.86, d: 1.678, a: 2.247, dmg: 1744.6, taken: 2813.4, heal: 19.8, obj: 7.1 },
+  Jungle: { k: 1.213, d: 1.895, a: 3.095, dmg: 2235.8, taken: 3004.7, heal: 46.9, obj: 15.5 },
+  Mid: { k: 1.479, d: 1.33, a: 3.518, dmg: 2550.5, taken: 2026.1, heal: 51.2, obj: 17.5 },
+  Carry: { k: 2.528, d: 1.078, a: 3.358, dmg: 3348.3, taken: 1618.1, heal: 5.6, obj: 15.4 },
+  Support: { k: 1.083, d: 1.181, a: 3.038, dmg: 1700, taken: 1991.8, heal: 441.5, obj: 9.2 },
 };
 export interface ClassMean {
   k: number; d: number; a: number; dmg: number; taken: number; heal: number; obj: number;

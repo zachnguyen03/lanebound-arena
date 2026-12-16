@@ -10,14 +10,14 @@ import { compFit, counterState, doctrineOfPlan } from './strategy.js';
 import { runFull, rngFrom, formRoll, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM, classMeans } from './engine.ts';
 
 const KPM = Object.values(RM).reduce((n, m) => n + m.k, 0); // team kills per minute
-// Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-12-03): logit p(blue wins) =
+// Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-12-16): logit p(blue wins) =
 // c + k·d + kp·x, d = strength gap (a uniform career gap g gives d ≈ g), x = patch value gap (patchValue). Stronger side:
-//   gap 0: full 48.8%, fast 48.0% | gap 4: full 58.3%, fast 60.5% | gap 8: full 70.0%, fast 71.5% | gap 16: full 87.0%, fast 87.1%
-// (fast columns re-measured with this fit). Patched games: the more-buffed side wins full 58.7%, fast 56.6%.
-const FIT = { c: -0.0898, k: 0.1225, kp: 2.1860 };
-const LOSER = { mean: 18.7, sd: 5.2 }, P_CLOCK = 0.000 /* no game ended on the clock in the fitted data */, CLOCK_S = 240, PTS_PER_S = 0.3180, KILL_SHARE = [0.653, 0.788], CAPS_PER_MIN = 5.036, CAP_WIN_SHARE = 0.562;
-const SWEEP_SHARE = [0.191, 0.142]; // sweeps per objective point (winner, loser); shutdowns per game 2.09
-const ANC_PM = { Top: 0.30, Jungle: 0.04, Mid: 0.04, Carry: 0.03, Support: 0.75 }; // anchor seconds per minute
+//   gap 0: full 48.6%, fast 46.1% | gap 4: full 52.8%, fast 59.5% | gap 8: full 73.7%, fast 71.0% | gap 16: full 83.7%, fast 85.5%
+// (fast columns re-measured with this fit). Patched games: the more-buffed side wins full 54.4%, fast 57.2%.
+const FIT = { c: -0.0982, k: 0.1126, kp: 2.0178 };
+const LOSER = { mean: 18.1, sd: 5.7 }, P_CLOCK = 0.000, CLOCK_S = 240, PTS_PER_S = 0.3552, KILL_SHARE = [0.685, 0.790], CAPS_PER_MIN = 5.798, CAP_WIN_SHARE = 0.552;
+const SWEEP_SHARE = [0.192, 0.149]; // sweeps per objective point (winner, loser); shutdowns per game 2.25
+const ANC_PM = { Top: 0.40, Jungle: 0.01, Mid: 0.05, Carry: 0.02, Support: 0.52 }; // anchor seconds per minute
 
 /** Net balance-patch buff of a lineup's champions (sum of hp + atk - cd fractions). */
 export const patchValue = (lineup, patch) => lineup.reduce((n, p) => { const m = patch?.[p.champ]; return n + (m ? (m.hp ?? 0) + (m.atk ?? 0) - (m.cd ?? 0) : 0); }, 0);
