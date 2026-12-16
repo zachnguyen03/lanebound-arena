@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createWorld, ensureTransferState, TRANSFER_TUNING, transferRng, logTransfer, transferMetrics,
   clubPlan, refreshPlans, squadQuality, clubNeeds, buildMarketIndex, shortlistSlot,
+  interestScore, FIRST_TEAM_MAX,
 } from '../js/career.js';
 
 const W = createWorld();
@@ -55,6 +56,19 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
   assert.ok(cands.every(c => c.score >= 0));
   const someClub = W.teams.find(t => clubNeeds(W, t).length > 0);
   assert.ok(someClub, 'some club has an open need');
+}
+
+// 4. Shared interest scoring
+{
+  const rich = W.teams.find(t => t.id !== W.userTeamId && t.tier === 0);
+  const own = W.players[rich.players[0]];
+  assert.equal(interestScore(W, own, rich), null, 'own player is never a target');
+  const fa = Object.values(W.players).find(p => !p.teamId && !p.retired);
+  fa.age = 24;
+  const poor = { ...rich, id: 'test-poor', cash: 0 };
+  assert.equal(interestScore(W, fa, poor), null, 'no cash, no interest');
+  const full = { ...rich, id: 'test-full', players: Array(FIRST_TEAM_MAX).fill(rich.players[0]) };
+  assert.equal(interestScore(W, fa, full), null, 'full squad, no interest');
 }
 
 console.log('transfer-ai state ok');
