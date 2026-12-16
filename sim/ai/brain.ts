@@ -208,6 +208,55 @@ export function brainDecide(
     ...(lowLatchNext !== undefined ? { low_hp_retreat_since: lowLatchNext } : {}),
   });
 
+  // S5 retreat candidate cells: step toward the pad along a small fan of cells,
+  // preferring one outside enemy reach over the straight-line waypoint.
+  const retreatWaypoint = (pad: readonly [number, number]): { x: number; y: number } => {
+    const direct = { x: pad[0], y: pad[1] };
+    if (state.config?.teamfight?.position_cells !== true) return direct;
+    const dx = pad[0] - u.x;
+    const dy = pad[1] - u.y;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len <= 0.5) return direct;
+    const ux = dx / len;
+    const uy = dy / len;
+    const px = -uy;
+    const py = ux;
+    const step = Math.min(len, 2.0);
+    const base = {
+      x: Math.min(23.5, Math.max(0.5, u.x + ux * step)),
+      y: Math.min(14.5, Math.max(0.5, u.y + uy * step)),
+    };
+    const candidates: Array<{ x: number; y: number; lateral: number }> = [
+      { ...base, lateral: 0 },
+      { ...direct, lateral: 0 },
+      { x: base.x + px * 0.9, y: base.y + py * 0.9, lateral: 0.9 },
+      { x: base.x - px * 0.9, y: base.y - py * 0.9, lateral: 0.9 },
+      { x: base.x + px * 1.6, y: base.y + py * 1.6, lateral: 1.6 },
+      { x: base.x - px * 1.6, y: base.y - py * 1.6, lateral: 1.6 },
+    ];
+    let best = direct;
+    let bestScore = Infinity;
+    for (const cand of candidates) {
+      const cx = Math.min(23.5, Math.max(0.5, cand.x));
+      const cy = Math.min(14.5, Math.max(0.5, cand.y));
+      if (hitsPillar(cx, cy, opts.c, opts.c.BODY_RADIUS)) continue;
+      let threat = 0;
+      for (const e of state.units) {
+        if (!e.alive || e.team === u.team || isBanished(e.status) || e.is_decoy) continue;
+        if (inOwnSanctuary(e.team, e.x, e.y, opts.c)) continue;
+        const de = dist(cx, cy, e.x, e.y);
+        if (de <= e.stats.range + 0.4) threat += 2 + 1 / (de + 0.5);
+        else threat += 0.4 / Math.max(0.5, de - e.stats.range);
+      }
+      const score = threat + 0.05 * cand.lateral + 0.01 * dist(cx, cy, pad[0], pad[1]);
+      if (score < bestScore - 1e-9) {
+        bestScore = score;
+        best = { x: cx, y: cy };
+      }
+    }
+    return best;
+  };
+
   if (!u.alive) return done("dead", { intent: "Dead", target_id: null, waypoint: null, chase: null, cast: null });
 
   // Hex with no living allies → pad centre (R #3 L1920), not the slot spawn.
@@ -375,7 +424,7 @@ export function brainDecide(
       return done("disengage_retreat_cast", {
         intent: "Retreat",
         target_id: cast?.target_id ?? null,
-        waypoint: { x: pad[0]!, y: pad[1]! },
+        waypoint: retreatWaypoint(pad),
         chase: null,
         cast,
       });
@@ -420,7 +469,7 @@ export function brainDecide(
   if (lowRetreat.active) {
     const pad = u.team === "blue" ? opts.c.BLUE_SPAWN : opts.c.RED_SPAWN;
     const cast = runCast(true);
-    return done("low_hp_retreat", { intent: "Retreat", target_id: cast?.target_id ?? null, waypoint: { x: pad[0]!, y: pad[1]! }, chase: null, cast });
+    return done("low_hp_retreat", { intent: "Retreat", target_id: cast?.target_id ?? null, waypoint: retreatWaypoint(pad), chase: null, cast });
   }
 
   // Casts ride the movement intent. Replacing it with Cast dropped the chase

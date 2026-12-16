@@ -72,9 +72,9 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
     square-law; v2 has not beat v1 robustly yet. Tuned defaults are kept for future experiments, but
     `fight_eval_v2` stays opt-in/off.
 - Lab: `apps/lab/fight-eval-lab.ts` (v1/v2 Brier/AUC/logloss), `apps/lab/fight-eval-tune.ts` (grid).
-- Position cells: backline hold ring landed (`position_cells`); `melee_hold_close_threat` now uses S5
-  approach cells (pick a reachable cell around the target out of other enemies' reach). Retreat-cell
-  scoring remains open.
+- Position cells: backline hold ring landed (`position_cells`); `melee_hold_close_threat` uses S5
+  approach cells; retreat waypoints now score a small fan of cells toward the pad by enemy reach
+  (lateral 0 / ±0.9 / ±1.6 + direct pad) under `position_cells`.
 
 ## S3 — attribute-driven perception/deliberation (incremental, opt-in)
 `MatchConfig.teamfight.attr_decisions = true` (default off):
