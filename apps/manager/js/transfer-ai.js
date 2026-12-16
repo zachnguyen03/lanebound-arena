@@ -1,7 +1,7 @@
 // AI-to-AI transfer engine: club plans, need slots, valuation, talks, free agency and telemetry.
 // Pure data logic (no DOM). World mutation (money/join/remove) goes through hooks passed by club.js,
 // so this module never imports club.js and stays free of cycles.
-import { hashStr, mulberry32, teamPlayers, academyPlayers, team, payroll, wageCap, ROSTER_MIN, FIRST_TEAM_MAX, ACADEMY_MAX, wageFor } from './world.js';
+import { hashStr, mulberry32, teamPlayers, academyPlayers, team, payroll, wageCap, autoStarters, ROSTER_MIN, FIRST_TEAM_MAX, ACADEMY_MAX, wageFor } from './world.js';
 import { ROLES, overall, clamp } from './data.js';
 import { transferWindow, smartAskingPrice, marketValue, interestScore } from './transfers.js';
 import { transferRoom, effectiveWageBudget } from './finance.js';
@@ -561,6 +561,85 @@ export function runFreeAgency(W, hooks) {
     signed++;
   }
   return signed;
+}
+
+/**
+ * Senior AI loans during a window: surplus non-starters go to a same-region club in a lower
+ * tier where they would start (borrower pays 70% of wages). Academy loans stay in calendar.js.
+ */
+export function runAiLoans(W) {
+  ensureTransferState(W);
+  if (!transferWindow(W).open) return 0;
+  const rng = transferRng(W);
+  let n = 0;
+  const taken = new Set(); // one loanee per host so a later autoStarters can't displace an earlier one
+  for (const parent of W.teams) {
+    if (parent.id === W.userTeamId || parent.players.length <= ROSTER_MIN) continue;
+    const surplus = teamPlayers(W, parent)
+      .filter(p => p && !parent.starters.includes(p.id) && !p.loan && p.contractEnd > W.year)
+      .sort((a, b) => overall(a) - overall(b));
+    for (const p of surplus.slice(0, 2)) {
+      if (rng() > 0.03 * TRANSFER_TUNING.loanRate) continue;
+      const host = W.teams.find(h =>
+        h.id !== parent.id && h.id !== W.userTeamId && h.region === parent.region && !taken.has(h.id) &&
+        h.tier > parent.tier && h.players.length < FIRST_TEAM_MAX &&
+        (!h.starters?.[ROLES.indexOf(p.role)] || overall(p, p.role) > overall(W.players[h.starters[ROLES.indexOf(p.role)]], p.role) + 2),
+      );
+      if (!host) continue;
+      parent.players = parent.players.filter(id => id !== p.id);
+      if (parent.starters.includes(p.id)) { parent.starters = parent.starters.filter(id => id !== p.id); autoStarters(W, parent); }
+      host.players.push(p.id);
+      p.teamId = host.id;
+      p.squad = 'first';
+      p.loan = { from: parent.id, origSquad: 'first', untilYear: W.year, wageShare: 0.7 };
+      autoStarters(W, host);
+      if (!host.starters.includes(p.id)) { // not actually starting -> undo
+        host.players = host.players.filter(id => id !== p.id);
+        delete p.loan;
+        p.teamId = parent.id;
+        parent.players.push(p.id);
+        autoStarters(W, host);
+        continue;
+      }
+      logTransfer(W, { kind: 'loan', from: parent.id, to: host.id, pid: p.id, fee: 0, value: marketValue(W, p) });
+      taken.add(host.id);
+      n++;
+    }
+  }
+  return n;
+}
+
+/**
+ * Rare 1-for-1 swap plus cash when two clubs' top needs complement each other and the two
+ * players are within 15% in value. Returns the deal or null.
+ */
+export function tryAiTrade(W, a, b, hooks) {
+  if (!a || !b || a.id === b.id) return null;
+  const planA = clubPlan(W, a), planB = clubPlan(W, b);
+  const slotA = planA.needs?.[0], slotB = planB.needs?.[0];
+  if (!slotA || !slotB) return null;
+  const pickFor = (from, to, slot) => teamPlayers(W, from)
+    .filter(p => p && p.role === slot.role && overall(p) >= (slot.minQuality ?? 0) * 0.85 &&
+      !from.marketPlan?.protectedIds?.includes(p.id))
+    .sort((x, y) => overall(y) - overall(x))[0];
+  const fromB = pickFor(b, a, slotA);
+  const fromA = pickFor(a, b, slotB);
+  if (!fromA || !fromB) return null;
+  const vA = marketValue(W, fromA), vB = marketValue(W, fromB);
+  if (Math.abs(vA - vB) > Math.max(vA, vB) * 0.15) return null;
+  const cash = Math.max(0, Math.round((vB - vA) / 1000) * 1000); // A pays the difference
+  if (cash > transferRoom(a) || cash > b.cash) return null;
+
+  hooks.removeFromClub(W, fromA);
+  hooks.removeFromClub(W, fromB);
+  hooks.join(W, b, fromA, { wage: fromA.wage, years: 2, squad: 'first' });
+  hooks.join(W, a, fromB, { wage: fromB.wage, years: 2, squad: 'first' });
+  if (cash) { hooks.money(W, a, -cash, 'transfers'); hooks.money(W, b, cash, 'transfers'); }
+  hooks.autoStarters?.(W, a);
+  hooks.autoStarters?.(W, b);
+  logTransfer(W, { kind: 'deal', from: a.id, to: b.id, pid: fromB.id, fee: 0, value: vB, fromTier: a.tier, toTier: b.tier, reason: 'trade' });
+  logTransfer(W, { kind: 'deal', from: b.id, to: a.id, pid: fromA.id, fee: 0, value: vA, fromTier: b.tier, toTier: a.tier, reason: 'trade' });
+  return { a: fromA.id, b: fromB.id, cash };
 }
 
 /** Append a transfer event (newest first, capped). */

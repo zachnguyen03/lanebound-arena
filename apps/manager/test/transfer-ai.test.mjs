@@ -7,6 +7,7 @@ import {
   openTalks, advanceTalks, team, willingnessScore, negotiateTerms, addRivalry, wageFor,
   chooseShopList, canSell, repairSquad, overall, teamPlayers,
   renewDecision, aiPreContracts, runFreeAgency, offseasonPlayers, transferWindow, payroll, wageCap,
+  runAiLoans, tryAiTrade,
 } from '../js/career.js';
 
 const W = createWorld();
@@ -189,6 +190,42 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
   offseasonPlayers(W);
   assert.equal(sample.teamId, dest, 'pre-contract player joins at rollover');
   assert.ok(!sample.preContract, 'pre-contract clears on arrival');
+}
+
+// 10. AI loans and trades
+{
+  W.day = 340;
+  const logBefore = W.transferLog.length;
+  const nLoans = runAiLoans(W);
+  assert.ok(nLoans > 0, `senior AI loans happen (${nLoans})`);
+  const newEvents = W.transferLog.slice(0, W.transferLog.length - logBefore);
+  const loanEvent = newEvents.find(e => e.kind === 'loan');
+  assert.ok(loanEvent, 'a senior loan is logged');
+  const loaned = W.players[loanEvent.pid];
+  assert.equal(loaned.teamId, loanEvent.to);
+  assert.ok(team(W, loaned.teamId).starters.includes(loaned.id), 'loanee starts at the host');
+
+  const a = W.teams.find(t => t.tier === 0 && t.id !== W.userTeamId);
+  const b = W.teams.find(t => t.tier === 0 && t.id !== W.userTeamId && t.id !== a.id);
+  chooseShopList(W, a); chooseShopList(W, b);
+  const pa = teamPlayers(W, a).find(p => !a.marketPlan.protectedIds.includes(p.id));
+  const pb = teamPlayers(W, b).find(p => !b.marketPlan.protectedIds.includes(p.id));
+  pa.role = pb.role = 'Mid';
+  pa.age = pb.age = 20; pa.potential = pb.potential = 90;
+  for (const p of [pa, pb]) { for (const k of ['aim', 'reflexes', 'execution', 'decision', 'positioning', 'teamwork']) p[k] = 90; p.sig = null; p.awards = []; p.form = []; }
+  for (const [club, other] of [[a, pb], [b, pa]]) {
+    clubPlan(W, club).needs = [{ role: other.role, level: 'starter', minQuality: overall(other) * 0.8, maxWage: 1e9, maxFee: 1e9, urgency: 1, status: 'open', candidates: [] }];
+  }
+  const hooks = {
+    money: (W2, t, amt) => { t.cash += amt; },
+    removeFromClub: (W2, p) => { const ft = team(W2, p.teamId); if (ft) { ft.players = ft.players.filter(id => id !== p.id); ft.academy = ft.academy.filter(id => id !== p.id); } p.teamId = null; },
+    join: (W2, t, p, { wage, years, squad }) => { p.teamId = t.id; p.wage = wage; p.contractEnd = W2.year + years - 1; p.squad = squad ?? 'first'; (squad === 'academy' ? t.academy : t.players).push(p.id); },
+    autoStarters: () => {},
+  };
+  const deal = tryAiTrade(W, a, b, hooks);
+  assert.ok(deal, 'complementary needs produce a swap');
+  assert.equal(W.players[deal.a].teamId, b.id);
+  assert.equal(W.players[deal.b].teamId, a.id);
 }
 
 console.log('transfer-ai state ok');
