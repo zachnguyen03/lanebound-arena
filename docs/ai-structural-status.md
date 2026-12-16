@@ -41,13 +41,22 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
 - Feel lab arm: `npx tsx apps/lab/ai-feel.ts --fight-v2`.
 - Position cells: landed as `position_cells` (backline hold ring candidate scoring); next add
   candidate scoring for retreat/approach and fight positioning.
-- Next: log A_true v1/v2 at fight start with actual fight winner over 1,000+ fights, compare Brier/AUC,
-  then tune thresholds as lab arms (the old 0.45/0.33-style cuts don't transfer to square-law values).
+- Validation (new `apps/lab/fight-eval-lab.ts`, n=60 Manager games, 604 fights, gap 0; first blue call
+  vs deaths window as ground truth):
+  - v1: Brier **0.227**, AUC **0.680**, logloss **0.666**
+  - v2: Brier **0.250**, AUC **0.662**, logloss **0.749**
+  v2 does not beat v1 on this sample yet; keep `fight_eval_v2` off. Next: tune the v2 feature weights
+  (CC/heal/shield coefficients, square-law vs linear mix) and collect 1,000+ fights / use a cleaner
+  fight-winner label, then retune thresholds as lab arms.
 
-## S3 — attribute-driven perception/deliberation
-- Route Decision into option breadth (candidate targets/casts, re-decide latency), Reflexes into real
-  peel reaction (measured arm with `ignore_perception` off), Positioning into scored hold cells,
-  Teamwork into assignment obedience; then reduce `attr_scaling` stepwise with fastsim refit.
+## S3 — attribute-driven perception/deliberation (first slice landed, opt-in)
+`MatchConfig.teamfight.attr_decisions = true` (default off):
+- Peel no longer bypasses attribute perception/reaction for tank/enchanter/bodyguard under
+  `peel_priority: full` or `ignore_perception`; `detectDives` gains `respect_perception` and `tickAi`
+  wires the flag. Test in `tests/ai-s1-s2-structural.test.ts` (perceived true fast vs false gated).
+- Next: Decision into option breadth (candidate targets/casts, re-decide latency / `decisionLagS`),
+  Positioning into scored hold cells, Teamwork into assignment obedience; then reduce `attr_scaling`
+  stepwise with fastsim refit.
 
 ## Evidence / labs
 `apps/lab/ai-feel.ts` (`--n`, `--gap`, `--angle`) and `docs/ai-feel-targets.md`; fastsim drift guard

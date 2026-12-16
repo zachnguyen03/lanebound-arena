@@ -7,7 +7,9 @@ import { evenOvrConfig } from "../sim/match_config.js";
 import { simulate } from "../sim/index.js";
 import { pickUnitTarget } from "../sim/ai/target.js";
 import { evaluateFight } from "../sim/ai/fight.js";
+import { detectDives } from "../sim/ai/peel.js";
 import { DEFAULT_CONSTANTS } from "../sim/constants.js";
+import { configOf, type UId } from "./acceptance/s2/_harness.js";
 
 function flagConfig(flag: boolean, seed = 20261122) {
   const cfg = evenOvrConfig(seed, "hunt");
@@ -53,6 +55,38 @@ describe("S5 fight evaluator v2 (opt-in)", () => {
     expect(snap.a_true_blue).toBeGreaterThan(0);
     expect(snap.a_true_blue).toBeLessThan(1);
     expect(snap.a_true_blue + snap.a_true_red).toBeCloseTo(1, 10);
+  });
+});
+
+describe("S3 attribute-gated perception arm (opt-in)", () => {
+  it("respect_perception stops tank/enchanter peel from bypassing perception delay", () => {
+    const cfg = configOf({
+      T: 0.5,
+      units: {
+        ["blue:adc" as UId]: { champ: "huntress", level: 7, x: 12, y: 4, auto: false, attrs: { decision: 10 } },
+        ["blue:support" as UId]: { champ: "ysol", level: 7, x: 11.2, y: 4.2, auto: false, attrs: { decision: 10 } },
+        ["red:mid" as UId]: { champ: "kerrig", level: 7, x: 13.5, y: 4, range: 2, auto: false },
+      },
+    });
+    const st = simulate(cfg).state;
+    const units = st.units.filter((u) =>
+      ["blue:adc", "blue:support", "red:mid"].includes(u.id),
+    );
+    const opts = {
+      a_true: 0.5,
+      tactic: "hold_the_pit" as const,
+      now: 1,
+      seenAt: {},
+      protect_the_carry: true,
+      peel_priority: "full" as const,
+      posture: "front_to_back" as const,
+    };
+    const fast = detectDives(units, DEFAULT_CONSTANTS, opts);
+    const gated = detectDives(units, DEFAULT_CONSTANTS, { ...opts, respect_perception: true });
+    const fastPeel = fast.find((d) => d.diver_id === "red:mid" && d.carry_id === "blue:adc");
+    const gatedPeel = gated.find((d) => d.diver_id === "red:mid" && d.carry_id === "blue:adc");
+    expect(fastPeel?.peeler_perceived).toBe(true);
+    expect(gatedPeel?.peeler_perceived).toBe(false);
   });
 });
 

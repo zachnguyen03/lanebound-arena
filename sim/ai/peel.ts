@@ -89,6 +89,8 @@ export function detectDives(
     bodyguards?: Partial<Record<UnitId, Slot>>;
     /** Blueprint fight posture (used by carry_only hardCommit check). */
     posture?: FightPosture;
+    /** S3: do not bypass perception/reaction delay for tank/enchanter/bodyguard peel. */
+    respect_perception?: boolean;
   },
 ): DiveEvent[] {
   const priority = opts.peel_priority;
@@ -179,8 +181,10 @@ export function detectDives(
 
         const seenKey = `${p.id}>${diver.id}`;
         const ignorePerc =
-          opts.ignore_perception === true ||
-          (priority === "full" && (tankOrEnc || isBodyguard));
+          opts.respect_perception === true
+            ? false
+            : opts.ignore_perception === true ||
+              (priority === "full" && (tankOrEnc || isBodyguard));
         const perceived = peelerPerceivesDiver(
           p,
           diver,

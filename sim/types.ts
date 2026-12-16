@@ -124,6 +124,8 @@ export interface Teamfight {
   behavior_commitment?: boolean;
   /** S5: fight evaluator v2 (ready Q/W/R burst, CC, shields/heals, Lanchester square law). */
   fight_eval_v2?: boolean;
+  /** S3: let attribute-gated perception/reaction apply even when peel uses the wide/blueprint shortcuts. */
+  attr_decisions?: boolean;
 }
 
 /**

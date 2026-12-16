@@ -31,6 +31,8 @@ export interface FightSnapshot {
   escalate_2v2: boolean;
   a_true_blue: number;
   a_true_red: number;
+  /** S5 validation: v2 ratio always computed alongside (trace only; does not drive AI unless flag). */
+  a_true_v2_blue: number;
   fight_id: string | null;
 }
 
@@ -126,6 +128,7 @@ export function evaluateFight(
       escalate_2v2: false,
       a_true_blue: 0.5,
       a_true_red: 0.5,
+      a_true_v2_blue: 0.5,
       fight_id: null,
     };
   }
@@ -144,8 +147,9 @@ export function evaluateFight(
   const red = participants.filter((u) => u.team === "red").map((u) => u.id);
   const exists = blue.length >= 2 && red.length >= 2;
 
+  const a_true_v2_blue = powerRatioV2(participants, "blue");
   const a_true_blue = fightEvalV2
-    ? powerRatioV2(participants, "blue")
+    ? a_true_v2_blue
     : powerRatio(participants, "blue");
   const a_true_red = 1 - a_true_blue;
 
@@ -169,6 +173,7 @@ export function evaluateFight(
     escalate_2v2,
     a_true_blue,
     a_true_red,
+    a_true_v2_blue,
     fight_id: exists ? fightId : null,
   };
 }
@@ -191,6 +196,8 @@ function readySkillImpact(u: UnitState): { damage: number; cc: number; sustain: 
   let damage = 0;
   let cc = 0;
   let sustain = 0;
+  // Decoys / non-champion dummies have no KITS row.
+  if (!CHAMPIONS[u.champ]) return { damage, cc, sustain };
   for (const skill of ["Q", "W", "R"] as const) {
     const cd = skill === "Q" ? u.cd_q : skill === "W" ? u.cd_w : u.cd_r;
     if (cd > 1e-9) continue;

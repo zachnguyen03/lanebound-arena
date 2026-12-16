@@ -350,7 +350,9 @@ export function tickAi(
         tick: state.tick,
         type: "ai_l1",
         team,
+        fight_id: useSnap.fight_id ?? ai.fight_id,
         a_true: aTrue,
+        a_true_v2: team === "blue" ? useSnap.a_true_v2_blue : 1 - useSnap.a_true_v2_blue,
         prev_commit: prevCommit,
         commit: next,
         tactic: ai.active_tactic[team],
@@ -475,6 +477,7 @@ export function tickAi(
       seenAt: ai.seen_at,
       diveStartAt: ai.dive_start_at,
       protect_the_carry: side.tactics.protect_the_carry,
+      respect_perception: config.teamfight?.attr_decisions === true,
       ...(bp
         ? {
             peel_priority: bp.peel_priority,
