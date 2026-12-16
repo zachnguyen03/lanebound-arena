@@ -7,7 +7,7 @@ import {
   openTalks, advanceTalks, team, willingnessScore, negotiateTerms, addRivalry, wageFor,
   chooseShopList, canSell, repairSquad, overall, teamPlayers,
   renewDecision, aiPreContracts, runFreeAgency, offseasonPlayers, transferWindow, payroll, wageCap,
-  runAiLoans, tryAiTrade,
+  runAiLoans, tryAiTrade, aiBids, inboundOfferChance, fairnessFloor, setNotForSale, setUserTeam,
 } from '../js/career.js';
 
 const W = createWorld();
@@ -226,6 +226,36 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
   assert.ok(deal, 'complementary needs produce a swap');
   assert.equal(W.players[deal.a].teamId, b.id);
   assert.equal(W.players[deal.b].teamId, a.id);
+}
+
+// 11. Hybrid inbound offers
+{
+  const u = W.teams.find(t => t.tier === 0);
+  setUserTeam(W, u.id);
+  const myP = W.players[u.starters[0]];
+  myP.listed = false; myP.notForSale = false; myP.wantsOut = false; myP.morale = 70; myP.contractEnd = W.year + 3;
+  const happy = inboundOfferChance(W, myP, false);
+  const happyMajor = inboundOfferChance(W, myP, true);
+  myP.contractEnd = W.year;
+  const expiring = inboundOfferChance(W, myP, false);
+  myP.contractEnd = W.year + 3;
+  myP.listed = true;
+  const listed = inboundOfferChance(W, myP, false);
+  myP.listed = false;
+  assert.ok(listed > expiring && expiring > happyMajor && happyMajor > happy, `${listed} > ${expiring} > ${happyMajor} > ${happy}`);
+  setNotForSale(W, myP.id, true);
+  assert.ok(inboundOfferChance(W, myP, true) < happyMajor, 'not-for-sale lowers the chance');
+  setNotForSale(W, myP.id, false);
+  assert.equal(fairnessFloor(W, myP), Math.round(marketValue(W, myP) * 0.75 / 1000) * 1000);
+
+  const before = W.offers.length;
+  aiBids(W, 0.25, () => 0);
+  const made = W.offers.slice(before);
+  assert.ok(made.length > 0, 'forced rng creates offers');
+  for (const o of made) {
+    assert.ok(o.fromPlan, 'offer carries the club direction');
+    assert.ok(o.fee >= fairnessFloor(W, W.players[o.pid]), 'never below the fairness floor');
+  }
 }
 
 console.log('transfer-ai state ok');

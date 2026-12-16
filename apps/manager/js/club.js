@@ -11,10 +11,10 @@ import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, 
 import { moraleWeekly } from './morale.js';
 import {
   transferWindow, smartAskingPrice, sellerAcceptRatio, checkBiddingWar,
-  aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts, interestedClubs, recordTransfer,
+  aiTransfers, returnExpiredLoans, signPreContract, resolvePreContracts, interestedClubs, recordTransfer, marketValue,
 } from './transfers.js';
 import { patchWeekly } from './meta.js';
-import { ensureTransferState, renewDecision, aiPreContracts, runFreeAgency } from './transfer-ai.js';
+import { ensureTransferState, renewDecision, aiPreContracts, runFreeAgency, clubPlan } from './transfer-ai.js';
 import { devLabWeekly } from './devlab.js';
 import { buildSponsorPackage, sponsorEventsWeekly, resolveSponsorEvent } from './sponsors.js';
 import { fansWeekly } from './fans.js';
@@ -164,6 +164,7 @@ export function setStarter(W, slot, pid) {
   return null;
 }
 export function transferList(W, pid, on = true) { W.players[pid].listed = on; }
+export function setNotForSale(W, pid, on = true) { W.players[pid].notForSale = on; }
 
 function removeFromClub(W, p) {
   const t = team(W, p.teamId);
@@ -379,8 +380,22 @@ export function offerTerms(W, pid, terms) {
 }
 export function toggleShortlist(W, pid) { W.shortlist = W.shortlist.includes(pid) ? W.shortlist.filter(id => id !== pid) : [...W.shortlist, pid]; }
 
-// AI clubs bid for the user's players (any time; listed players draw more interest). Offers expire after 14 days.
-export function aiBids(W, chance = 0.25) {
+// AI clubs bid for the user's players. Hybrid policy: listed > unsettled > happy-unlisted,
+// with a fairness floor so insulting bids are never created. Offers expire after 14 days.
+export function fairnessFloor(W, p) { return Math.round(marketValue(W, p) * 0.75 / 1000) * 1000; }
+
+/** Weekly chance a club bids for `p`. `hasMajor` gates the happy-unlisted case. */
+export function inboundOfferChance(W, p, hasMajor = false) {
+  const u = userTeam(W);
+  const unsettled = !p.listed && (
+    p.contractEnd <= W.year || p.wantsOut || (p.morale ?? 60) < 50 ||
+    (u && !u.starters.includes(p.id) && overall(p) > 60)
+  );
+  const rate = p.listed ? 0.35 : unsettled ? 0.12 : hasMajor ? 0.03 : 0;
+  return rate * (p.notForSale ? 0.35 : 1);
+}
+
+export function aiBids(W, chance = 0.25, rng = Math.random) {
   const u = userTeam(W);
   if (!u) return;
   for (const p of allPlayers(W, u)) {
@@ -389,8 +404,8 @@ export function aiBids(W, chance = 0.25) {
       x.level !== 'Bid' && x.team.id !== u.id && x.team.cash > valueOf(p) && capRoom(W, x.team) > p.wage && x.team.players.length < FIRST_TEAM_MAX
     );
     const hasMajor = interested.some(x => x.level === 'Major');
-    const want = (p.listed ? 0.35 : hasMajor ? 0.05 : 0.02) * chance * 4 * (overall(p) > 55 ? 1 : 0.4);
-    if (Math.random() > want) continue;
+    const want = inboundOfferChance(W, p, hasMajor) * chance * 4 * (overall(p) > 55 ? 1 : 0.4);
+    if (rng() > want) continue;
     // Weight Major-interest clubs 3x over Minor-interest clubs so profile interest drives real bids.
     const weighted = [];
     for (const x of interested) {
@@ -398,13 +413,21 @@ export function aiBids(W, chance = 0.25) {
       for (let i = 0; i < w; i++) weighted.push(x.team);
     }
     const buyer = weighted.length
-      ? pick(weighted)
-      : (p.listed ? pick(W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > valueOf(p) && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX)) : null);
+      ? weighted[Math.floor(rng() * weighted.length)]
+      : (p.listed ? (W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > valueOf(p) && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX))[Math.floor(rng() * Math.max(1, W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > valueOf(p) && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX).length))] : null);
     if (!buyer) continue;
-    const fee = Math.round(valueOf(p) * rand(p.listed ? 0.8 : 1, p.listed ? 1.1 : 1.35) / 1000) * 1000;
-    const o = { id: `o${W.nextMsg}`, pid: p.id, from: buyer.id, fee, wage: Math.round(p.wage * rand(1.1, 1.5) / 500) * 500, contractEnd: W.year + randInt(1, 3), expires: W.day + 14, year: W.year, status: 'open' };
+    const lo = p.listed ? 0.8 : 1, hi = p.listed ? 1.1 : 1.35;
+    const fee = Math.round(valueOf(p) * (lo + rng() * (hi - lo)) / 1000) * 1000;
+    if (fee < fairnessFloor(W, p)) continue; // never an insulting lowball
+    const o = {
+      id: `o${W.nextMsg}`, pid: p.id, from: buyer.id, fee,
+      wage: Math.round(p.wage * (1.1 + rng() * 0.4) / 500) * 500,
+      contractEnd: W.year + 1 + Math.floor(rng() * 3),
+      expires: W.day + 14, year: W.year, status: 'open',
+      fromPlan: clubPlan(W, buyer).direction,
+    };
     W.offers.push(o);
-    mail(W, `${buyer.name} want ${p.name}`, `${buyer.name} offer ${fmtMoney(fee)}. ${p.name} would earn ${fmtMoney(o.wage)} a year there. The offer expires in 14 days.`, 'offer', { offer: o.id });
+    mail(W, `${buyer.name} want ${p.name}`, `${buyer.name} (${o.fromPlan}) offer ${fmtMoney(fee)}. ${p.name} would earn ${fmtMoney(o.wage)} a year there. The offer expires in 14 days.`, 'offer', { offer: o.id });
   }
 }
 export function acceptOffer(W, oid) {
