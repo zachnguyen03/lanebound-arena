@@ -30,17 +30,22 @@ for (let i = 0; i < N; i++) {
   const calls = trace
     .filter((e) => e.type === "ai_l1" && e.team === "blue")
     .sort((x, y) => x.t - y.t);
-  const byFight = new Map<string, { t: number; p1: number; p2: number }>();
+  // Cleaner label: a fight window is [first blue call, last blue call + 0.6 s]
+  // for that fight_id (no deaths from the downtime after a fight are included).
+  const byFight = new Map<string, { t: number; last: number; p1: number; p2: number }>();
   for (const c of calls) {
     const fid = String(c.fight_id ?? "");
-    if (!fid || byFight.has(fid)) continue;
-    byFight.set(fid, { t: c.t, p1: Number(c.a_true), p2: Number(c.a_true_v2) });
+    if (!fid) continue;
+    const t = Number(c.t);
+    const cur = byFight.get(fid);
+    if (!cur) byFight.set(fid, { t, last: t, p1: Number(c.a_true), p2: Number(c.a_true_v2) });
+    else cur.last = Math.max(cur.last, t);
   }
   const fights = [...byFight.values()].sort((x, y) => x.t - y.t);
   const deaths = r.events.filter((e) => e.type === "death") as Array<Record<string, any>>;
   for (let k = 0; k < fights.length; k++) {
     const start = fights[k]!.t;
-    const end = k + 1 < fights.length ? fights[k + 1]!.t : Infinity;
+    const end = Math.min(fights[k]!.last + 0.6, k + 1 < fights.length ? fights[k + 1]!.t : Infinity);
     let bk = 0;
     let rk = 0;
     for (const d of deaths) {

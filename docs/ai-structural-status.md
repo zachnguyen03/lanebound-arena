@@ -28,11 +28,13 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   `no_trickle_until`, `low_hp_retreat_since`; `tick.ts` applies them. `lowHpRetreatDecision` is the pure
   latch function (old `lowHpRetreat` kept as a test/caller wrapper).
 - 20-game arm (`--behavior`): idle_in_range 1.11 (default 1.06), idle_engaged 103.7 (92.7), casts 28.3,
-  AoE R hits/cast 2.27, attention-free opportunity cast 30.4%, cast/move mismatch 8.96%,
+  AoE R hits/cast 2.27, opportunity cast 30.4%, cast/move mismatch 8.96%,
   behavior_held 0.41% of decisions. Still not clearly better overall -> stays opt-in/off in `R3`.
+- Stability lab (`apps/lab/ai-intent-stability.ts`, n=100 Manager matches): intent changes/unit-minute
+  84.55 -> 84.37 (-0.18), A→B→A flip pairs within 1 s/match 602.7 -> 577.9 (-4.1%). Modest win;
+  keep opt-in until stronger/default validation.
 - Tests: `tests/ai-s1-s2-structural.test.ts`.
-- Next: measure intent changes/unit-minute and A→B→A pairs at n≥100; add explicit value-margin target
-  switches and cross-family continuation before considering default rollout.
+- Next: explicit value-margin target switches and cross-family continuation before default rollout.
 
 ## S5 — fight/position evaluator (first slice landed, opt-in)
 `MatchConfig.teamfight.fight_eval_v2 = true` (default off):
@@ -49,17 +51,22 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   - v1: Brier **0.227**, AUC **0.680**, logloss **0.666**
   - v2: Brier **0.250**, AUC **0.662**, logloss **0.749**
 - Tuning grid (`apps/lab/fight-eval-tune.ts`, n=25 games, 255 fights; weights via
-  `teamfight.fight_eval_v2_weights`):
-  - `v2_default` (square, cc .12, sustain .5): Brier .245, AUC .672, logloss .719 (v1 in same run:
-    .228 / .675 / .647)
-  - `v2_linear` (squareMix 0): .228 / .672 / .649 — calibration recovers, no AUC gain
-  - `v2_skill50`: .239 / **.684** / .701 — only variant that beats v1 AUC, but worse Brier/logloss
-  - `v2_no_cc` .242/.678/.708; `v2_no_sustain` .246/.672/.720; `v2_cc05` .243/.675/.712;
-    `v2_mix50` .234/.672/.667; `v2_mix50_nosustain_skill50` .230/.683/.657
-  - Conclusion: square-law overconfidence hurts calibration; no weight config beats v1 on Brier and
-    AUC together. `fight_eval_v2` stays opt-in/off; next collect 1,000+ fights with a cleaner winner
-    label and tune a linear/combined feature model (threshold retune only after that).
-  - Defaults left at skill 1, cc 0.12, ccCap 0.6, sustain 0.5, squareMix 1; override per-lab-experiment.
+  `teamfight.fight_eval_v2_weights`; v1 reference .228 / .675 / .647):
+  - square-law default: .245 / .672 / .719 (overconfident)
+  - linear (`squareMix: 0`): .228 / .672 / .649
+  - linear + skill .5: .226 / .684 / .643
+  - linear + skill .5 + cc .05: **.225 / .685 / .642** (best in grid)
+  - linear + skill .5, cc 0: .225 / .685 / .641
+  - linear + skill .75: .227 / .678 / .645; linear + skill 1.2: .229 / .669 / .651
+  - linear + skill .5 + sustain .25: .226 / .683 / .643
+- **Validation at n=150 games / 1,393 fights (cleaner label: first blue call to last blue call + 0.6 s):**
+  - v1: Brier **0.2271**, AUC **0.6775**, logloss **0.6463**
+  - tuned v2 (defaults now linear, skill .5, cc .05, sustain .5, ccCap .6): Brier **0.2291**,
+    AUC **0.6724**, logloss **0.6509**
+  - The small n=25 grid win did not replicate at n=150. Linear is still much better calibrated than
+    square-law; v2 has not beat v1 robustly yet. Tuned defaults are kept for future experiments, but
+    `fight_eval_v2` stays opt-in/off.
+- Lab: `apps/lab/fight-eval-lab.ts` (v1/v2 Brier/AUC/logloss), `apps/lab/fight-eval-tune.ts` (grid).
 
 ## S3 — attribute-driven perception/deliberation (first slice landed, opt-in)
 `MatchConfig.teamfight.attr_decisions = true` (default off):

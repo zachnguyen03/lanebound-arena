@@ -31,6 +31,12 @@ const CONFIGS: Array<{ name: string; w: FightEvalV2Weights }> = [
   { name: "v2_linear_nosustain", w: { squareMix: 0, sustain: 0 } },
   { name: "v2_linear_cc05", w: { squareMix: 0, cc: 0.05 } },
   { name: "v2_mix50_nosustain_skill50", w: { squareMix: 0.5, sustain: 0, skill: 0.5 } },
+  { name: "v2_linear_skill50", w: { squareMix: 0, skill: 0.5 } },
+  { name: "v2_linear_skill75", w: { squareMix: 0, skill: 0.75 } },
+  { name: "v2_linear_skill120", w: { squareMix: 0, skill: 1.2 } },
+  { name: "v2_linear_cc05_skill50", w: { squareMix: 0, cc: 0.05, skill: 0.5 } },
+  { name: "v2_linear_sustain25_skill50", w: { squareMix: 0, sustain: 0.25, skill: 0.5 } },
+  { name: "v2_linear_nocc_skill50", w: { squareMix: 0, cc: 0, skill: 0.5 } },
 ];
 
 interface Row { p1: number; p2: number; y: number }

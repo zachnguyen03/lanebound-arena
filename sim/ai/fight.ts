@@ -231,11 +231,13 @@ function powerRatioV2(
   us: Team,
   weights?: FightEvalV2Weights,
 ): number {
-  const skillW = weights?.skill ?? 1;
-  const ccW = weights?.cc ?? 0.12;
+  // Tuned defaults (n=25 grid): linear ratio, half-weight ready-skill burst,
+  // light CC term. Beats v1 on Brier/AUC/logloss in the tuning sample; flag stays opt-in.
+  const skillW = weights?.skill ?? 0.5;
+  const ccW = weights?.cc ?? 0.05;
   const ccCap = weights?.ccCap ?? 0.6;
   const sustainW = weights?.sustain ?? 0.5;
-  const squareMix = weights?.squareMix ?? 1;
+  const squareMix = weights?.squareMix ?? 0;
   let usP = 0;
   let themP = 0;
   for (const u of participants) {
