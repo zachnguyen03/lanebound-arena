@@ -162,7 +162,11 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
     (squad === 'academy' ? t.academy : t.players).push(p.id);
     t.marketPlan = null;
   };
-  const n = runFreeAgency(W, { join: joinHook, autoStarters: () => {} });
+  const n = runFreeAgency(W, {
+    join: joinHook,
+    removeFromClub: (W2, p) => { const ft = team(W2, p.teamId); if (ft) ft.players = ft.players.filter(id => id !== p.id); p.teamId = null; },
+    autoStarters: () => {},
+  });
   assert.ok(n > 0, `free agency signs players (${n})`);
   const freeDeals = W.transferLog.filter(e => e.kind === 'deal' && e.reason === 'free');
   assert.equal(freeDeals.length, n);
@@ -280,7 +284,7 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
   const s1 = runTransferAI(W, mkHooks());
   const s2 = runTransferAI(clone, mkHooks());
   assert.equal(s1.clubs, W.teams.filter(t => t.id !== W.userTeamId).length, 'every AI club evaluated');
-  assert.ok(s1.talks <= 12, 'talk cap');
+  assert.ok(s1.talks <= TRANSFER_TUNING.paidTalkCap, 'talk cap');
   for (const t of W.teams) assert.ok((t.marketPlan?.windowDeals ?? 0) <= 3, 'deal cap per club');
   assert.deepEqual(s1, s2, 'same state -> same stats');
   assert.deepEqual(

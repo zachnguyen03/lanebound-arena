@@ -171,7 +171,7 @@ function removeFromClub(W, p) {
   if (!t) return;
   t.players = t.players.filter(id => id !== p.id); t.academy = t.academy.filter(id => id !== p.id);
   p.teamId = null; p.squad = null; p.listed = false;
-  if (t.starters.includes(p.id)) fillAndStart(W, t);
+  if (t.starters.includes(p.id) || t.players.length < ROSTER_MIN) fillAndStart(W, t);
 }
 export function releaseCompensation(W, p) { return Math.round(Math.max(0, p.contractEnd - W.year + 0.5) * p.wage * 0.5 / 1000) * 1000; }
 export function releasePlayer(W, pid) {
@@ -683,8 +683,6 @@ export function aiMarket(W, offseason) {
   const ordered = W.teams.slice().sort((a, b) => a.tier - b.tier || b.rep - a.rep);
   for (const t of ordered) {
     if (t.id === W.userTeamId) continue;
-    const target = t.tier === 0 ? 8 : 7;
-    const maxOvr = t.tier === 0 ? 99 : t.tier === 1 ? 76 : 64;
     if (offseason) { // release weak bench players
       const avg = t.starters.length ? t.starters.reduce((n, id) => n + overall(W.players[id]), 0) / 5 : 50;
       for (const p of teamPlayers(W, t)) if (!t.starters.includes(p.id) && overall(p) < avg - 15 && t.players.length > ROSTER_MIN + 1) { recordTransfer(W, p, t.id, null, 0, 'release', 0); removeFromClub(W, p); W.freeAgents.push(p.id); }
@@ -694,17 +692,6 @@ export function aiMarket(W, offseason) {
         if (p.squad === 'first' && t.players.length <= ROSTER_MIN) continue;
         recordTransfer(W, p, t.id, null, 0, 'release', 0); removeFromClub(W, p); W.freeAgents.push(p.id);
       }
-    }
-    let guard = 0;
-    while (t.players.length < target && guard++ < 4) {
-      const weakest = t.starters.map((pid, i) => ({ i, ov: overall(W.players[pid], ROLES[i]) })).sort((a, b) => a.ov - b.ov)[0];
-      const role = ROLES[weakest?.i ?? 0];
-      const room = capRoom(W, t);
-      const fa = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired && wageFor(p) <= room && overall(p) <= maxOvr).sort((a, b) => overall(b, role) - overall(a, role))[0];
-      if (!fa) break;
-      join(W, t, fa, { wage: wageFor(fa), years: randInt(1, 3), squad: 'first' });
-      recordTransfer(W, fa, null, t.id, 0, 'free');
-      newsTransfer(W, fa, null, t, 0);
     }
     // Academy: top-league clubs keep a few prospects.
     if (offseason && t.tier === 0) {

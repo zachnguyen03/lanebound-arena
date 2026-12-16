@@ -19,6 +19,9 @@ export const TRANSFER_TUNING = {
   tradeRate: 0.3,
   openerSpread: [0.8, 1.2],
   maxDealsPerClubPerWindow: 3,
+  paidTalkCap: 4,        // paid-transfer talks opened per weekly tick
+  freeAgentCap: 120,     // free agents evaluated per weekly tick
+  willingnessFloor: 0.35,
 };
 
 /** Lazily create the additive save fields. No SAVE_VERSION bump (repo convention). */
@@ -237,8 +240,8 @@ export function sellerReservation(W, seller, p, buyer = null) {
   if (plan.protectedIds?.includes(p.id)) m *= 1.35;
   const cover = [...teamPlayers(W, seller), ...academyPlayers(W, seller)].filter(x => x.id !== p.id && x.role === p.role).length;
   const replacement = cover === 0 ? 1.25 : cover === 1 ? 1.1 : 1;
-  const contract = p.contractEnd <= W.year ? 0.6 : 1;
-  return Math.max(5000, Math.round((smartAskingPrice(W, p, buyer ?? undefined) * m * replacement * contract) / 1000) * 1000);
+  // Contract length is already priced by smartAskingPrice; don't discount it twice.
+  return Math.max(5000, Math.round((smartAskingPrice(W, p, buyer ?? undefined) * m * replacement) / 1000) * 1000);
 }
 
 /**
@@ -473,7 +476,8 @@ export function repairSquad(W, t, role, hooks = {}) {
 export function renewDecision(W, t, p) {
   const plan = clubPlan(W, t);
   const q = squadQuality(W, t);
-  const keeper = plan.protectedIds.includes(p.id) || (overall(p) >= q * 0.9 && !plan.shopIds.includes(p.id));
+  const keeper = plan.protectedIds.includes(p.id) ||
+    (t.starters.includes(p.id) && overall(p) >= q * 0.85 && !plan.shopIds.includes(p.id));
   const need = (plan.needs ?? []).some(s => s.role === p.role);
   if (!keeper && !need) return { renew: false, reason: 'plan' };
   const room = effectiveWageBudget(t) - payroll(W, t) + p.wage;
@@ -533,29 +537,38 @@ export function runFreeAgency(W, hooks) {
     .filter(p => p && !p.retired && !p.teamId)
     .sort((a, b) => (hashStr(a.id + ':' + W.day) % 997) - (hashStr(b.id + ':' + W.day) % 997));
   let signed = 0;
-  for (const p of pool.slice(0, 80)) {
+  for (const p of pool.slice(0, TRANSFER_TUNING.freeAgentCap)) {
     const suitors = [];
     for (const t of W.teams) {
       if (t.id === W.userTeamId) continue;
       if (!offSeason && t.players.length >= ROSTER_MIN) continue; // emergency-only in-season
-      if (t.players.length >= FIRST_TEAM_MAX) continue;
-      const room = effectiveWageBudget(t) - payroll(W, t);
+      const squad = p.age <= 20 && t.academy.length < ACADEMY_MAX && overall(p) < 66 ? 'academy' : 'first';
+      // A full club may still upgrade: it must drop a clearly weaker non-starter.
+      let replace = null;
+      if (squad === 'first' && t.players.length >= FIRST_TEAM_MAX) {
+        const weak = teamPlayers(W, t).filter(x => !t.starters.includes(x.id)).sort((a, b) => overall(a) - overall(b))[0];
+        if (!weak || overall(p) <= overall(weak) + 2) continue;
+        replace = weak;
+      }
+      const room = effectiveWageBudget(t) - payroll(W, t) + (replace?.wage ?? 0);
       if (room < 5000) continue;
-      const r = interestScore(W, p, t);
+      const proxy = replace ? { ...t, players: t.players.filter(id => id !== replace.id) } : t;
+      const r = interestScore(W, p, proxy);
       if (!r) continue;
       const wage = Math.round(Math.min(room, Math.max(wageFor(p), wageFor(p) * (1 + r.score / 400))) / 500) * 500;
       const years = p.age <= 21 ? 3 : 2;
-      const willing = willingnessScore(W, p, t, { wage, years, role: p.role });
-      if (willing < 0.4) continue;
-      suitors.push({ club: t, wage, years, willing });
+      const willing = willingnessScore(W, p, proxy, { wage, years, role: p.role });
+      if (willing < TRANSFER_TUNING.willingnessFloor) continue;
+      suitors.push({ club: t, wage, years, willing, replace, squad });
     }
     if (!suitors.length) continue;
     suitors.sort((a, b) => (b.willing + b.wage / 1e6) - (a.willing + a.wage / 1e6));
     const win = suitors[0];
-    hooks.join(W, win.club, p, {
-      wage: win.wage, years: win.years,
-      squad: p.age <= 20 && win.club.academy.length < ACADEMY_MAX ? 'academy' : 'first',
-    });
+    if (win.replace) {
+      hooks.removeFromClub?.(W, win.replace);
+      W.freeAgents.push(win.replace.id);
+    }
+    hooks.join(W, win.club, p, { wage: win.wage, years: win.years, squad: win.squad });
     hooks.autoStarters?.(W, win.club);
     logTransfer(W, {
       kind: 'deal', from: null, to: win.club.id, pid: p.id, fee: 0,
@@ -688,7 +701,7 @@ export function runTransferAI(W, hooks = {}) {
   }
   const nearDeadline = (transferWindow(W).daysLeft ?? 99) <= 10;
   for (const [pid, suitors] of byPlayer) {
-    if (stats.talks >= 12) break;
+    if (stats.talks >= TRANSFER_TUNING.paidTalkCap) break;
     const p = W.players[pid];
     if (!p || !p.teamId || p.teamId === W.userTeamId) continue;
     if (['bidding', 'terms'].includes(W.transferTalks[pid]?.stage)) continue;
@@ -736,17 +749,20 @@ export function transferMetrics(W) {
   const log = W.transferLog ?? [];
   const deals = log.filter(e => e.kind === 'deal');
   const freeShare = deals.length ? deals.filter(e => !e.fee).length / deals.length : 0;
-  const ratios = deals.filter(e => e.value > 0).map(e => e.fee / e.value);
+  const ratios = deals.filter(e => e.fee > 0 && e.value > 0).map(e => e.fee / e.value);
   const netSpendByTier = {};
+  const byReason = {};
   for (const e of deals) {
     const fee = e.fee ?? 0;
     netSpendByTier[e.toTier ?? 0] = (netSpendByTier[e.toTier ?? 0] ?? 0) + fee;
     netSpendByTier[e.fromTier ?? 0] = (netSpendByTier[e.fromTier ?? 0] ?? 0) - fee;
+    byReason[e.reason ?? 'unknown'] = (byReason[e.reason ?? 'unknown'] ?? 0) + 1;
   }
   return {
     deals: deals.length,
     freeShare,
     netSpendByTier,
+    byReason,
     feeOverValue: ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : 0,
     unfilledSlots: log.filter(e => e.kind === 'unfilled').length,
     capViolations: log.filter(e => e.kind === 'cap-violation').length,
