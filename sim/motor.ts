@@ -264,6 +264,97 @@ export function hexSteerTarget(
 }
 
 /**
+ * AI pillar avoidance slide: when an AI unit's direct step clips a pillar face,
+ * commit progress to the contact face and slide along it toward whichever corner
+ * gives the shorter 2-leg detour to the waypoint (tie-breaking toward map centre).
+ * Strictly decreases the chosen detour each tick, so it never oscillates.
+ */
+function slideAroundPillar(
+  unit: UnitState,
+  nx: number,
+  ny: number,
+  direct: { x: number; y: number; clipped: boolean; reason: ClipReason },
+  c: Constants,
+): SteerResult {
+  const stepLen = hypot(nx - unit.x, ny - unit.y);
+  const cx = direct.x;
+  const cy = direct.y;
+  const remain = Math.max(0, stepLen - hypot(cx - unit.x, cy - unit.y));
+  if (remain <= 1e-9) {
+    unit.x = cx;
+    unit.y = cy;
+    unit.vx = 0;
+    unit.vy = 0;
+    return { unit, clipped: true, reason: direct.reason };
+  }
+
+  let pillar: Constants["PILLARS"][number] = c.PILLARS[0];
+  let bestDist = Infinity;
+  for (const p of c.PILLARS) {
+    const px = Math.max(p.x0, Math.min(p.x1 + 1, nx));
+    const py = Math.max(p.y0, Math.min(p.y1 + 1, ny));
+    const d = hypot(nx - px, ny - py);
+    if (d < bestDist) {
+      bestDist = d;
+      pillar = p;
+    }
+  }
+
+  const wx = unit.waypoint?.x ?? nx;
+  const wy = unit.waypoint?.y ?? ny;
+  const minX = pillar.x0;
+  const maxX = pillar.x1 + 1;
+  const minY = pillar.y0;
+  const maxY = pillar.y1 + 1;
+
+  const onWestOrEast = cx <= minX + 1e-5 || cx >= maxX - 1e-5;
+  const onNorthOrSouth = cy <= minY + 1e-5 || cy >= maxY - 1e-5;
+  const preferVertical = onWestOrEast && (!onNorthOrSouth || Math.abs(nx - unit.x) >= Math.abs(ny - unit.y));
+
+  let sdx = 0;
+  let sdy = 0;
+  if (preferVertical) {
+    const topY = minY - 0.1;
+    const botY = maxY + 0.1;
+    const costTop = Math.abs(cy - topY) + Math.abs(wy - topY);
+    const costBot = Math.abs(cy - botY) + Math.abs(wy - botY);
+    const goDown =
+      Math.abs(costBot - costTop) > 1e-6
+        ? costBot < costTop
+        : Math.abs(botY - c.MAP_H / 2) <= Math.abs(topY - c.MAP_H / 2);
+    sdy = goDown ? remain : -remain;
+  } else {
+    const leftX = minX - 0.1;
+    const rightX = maxX + 0.1;
+    const costLeft = Math.abs(cx - leftX) + Math.abs(wx - leftX);
+    const costRight = Math.abs(cx - rightX) + Math.abs(wx - rightX);
+    const goRight =
+      Math.abs(costRight - costLeft) > 1e-6
+        ? costRight < costLeft
+        : Math.abs(rightX - c.MAP_W / 2) <= Math.abs(leftX - c.MAP_W / 2);
+    sdx = goRight ? remain : -remain;
+  }
+
+  let slid = clipMove(unit.team, cx, cy, cx + sdx, cy + sdy, c);
+  if (hypot(slid.x - cx, slid.y - cy) < 1e-6) {
+    slid = clipMove(unit.team, cx, cy, cx - sdx, cy - sdy, c);
+  }
+
+  const movedX = slid.x - unit.x;
+  const movedY = slid.y - unit.y;
+  unit.x = slid.x;
+  unit.y = slid.y;
+  if (hypot(movedX, movedY) < 1e-9) {
+    unit.vx = 0;
+    unit.vy = 0;
+  } else {
+    unit.vx = movedX / c.DT;
+    unit.vy = movedY / c.DT;
+  }
+  return { unit, clipped: true, reason: direct.reason };
+}
+
+/**
  * Integrate one unit's ordinary steering for this tick, then clip (G12 first half).
  * Fear / hex override the Unit Brain (Appendix R #2 OQ-3).
  */
@@ -417,6 +508,9 @@ export function integrateSteering(
   }
 
   const clipped = clipMove(unit.team, unit.x, unit.y, nx, ny, c);
+  if (clipped.clipped && clipped.reason === "pillar" && state.config?.ai_enabled) {
+    return slideAroundPillar(unit, nx, ny, clipped, c);
+  }
   unit.x = clipped.x;
   unit.y = clipped.y;
   if (clipped.clipped) {
