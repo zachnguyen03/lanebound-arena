@@ -67,6 +67,7 @@ const result = {
   cast_target_sources: acc.cast_target_sources,
   cast_reject_reasons: acc.cast_reject_reasons,
   ult_no_cast_reasons: acc.ult_no_cast_reasons,
+  ult_opportunity_reasons: acc.ult_opportunity_reasons,
 };
 if (outPath) fs.writeFileSync(outPath, JSON.stringify({ ...result, per_game: perGame }, null, 2) + "\n");
 if (asJson) {

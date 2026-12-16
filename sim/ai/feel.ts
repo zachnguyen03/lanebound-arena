@@ -48,6 +48,7 @@ export const COMBAT_BRANCHES = new Set([
   "final_engage",
   "melee_hold_inrange",
   "melee_hold_idle",
+  "melee_hold_close_threat",
   "chase_leashed",
   "auto_windup",
   "outside_fight_first_auto",
@@ -90,6 +91,11 @@ export interface FeelSummary {
   ult_ready_combat_decisions: number;
   ult_ready_combat_seconds: number;
   ult_ready_combat_in_range_decisions: number;
+  /** Consecutive combat-ready R sequences (collapsed ticks), and how they ended. */
+  ult_opportunities: number;
+  ult_opportunities_cast: number;
+  ult_opportunities_held: number;
+  ult_opportunity_reasons: Record<string, number>;
   ult_casts: number;
   /** AoE R casts with a measured radius: total enemies caught at cast time. */
   ult_aoe_casts_measured: number;
@@ -130,6 +136,10 @@ export function emptyFeelSummary(): FeelSummary {
     ult_ready_combat_decisions: 0,
     ult_ready_combat_seconds: 0,
     ult_ready_combat_in_range_decisions: 0,
+    ult_opportunities: 0,
+    ult_opportunities_cast: 0,
+    ult_opportunities_held: 0,
+    ult_opportunity_reasons: {},
     ult_casts: 0,
     ult_aoe_casts_measured: 0,
     ult_aoe_hits_total: 0,
@@ -149,6 +159,18 @@ function bump(map: Record<string, number>, key: string, by = 1): void {
 /** One game's trace; mutates and returns the accumulator so games can be summed. */
 export function addFeelTrace(acc: FeelSummary, trace: readonly AiTraceEvent[], dt = 0.1): FeelSummary {
   acc.games += 1;
+  const openUlt = new Map<string, { cast: boolean; reason: string; ticks: number }>();
+  const closeUlt = (unit: string) => {
+    const o = openUlt.get(unit);
+    if (!o) return;
+    openUlt.delete(unit);
+    acc.ult_opportunities += 1;
+    if (o.cast) acc.ult_opportunities_cast += 1;
+    else {
+      acc.ult_opportunities_held += 1;
+      bump(acc.ult_opportunity_reasons, o.reason);
+    }
+  };
   for (const ev of trace) {
     if (ev.type !== "ai_decision") continue;
     const e = ev as Record<string, any>;
@@ -196,7 +218,8 @@ export function addFeelTrace(acc: FeelSummary, trace: readonly AiTraceEvent[], d
     }
     const rReady = e.r_ready === true;
     const cast = e.cast as { skill?: string; target_id?: string | null } | null;
-    const combatTarget = combat && e.target_id !== null && e.target_id !== undefined;
+    const combatTarget =
+      combat && (e.target_id !== null && e.target_id !== undefined || cast?.skill === "R");
     if (inFight && rReady) {
       acc.ult_ready_fight_decisions += 1;
       acc.ult_ready_fight_seconds += dt;
@@ -209,6 +232,24 @@ export function addFeelTrace(acc: FeelSummary, trace: readonly AiTraceEvent[], d
         const reason = e.cast_trace?.reason ?? (cast ? `cast_other_${cast.skill}` : "no_proposal");
         bump(acc.ult_no_cast_reasons, String(reason));
       }
+    }
+    const unitId = String(e.unit_id ?? "");
+    const isUltOpportunityTick = inFight && rReady && combatTarget;
+    if (isUltOpportunityTick) {
+      const reason = cast
+        ? cast.skill === "R"
+          ? "cast_R"
+          : `cast_other_${cast.skill}`
+        : String(e.cast_trace?.reason ?? "no_proposal");
+      const cur = openUlt.get(unitId);
+      if (!cur) openUlt.set(unitId, { cast: cast?.skill === "R", reason, ticks: 1 });
+      else {
+        cur.ticks += 1;
+        if (cast?.skill === "R") cur.cast = true;
+        else if (!cur.cast) cur.reason = reason;
+      }
+    } else {
+      closeUlt(unitId);
     }
     if (cast) {
       acc.casts += 1;
@@ -229,6 +270,7 @@ export function addFeelTrace(acc: FeelSummary, trace: readonly AiTraceEvent[], d
       acc.ult_aoe_hits_total += e.cast_angle_hits as number;
     }
   }
+  for (const unit of [...openUlt.keys()]) closeUlt(unit);
   return acc;
 }
 
@@ -264,6 +306,9 @@ export function feelRates(s: FeelSummary): Record<string, number> {
       100 * (s.ult_ready_combat_in_range_decisions / Math.max(1, s.ult_ready_combat_decisions)),
     ),
     ult_casts_per_game: round(s.ult_casts / games),
+    ult_opportunities_per_game: round(s.ult_opportunities / games),
+    ult_opportunity_cast_pct: round(100 * (s.ult_opportunities_cast / Math.max(1, s.ult_opportunities))),
+    ult_opportunities_held_per_game: round(s.ult_opportunities_held / games),
     ult_aoe_hits_per_cast: s.ult_aoe_casts_measured > 0 ? round(s.ult_aoe_hits_total / s.ult_aoe_casts_measured) : 0,
     ult_no_cast_pct_of_ready: round(
       100 *

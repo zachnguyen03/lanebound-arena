@@ -425,9 +425,13 @@ export function tickAi(
     } else if (runL1 && !shouldCall) {
       // Planner would otherwise idle this 1 s tick → optional secondary (§12 L1344).
       ai.active_tactic[team] = side.tactics.secondary ?? side.tactics.preset;
+      // Q-focus: keep the current focus across a death-triggered L1 when the
+      // geometric fight is still running (e.g. a 3v3 that became 2v2 and no
+      // longer issues a call). Commit still resets to hold as before so the
+      // threshold state is unchanged; only the team focus is preserved.
       if ((fightJustEnded || deathForL1 || pendingFromPrior) && !softIssue) {
         ai.commit[team] = "hold";
-        ai.focus[team] = null;
+        if (!geomFight) ai.focus[team] = null;
       }
       // Soft grace over and no geometric fight: clear a stale disengage so the
       // §9.2 planner can leave the pad (otherwise Retreat↔Idle parks forever).

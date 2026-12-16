@@ -177,7 +177,7 @@ describe("S6 melee idle under Hold — engage gate", () => {
     expect(d.waypoint).not.toBeNull();
   });
 
-  it("brainDecide: Hold + melee 1v1 still Idles out of range (preserves Positioning)", () => {
+  it("brainDecide: Hold + melee 1v1 closes when the foe can hit it, and Idles when neither can reach", () => {
     const me = bare({
       id: "blue:mid",
       team: "blue",
@@ -186,7 +186,7 @@ describe("S6 melee idle under Hold — engage gate", () => {
       x: 12,
       y: 4,
     });
-    const foe = bare({
+    const rangedFoe = bare({
       id: "blue:adc",
       team: "red",
       slot: "adc",
@@ -206,21 +206,40 @@ describe("S6 melee idle under Hold — engage gate", () => {
         ms: 3.3,
       },
     });
-    // Fix foe team after bare defaults
-    foe.team = "red";
-    const state = { t: 5, tick: 50, units: [me, foe] } as MatchState;
-    const d = brainDecide(state, me, {
+    rangedFoe.team = "red";
+    const state = { t: 5, tick: 50, units: [me, rangedFoe] } as MatchState;
+    const opts = {
       c,
-      commit: "hold",
-      focusId: foe.id,
+      commit: "hold" as const,
+      focusId: rangedFoe.id,
       peelDiverId: null,
       peeling: false,
       chase: null,
-      tactic: "hold_the_pit",
-      fightIds: [me.id, foe.id],
+      tactic: "hold_the_pit" as const,
+      fightIds: [me.id, rangedFoe.id],
       intentTarget: {},
+    };
+    const d = brainDecide(state, me, opts);
+    expect(d.intent).toBe("Approach");
+    expect(d.branch).toBe("melee_hold_close_threat");
+
+    // Both melee and out of reach: neither can hit, so hold the cell (Idle).
+    const meleeFoe = bare({
+      id: "red:top",
+      team: "red",
+      slot: "top",
+      champ: "brannoch",
+      x: 10,
+      y: 4,
     });
-    expect(d.intent).toBe("Idle");
+    const state2 = { t: 5, tick: 50, units: [me, meleeFoe] } as MatchState;
+    const d2 = brainDecide(state2, me, {
+      ...opts,
+      focusId: meleeFoe.id,
+      fightIds: [me.id, meleeFoe.id],
+    });
+    expect(d2.intent).toBe("Idle");
+    expect(d2.branch).toBe("melee_hold_idle");
   });
 
   it(`even-OVR Hold: melee champions land auto hits within ${N_S}s (seeds 20261122 / 20261123)`, () => {

@@ -796,10 +796,21 @@ export function brainDecide(
     return done("backline_engage", { intent: "Engage", target_id: targetId, waypoint: null, chase: keepChase, cast });
   }
 
-  // Melee under Hold outside a team fight: AA if in range, otherwise stand.
+  // Melee under Hold outside a team fight: AA if in range. If the target can
+  // hit us from here but we cannot hit back, close instead of standing and
+  // taking free damage; only hold the cell when both are out of reach.
   if (effectiveCommit === "hold" && u.stats.range <= 2) {
     if (d <= u.stats.range + 0.3) {
       return done("melee_hold_inrange", { intent: "Engage", target_id: targetId, waypoint: null, chase: keepChase, cast });
+    }
+    if (d <= target.stats.range + 0.3) {
+      return done("melee_hold_close_threat", {
+        intent: "Approach",
+        target_id: targetId,
+        waypoint: { x: target.x, y: target.y },
+        chase: keepChase,
+        cast,
+      });
     }
     return done("melee_hold_idle", { intent: "Idle", target_id: targetId, waypoint: null, chase: keepChase, cast });
   }

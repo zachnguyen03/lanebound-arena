@@ -23,23 +23,30 @@ Values are per game, summed over all 10 units (unit-seconds).
 - **AoE R hits/cast**: for every R cast with a radius, living enemies within `radius + BODY_RADIUS` of the
   aim centre at cast time (`cast_angle_hits` on the trace).
 
-## Baseline (20 Manager games, gap 0)
+## Baseline and current (20 Manager games, gap 0)
 
-| Metric / game | Baseline | Target | Notes |
-|---|---:|---:|---|
-| Decisions | 13,934 | — | per-game unit decisions |
-| Idle (all idle-like) | 119.2 unit-s | — | includes safe holds / objective holding |
-| Idle engaged (`<= 8` tiles, non-safe) | 95.4 unit-s | **<= 70** | objective holding with no enemy excluded |
-| Idle in range (strict) | 2.08 unit-s | **<= 1.0** | 0.15% of decisions |
-| Idle while fight call active + enemy <= 8 | 50.4 unit-s | **<= 35** | |
-| Focus-null during active fights (all branches) | 134.4 unit-s | — | mostly dead/planner/walk; not a useful target |
-| **Focus-null combat** | **54.1 unit-s** | **<= 25** | called 29.15 / uncalled 24.98 s |
-| R ready in fights (all) | 127.8 unit-s | — | |
-| **R ready in combat** | **52.5 unit-s** | **<= 40** | 69.8% with enemy in range |
-| R casts | 28.15 | >= 28 | |
-| AoE R hits/cast | 2.16 | **>= 2.4** | angle-quality KPI |
-| Casts | 222.9 | — | 100% applied |
-| Cast/move target mismatch | 16.2% | **<= 10%** | remaining is kit-specific target choice |
+`Baseline` = first refined measurement on the consolidated branch. `Current` = after focus continuity
+across death-triggered L1 and the melee Hold threat close (same seeds; fight trajectories shift slightly
+between runs, so per-game values are not perfectly isolated).
+
+| Metric / game | Baseline | Current | Target | Status |
+|---|---:|---:|---:|---|
+| Decisions | 13,934 | 14,051 | — | per-game unit decisions |
+| Idle (all idle-like) | 119.2 unit-s | 125.5 | — | includes safe holds / objective holding |
+| Idle engaged (`<= 8` tiles, non-safe) | 95.4 unit-s | 97.6 | **<= 70** | open |
+| Idle in range (strict) | 2.08 unit-s | 2.98 | **<= 1.0** | open (was 3.88 with focus fix alone; melee close cuts it) |
+| Idle while fight call active + enemy <= 8 | 50.4 unit-s | 56.5 | **<= 35** | open |
+| Focus-null during active fights (all branches) | 134.4 unit-s | 43.0 | — | mostly dead/planner/walk before |
+| **Focus-null combat** | **54.1 unit-s** | **15.6** | **<= 25** | **met (-71%)** |
+| — called / uncalled | 29.15 / 24.98 | 4.03 / 11.53 | — | called -86%, uncalled -54% |
+| R ready in fights (all) | 127.8 unit-s | 122.7 | — | |
+| **R ready in combat** | **52.5 unit-s** | **48.9** | **<= 40** | open |
+| R opportunities (collapsed ready sequences) | — | **49.0** | — | cast 1.63% (0.8/game), held 48.2/game |
+| Opportunity held reasons | — | no_tier 29.5, ult_gate 6.95, ult_worth 5.35, gates 3.75/game | — | per game |
+| R casts | 28.15 | 29.5 | >= 28 | ok |
+| AoE R hits/cast | 2.16 | 2.23 | **>= 2.4** | open |
+| Casts | 222.9 | 223.4 | — | 100% applied |
+| Cast/move target mismatch | 16.2% | 15.2% | **<= 10%** | open |
 
 ## Diagnostic breakdown
 
@@ -63,30 +70,44 @@ Values are per game, summed over all 10 units (unit-seconds).
   `pick.who`, `followX`, `combo_target`), not pool/precedence divergence.
 - **Q6**: `chase_leashed` 273.3 -> 44.3 decisions/game (-84%); idle-like total 158.6 -> 119.2 unit-s (-25%).
 
+## Changes landing with this baseline
+
+- **Focus continuity**: the death-triggered L1 no longer clears the team focus while the geometric fight
+  is still running (commit still resets to hold as before). Focus-null combat 54.1 -> 15.6 unit-s/game;
+  called gaps 29.15 -> 4.03.
+- **Melee Hold threat close**: melee under Hold outside a team fight now closes (`Approach`) when the
+  target can hit it from its current cell (instead of idling in the foe's range); it still Idles when
+  neither side can reach (1v1 melee hold test updated accordingly). Branch id: `melee_hold_close_threat`.
+- **Ult opportunities**: consecutive R-ready combat ticks per unit are collapsed into one opportunity
+  (baseline 49.0/game, 1.63% cast, 48.2 held); reasons are recorded per held opportunity.
+- **Trace**: added `fight_called`, strict `enemy_in_range`, `cast_angle_hits`.
+
 ## Ult angle search experiment (opt-in)
 
 `MatchConfig.teamfight.ult_angle_search = true` (available as `--angle` in the lab; NOT in `TEAMFIGHT_R3`
 yet) adds pair-midpoint and triple-centroid circle centres for R, requires the primary target to stay hit,
 and rejects centres that would friendlyOk-veto the cast.
 
-| 20-game A/B | OFF | ON |
+| n=120 paired Manager games (gap 0) | OFF | ON |
 |---|---:|---:|
-| AoE R hits/cast | 2.16 | 2.22 (+2.8%) |
-| R casts / game | 28.15 | 24.8 (-11.9%) |
-| Casts / game | 222.9 | 221.55 |
-| Cast/move mismatch | 16.2% | 16.0% |
-| Focus-null combat unit-s/game | 54.1 | 49.4 |
-| Blue win % | 35 | 60 (n=20, noise) |
+| AoE R hits/cast | 2.20 | 2.23 (+1.4%) |
+| R casts / 120 games | 3,048 | 3,007 (-1.3%) |
+| Blue win % | 53.3 | 45.0 (-8.3 pp) |
+| Focus-null combat unit-s/game | 14.2 | 14.5 |
+| Cast/move mismatch | 15.9% | 16.0% |
 
-Isolated fixture: Sedge R from a clumped setup caught 2 enemies enemy-centred vs 3 with the shifted centre.
-Because the 20-game arm lost ~12% of R casts and the win-rate swing is too large to trust at n=20, the flag
-stays opt-in until validated at n>=100 and tuned (prefer candidates that keep cast rate and focus hits).
+(At n=20 the same arm showed 2.16 -> 2.22 hits/cast, R casts 28.15 -> 24.8, win 35% -> 60%; the n=20 swing
+was mostly noise.) Isolated fixture: Sedge R from a clumped setup caught 2 enemies enemy-centred vs 3 with
+the shifted centre. Because the n=120 hit gain is small, R casts fell slightly, and the win-rate delta is
+not clearly positive, the flag stays opt-in and off in `TEAMFIGHT_R3` until tuned/validated further.
 
 ## Next targets (ordered)
 
-1. `melee_hold_idle` / `outside_fight_idle` with enemies near -> S5 candidate-cell hold positions (no idle in range).
-2. Focus-null called gaps -> keep focus across death-triggered L1 / short no-call windows; decide whether
-   high-value uncalled 2v2 skirmishes should get a light focus call.
-3. Ult opportunities -> collapse repeated R-ready ticks into per-fight opportunities, tune `ult_gate` /
-   `ult_worth_it`, then validate `ult_angle_search` at n>=100.
-4. Residual cast/move mismatch -> kit-specific `pick.who` targets (S7 pattern work).
+1. Idle in range (2.98 -> <=1.0) and idle engaged (97.6 -> <=70): S5 candidate-cell hold positions for
+   `melee_hold_idle` (remaining unthreatened holds), `outside_fight_idle`, `chase_leashed`, plus a
+   hold-the-cell rule instead of fixed rings.
+2. Ult opportunities: 29.5/game held with `no_tier_proposal`, 6.95 `ult_gate`, 5.35 `ult_worth_it`;
+   classify per-kit/precondition and convert valid ready windows (keep R casts >= 28/game, AoE hits/cast
+   >= 2.4). Re-run angle search after conversion tuning.
+3. Residual cast/move mismatch (15.2% -> <=10%): kit-specific `pick.who` targets (S7 pattern work).
+4. S3/S2: route attributes through perception/deliberation and add seeded imperfection.

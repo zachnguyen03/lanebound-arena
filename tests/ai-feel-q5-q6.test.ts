@@ -43,6 +43,37 @@ describe("Q6 focus replacement on the death-triggered L1", () => {
   });
 });
 
+describe("focus continuity across death-triggered L1 while the fight continues", () => {
+  it("does not clear the team focus at the death tick when the geometric fight is still active", () => {
+    const sc = {
+      T: 4,
+      units: cluster(PIT, [
+        { id: "blue:top" as UId, champ: "brannoch", auto: true },
+        { id: "blue:mid" as UId, champ: "sedge", auto: true },
+        { id: "red:top" as UId, champ: "rhedan", auto: true },
+        { id: "red:mid" as UId, champ: "tolle", auto: true },
+        { id: "red:adc" as UId, champ: "maelis", auto: true },
+      ]),
+      damage: [{ tick: 15, source: "blue:mid" as UId, target: "red:top" as UId, raw: 5000 }],
+    };
+    const cfg = { ...configOf(sc), ai_trace: true } as ReturnType<typeof configOf>;
+    const r = simulate(cfg);
+    const deathT = r.events.find((e) => e.type === "death" && e.unit_id === "red:top")?.t as number;
+    expect(deathT).toBeGreaterThan(0);
+    const decisions = (r.ai_trace ?? []).filter(
+      (e) => e.type === "ai_decision" && e.unit_id === "blue:top",
+    ) as Array<Record<string, any>>;
+    const hadFocus = decisions.some((e) => e.t < deathT && e.focus_id !== null);
+    expect(hadFocus).toBe(true);
+    // Immediately after the death, with the fight still active, focus must stay set.
+    const afterDeath = decisions.filter(
+      (e) => e.t > deathT && e.t < deathT + 0.4 && e.fight_active === true,
+    );
+    expect(afterDeath.length).toBeGreaterThan(0);
+    for (const e of afterDeath) expect(e.focus_id).not.toBeNull();
+  });
+});
+
 describe("Q5 cast target follows the brain movement target (perception gate preserved)", () => {
   it("Manager trace shows brain-sourced cast targets and fewer cast/move disagreements", () => {
     const cfg = matchConfig(
@@ -128,6 +159,10 @@ describe("feel trace analyzer", () => {
     expect(acc.ult_ready_fight_decisions).toBe(2);
     expect(acc.ult_ready_combat_decisions).toBe(2);
     expect(acc.ult_ready_combat_in_range_decisions).toBe(2);
+    expect(acc.ult_opportunities).toBe(2);
+    expect(acc.ult_opportunities_cast).toBe(0);
+    expect(acc.ult_opportunities_held).toBe(2);
+    expect(acc.ult_opportunity_reasons.ult_gate).toBe(1);
     expect(acc.ult_no_cast_reasons.ult_gate).toBe(1);
     expect(acc.cast_move_mismatch).toBe(1);
     expect(acc.cast_target_sources.brain).toBe(1);
