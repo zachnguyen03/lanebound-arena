@@ -2,7 +2,7 @@
  * L2 Unit Brain — intents, chase / chase-stop, WalkFromPad (§9.4, §9.6).
  */
 import type { Constants } from "../constants.js";
-import { inOwnSanctuary } from "../map.js";
+import { hitsPillar, inOwnSanctuary } from "../map.js";
 import { hasKind, isBanished, isLocked, isTimeStopped } from "../status.js";
 import { activeBlueprint, activeSlotOrder } from "../strategy.js";
 import type { MatchState, UnitId, UnitState } from "../types.js";
@@ -756,13 +756,66 @@ export function brainDecide(
     // Radius is the Positioning hold_dist (plus a small melee buffer). Do not
     // fold in current d — that erased the Positioning-20 vs 90 gap.
     const radius = hd + (target.stats.range <= 2 ? Math.min(0.8, slack * 0.5 + 0.3) : 0);
-    let x = target.x + (dx / len) * radius;
-    let y = target.y + (dy / len) * radius;
-    if (u.team === "blue" && x < 2.2) x = 2.2;
-    if (u.team === "red" && x > 21.8) x = 21.8;
-    if (y < 0.5) y = 0.5;
-    if (y > 14.5) y = 14.5;
-    return { x, y };
+    const clampCell = (px: number, py: number) => {
+      let x = px;
+      let y = py;
+      if (u.team === "blue" && x < 2.2) x = 2.2;
+      if (u.team === "red" && x > 21.8) x = 21.8;
+      if (y < 0.5) y = 0.5;
+      if (y > 14.5) y = 14.5;
+      return { x, y };
+    };
+    const base = clampCell(target.x + (dx / len) * radius, target.y + (dy / len) * radius);
+    if (state.config?.teamfight?.position_cells !== true) return base;
+    // S5 candidate-cell hold: score a few cells on the Positioning ring by
+    // threat (enemy attack reach) and reach, instead of always the current
+    // radial bearing. The current bearing is kept on ties (stability), so
+    // movement only changes when another cell is materially safer.
+    const dirs: ReadonlyArray<[number, number]> = [
+      [1, 0],
+      [0.70710678, 0.70710678],
+      [0, 1],
+      [-0.70710678, 0.70710678],
+      [-1, 0],
+      [-0.70710678, -0.70710678],
+      [0, -1],
+      [0.70710678, -0.70710678],
+    ];
+    const candidates: Array<{ x: number; y: number }> = [base];
+    for (const [ox, oy] of dirs) {
+      const cell = clampCell(target.x + ox * radius, target.y + oy * radius);
+      if (Math.hypot(cell.x - base.x, cell.y - base.y) < 0.05) continue;
+      if (hitsPillar(cell.x, cell.y, opts.c, opts.c.BODY_RADIUS)) continue;
+      if (cell.x === base.x && cell.y === base.y) continue;
+      candidates.push(cell);
+    }
+    if (candidates.length === 1) return base;
+    const cellScore = (cell: { x: number; y: number }, isBase: boolean): number => {
+      let threat = 0;
+      for (const e of state.units) {
+        if (!e.alive || e.team === u.team || isBanished(e.status) || e.is_decoy) continue;
+        if (inOwnSanctuary(e.team, e.x, e.y, opts.c)) continue;
+        if (smokeBlocks(state, u, e)) continue;
+        const de = dist(cell.x, cell.y, e.x, e.y);
+        const reach = e.stats.range + 0.4;
+        if (de <= reach) threat += 2 + (e.stats.range <= 2 ? 1 : 0) + 1 / (de + 0.5);
+        else threat += 0.35 / Math.max(0.5, de - reach);
+      }
+      // Stability: prefer the current bearing and cells close to where we are.
+      const stability = (isBase ? -0.25 : 0) + 0.02 * dist(u.x, u.y, cell.x, cell.y);
+      return threat + stability;
+    };
+    let best = base;
+    let bestScore = cellScore(base, true);
+    for (let i = 1; i < candidates.length; i++) {
+      const cell = candidates[i]!;
+      const s = cellScore(cell, false);
+      if (s < bestScore - 1e-9) {
+        best = cell;
+        bestScore = s;
+      }
+    }
+    return best;
   };
 
   const alliesInFight = opts.fightIds.filter((id) => {

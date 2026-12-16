@@ -116,6 +116,8 @@ export interface Teamfight {
   retreat_exit_r?: number;
   /** Feel: R circle angle search scores pair midpoints / triple centroids, preserving the primary target hit. */
   ult_angle_search?: boolean;
+  /** S5: backline hold ring scores candidate cells by threat/reach instead of always the current bearing. */
+  position_cells?: boolean;
 }
 
 /**

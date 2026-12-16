@@ -35,22 +35,22 @@ under the tightened definition and is not directly comparable to the earlier 2.9
 
 | Metric / game | Baseline | Current | Target | Status |
 |---|---:|---:|---:|---|
-| Decisions | 13,934 | 13,992 | — | per-game unit decisions |
-| Idle (all idle-like) | 119.2 unit-s | 123.4 | — | includes safe holds / objective holding |
-| Idle engaged (`<= 8` tiles, non-safe) | 95.4 unit-s | 94.9 | **<= 70** | open |
-| Idle in range (strict, legal threat) | 2.08 unit-s* | 1.67 | **<= 1.0** | open (tightened definition) |
-| Idle while fight call active + enemy <= 8 | 50.4 unit-s | 54.0 | **<= 35** | open |
-| Focus-null during active fights (all branches) | 134.4 unit-s | 40.9 | — | mostly dead/planner/walk before |
-| **Focus-null combat** | **54.1 unit-s** | **14.6** | **<= 25** | **met (-73%)** |
-| — called / uncalled | 29.15 / 24.98 | 4.01 / 10.56 | — | called -86%, uncalled -58% |
-| R ready in fights (all) | 127.8 unit-s | 121.4 | — | |
-| **R ready in combat** | **52.5 unit-s** | **48.3** | **<= 40** | open |
-| R opportunities (collapsed ready sequences) | — | **48.2** | — | cast 1.56% (0.75/game), held 47.45/game |
+| Decisions | 13,934 | 14,121 | — | per-game unit decisions |
+| Idle (all idle-like) | 119.2 unit-s | 124.1 | — | includes safe holds / objective holding |
+| Idle engaged (`<= 8` tiles, non-safe) | 95.4 unit-s | 92.7 | **<= 70** | open |
+| Idle in range (strict, legal threat) | 2.08 unit-s* | **1.06** | **<= 1.0** | nearly met (tightened definition) |
+| Idle while fight call active + enemy <= 8 | 50.4 unit-s | 45.9 | **<= 35** | open |
+| Focus-null during active fights (all branches) | 134.4 unit-s | 43.5 | — | mostly dead/planner/walk before |
+| **Focus-null combat** | **54.1 unit-s** | **15.4** | **<= 25** | **met (-72%)** |
+| — called / uncalled | 29.15 / 24.98 | 4.32 / 11.10 | — | called -85%, uncalled -56% |
+| R ready in fights (all) | 127.8 unit-s | 116.8 | — | |
+| **R ready in combat** | **52.5 unit-s** | **44.8** | **<= 40** | open |
+| R opportunities (collapsed ready sequences) | — | **46.3** | — | cast 0.97% (0.45/game), held 45.85/game |
 | Opportunity held reasons | — | no_tier 29.5, ult_gate 6.95, ult_worth 5.35, gates 3.75/game | — | per game |
 | R casts | 28.15 | 28.7 | >= 28 | ok |
-| AoE R hits/cast | 2.16 | 2.21 | **>= 2.4** | open |
-| Casts | 222.9 | 221.6 | — | 100% applied |
-| Cast/move target mismatch | 16.2% | 15.3% | **<= 10%** | open |
+| AoE R hits/cast | 2.16 | 2.08 | **>= 2.4** | open |
+| Casts | 222.9 | 223.1 | — | 100% applied |
+| Cast/move target mismatch | 16.2% | 15.7% | **<= 10%** | open |
 
 ## Diagnostic breakdown
 
@@ -85,6 +85,10 @@ under the tightened definition and is not directly comparable to the earlier 2.9
 - **Leashed target in range fights**: a leashed unit holding its target in Idle now returns `Engage`
   (`chase_leashed_engage`) when the held target is in attack range; out-of-range leashed holding is
   unchanged (chase-stop acceptance still green).
+- **S5 backline candidate-cell hold (`teamfight.position_cells`, on in `TEAMFIGHT_R3`)**: backliners
+  choose among 8 ring cells + the current bearing by enemy reach/threat and stability (original bearing
+  kept on ties, pillars skipped); idle in range 1.67 -> 1.06 unit-s/game. In the isolated test the
+  threatened bearing is abandoned for the safer ring cell.
 - **Ult opportunities**: consecutive R-ready combat ticks per unit are collapsed into one opportunity
   (48.2/game, 1.56% cast, 47.45 held); reasons are recorded per held opportunity.
 - **Trace**: added `fight_called`, strict `enemy_in_range`, `cast_angle_hits`; `nearest_enemy_d` now

@@ -117,6 +117,56 @@ describe("leashed target in attack range fights instead of idling", () => {
   });
 });
 
+describe("S5 backline hold candidate cells (position_cells)", () => {
+  it("picks a safer cell on the hold ring when the current bearing is inside an enemy's reach", () => {
+    const base = simulate({
+      ...defaultEvenConfig(20261122),
+      ai_enabled: true,
+      constants: { MATCH_T: 0 },
+    }).state as unknown as Record<string, any>;
+    base.t = 1;
+    base.units = base.units.filter((x: any) =>
+      ["blue:adc", "red:mid", "red:adc"].includes(x.id),
+    );
+    for (const x of base.units) {
+      x.alive = true;
+      x.hp = x.max_hp;
+      x.status = { ...x.status, effects: [], spawn_shield_until: 0 };
+      x.spawn_shield_until = 0;
+      x.walk_from_pad_until = 0;
+      x.ai_low_hp_retreat_since = undefined;
+    }
+    const me = base.units.find((x: any) => x.id === "blue:adc");
+    const target = base.units.find((x: any) => x.id === "red:mid");
+    const threat = base.units.find((x: any) => x.id === "red:adc");
+    me.x = 12; me.y = 8; target.x = 16; target.y = 8; threat.x = 8; threat.y = 8;
+    const opts = {
+      c: DEFAULT_CONSTANTS,
+      commit: "hold" as const,
+      focusId: target.id,
+      peelDiverId: null,
+      peeling: false,
+      tactic: "hold_the_pit" as const,
+      fightIds: [me.id, target.id, threat.id],
+      intentTarget: {},
+      chase: null,
+    };
+    const run = (positionCells: boolean) => {
+      base.config = { ...base.config, teamfight: { position_cells: positionCells } };
+      return brainDecide(base as any, me, opts);
+    };
+    const off = run(false);
+    const on = run(true);
+    expect(off.branch).toBe("backline_kite_close");
+    expect(on.branch).toBe("backline_kite_close");
+    expect(off.waypoint).not.toBeNull();
+    expect(on.waypoint).not.toBeNull();
+    const dOff = Math.hypot(off.waypoint!.x - threat.x, off.waypoint!.y - threat.y);
+    const dOn = Math.hypot(on.waypoint!.x - threat.x, on.waypoint!.y - threat.y);
+    expect(dOn).toBeGreaterThan(dOff + 0.1);
+  });
+});
+
 describe("Q5 cast target follows the brain movement target (perception gate preserved)", () => {
   it("Manager trace shows brain-sourced cast targets and fewer cast/move disagreements", () => {
     const cfg = matchConfig(

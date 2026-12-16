@@ -35,6 +35,8 @@ export const TEAMFIGHT_R3: NonNullable<MatchConfig["teamfight"]> = {
   ult_timing: true,
   dodge: true,
   peel: true,
+  // S5: backline hold ring candidate-cell scoring by threat/reach.
+  position_cells: true,
 };
 
 /**
