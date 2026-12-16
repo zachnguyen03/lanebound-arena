@@ -4,6 +4,7 @@ import {
   createWorld, ensureTransferState, TRANSFER_TUNING, transferRng, logTransfer, transferMetrics,
   clubPlan, refreshPlans, squadQuality, clubNeeds, buildMarketIndex, shortlistSlot,
   interestScore, FIRST_TEAM_MAX, marketValue, buyerValuation, sellerReservation,
+  openTalks, advanceTalks, team,
 } from '../js/career.js';
 
 const W = createWorld();
@@ -86,6 +87,31 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
   target.contractEnd = W.year;
   assert.ok(sellerReservation(W, seller, target, buyer) < before, 'expiring seller asks less');
   assert.ok(buyerValuation(W, buyer, target, { level: 'starter', role: target.role, minQuality: 60 }) > 0);
+}
+
+// 6. Talks: bid rounds, one winner, loser slot recycled
+{
+  const seller = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
+  const buyers = W.teams.filter(t => t.tier === 0 && t.id !== W.userTeamId).slice(0, 2);
+  const target = W.players[seller.players[0]];
+  target.listed = true;
+  target.contractEnd = W.year + 2;
+  const suitors = buyers.map(club => {
+    club.cash = Math.max(club.cash, 20_000_000);
+    club.budgets = { ...(club.budgets ?? {}), transfer: 20_000_000, wage: 3_800_000 };
+    const plan = clubPlan(W, club);
+    const slot = { role: target.role, level: 'starter', minQuality: 30, status: 'talking' };
+    plan.needs = [slot];
+    return { club, slot };
+  });
+  const talk = openTalks(W, target, suitors);
+  advanceTalks(W, transferRng({ ...W, rngSalt: 3 }));
+  assert.equal(talk.offers.length, 2);
+  assert.ok(talk.winnerClubId, 'one suitor wins');
+  assert.ok(talk.fee >= talk.asking, `fee ${talk.fee} reaches ask ${talk.asking}`);
+  assert.equal(talk.offers.filter(o => o.active).length, 1);
+  const loser = talk.offers.find(o => !o.active);
+  assert.equal(team(W, loser.clubId).marketPlan.needs[0].status, 'open', 'loser slot reopens');
 }
 
 console.log('transfer-ai state ok');

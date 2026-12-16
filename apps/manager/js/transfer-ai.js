@@ -238,6 +238,113 @@ export function sellerReservation(W, seller, p, buyer = null) {
   return Math.max(5000, Math.round((smartAskingPrice(W, p, buyer ?? undefined) * m * replacement * contract) / 1000) * 1000);
 }
 
+/**
+ * Start a bidding talk for one player. `suitors` is [{ club, slot }]; each offer stores the
+ * buyer's valuation ceiling, the seller's asking price and the bid history.
+ */
+export function openTalks(W, p, suitors) {
+  ensureTransferState(W);
+  const seller = p.teamId ? team(W, p.teamId) : null;
+  const asking = seller ? sellerReservation(W, seller, p) : 0;
+  const offers = suitors.map(({ club, slot }) => ({
+    clubId: club.id,
+    slotRole: slot?.role ?? p.role,
+    slotLevel: slot?.level ?? 'starter',
+    ceiling: buyerValuation(W, club, p, slot),
+    bid: 0,
+    round: 0,
+    active: true,
+  }));
+  W.transferTalks[p.id] = { pid: p.id, stage: 'bidding', asking, offers, winnerClubId: null, fee: 0, counter: 0 };
+  return W.transferTalks[p.id];
+}
+
+/** Reopen the need slot of a losing suitor so the club can pivot to another target. */
+function reopenSlot(W, offer) {
+  const club = team(W, offer.clubId);
+  const slot = club?.marketPlan?.needs?.find(s => s.role === offer.slotRole && s.level === offer.slotLevel);
+  if (slot) slot.status = 'open';
+}
+
+/**
+ * Run up to three bid rounds for every open talk and pick a winner when the best bid reaches
+ * the seller's asking price. Losers' slots reopen. Returns the talks that reached 'terms'.
+ */
+export function advanceTalks(W, rng = transferRng(W)) {
+  ensureTransferState(W);
+  const agreed = [];
+  for (const talk of Object.values(W.transferTalks)) {
+    if (talk.stage !== 'bidding') continue;
+    const p = W.players[talk.pid];
+    const seller = p?.teamId ? team(W, p.teamId) : null;
+    if (!p || !seller) { talk.stage = 'collapsed'; continue; }
+    talk.asking = sellerReservation(W, seller, p);
+    const [lo, hi] = TRANSFER_TUNING.openerSpread;
+
+    for (let round = 1; round <= 3 && !talk.winnerClubId; round++) {
+      for (const o of talk.offers) {
+        if (!o.active) continue;
+        if (o.round >= round) continue;
+        const opener = lo + rng() * (hi - lo);
+        o.bid = Math.round(Math.min(o.ceiling, Math.max(5000, (o.round === 0 ? talk.asking * opener : o.bid * 1.1))) / 1000) * 1000;
+        o.round = round;
+      }
+      const active = talk.offers.filter(o => o.active).sort((a, b) => b.bid - a.bid);
+      if (!active.length) break;
+      if (active[0].bid >= talk.asking) {
+        talk.winnerClubId = active[0].clubId;
+        talk.fee = active[0].bid;
+      } else {
+        talk.counter = Math.max(talk.asking, Math.round(active[0].bid * 1.1 / 1000) * 1000);
+        for (const o of active) if (o.ceiling < talk.asking && o.round >= 2) o.active = false;
+      }
+    }
+
+    if (talk.winnerClubId) {
+      talk.stage = 'terms';
+      for (const o of talk.offers) {
+        const won = o.clubId === talk.winnerClubId;
+        if (!won && o.active) reopenSlot(W, o);
+        o.active = won;
+      }
+      agreed.push(talk);
+    } else {
+      talk.stage = 'collapsed';
+      for (const o of talk.offers) if (o.active) reopenSlot(W, o);
+    }
+  }
+  return agreed;
+}
+
+/**
+ * Complete fee-agreed talks through the world hooks. Personal terms arrive in Task 7; for now
+ * a fee agreement is enough to move the player.
+ */
+export function resolveTalks(W, hooks) {
+  ensureTransferState(W);
+  const done = [];
+  for (const talk of Object.values(W.transferTalks)) {
+    if (talk.stage !== 'terms') continue;
+    const p = W.players[talk.pid];
+    const buyer = team(W, talk.winnerClubId);
+    const seller = p?.teamId ? team(W, p.teamId) : null;
+    if (!p || !buyer || !seller) { talk.stage = 'collapsed'; continue; }
+    hooks.money(W, buyer, -talk.fee, 'transfers');
+    hooks.money(W, seller, talk.fee, 'transfers');
+    hooks.removeFromClub(W, p);
+    hooks.join(W, buyer, p, { wage: Math.round(wageFor(p) * 1.15 / 500) * 500, years: 2, squad: 'first' });
+    hooks.autoStarters?.(W, buyer);
+    hooks.autoStarters?.(W, seller);
+    talk.stage = 'done';
+    logTransfer(W, {
+      kind: 'deal', from: seller.id, to: buyer.id, pid: p.id, fee: talk.fee,
+      value: marketValue(W, p), fromTier: seller.tier, toTier: buyer.tier, reason: 'paid',
+    });
+    done.push({ pid: p.id, from: seller.id, to: buyer.id, fee: talk.fee });
+  }
+  return done;
+}
+
 /** Append a transfer event (newest first, capped). */
 export function logTransfer(W, event) {
   ensureTransferState(W);
