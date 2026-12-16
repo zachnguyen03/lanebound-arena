@@ -317,8 +317,8 @@ export function advanceTalks(W, rng = transferRng(W)) {
 }
 
 /**
- * Complete fee-agreed talks through the world hooks. Personal terms arrive in Task 7; for now
- * a fee agreement is enough to move the player.
+ * Complete fee-agreed talks: negotiate personal terms with the winning bidder first, then the
+ * next-best suitor if the player rejects. Commits through the world hooks.
  */
 export function resolveTalks(W, hooks) {
   ensureTransferState(W);
@@ -326,23 +326,77 @@ export function resolveTalks(W, hooks) {
   for (const talk of Object.values(W.transferTalks)) {
     if (talk.stage !== 'terms') continue;
     const p = W.players[talk.pid];
-    const buyer = team(W, talk.winnerClubId);
     const seller = p?.teamId ? team(W, p.teamId) : null;
-    if (!p || !buyer || !seller) { talk.stage = 'collapsed'; continue; }
-    hooks.money(W, buyer, -talk.fee, 'transfers');
-    hooks.money(W, seller, talk.fee, 'transfers');
-    hooks.removeFromClub(W, p);
-    hooks.join(W, buyer, p, { wage: Math.round(wageFor(p) * 1.15 / 500) * 500, years: 2, squad: 'first' });
-    hooks.autoStarters?.(W, buyer);
-    hooks.autoStarters?.(W, seller);
-    talk.stage = 'done';
-    logTransfer(W, {
-      kind: 'deal', from: seller.id, to: buyer.id, pid: p.id, fee: talk.fee,
-      value: marketValue(W, p), fromTier: seller.tier, toTier: buyer.tier, reason: 'paid',
-    });
-    done.push({ pid: p.id, from: seller.id, to: buyer.id, fee: talk.fee });
+    if (!p || !seller) { talk.stage = 'collapsed'; continue; }
+    const ranked = [...talk.offers].sort((a, b) => b.bid - a.bid);
+    let completed = false;
+    for (const offer of ranked) {
+      const buyer = team(W, offer.clubId);
+      if (!buyer || offer.bid <= 0) continue;
+      const terms = negotiateTerms(W, p, buyer, {
+        wage: Math.round(wageFor(p) * 1.15 / 500) * 500, years: 2, role: offer.slotRole,
+      });
+      if (!terms.ok) { reopenSlot(W, offer); continue; }
+      hooks.money(W, buyer, -offer.bid, 'transfers');
+      hooks.money(W, seller, offer.bid, 'transfers');
+      hooks.removeFromClub(W, p);
+      hooks.join(W, buyer, p, { wage: terms.wage, years: terms.years, squad: 'first' });
+      hooks.autoStarters?.(W, buyer);
+      hooks.autoStarters?.(W, seller);
+      talk.winnerClubId = buyer.id;
+      talk.fee = offer.bid;
+      talk.stage = 'done';
+      logTransfer(W, {
+        kind: 'deal', from: seller.id, to: buyer.id, pid: p.id, fee: offer.bid,
+        value: marketValue(W, p), fromTier: seller.tier, toTier: buyer.tier, reason: 'paid',
+      });
+      done.push({ pid: p.id, from: seller.id, to: buyer.id, fee: offer.bid });
+      completed = true;
+      break;
+    }
+    if (!completed) talk.stage = 'collapsed';
   }
   return done;
+}
+
+/**
+ * How willing player `p` is to join club `t` on `terms` (0..1). Mirrors the user-side
+ * termsLikelihood inputs (money, morale, club level, role, rivalry, just-joined) so AI and
+ * user deals speak the same language.
+ */
+export function willingnessScore(W, p, t, terms = {}) {
+  const wage = terms.wage ?? wageFor(p);
+  const years = terms.years ?? 2;
+  const ask = wageFor(p) * (1 + Math.max(0, (60 - t.rep) / 200));
+  const value = (wage * years + (terms.bonus ?? 0)) / Math.max(1, ask * years);
+  let l = 0.5 + (value - 1) * 2.2;
+  l += ((p.morale ?? 60) - 60) / 200;
+  // Club level vs player ability.
+  l += clamp((squadQuality(W, t) - overall(p)) / 40, -0.25, 0.25);
+  // Promised role: a clear starting spot helps.
+  if (terms.role) {
+    const idx = ROLES.indexOf(terms.role);
+    const cur = t.starters?.[idx] ? W.players[t.starters[idx]] : null;
+    if (!cur || overall(p, terms.role) > overall(cur, terms.role)) l += 0.15;
+  }
+  // Just joined another club (from the transfer history).
+  const last = p.transfers?.[0];
+  if (last && last.year === W.year && last.toId === p.teamId) l -= 0.3;
+  // Cross-region move and rivalry with the current club.
+  if (p.region && p.region !== t.region) l -= 0.05;
+  const from = p.teamId ? team(W, p.teamId) : null;
+  if (from && isRivalry(W, from.id, t.id)) l -= 0.2;
+  return clamp(l, 0, 1);
+}
+
+/** Offer personal terms. Below 0.5 willingness the player rejects and the club moves on. */
+export function negotiateTerms(W, p, t, terms = {}) {
+  const ask = Math.round(wageFor(p) * (1 + Math.max(0, (60 - t.rep) / 200)) / 500) * 500;
+  const wage = terms.wage ?? ask;
+  const years = terms.years ?? 2;
+  const l = willingnessScore(W, p, t, { ...terms, wage, years });
+  if (l < 0.5) return { ok: false, likelihood: l, wage, years, msg: `${p.name} rejects the terms.` };
+  return { ok: true, likelihood: l, wage, years, msg: `${p.name} agrees to ${years} year(s).` };
 }
 
 /** Append a transfer event (newest first, capped). */

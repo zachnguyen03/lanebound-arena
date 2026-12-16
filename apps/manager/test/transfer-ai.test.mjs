@@ -4,7 +4,7 @@ import {
   createWorld, ensureTransferState, TRANSFER_TUNING, transferRng, logTransfer, transferMetrics,
   clubPlan, refreshPlans, squadQuality, clubNeeds, buildMarketIndex, shortlistSlot,
   interestScore, FIRST_TEAM_MAX, marketValue, buyerValuation, sellerReservation,
-  openTalks, advanceTalks, team,
+  openTalks, advanceTalks, team, willingnessScore, negotiateTerms, addRivalry, wageFor,
 } from '../js/career.js';
 
 const W = createWorld();
@@ -112,6 +112,24 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
   assert.equal(talk.offers.filter(o => o.active).length, 1);
   const loser = talk.offers.find(o => !o.active);
   assert.equal(team(W, loser.clubId).marketPlan.needs[0].status, 'open', 'loser slot reopens');
+}
+
+// 7. Player willingness and terms
+{
+  const club = W.teams.find(t => t.tier === 0 && t.id !== W.userTeamId);
+  const p = W.players[W.teams.find(t => t.tier === 1 && t.id !== W.userTeamId).players[0]];
+  const low = willingnessScore(W, p, club, { wage: 5000, years: 1 });
+  const high = willingnessScore(W, p, club, { wage: wageFor(p) * 3, years: 3 });
+  assert.ok(high > low, `wage raises willingness (${high} vs ${low})`);
+  const rival = { ...club, id: 'test-rival' };
+  addRivalry(W, p.teamId, rival.id, 4);
+  assert.ok(willingnessScore(W, p, rival) < willingnessScore(W, p, club), 'rival club lowers willingness');
+  const before = willingnessScore(W, p, club);
+  p.transfers = [{ year: W.year, toId: p.teamId }];
+  assert.ok(willingnessScore(W, p, club) < before, 'just-joined penalty');
+  delete p.transfers;
+  assert.equal(negotiateTerms(W, p, club, { wage: 0, years: 1 }).ok, false);
+  assert.equal(negotiateTerms(W, p, club, { wage: wageFor(p) * 3, years: 3 }).ok, true);
 }
 
 console.log('transfer-ai state ok');
