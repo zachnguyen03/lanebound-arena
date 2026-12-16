@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createWorld, ensureTransferState, TRANSFER_TUNING, transferRng, logTransfer, transferMetrics,
   clubPlan, refreshPlans, squadQuality, clubNeeds, buildMarketIndex, shortlistSlot,
-  interestScore, FIRST_TEAM_MAX,
+  interestScore, FIRST_TEAM_MAX, marketValue, buyerValuation, sellerReservation,
 } from '../js/career.js';
 
 const W = createWorld();
@@ -69,6 +69,23 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
   assert.equal(interestScore(W, fa, poor), null, 'no cash, no interest');
   const full = { ...rich, id: 'test-full', players: Array(FIRST_TEAM_MAX).fill(rich.players[0]) };
   assert.equal(interestScore(W, fa, full), null, 'full squad, no interest');
+}
+
+// 5. Buyer ceiling and seller reservation
+{
+  const seller = W.teams.find(t => t.tier === 1 && t.id !== W.userTeamId);
+  const buyer = W.teams.find(t => t.tier === 0 && t.id !== W.userTeamId && t.id !== seller.id);
+  const target = W.players[seller.players[0]];
+  target.contractEnd = W.year + 2;
+  const ask = sellerReservation(W, seller, target, buyer);
+  target.listed = true;
+  const listed = sellerReservation(W, seller, target, buyer);
+  assert.ok(listed < ask, `listed seller asks less (${listed} vs ${ask})`);
+  delete target.listed;
+  const before = sellerReservation(W, seller, target, buyer);
+  target.contractEnd = W.year;
+  assert.ok(sellerReservation(W, seller, target, buyer) < before, 'expiring seller asks less');
+  assert.ok(buyerValuation(W, buyer, target, { level: 'starter', role: target.role, minQuality: 60 }) > 0);
 }
 
 console.log('transfer-ai state ok');

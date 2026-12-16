@@ -3,8 +3,10 @@
 // so this module never imports club.js and stays free of cycles.
 import { hashStr, mulberry32, teamPlayers, academyPlayers, team, payroll, ROSTER_MIN, FIRST_TEAM_MAX, ACADEMY_MAX, wageFor } from './world.js';
 import { ROLES, overall, clamp } from './data.js';
-import { transferWindow, smartAskingPrice } from './transfers.js';
+import { transferWindow, smartAskingPrice, marketValue } from './transfers.js';
 import { transferRoom, effectiveWageBudget } from './finance.js';
+import { metaFit } from './meta.js';
+import { isRivalry } from './people.js';
 
 // One place for every AI-market knob. Balance passes change these, not the algorithms.
 export const TRANSFER_TUNING = {
@@ -196,6 +198,44 @@ export function shortlistSlot(W, t, slot, index) {
     if (out.length >= 40) break;
   }
   return out.sort((a, b) => b.score - a.score);
+}
+
+/** Small chemistry nudge from traits a club likes/dislikes. */
+function chemistryFit(W, t, p) {
+  let v = 0;
+  if (p.traits?.includes('Team player') || p.traits?.includes('Shotcaller')) v += 0.05;
+  if (p.traits?.includes('Hot-headed') || p.traits?.includes('Tilts when behind')) v -= 0.05;
+  return v;
+}
+
+/** The most a buyer would pay: market value adjusted by need, plan, scarcity, contract, rivalry, meta and risk. */
+export function buyerValuation(W, buyer, p, slot = null) {
+  const plan = clubPlan(W, buyer);
+  const seller = p.teamId ? team(W, p.teamId) : null;
+  const needGap = slot
+    ? clamp((overall(p, slot.role ?? p.role) - (slot.minQuality ?? 0) * 0.8) / Math.max(1, (slot.minQuality ?? 1) * 0.4), 0, 2) + 0.5
+    : 1;
+  const planFit = 1 + plan.identity.youthBias * (p.age <= 21 ? 0.2 : -0.1)
+    + plan.identity.starBias * (overall(p) >= 68 ? 0.15 : 0);
+  const scarcity = buyer.starters?.[ROLES.indexOf(p.role)] ? 1 : 1.15;
+  const contractFactor = p.contractEnd <= W.year ? 0.7 : 1;
+  const rivalryMult = seller && isRivalry(W, buyer.id, seller.id) ? 1.15 : 1;
+  const meta = 1 + clamp(metaFit(W, p), -0.1, 0.25);
+  const risk = 1 + (plan.identity.risk - 0.5) * 0.3 * TRANSFER_TUNING.aggression;
+  const value = marketValue(W, p) * needGap * planFit * scarcity * contractFactor * rivalryMult * meta * risk;
+  return Math.max(5000, Math.round(value / 1000) * 1000);
+}
+
+/** The least a seller would accept: asking price adjusted by plan, replacement difficulty and contract. */
+export function sellerReservation(W, seller, p, buyer = null) {
+  const plan = clubPlan(W, seller);
+  let m = 1;
+  if (plan.shopIds?.includes(p.id)) m *= 0.9;
+  if (plan.protectedIds?.includes(p.id)) m *= 1.35;
+  const cover = [...teamPlayers(W, seller), ...academyPlayers(W, seller)].filter(x => x.id !== p.id && x.role === p.role).length;
+  const replacement = cover === 0 ? 1.25 : cover === 1 ? 1.1 : 1;
+  const contract = p.contractEnd <= W.year ? 0.6 : 1;
+  return Math.max(5000, Math.round((smartAskingPrice(W, p, buyer ?? undefined) * m * replacement * contract) / 1000) * 1000);
 }
 
 /** Append a transfer event (newest first, capped). */
