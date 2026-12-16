@@ -1,8 +1,8 @@
 {
-  "hash": "92347f38bd729eb117ca860560243bb94463f9340e6a5f777bc957d137b7b339",
+  "hash": "b2ea20e3d46f708c16e1db09aa143d7f9f438d81f1662b9e99e819f9d3cc3657",
   "refit_at": "2026-12-03",
-  "stamped_at": "2026-12-16T07:51:08.998Z",
+  "stamped_at": "2026-12-16T08:19:58.890Z",
   "games_per_case": 600,
-  "note": "Hash stamped at branch feat/ai-quick-wins-q1-q8 after Q1/Q3/Q4/Q7/Q8 (no calibration-block change); last full refit 2026-12-03. Run npm run manager:refit before the next constants paste.",
+  "note": "Hash re-stamped on feat/ai-feel-q5-q6 after Q5/Q6 (sim/ai behaviour changed; no fastsim constants refit yet). Run npm run manager:refit before the next constants paste.",
   "source": "npm run manager:refit"
 }
