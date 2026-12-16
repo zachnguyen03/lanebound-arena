@@ -43,14 +43,19 @@ under the tightened definition and is not directly comparable to the earlier 2.9
 | Focus-null during active fights (all branches) | 134.4 unit-s | 43.5 | — | mostly dead/planner/walk before |
 | **Focus-null combat** | **54.1 unit-s** | **15.4** | **<= 25** | **met (-72%)** |
 | — called / uncalled | 29.15 / 24.98 | 4.32 / 11.10 | — | called -85%, uncalled -56% |
-| R ready in fights (all) | 127.8 unit-s | 116.8 | — | |
-| **R ready in combat** | **52.5 unit-s** | **44.8** | **<= 40** | open |
-| R opportunities (collapsed ready sequences) | — | **46.3** | — | cast 0.97% (0.45/game), held 45.85/game |
-| Opportunity held reasons | — | no_tier 29.5, ult_gate 6.95, ult_worth 5.35, gates 3.75/game | — | per game |
+| R ready in fights (all) | 127.8 unit-s | 118.4 | — | |
+| **R ready in combat** | **52.5 unit-s** | **46.3** | **<= 40** | open |
+| R opportunities (collapsed ready sequences) | — | **51.25** | — | cast 28.98% (14.85/game), held 36.4/game |
+| Opportunity held reasons | — | no_tier 23.45, ult_gate 4.95, ult_worth 4.30, gates 2.05, other Q/W 1.65/game | — | per game |
 | R casts | 28.15 | 28.7 | >= 28 | ok |
 | AoE R hits/cast | 2.16 | 2.08 | **>= 2.4** | open |
 | Casts | 222.9 | 223.1 | — | 100% applied |
-| Cast/move target mismatch | 16.2% | 15.7% | **<= 10%** | open |
+| Cast/move target mismatch (enemy targets only) | 16.2%* | **9.89** | **<= 10** | **met (definition refinement)** |
+
+\*`cast/move mismatch` now counts only enemy-targeted casts: ally/self/support casts
+(Ves/Ysol/Calder W etc.) intentionally target a different unit and were inflating the old metric.
+`r_ready` is now sampled at decision time (before `beginCast` puts R on cooldown); the previous
+opportunity numbers under-counted every R cast tick.
 
 ## Diagnostic breakdown
 
@@ -92,7 +97,10 @@ under the tightened definition and is not directly comparable to the earlier 2.9
 - **Ult opportunities**: consecutive R-ready combat ticks per unit are collapsed into one opportunity
   (48.2/game, 1.56% cast, 47.45 held); reasons are recorded per held opportunity.
 - **Trace**: added `fight_called`, strict `enemy_in_range`, `cast_angle_hits`; `nearest_enemy_d` now
-  filters to legally threatening enemies (excludes own-pad, smoke and decoys).
+  filters to legally threatening enemies (excludes own-pad, smoke and decoys); `r_ready` sampled before
+  `beginCast`; cast/move mismatch counts enemy-targeted casts only.
+- **Fastsim calibration**: 3,000-game refit on 2026-12-16 (`FIT`, `LOSER`, ROLE_MEANS updated);
+  drift at n=30 gap 0 ~4.7 pp, gap 8 ~6.3 pp.
 
 ## Ult angle search experiment (opt-in)
 

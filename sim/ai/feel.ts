@@ -258,7 +258,18 @@ export function addFeelTrace(acc: FeelSummary, trace: readonly AiTraceEvent[], d
       if (e.cast_applied === true) acc.cast_applied += 1;
       const moveTarget = e.target_id ?? null;
       const castTarget = cast.target_id ?? null;
-      if (moveTarget !== null && castTarget !== null && moveTarget !== castTarget) {
+      // Only enemy-targeted casts count as a movement/cast disagreement: ally,
+      // self and peel-support casts intentionally target a different unit.
+      const team = String(e.unit_id ?? "").split(":")[0];
+      const enemyPrefix = team === "blue" ? "red:" : "blue:";
+      const castIsEnemy =
+        typeof castTarget === "string" && castTarget.startsWith(enemyPrefix);
+      if (
+        moveTarget !== null &&
+        castTarget !== null &&
+        castIsEnemy &&
+        moveTarget !== castTarget
+      ) {
         acc.cast_move_mismatch += 1;
       }
       const src = String(e.cast_trace?.target_source ?? "legacy");

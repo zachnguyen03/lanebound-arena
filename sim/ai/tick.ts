@@ -656,6 +656,9 @@ export function tickAi(
       u.ai_retreat_suppress_until = 0;
     }
 
+    // R readiness must be read at decision time: beginCast below puts R on
+    // cooldown, so reading it afterwards under-counted every cast as not-ready.
+    const rReadyAtDecision = u.level >= rMinLevel(state) && u.cd_r <= 1e-9;
     let castApplied = false;
     if (decision.cast && intent === decision.intent) {
       castApplied = true;
@@ -759,7 +762,7 @@ export function tickAi(
         fight_called: state.t - ai.last_call_t[team] <= 1.0 + 1e-9,
         nearest_enemy_d: nearestEnemyD,
         enemy_in_range: nearestEnemyD !== null && nearestEnemyD <= u.stats.range + 1e-9,
-        r_ready: u.level >= rMinLevel(state) && u.cd_r <= 1e-9,
+        r_ready: rReadyAtDecision,
         cast_angle_hits: (() => {
           if (!decision.cast || decision.cast.skill !== "R") return null;
           const ab = abilityFor(u, "R");
