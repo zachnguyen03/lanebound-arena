@@ -399,6 +399,73 @@ export function negotiateTerms(W, p, t, terms = {}) {
   return { ok: true, likelihood: l, wage, years, msg: `${p.name} agrees to ${years} year(s).` };
 }
 
+/**
+ * Refresh the club's protected core (two best players + franchise/signature players) and its
+ * shop list (surplus, expiring, rebuild assets, prospects blocked by a starter). Max 5.
+ */
+export function chooseShopList(W, t) {
+  const plan = clubPlan(W, t);
+  const squad = teamPlayers(W, t);
+  const academy = academyPlayers(W, t);
+  const best = [...squad].sort((a, b) => overall(b) - overall(a)).slice(0, 2).map(p => p.id);
+  const franchise = squad.filter(p => p.sig).map(p => p.id);
+  plan.protectedIds = [...new Set([...best, ...franchise])];
+  const shop = [];
+  for (const p of squad) {
+    if (plan.protectedIds.includes(p.id)) continue;
+    const roleCount = squad.filter(x => x.role === p.role).length;
+    const surplus = !t.starters.includes(p.id) && roleCount > 2;
+    const expiring = p.contractEnd <= W.year;
+    const rebuild = plan.direction === 'rebuild' && overall(p) >= 65;
+    const blocked = academy.some(a => a.role === p.role && overall(a) >= overall(p) - 3);
+    if (surplus || expiring || rebuild || blocked) shop.push(p.id);
+  }
+  plan.shopIds = shop.slice(0, 5);
+  return plan.shopIds;
+}
+
+/**
+ * May the club sell `p` for `offer`? A protected starter is blocked unless the fee clears the
+ * reservation times the protection factor; near the deadline a starter with no cover is blocked.
+ */
+export function canSell(W, t, p, offer = 0, { nearDeadline = false } = {}) {
+  const plan = clubPlan(W, t);
+  if (!t.starters.includes(p.id)) return true;
+  if (plan.protectedIds.includes(p.id) && offer < sellerReservation(W, t, p) * TRANSFER_TUNING.protection) return false;
+  if (nearDeadline) {
+    const cover = [...teamPlayers(W, t), ...academyPlayers(W, t)].filter(x => x.id !== p.id && x.role === p.role).length;
+    if (cover === 0) return false;
+  }
+  return true;
+}
+
+/** After a sale: promote a same-role academy player, else open (or raise) a starter need for the role. */
+export function repairSquad(W, t, role, hooks = {}) {
+  const plan = clubPlan(W, t);
+  const prospect = academyPlayers(W, t).filter(p => p.role === role).sort((a, b) => overall(b) - overall(a))[0];
+  if (prospect && t.players.length < FIRST_TEAM_MAX) {
+    t.academy = t.academy.filter(id => id !== prospect.id);
+    t.players.push(prospect.id);
+    prospect.squad = 'first';
+    hooks.autoStarters?.(W, t);
+    return { ok: true, via: 'academy', pid: prospect.id };
+  }
+  const needs = clubNeeds(W, t);
+  let slot = needs.find(s => s.role === role && s.level === 'starter');
+  if (!slot) {
+    slot = {
+      role, level: 'starter', minQuality: squadQuality(W, t) * SLOT_LEVELS.starter,
+      maxAge: plan.direction === 'develop' ? 25 : 33, maxFee: transferRoom(t),
+      maxWage: Math.max(0, effectiveWageBudget(t) - payroll(W, t)), urgency: 1,
+      status: 'open', candidates: [], createdDay: W.day, deadlineDay: W.day + 14,
+    };
+    plan.needs = [slot, ...(plan.needs ?? [])].slice(0, 3);
+  } else {
+    slot.urgency = 1;
+  }
+  return { ok: true, via: 'need', slot };
+}
+
 /** Append a transfer event (newest first, capped). */
 export function logTransfer(W, event) {
   ensureTransferState(W);

@@ -5,6 +5,7 @@ import {
   clubPlan, refreshPlans, squadQuality, clubNeeds, buildMarketIndex, shortlistSlot,
   interestScore, FIRST_TEAM_MAX, marketValue, buyerValuation, sellerReservation,
   openTalks, advanceTalks, team, willingnessScore, negotiateTerms, addRivalry, wageFor,
+  chooseShopList, canSell, repairSquad, overall, teamPlayers,
 } from '../js/career.js';
 
 const W = createWorld();
@@ -130,6 +131,21 @@ const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
   delete p.transfers;
   assert.equal(negotiateTerms(W, p, club, { wage: 0, years: 1 }).ok, false);
   assert.equal(negotiateTerms(W, p, club, { wage: wageFor(p) * 3, years: 3 }).ok, true);
+}
+
+// 8. Shop list, core protection, sale gating and repair
+{
+  const seller = W.teams.find(t => t.tier === 0 && t.id !== W.userTeamId);
+  const plan = clubPlan(W, seller);
+  chooseShopList(W, seller);
+  assert.ok(plan.protectedIds.length >= 2, 'core protected');
+  assert.ok(plan.shopIds.every(id => !plan.protectedIds.includes(id)), 'shop list excludes the core');
+  const star = teamPlayers(W, seller).sort((a, b) => overall(b) - overall(a))[0];
+  assert.equal(canSell(W, seller, star, 0), false, 'protected starter blocked at a zero fee');
+  assert.equal(canSell(W, seller, star, 1e12), true, 'absurd fee unblocks');
+  const rep = repairSquad(W, seller, star.role);
+  assert.ok(rep.ok);
+  assert.ok(rep.via === 'academy' || clubPlan(W, seller).needs.some(s => s.role === star.role && s.level === 'starter'));
 }
 
 console.log('transfer-ai state ok');
