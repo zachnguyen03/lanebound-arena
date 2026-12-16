@@ -310,6 +310,8 @@ export function pickUnitTarget(
     slotOrder?: ResolvedSlotOrder | null;
     /** Q1 trace: report the top-3 local target scores with factors. */
     onScores?: (entries: TargetScoreEntry[]) => void;
+    /** S2: when set, choose among near-best targets with Decision-gated weighted random. */
+    aiRandom?: () => number;
   },
 ): UnitId | null {
   if (opts.peeling && opts.peelDiverId) {
@@ -372,10 +374,12 @@ export function pickUnitTarget(
   }
 
   const scored: TargetScoreEntry[] = [];
+  const localScores: Array<{ id: UnitId; score: number }> = [];
   let localBest: { id: UnitId; score: number } | null = null;
   for (const e of legal) {
     const parts = partsOf(e, false);
     const s = parts.score;
+    if (opts.aiRandom || opts.onScores) localScores.push({ id: e.id, score: s });
     if (opts.onScores) {
       scored.push({
         id: e.id,
@@ -412,6 +416,32 @@ export function pickUnitTarget(
       const tw = opts.teamwork ?? self.attrs.teamwork;
       const slackBonus = opts.slotOrder?.target === "team_focus" ? 0.25 : 0;
       if (shouldFollowFocus(callScore, localBest.score, tw, slackBonus)) return focusUnit.id;
+    }
+  }
+
+  // S2 dual utility (opt-in): Decision sets how wide the near-best set is;
+  // within it choose by weighted random on the dedicated seeded AI stream.
+  if (opts.aiRandom && localScores.length > 1) {
+    const best = Math.max(...localScores.map((s) => s.score));
+    if (best > 0) {
+      const decision = self.attrs.decision ?? 50;
+      // High Decision -> only very close alternatives (>= 92% of best); low Decision
+      // opens up to ~60%. Below threshold choices are dropped (no obviously wrong picks).
+      const keepFrac = clamp(0.86 + 0.003 * (decision - 50), 0.60, 0.98);
+      const near = localScores.filter((s) => s.score >= best * keepFrac - 1e-9);
+      if (near.length > 1) {
+        const total = near.reduce((n, s) => n + s.score, 0);
+        let roll = opts.aiRandom() * total;
+        let chosen = near[near.length - 1]!;
+        for (const s of near) {
+          roll -= s.score;
+          if (roll <= 0) {
+            chosen = s;
+            break;
+          }
+        }
+        localBest = chosen;
+      }
     }
   }
 

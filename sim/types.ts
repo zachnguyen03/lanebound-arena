@@ -118,6 +118,8 @@ export interface Teamfight {
   ult_angle_search?: boolean;
   /** S5: backline hold ring scores candidate cells by threat/reach instead of always the current bearing. */
   position_cells?: boolean;
+  /** S2: seeded dual-utility target choice (Decision-gated near-best randomness on the AI RNG stream). */
+  ai_imperfection?: boolean;
 }
 
 /**

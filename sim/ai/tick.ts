@@ -13,7 +13,7 @@ import { inOwnSanctuary } from "../map.js";
 import { shapeFormation } from "./formation.js";
 import { createCastMemory, notePolicyCast, observeCastMemory } from "./cast_policy.js";
 import type { Constants } from "../constants.js";
-import type { RngBank } from "../rng.js";
+import { unitKeyFromId, type RngBank } from "../rng.js";
 import { isBanished, isLocked } from "../status.js";
 import { activeBlueprint, activeSlotOrder } from "../strategy.js";
 import type { AiTraceEvent, MatchConfig, MatchState, Slot, Team, UnitId } from "../types.js";
@@ -582,6 +582,9 @@ export function tickAi(
         aTrue,
         fightIds: brainFightIds,
       },
+      ...(state.config?.teamfight?.ai_imperfection === true
+        ? { aiRandom: () => rng.next("ai", unitKeyFromId(u.id)) }
+        : {}),
       ...(trace
         ? {
             trace: true,

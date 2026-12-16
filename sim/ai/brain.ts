@@ -170,6 +170,8 @@ export function brainDecide(
     trace?: boolean;
     /** Q1: receive top-3 target scores with factors. */
     onTargetScores?: (entries: TargetScoreEntry[]) => void;
+    /** S2: seeded AI stream for Decision-gated near-best target choice. */
+    aiRandom?: () => number;
   },
 ): BrainDecision {
   let lastCastTrace: CastTrace | undefined;
@@ -630,6 +632,7 @@ export function brainDecide(
       focusConvergence: activeBlueprint(state, u.team)?.focus_convergence,
       slotOrder: activeSlotOrder(state, u),
       ...(opts.onTargetScores ? { onScores: opts.onTargetScores } : {}),
+      ...(opts.aiRandom ? { aiRandom: opts.aiRandom } : {}),
     });
 
   // Q5: evaluate casts against the movement target chosen above (perception gate
