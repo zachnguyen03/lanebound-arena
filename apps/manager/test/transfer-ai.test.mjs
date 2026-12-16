@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import {
   createWorld, ensureTransferState, TRANSFER_TUNING, transferRng, logTransfer, transferMetrics,
-  clubPlan, refreshPlans, squadQuality,
+  clubPlan, refreshPlans, squadQuality, clubNeeds, buildMarketIndex, shortlistSlot,
 } from '../js/career.js';
 
 const W = createWorld();
+const top = W.teams.find(t => t.tier === 0 && t.id !== W.userTeamId);
+const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
 
 // 1. State, tuning, seeded RNG and the event log
 {
@@ -27,8 +29,6 @@ const W = createWorld();
 
 // 2. Club plans and identity
 {
-  const top = W.teams.find(t => t.tier === 0 && t.id !== W.userTeamId);
-  const low = W.teams.find(t => t.tier === 2 && t.id !== W.userTeamId);
   const pTop = clubPlan(W, top);
   assert.ok(['win-now', 'balanced', 'develop', 'rebuild'].includes(pTop.direction));
   assert.equal(clubPlan(W, top), pTop, 'plan is cached within a window');
@@ -39,6 +39,22 @@ const W = createWorld();
   assert.ok(['win-now', 'balanced'].includes(pTop.direction), `top club direction ${pTop.direction}`);
   assert.ok(['develop', 'balanced', 'rebuild'].includes(clubPlan(W, low).direction));
   assert.ok(squadQuality(W, top) > 0 && squadQuality(W, top) <= 99);
+}
+
+// 3. Need slots, market index and slot shortlisting
+{
+  const needs = clubNeeds(W, top);
+  assert.ok(needs.length <= 3, `at most 3 open slots, got ${needs.length}`);
+  assert.ok(needs.every(s => typeof s.urgency === 'number' && s.status === 'open'));
+  assert.equal(clubNeeds(W, top), needs, 'needs persist on the plan within a window');
+  const index = buildMarketIndex(W);
+  assert.ok(index instanceof Map && index.size > 0);
+  const slot = { role: 'Mid', level: 'starter', minQuality: squadQuality(W, top) * 0.96, maxAge: 30, status: 'open', maxFee: 1e9, maxWage: 1e9 };
+  const cands = shortlistSlot(W, top, slot, index);
+  assert.ok(cands.every(c => c.pid !== top.players[0]), 'never shortlists own player');
+  assert.ok(cands.every(c => c.score >= 0));
+  const someClub = W.teams.find(t => clubNeeds(W, t).length > 0);
+  assert.ok(someClub, 'some club has an open need');
 }
 
 console.log('transfer-ai state ok');

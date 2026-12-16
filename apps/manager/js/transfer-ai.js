@@ -1,9 +1,10 @@
 // AI-to-AI transfer engine: club plans, need slots, valuation, talks, free agency and telemetry.
 // Pure data logic (no DOM). World mutation (money/join/remove) goes through hooks passed by club.js,
 // so this module never imports club.js and stays free of cycles.
-import { hashStr, mulberry32, teamPlayers, academyPlayers } from './world.js';
-import { ROLES, overall } from './data.js';
-import { transferWindow } from './transfers.js';
+import { hashStr, mulberry32, teamPlayers, academyPlayers, team, payroll, ROSTER_MIN, FIRST_TEAM_MAX, ACADEMY_MAX, wageFor } from './world.js';
+import { ROLES, overall, clamp } from './data.js';
+import { transferWindow, smartAskingPrice } from './transfers.js';
+import { transferRoom, effectiveWageBudget } from './finance.js';
 
 // One place for every AI-market knob. Balance passes change these, not the algorithms.
 export const TRANSFER_TUNING = {
@@ -83,6 +84,118 @@ export function clubPlan(W, t) {
 /** Drop cached plans (season start, tier moves, after big board/finance changes). Identity is re-derived deterministically. */
 export function refreshPlans(W) {
   for (const t of W.teams ?? []) if (t.marketPlan) t.marketPlan = null;
+}
+
+// Slot levels as a fraction of squad quality Q (FM-style WANTED_STAFF ladder).
+const SLOT_LEVELS = {
+  star: 1.1,
+  starter: 0.96,
+  rotation: 0.87,
+  depth: 0.8,
+  prospect: 0.85,
+};
+
+/**
+ * Open needs for one club this window: at most 3, highest urgency first.
+ * Slots persist by role+level so talks started in an earlier week keep their status.
+ */
+export function clubNeeds(W, t) {
+  const plan = clubPlan(W, t);
+  const Q = squadQuality(W, t);
+  if (!Q) return [];
+  // Cache per relevant roster/budget state so repeated calls in one tick (and talks between weeks) keep slot status.
+  const needsKey = [W.year, plan.windowKey, t.players.length, t.academy.length, t.starters.join(','), t.cash, transferRoom(t), payroll(W, t)].join('|');
+  if (plan.needsKey === needsKey) return plan.needs;
+  const squad = teamPlayers(W, t);
+  const academy = academyPlayers(W, t);
+  const room = Math.max(0, effectiveWageBudget(t) - payroll(W, t));
+  const feeRoom = transferRoom(t);
+  const slots = [];
+  const add = (role, level, urgency) => {
+    const minQuality = Q * SLOT_LEVELS[level];
+    slots.push({
+      role, level, minQuality,
+      maxAge: level === 'prospect' ? 20 : plan.direction === 'develop' ? 25 : 33,
+      maxFee: Math.max(0, feeRoom),
+      maxWage: Math.max(0, room),
+      urgency,
+      status: 'open',
+      candidates: [],
+      createdDay: W.day,
+      deadlineDay: W.day + 28,
+    });
+  };
+
+  for (let i = 0; i < ROLES.length; i++) {
+    const role = ROLES[i];
+    const inRole = [...squad, ...academy].filter(p => p.role === role);
+    const best = inRole.sort((a, b) => overall(b, role) - overall(a, role))[0];
+    const starter = t.starters?.[i] ? W.players[t.starters[i]] : null;
+    const bestQ = best ? overall(best, role) : 0;
+
+    // Empty or clearly below-par role -> urgent starter slot.
+    if (!starter || bestQ < Q * 0.8) add(role, 'starter', 0.95);
+    // Starter leaving for free soon and no protected renewal -> starter slot.
+    else if (starter.contractEnd <= W.year && !plan.protectedIds.includes(starter.id)) add(role, 'starter', 0.8);
+    // Win-now club below its tier standard -> a star upgrade slot.
+    else if (plan.direction === 'win-now' && bestQ < Q && feeRoom > 100000) add(role, 'star', 0.55);
+    // Thin role depth.
+    if (inRole.filter(p => p.squad === 'first').length < 2 && t.players.length < FIRST_TEAM_MAX) add(role, 'rotation', 0.45);
+  }
+  // Prospect pipeline for develop/rebuild clubs.
+  if ((plan.direction === 'develop' || plan.direction === 'rebuild') && academy.length < ACADEMY_MAX && plan.identity.youthBias > 0.35) {
+    add(ROLES[Math.floor(plan.identity.youthBias * ROLES.length)] ?? ROLES[0], 'prospect', 0.3);
+  }
+
+  // Keep at most 3, prioritizing urgency; persist status from the previous window state.
+  const prev = new Map((t.marketPlan?.needs ?? []).map(s => [`${s.role}:${s.level}`, s]));
+  const kept = slots.sort((a, b) => b.urgency - a.urgency).slice(0, 3).map(s => {
+    const old = prev.get(`${s.role}:${s.level}`);
+    return old ? { ...s, status: old.status, createdDay: old.createdDay, candidates: old.candidates ?? [] } : s;
+  });
+  t.marketPlan.needs = kept;
+  t.marketPlan.needsKey = needsKey;
+  return kept;
+}
+
+/** Once-per-tick index of every market-eligible player by role, best first. */
+export function buildMarketIndex(W) {
+  const index = new Map(ROLES.map(r => [r, []]));
+  for (const p of Object.values(W.players)) {
+    if (!p || p.retired || !p.teamId || p.loan || p.preContract) continue;
+    index.get(p.role)?.push(p.id);
+  }
+  for (const ids of index.values()) ids.sort((a, b) => overall(W.players[b]) - overall(W.players[a]));
+  return index;
+}
+
+/** Rank at most 40 candidates for a slot. Skips too-good/too-weak, unaffordable and unavailable players. */
+export function shortlistSlot(W, t, slot, index) {
+  const out = [];
+  for (const pid of index.get(slot.role) ?? []) {
+    const p = W.players[pid];
+    if (!p || p.teamId === t.id) continue;
+    if (p.teamId === W.userTeamId) continue; // user players only through the offer flow
+    const seller = team(W, p.teamId);
+    if (!seller || seller.players.length <= ROSTER_MIN) continue;
+    const ov = overall(p, slot.role);
+    const eff = slot.level === 'prospect' ? ov * 0.6 + p.potential * 0.4 : ov;
+    if (eff < slot.minQuality * 0.8) continue;
+    if (eff > slot.minQuality * 1.2) continue; // too good for this slot
+    if (p.age > slot.maxAge) continue;
+    const price = smartAskingPrice(W, p, t);
+    if (slot.maxFee && price > slot.maxFee) continue;
+    const wage = wageFor(p);
+    if (slot.maxWage && wage > slot.maxWage) continue;
+    const gap = eff - slot.minQuality;
+    const youth = p.age <= 20 ? (p.potential - ov) * 0.8 + (slot.level === 'prospect' ? 10 : 0) : 0;
+    const region = seller.region === t.region ? 12 : -8;
+    const availability = (p.listed ? 10 : 0) + (p.wantsOut ? 8 : 0) + (p.contractEnd <= W.year ? 8 : 0);
+    const priceFit = slot.maxFee ? clamp(1 - price / slot.maxFee, 0, 1) * 8 : 0;
+    out.push({ pid, score: Math.max(0, gap * 3 + youth + region + availability + priceFit), price, wage });
+    if (out.length >= 40) break;
+  }
+  return out.sort((a, b) => b.score - a.score);
 }
 
 /** Append a transfer event (newest first, capped). */
