@@ -8,6 +8,7 @@ import { simulate } from "../sim/index.js";
 import { pickUnitTarget, targetSwitchGate } from "../sim/ai/target.js";
 import { evaluateFight } from "../sim/ai/fight.js";
 import { detectDives } from "../sim/ai/peel.js";
+import { behaviorHoldS, targetBreadth } from "../sim/ai/attributes.js";
 import { DEFAULT_CONSTANTS } from "../sim/constants.js";
 import { configOf, type UId } from "./acceptance/s2/_harness.js";
 
@@ -70,6 +71,17 @@ describe("S3 attribute-gated perception arm (opt-in)", () => {
     expect(targetSwitchGate(mk(10), tf)).toBeCloseTo(1.15, 6);
   });
 
+  it("Decision controls re-decide latency and target option breadth", () => {
+    expect(behaviorHoldS(10, true)).toBeGreaterThan(behaviorHoldS(90, true));
+    expect(behaviorHoldS(50, false)).toBeCloseTo(0.4, 6);
+    expect(behaviorHoldS(10, true)).toBeGreaterThanOrEqual(0.2);
+    expect(behaviorHoldS(90, true)).toBeLessThanOrEqual(0.8);
+    expect(targetBreadth(10)).toBe(2);
+    expect(targetBreadth(50)).toBe(3);
+    expect(targetBreadth(70)).toBe(4);
+    expect(targetBreadth(90)).toBe(5);
+  });
+
   it("respect_perception stops tank/enchanter peel from bypassing perception delay", () => {
     const cfg = configOf({
       T: 0.5,
@@ -98,6 +110,30 @@ describe("S3 attribute-gated perception arm (opt-in)", () => {
     const gatedPeel = gated.find((d) => d.diver_id === "red:mid" && d.carry_id === "blue:adc");
     expect(fastPeel?.peeler_perceived).toBe(true);
     expect(gatedPeel?.peeler_perceived).toBe(false);
+  });
+});
+
+describe("ult conversion fallback (opt-in)", () => {
+  it("turns policy-declined ready R windows into casts without breaking determinism", () => {
+    const make = (flag: boolean): any => {
+      const cfg: any = evenOvrConfig(20261122, "hunt");
+      cfg.teamfight = { ...(cfg.teamfight ?? {}), ult_fallback: flag };
+      cfg.constants = { ...cfg.constants, MATCH_T: 20 };
+      cfg.ai_trace = true;
+      return cfg;
+    };
+    const off = simulate(make(false));
+    const on = simulate(make(true));
+    const on2 = simulate(make(true));
+    expect(on.digest).toBe(on2.digest);
+    const rCasts = (r: any) =>
+      (r.ai_trace ?? []).filter((e: any) => e.type === "ai_decision" && e.cast?.skill === "R").length;
+    expect(rCasts(on)).toBeGreaterThanOrEqual(rCasts(off));
+    const declined = (r: any) =>
+      (r.ai_trace ?? []).filter(
+        (e: any) => e.type === "ai_decision" && e.cast_trace?.reason === "no_tier_proposal",
+      ).length;
+    expect(declined(on)).toBeLessThanOrEqual(declined(off));
   });
 });
 

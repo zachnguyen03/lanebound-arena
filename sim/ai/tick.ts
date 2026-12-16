@@ -20,7 +20,7 @@ import type { AiTraceEvent, MatchConfig, MatchState, Slot, Team, UnitId } from "
 import { retreatImmobile } from "../retreat_combat.js";
 import { smokeBlocks } from "../wave2.js";
 import { rMinLevel } from "../teamfight.js";
-import { hystS, mistakeBand, regroupS } from "./attributes.js";
+import { behaviorHoldS, hystS, mistakeBand, regroupS } from "./attributes.js";
 import { brainDecide, type ChaseState } from "./brain.js";
 import {
   canFlipCommit,
@@ -346,7 +346,11 @@ export function tickAi(
       const ownZoneThresholds = commitThresholds(ai.active_tactic[team], ownZone);
       if (next !== ai.commit[team]) {
         let canFlip = bypassHyst || canFlipCommit(state.t, ai.last_flip_t[team], decision, deathForL1);
-        if (!bypassHyst && deathForL1 && config.teamfight?.behavior_commitment === true) {
+        if (
+          !bypassHyst &&
+          deathForL1 &&
+          (config.teamfight?.behavior_commitment === true || config.teamfight?.attr_decisions === true)
+        ) {
           // S1: a death-triggered flip still needs a value margin beyond the
           // threshold (or the full hyst window), instead of bypassing it outright.
           const adj = side.tactics.aggression === 0 ? 0 : -side.tactics.aggression * 0.03;
@@ -669,7 +673,9 @@ export function tickAi(
     // both branches are combat stances). Any interrupt branch, target switch or
     // L1 commit/tactic flip replaces it immediately (value margin/higher priority).
     let behaviorHeld = false;
-    if (config.teamfight?.behavior_commitment === true) {
+    const attrDecisions = config.teamfight?.attr_decisions === true;
+    const behaviorOn = config.teamfight?.behavior_commitment === true || attrDecisions;
+    if (behaviorOn) {
       // Hold any same-intent stance within the commit window (Kite/Approach/Engage
       // variants); intent changes and interrupt branches replace immediately.
       const HOLDABLE = new Set([
@@ -691,7 +697,8 @@ export function tickAi(
       const sameTarget = prev?.target_id === targetId && targetId !== null;
       const sameCall =
         prev?.commit === ai.commit[team] && prev?.tactic === ai.active_tactic[team];
-      const withinWindow = prev !== undefined && state.t - prev.since < 0.4 - 1e-9;
+      const holdWindow = behaviorHoldS(u.attrs.decision ?? 50, attrDecisions);
+      const withinWindow = prev !== undefined && state.t - prev.since < holdWindow - 1e-9;
       const bothHoldable =
         prev !== undefined && HOLDABLE.has(prev.branch) && HOLDABLE.has(candBranch);
       if (

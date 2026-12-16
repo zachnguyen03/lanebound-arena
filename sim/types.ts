@@ -128,6 +128,8 @@ export interface Teamfight {
   fight_eval_v2_weights?: FightEvalV2Weights;
   /** S3: let attribute-gated perception/reaction apply even when peel uses the wide/blueprint shortcuts. */
   attr_decisions?: boolean;
+  /** Ult conversion: when the kit policy has no tier proposal, allow a basic R at a legal target. */
+  ult_fallback?: boolean;
 }
 
 /**

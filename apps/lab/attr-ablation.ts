@@ -7,6 +7,7 @@
  */
 import { simulate } from "../../sim/index.js";
 import { matchConfig, SIM_ATTRS } from "../manager/js/engine.js";
+import { ATTR_SCALING } from "../../sim/combat.js";
 // @ts-ignore untyped test helper
 import { game } from "../manager/test/fit.mjs";
 
@@ -31,12 +32,21 @@ function withAttrs(team: any, value: number) {
   };
 }
 
-const CONFIGS: Array<{ name: string; attr_scaling: boolean; attr_decisions: boolean }> = [
-  { name: "scaling_on", attr_scaling: true, attr_decisions: false },
-  { name: "scaling_off", attr_scaling: false, attr_decisions: false },
-  { name: "scaling_on+attr_decisions", attr_scaling: true, attr_decisions: true },
-  { name: "scaling_off+attr_decisions", attr_scaling: false, attr_decisions: true },
-];
+const sweep = argv.includes("--sweep");
+const scaled = (factor: number) =>
+  Object.fromEntries(Object.entries(ATTR_SCALING).map(([k, v]) => [k, v * factor])) as any;
+const CONFIGS: Array<{ name: string; attr_scaling: any; attr_decisions: boolean }> = sweep
+  ? [1, 0.75, 0.5, 0.25, 0].map((s) => ({
+      name: `scale_${s}`,
+      attr_scaling: scaled(s),
+      attr_decisions: true,
+    }))
+  : [
+      { name: "scaling_on", attr_scaling: true, attr_decisions: false },
+      { name: "scaling_off", attr_scaling: false, attr_decisions: false },
+      { name: "scaling_on+attr_decisions", attr_scaling: true, attr_decisions: true },
+      { name: "scaling_off+attr_decisions", attr_scaling: false, attr_decisions: true },
+    ];
 
 const out: any[] = [];
 for (const c of CONFIGS) {

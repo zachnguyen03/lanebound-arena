@@ -11,8 +11,11 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
 - `tickAi` passes the AI stream to `brainDecide`; combat/skillshot streams are untouched, digest is
   deterministic per seed. Flag off preserves all existing digests.
 - Tests: `tests/ai-s1-s2-structural.test.ts` (determinism, AI stream only, near-best choice varies with RNG).
-- Next: tune the threshold/temperature curve against feel KPIs and a lab A/B; consider wiring
-  `decisionLagS` as a re-decide latency.
+- n=100 paired A/B (`apps/lab/opt-in-ab.ts --flag ai_imperfection --n 100 --gap 0`): off blue 46.0%,
+  duration 134.2 s, deaths 31.8, ult casts 24.68, opportunity cast 29.49%, held 37.03, mismatch 9.05%;
+  on blue 51.0%, duration 134.4 s, deaths 32.3, ult casts 25.73, opportunity cast 28.19%, held 40.14,
+  mismatch 9.40%. No clear win; stays opt-in/off.
+- `decisionLagS` is now wired into S3 `behaviorHoldS` (re-decide latency under `attr_decisions`).
 
 ## S1 — committed behaviour state (incremental, opt-in)
 `MatchConfig.teamfight.behavior_commitment = true` (default off):
@@ -34,7 +37,9 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   84.55 -> 84.37 (-0.18), A→B→A flip pairs within 1 s/match 602.7 -> 577.9 (-4.1%). Modest win;
   keep opt-in until stronger/default validation.
 - Tests: `tests/ai-s1-s2-structural.test.ts`.
-- Next: explicit value-margin target switches and cross-family continuation before default rollout.
+- Explicit value margin: with `behavior_commitment`, `targetSwitchGate` is at least 1.5 (a different
+  target must beat the current one by 50% unless focus overrides), on top of the 1.4 default.
+- Next: cross-family continuation before default rollout.
 
 ## S5 — fight/position evaluator (first slice landed, opt-in)
 `MatchConfig.teamfight.fight_eval_v2 = true` (default off):
@@ -67,6 +72,9 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
     square-law; v2 has not beat v1 robustly yet. Tuned defaults are kept for future experiments, but
     `fight_eval_v2` stays opt-in/off.
 - Lab: `apps/lab/fight-eval-lab.ts` (v1/v2 Brier/AUC/logloss), `apps/lab/fight-eval-tune.ts` (grid).
+- Position cells: backline hold ring landed (`position_cells`); `melee_hold_close_threat` now uses S5
+  approach cells (pick a reachable cell around the target out of other enemies' reach). Retreat-cell
+  scoring remains open.
 
 ## S3 — attribute-driven perception/deliberation (incremental, opt-in)
 `MatchConfig.teamfight.attr_decisions = true` (default off):
@@ -85,8 +93,33 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
   | scaling off + attr_decisions | 60.0 | 133.7 s | 31.0 |
   This confirms most of the rating gap currently comes from `attr_scaling` damage/stat terms:
   behaviour hooks alone carry ~5–10 pp of a ~50 pp gap at this n; `attr_decisions` adds ~5 pp when
-  scaling is off. Next: add Decision option-breadth/re-decide latency + Teamwork obedience, then shrink
-  `attr_scaling` stepwise with fastsim refit and re-run this ablation.
+  scaling is off.
+- Additional S3 hooks (all under `attr_decisions`): Decision option breadth
+  (`targetBreadth(decision)` 2–5 nearest candidate targets; focus/current always kept), re-decide
+  latency via `behaviorHoldS` using the previously dead `decisionLagS` (low Decision holds a committed
+  stance longer: 0.2–0.8 s; high Decision re-decides sooner), and Teamwork already scales focus
+  follow via `callFollowSlack`. Unit tested.
+- `attr_scaling` shrink sweep with `attr_decisions` on (`--sweep`, n=20, gap 30):
+  | scale | blue win % | duration | deaths |
+  |---|---:|---:|---:|
+  | 1.00 | 100.0 | 112.9 s | 26.7 |
+  | 0.75 | 100.0 | 118.5 s | 27.7 |
+  | 0.50 | 90.0 | 121.0 s | 28.8 |
+  | 0.25 | 70.0 | 130.9 s | 30.7 |
+  | 0.00 | 65.0 | 136.0 s | 32.4 |
+  Direction: scale ~0.5 still preserves a strong gap while halving damage scaling; scale 0 with only
+  behaviour hooks leaves ~15 pp of the gap. Next: choose scale (e.g. 0.5) as a lab arm, refit fastsim,
+  and re-run across gaps 0/4/8/16 before changing Manager default.
+
+## Ult conversion fallback (opt-in)
+`MatchConfig.teamfight.ult_fallback = true` (default off):
+- When kit policy tiers decline a ready R, tries a generic R at a legal target using ability shape
+  (circle -> bestCircle with ally friendly-fire cap, line -> bestLine, cone -> bestCone, else target),
+  respecting `holdRBlocks`. Trace records it as a normal proposal; test in
+  `tests/ai-s1-s2-structural.test.ts`.
+- n=40 A/B (`apps/lab/opt-in-ab.ts --flag ult_fallback`): R casts 25.95 -> 29.48/game, opportunity
+  cast 28.54% -> 40.21%, held 37.25 -> 22.38/game, duration 132.9 -> 125.5 s, deaths 31.3 -> 29.9,
+  blue win 47.5% -> 52.5% (small sample; validate at n>=100 before defaulting).
 
 ## Evidence / labs
 `apps/lab/ai-feel.ts` (`--n`, `--gap`, `--angle`) and `docs/ai-feel-targets.md`; fastsim drift guard

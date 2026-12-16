@@ -3325,6 +3325,35 @@ function reaimCarry(ctx: Ctx, p: CastProposal): CastProposal {
   return best ? { ...p, aim_x: best.x, aim_y: best.y } : p;
 }
 
+function tryUltFallback(ctx: Ctx): CastProposal | null {
+  if (!can(ctx, "R")) return null;
+  if (!CAST_POLICIES[ctx.u.champ]?.some((r) => r.skill === "R")) return null;
+  const ab = abil(ctx.u, "R");
+  if (!ab) return null;
+  const foe =
+    (ctx.T && legalEnemy(ctx.u, ctx.T, ctx.c) ? ctx.T : null) ??
+    (ctx.F && legalEnemy(ctx.u, ctx.F, ctx.c) ? ctx.F : null) ??
+    ctx.perceived.find((e) => legalEnemy(ctx.u, e, ctx.c) && inRange(ctx.u, e, ab.range)) ??
+    null;
+  if (!foe) return null;
+  if (holdRBlocks(ctx, foe)) return null;
+  if (ab.shape === "circle_point" && ab.radius) {
+    const pick = bestCircle(ctx, ab.range, ab.radius);
+    if (!pick) return null;
+    if (circleAt(ctx, pick.x, pick.y, ab.radius, "ally").length >= 2 && !commitR(ctx)) return null;
+    return prop("R", "P4", pick.who?.id ?? foe.id, { x: pick.x, y: pick.y });
+  }
+  if (ab.shape === "line") {
+    const pick = bestLine(ctx, "R", foe);
+    if (pick) return prop("R", "P4", pick.who?.id ?? foe.id, { x: pick.x, y: pick.y });
+  } else if (ab.shape === "cone" || ab.shape === "cone_target") {
+    const pick = bestCone(ctx, "R", foe);
+    if (pick) return prop("R", "P4", pick.who?.id ?? foe.id, { x: pick.x, y: pick.y });
+  }
+  if (!inRange(ctx.u, foe, ab.range)) return null;
+  return prop("R", "P4", foe.id, { x: foe.x, y: foe.y });
+}
+
 function evaluateFull(state: MatchState, u: UnitState, opts: CastPolicyOpts): CastProposal | null {
   const tr = opts.trace;
   if (tr) tr.attempts = [];
@@ -3375,6 +3404,22 @@ function evaluateFull(state: MatchState, u: UnitState, opts: CastPolicyOpts): Ca
         }
         return out;
       }
+    }
+  }
+  if (state.config?.teamfight?.ult_fallback === true) {
+    ctx.activeSkill = "R";
+    const fb = tryUltFallback(ctx);
+    if (fb) {
+      const out = reaimCarry(ctx, fb);
+      if (tr) {
+        tr.reason = null;
+        tr.proposal = {
+          skill: out.skill,
+          ...(out.tier ? { tier: out.tier } : {}),
+          target_id: out.target_id,
+        };
+      }
+      return out;
     }
   }
   if (tr) tr.reason = "no_tier_proposal";

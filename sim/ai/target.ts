@@ -11,7 +11,7 @@ import { inOwnSanctuary } from "../map.js";
 import { isBanished, isLocked, isRooted } from "../status.js";
 import type { FocusConvergence, ResolvedSlotOrder } from "../strategy.js";
 import type { Team, Teamfight, UnitId, UnitState } from "../types.js";
-import { callFollowSlack, clamp } from "./attributes.js";
+import { callFollowSlack, clamp, targetBreadth } from "./attributes.js";
 import { estTtk } from "./dps.js";
 
 /** §9.3 L1125 class value table. */
@@ -206,8 +206,14 @@ export function targetSwitchGate(
   self: Pick<UnitState, "attrs">,
   tf?: Teamfight,
 ): number {
-  if (tf?.attr_decisions !== true) return 1.4;
-  return clamp(1.25 + 0.006 * ((self.attrs.decision ?? 50) - 50), 1.15, 1.65);
+  let gate = 1.4;
+  if (tf?.attr_decisions === true) {
+    gate = clamp(1.25 + 0.006 * ((self.attrs.decision ?? 50) - 50), 1.15, 1.65);
+  }
+  // S1 explicit value margin: committed behaviour keeps its target unless a
+  // candidate is clearly better.
+  if (tf?.behavior_commitment === true) gate = Math.max(gate, 1.5);
+  return gate;
 }
 
 /** exp/teamfight-dynamics role split (not build spec). */
@@ -336,6 +342,18 @@ export function pickUnitTarget(
     (e) => e.alive && !isBanished(e.status) && !inOwnSanctuary(e.team, e.x, e.y, opts.c),
   );
   if (legal.length === 0) return null;
+  // S3 option breadth: Decision sets how many nearby candidate targets are
+  // scored. Focus / current target are always kept so commitment survives.
+  if (opts.tf?.attr_decisions === true && legal.length > 1) {
+    const k = targetBreadth(self.attrs.decision ?? 50);
+    const keep = new Set<UnitId>();
+    if (opts.focusId) keep.add(opts.focusId);
+    if (opts.currentTarget) keep.add(opts.currentTarget);
+    const ordered = [...legal].sort(
+      (a, b) => dist(self, a) - dist(self, b) || a.index - b.index,
+    );
+    legal = ordered.filter((e, idx) => idx < k || keep.has(e.id));
+  }
   // Round 3 `target_cap` or blueprint `focus_convergence`: skip enemies that already have `cap` allies on them.
   const cap =
     opts.focusConvergence !== undefined

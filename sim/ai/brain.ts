@@ -886,10 +886,39 @@ export function brainDecide(
       return done("melee_hold_inrange", { intent: "Engage", target_id: targetId, waypoint: null, chase: keepChase, cast });
     }
     if (d <= target.stats.range + 0.3) {
+      let wp = { x: target.x, y: target.y };
+      if (state.config?.teamfight?.position_cells === true) {
+        // S5 approach cell: pick a reachable cell around the target that stays
+        // out of other enemies' reach instead of walking onto the target point.
+        const r = Math.max(0.8, u.stats.range - 0.25);
+        const dirs: ReadonlyArray<[number, number]> = [
+          [1, 0], [0.70710678, 0.70710678], [0, 1], [-0.70710678, 0.70710678],
+          [-1, 0], [-0.70710678, -0.70710678], [0, -1], [0.70710678, -0.70710678],
+        ];
+        let bestScore = Infinity;
+        for (const [ox, oy] of dirs) {
+          const cx = Math.min(23.5, Math.max(0.5, target.x + ox * r));
+          const cy = Math.min(14.5, Math.max(0.5, target.y + oy * r));
+          if (hitsPillar(cx, cy, opts.c, opts.c.BODY_RADIUS)) continue;
+          let threat = 0;
+          for (const e of state.units) {
+            if (!e.alive || e.team === u.team || e.id === target.id || isBanished(e.status) || e.is_decoy) continue;
+            if (inOwnSanctuary(e.team, e.x, e.y, opts.c)) continue;
+            const de = dist(cx, cy, e.x, e.y);
+            if (de <= e.stats.range + 0.4) threat += 2;
+            else threat += 0.3 / Math.max(0.5, de - e.stats.range);
+          }
+          const score = threat + 0.03 * dist(u.x, u.y, cx, cy);
+          if (score < bestScore - 1e-9) {
+            bestScore = score;
+            wp = { x: cx, y: cy };
+          }
+        }
+      }
       return done("melee_hold_close_threat", {
         intent: "Approach",
         target_id: targetId,
-        waypoint: { x: target.x, y: target.y },
+        waypoint: wp,
         chase: keepChase,
         cast,
       });

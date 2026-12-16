@@ -55,6 +55,21 @@ export function decisionLagS(decision: number): number {
   return clamp(0.8 - 0.012 * (decision - 50), 0.2, 1.2);
 }
 
+/**
+ * S3: re-decide latency from Decision. Low Decision holds a committed stance
+ * longer; high Decision re-evaluates sooner. Used by the stance commit window
+ * when attr_decisions is on.
+ */
+export function behaviorHoldS(decision: number, attrDecisions: boolean): number {
+  if (!attrDecisions) return 0.4;
+  return clamp(0.15 + 0.5 * decisionLagS(decision), 0.2, 0.8);
+}
+
+/** S3: option breadth for local target scoring (Decision 10 -> 2, 50 -> 3, 90 -> 5). */
+export function targetBreadth(decision: number): number {
+  return clamp(2 + Math.floor((decision - 20) / 20), 2, 5);
+}
+
 export function mistakeBand(decision: number): number {
   return clamp(0.08 - 0.0015 * (decision - 50), 0.02, 0.12);
 }
