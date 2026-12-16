@@ -1,7 +1,9 @@
 // AI-to-AI transfer engine: club plans, need slots, valuation, talks, free agency and telemetry.
 // Pure data logic (no DOM). World mutation (money/join/remove) goes through hooks passed by club.js,
 // so this module never imports club.js and stays free of cycles.
-import { hashStr, mulberry32 } from './world.js';
+import { hashStr, mulberry32, teamPlayers, academyPlayers } from './world.js';
+import { ROLES, overall } from './data.js';
+import { transferWindow } from './transfers.js';
 
 // One place for every AI-market knob. Balance passes change these, not the algorithms.
 export const TRANSFER_TUNING = {
@@ -20,12 +22,67 @@ export const TRANSFER_TUNING = {
 export function ensureTransferState(W) {
   W.transferLog ??= [];
   W.transferTalks ??= {};
-  for (const t of W.teams ?? []) t.plan ??= null;
+  for (const t of W.teams ?? []) t.marketPlan ??= null;
 }
 
 /** Seeded RNG for this world/day. Same seed -> same market, so tests and balance runs reproduce. */
 export function transferRng(W) {
   return mulberry32(hashStr([W.userTeamId ?? '', W.year ?? 0, W.day ?? 0, W.rngSalt ?? 0].join(':')));
+}
+
+/** Mean overall of a club's best 12 players (first team + academy). The relative yardstick for need slots. */
+export function squadQuality(W, t) {
+  const top = [...teamPlayers(W, t), ...academyPlayers(W, t)]
+    .filter(Boolean)
+    .sort((a, b) => overall(b) - overall(a))
+    .slice(0, 12);
+  return top.length ? top.reduce((n, p) => n + overall(p), 0) / top.length : 0;
+}
+
+function identityOf(t) {
+  const rng = mulberry32(hashStr(String(t.id)));
+  return { youthBias: rng(), starBias: rng(), regionBias: rng(), wageDiscipline: rng(), risk: rng() };
+}
+
+function marketWindowKey(W) {
+  const w = transferWindow(W);
+  if (!w.open) return `${W.year}:closed`;
+  return `${W.year}:${w.name === 'Mid-season' ? 'mid' : 'off'}`;
+}
+
+/**
+ * The club's transfer plan for this window: direction (win-now/balanced/develop/rebuild),
+ * a stable seeded identity, protected/shop lists and open needs. Cached per window.
+ */
+export function clubPlan(W, t) {
+  ensureTransferState(W);
+  const key = marketWindowKey(W);
+  if (t.marketPlan && t.marketPlan.year === W.year && t.marketPlan.windowKey === key) return t.marketPlan;
+  const identity = t.marketPlan?.identity ?? identityOf(t);
+  const starters = teamPlayers(W, t).filter(p => t.starters.includes(p.id));
+  const avgAge = starters.length ? starters.reduce((n, p) => n + p.age, 0) / starters.length : 24;
+  const q = squadQuality(W, t);
+  const target = String(t.target ?? '');
+  let direction;
+  if (t.cash < 0) direction = 'rebuild';
+  else if (t.tier === 0) direction = /win|title|final/i.test(target) ? 'win-now' : (avgAge > 27 && identity.youthBias > 0.6 ? 'rebuild' : 'balanced');
+  else if (t.tier === 1) direction = /promotion|win/i.test(target) ? 'win-now' : (identity.youthBias > 0.55 && t.academy.length >= 3 ? 'develop' : 'balanced');
+  else direction = identity.youthBias > 0.5 && avgAge < 24 ? 'develop' : (t.cash < 150000 ? 'rebuild' : 'balanced');
+  // An elite, deep squad resists a full rebuild unless the club is broke.
+  if (direction === 'rebuild' && t.cash >= 0 && q > 74 && t.tier === 0 && identity.starBias > 0.7) direction = 'win-now';
+  t.marketPlan = {
+    year: W.year, windowKey: key, direction, horizonYears: 3, identity,
+    protectedIds: t.marketPlan?.protectedIds ?? [],
+    shopIds: t.marketPlan?.shopIds ?? [],
+    needs: t.marketPlan?.needs ?? [],
+    windowDeals: t.marketPlan?.windowDeals ?? 0,
+  };
+  return t.marketPlan;
+}
+
+/** Drop cached plans (season start, tier moves, after big board/finance changes). Identity is re-derived deterministically. */
+export function refreshPlans(W) {
+  for (const t of W.teams ?? []) if (t.marketPlan) t.marketPlan = null;
 }
 
 /** Append a transfer event (newest first, capped). */
