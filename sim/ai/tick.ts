@@ -14,7 +14,7 @@ import type { Constants } from "../constants.js";
 import type { RngBank } from "../rng.js";
 import { isBanished, isLocked } from "../status.js";
 import { activeBlueprint, activeSlotOrder } from "../strategy.js";
-import type { MatchConfig, MatchState, Slot, Team, UnitId } from "../types.js";
+import type { AiTraceEvent, MatchConfig, MatchState, Slot, Team, UnitId } from "../types.js";
 import { retreatImmobile } from "../retreat_combat.js";
 import { smokeBlocks } from "../wave2.js";
 import { hystS, mistakeBand, regroupS } from "./attributes.js";
@@ -31,7 +31,7 @@ import {
   type FightSnapshot,
 } from "./fight.js";
 import { detectDives, updatePerceptionSeen } from "./peel.js";
-import { chooseFocus } from "./target.js";
+import { chooseFocus, type TargetScoreEntry } from "./target.js";
 
 export interface AiRuntime {
   last_l1_t: number;
@@ -123,6 +123,25 @@ export function createAiRuntime(): AiRuntime {
   };
 }
 
+/**
+ * Q7: real objective ownership for the commit thresholds.
+ * - points mode (Manager): a team "owns the zone" when it holds more capture
+ *   points than the enemy (the pit itself is closed in points mode).
+ * - default / pulse: the single pit's owner.
+ */
+export function zoneOwnedBy(state: MatchState, team: Team): boolean {
+  if (state.config?.objectives?.mode === "points" && state.objectives && state.objectives.length > 0) {
+    let us = 0;
+    let them = 0;
+    for (const p of state.objectives) {
+      if (p.owner === team) us += 1;
+      else if (p.owner !== null && p.owner !== undefined) them += 1;
+    }
+    return us > them;
+  }
+  return state.zone?.owner === team;
+}
+
 export function tickAi(
   state: MatchState,
   config: MatchConfig,
@@ -131,6 +150,7 @@ export function tickAi(
   ai: AiRuntime,
   emit: (type: string, payload: Record<string, unknown>) => void,
   deathThisTick: boolean,
+  trace?: (entry: AiTraceEvent) => void,
 ): void {
   void rng;
   // deathThisTick is already "deaths from previous tick" (simulate passes lagged flag).
@@ -247,6 +267,9 @@ export function tickAi(
       const sc = shotcaller(state.units, team);
       const decision = sc?.attrs.decision ?? 50;
       const bandHalf = mistakeBand(decision) / 2;
+      const prevCommit = ai.commit[team];
+      // Q7: use the real zone/objective owner for the commit thresholds (was hard-coded false).
+      const ownZone = zoneOwnedBy(state, team);
       // Soft 1vX during grace: force disengage desire from the short side.
       const usN = team === "blue" ? useSnap.blue.length : useSnap.red.length;
       const themN = team === "blue" ? useSnap.red.length : useSnap.blue.length;
@@ -270,7 +293,7 @@ export function tickAi(
         next = chooseCommit(
           aTrue,
           ai.active_tactic[team],
-          false, // zone ownership S3
+          ownZone,
           ai.commit[team],
           side.tactics.aggression,
           bandHalf,
@@ -312,6 +335,30 @@ export function tickAi(
       }
       ai.commit[team] = next;
       const a_commit = aTrue; // incoming-wave −0.08 is S3; log equals raw until then
+      const ownZoneThresholds = commitThresholds(ai.active_tactic[team], ownZone);
+      trace?.({
+        t: state.t,
+        tick: state.tick,
+        type: "ai_l1",
+        team,
+        a_true: aTrue,
+        prev_commit: prevCommit,
+        commit: next,
+        tactic: ai.active_tactic[team],
+        own_zone: ownZone,
+        thresholds: ownZoneThresholds,
+        engage_shift: engageShift,
+        disengage_shift: disengageShift,
+        aggression: side.tactics.aggression,
+        shotcaller_id: sc?.id ?? null,
+        decision,
+        mistake_band_half: bandHalf,
+        hyst_s: hystS(decision),
+        last_flip_t: ai.last_flip_t[team],
+        death_this_tick: deathForL1,
+        soft_issue: softIssue,
+        a_commit,
+      });
       const focusPool =
         useSnap.participants.length > 0
           ? useSnap.participants
@@ -344,8 +391,7 @@ export function tickAi(
       ai.focus[team] = focus;
       // commit_r (§9.4.1.4 rule 6 / R7-5): engage ∧ A_commit ≥ engage+0.10 ∧ ≥3 enemies.
       // Field path: fight_call.commit_r (boolean). Lifts nA≤1 only; nE≥2 still required.
-      const ownZone = state.zone?.owner === team;
-      const th = commitThresholds(ai.active_tactic[team], !!ownZone);
+      const th = ownZoneThresholds;
       let enemiesInFight = 0;
       for (const id of useSnap.participants) {
         const eu = state.units.find((x) => x.id === id);
@@ -495,6 +541,7 @@ export function tickAi(
         waitCcHold = true;
       }
     }
+    let targetScores: TargetScoreEntry[] | undefined;
     const decision = brainDecide(state, u, {
       c,
       commit: ai.commit[team],
@@ -521,6 +568,14 @@ export function tickAi(
         aTrue,
         fightIds: brainFightIds,
       },
+      ...(trace
+        ? {
+            trace: true,
+            onTargetScores: (entries: TargetScoreEntry[]) => {
+              targetScores = entries;
+            },
+          }
+        : {}),
     });
     if (decision.chase) ai.chase[u.id] = decision.chase;
     else delete ai.chase[u.id];
@@ -587,7 +642,9 @@ export function tickAi(
       u.ai_retreat_suppress_until = 0;
     }
 
+    let castApplied = false;
     if (decision.cast && intent === decision.intent) {
+      castApplied = true;
       const skill = decision.cast.skill;
       const cdBefore = skill === "Q" ? u.cd_q : skill === "W" ? u.cd_w : u.cd_r;
       beginCast(
@@ -620,6 +677,18 @@ export function tickAi(
           }
         }
       }
+    } else if (decision.cast) {
+      // Q4: an override changed intent after the cast was chosen. Brain now
+      // evaluates the cast against the final intent; keep this guard/counter so
+      // any regression is loud instead of silent.
+      emit("cast_dropped", {
+        unit_id: u.id,
+        intent,
+        cast_intent: decision.intent,
+        skill: decision.cast.skill,
+        tier: decision.cast.tier ?? null,
+        target_id: decision.cast.target_id ?? null,
+      });
     }
 
     // R #3 S2-7: intent only on state change (intent name / target_id) — not waypoint.
@@ -639,5 +708,38 @@ export function tickAi(
         y: waypoint ? waypoint.y : null,
       });
     }
+    trace?.({
+      t: state.t,
+      tick: state.tick,
+      type: "ai_decision",
+      unit_id: u.id,
+      intent,
+      brain_intent: decision.intent,
+      target_id: targetId ?? null,
+      branch: decision.branch,
+      commit: ai.commit[team],
+      focus_id: ai.focus[team],
+      tactic: ai.active_tactic[team],
+      peeling,
+      a_true: aTrue,
+      attrs: {
+        decision: u.attrs.decision,
+        reflexes: u.attrs.reflexes,
+        positioning: u.attrs.positioning,
+        teamwork: u.attrs.teamwork,
+      },
+      cast: decision.cast
+        ? {
+            skill: decision.cast.skill,
+            tier: decision.cast.tier ?? null,
+            target_id: decision.cast.target_id ?? null,
+            aim_x: decision.cast.aim_x ?? null,
+            aim_y: decision.cast.aim_y ?? null,
+          }
+        : null,
+      cast_trace: decision.cast_trace ?? null,
+      cast_applied: castApplied,
+      target_scores: targetScores ?? null,
+    });
   }
 }

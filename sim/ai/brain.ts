@@ -14,6 +14,7 @@ import {
   evaluateCastPolicy,
   type CastMemory,
   type CastProposal,
+  type CastTrace,
   type KitCastPolicy,
 } from "./cast_policy.js";
 import { estTtk } from "./dps.js";
@@ -28,7 +29,7 @@ import {
   sideDutyPlan,
   HUNT_SENSE_R,
 } from "./planner.js";
-import { pickUnitTarget } from "./target.js";
+import { pickUnitTarget, type TargetScoreEntry } from "./target.js";
 import { smokeBlocks } from "../wave2.js";
 import {
   blueprintUltGate,
@@ -119,6 +120,18 @@ export function chaseShouldStop(
   return { stop: false, reason: null };
 }
 
+export interface BrainDecision {
+  intent: IntentName;
+  target_id: UnitId | null;
+  waypoint: { x: number; y: number } | null;
+  chase: ChaseState | null;
+  cast: CastProposal | null;
+  /** Q1 trace: which early-return branch produced this decision. */
+  branch: string;
+  /** Q1 trace: cast evaluation detail (only when opts.trace is true). */
+  cast_trace?: CastTrace;
+}
+
 export function brainDecide(
   state: MatchState,
   u: UnitState,
@@ -145,15 +158,36 @@ export function brainDecide(
     waitCcHold?: boolean;
     /** Blueprint condition-based ultimate context (opt-in via MatchConfig.strategy). */
     ultContext?: BlueprintUltContext;
+    /** Q1: collect cast trace on the returned decision. */
+    trace?: boolean;
+    /** Q1: receive top-3 target scores with factors. */
+    onTargetScores?: (entries: TargetScoreEntry[]) => void;
   },
-): {
-  intent: IntentName;
-  target_id: UnitId | null;
-  waypoint: { x: number; y: number } | null;
-  chase: ChaseState | null;
-  cast: CastProposal | null;
-} {
-  if (!u.alive) return { intent: "Dead", target_id: null, waypoint: null, chase: null, cast: null };
+): BrainDecision {
+  let lastCastTrace: CastTrace | undefined;
+  const runCast = (p1Only = false): CastProposal | null => {
+    if (!opts.trace) return chooseExecutionCast(state, u, opts, p1Only);
+    const tr: CastTrace = { reason: null };
+    const p = chooseExecutionCast(state, u, opts, p1Only, tr);
+    lastCastTrace = tr;
+    return p;
+  };
+  const done = (
+    branch: string,
+    d: {
+      intent: IntentName;
+      target_id: UnitId | null;
+      waypoint: { x: number; y: number } | null;
+      chase: ChaseState | null;
+      cast: CastProposal | null;
+    },
+  ): BrainDecision => ({
+    ...d,
+    branch,
+    ...(opts.trace && lastCastTrace ? { cast_trace: lastCastTrace } : {}),
+  });
+
+  if (!u.alive) return done("dead", { intent: "Dead", target_id: null, waypoint: null, chase: null, cast: null });
 
   // Hex with no living allies → pad centre (R #3 L1920), not the slot spawn.
   if (hasKind(u.status, "hex")) {
@@ -162,13 +196,13 @@ export function brainDecide(
     );
     if (allies.length === 0) {
       const pad = u.team === "blue" ? opts.c.BLUE_SPAWN : opts.c.RED_SPAWN;
-      return {
+      return done("hex_pad", {
         intent: "Retreat",
         target_id: null,
         waypoint: { x: pad[0]!, y: pad[1]! },
         chase: null,
         cast: null,
-      };
+      });
     }
   }
 
@@ -178,13 +212,13 @@ export function brainDecide(
   if (state.t <= u.walk_from_pad_until + 1e-9 && u.walk_from_pad_until > 0) {
     const pad = u.team === "blue" ? opts.c.BLUE_SPAWN : opts.c.RED_SPAWN;
     const outX = u.team === "blue" ? 3.5 : 20.5;
-    return {
+    return done("walk_from_pad", {
       intent: "WalkFromPad",
       target_id: null,
       waypoint: { x: outX, y: pad[1]! },
       chase: null,
       cast: null,
-    };
+    });
   }
 
   // Lab-parked unused pads (auto_next_start_t ≥ 900) stay Idle.
@@ -193,7 +227,7 @@ export function brainDecide(
   // back out of the pad into HoldZone.
   if (inOwnSanctuary(u.team, u.x, u.y, opts.c)) {
     if (isLabParked(u)) {
-      return { intent: "Idle", target_id: null, waypoint: null, chase: null, cast: null };
+      return done("sanctuary_lab_parked", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast: null });
     }
     const pad = u.team === "blue" ? opts.c.BLUE_SPAWN : opts.c.RED_SPAWN;
     const holdPad =
@@ -201,7 +235,7 @@ export function brainDecide(
       state.t <= u.ai_retreat_suppress_until + 1e-9 ||
       state.t <= u.ai_no_trickle_until + 1e-9;
     if (holdPad) {
-      return {
+      return done("sanctuary_hold_pad", {
         intent:
           opts.commit === "disengage" && state.t > u.ai_no_trickle_until + 1e-9
             ? "Idle"
@@ -210,38 +244,38 @@ export function brainDecide(
         waypoint: { x: pad[0]!, y: pad[1]! },
         chase: null,
         cast: null,
-      };
+      });
     }
     const plan = planObjective(state, u, opts.tactic, opts.c);
     if (plan && !atPlannerWaypoint(u, plan.waypoint)) {
       u.ai_at_planner_wp = false;
-      return {
+      return done("sanctuary_planner", {
         intent: plan.intent,
         target_id: null,
         waypoint: plan.waypoint,
         chase: null,
         cast: null,
-      };
+      });
     }
     if (plan) u.ai_at_planner_wp = true;
   }
 
   if (isLocked(u.status) || isTimeStopped(u.status) || isBanished(u.status)) {
-    return { intent: "Idle", target_id: null, waypoint: null, chase: opts.chase, cast: null };
+    return done("locked", { intent: "Idle", target_id: null, waypoint: null, chase: opts.chase, cast: null });
   }
 
   if (opts.peeling && opts.peelDiverId) {
     const diver = state.units.find((x) => x.id === opts.peelDiverId);
     if (diver && diver.alive) {
       const p1Only = opts.commit === "disengage" && !retreatImmobile(u, opts.c);
-      const cast = chooseExecutionCast(state, u, opts, p1Only);
-      return {
+      const cast = runCast(p1Only);
+      return done("peel", {
         intent: "Peel",
         target_id: diver.id,
         waypoint: { x: diver.x, y: diver.y },
         chase: null,
         cast,
-      };
+      });
     }
   }
 
@@ -313,27 +347,27 @@ export function brainDecide(
       state.t > u.ai_no_trickle_until + 1e-9 &&
       state.t > u.ai_retreat_suppress_until + 1e-9
     ) {
-      return { intent: "Idle", target_id: null, waypoint: null, chase: null, cast: null };
+      return done("disengage_at_pad_idle", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast: null });
     }
     if (!retreatImmobile(u, opts.c)) {
-      const cast = chooseExecutionCast(state, u, opts, true);
-      return {
+      const cast = runCast(true);
+      return done("disengage_retreat_cast", {
         intent: "Retreat",
         target_id: cast?.target_id ?? null,
         waypoint: { x: pad[0]!, y: pad[1]! },
         chase: null,
         cast,
-      };
+      });
     }
-    const immobileCast = chooseExecutionCast(state, u, opts, false);
+    const immobileCast = runCast(false);
     if (immobileCast) {
-      return {
+      return done("disengage_immobile_cast", {
         intent: "Retreat",
         target_id: immobileCast.target_id,
         waypoint: { x: pad[0]!, y: pad[1]! },
         chase: null,
         cast: immobileCast,
-      };
+      });
     }
     let inRange: UnitState | null = null;
     let bestD = Infinity;
@@ -346,58 +380,89 @@ export function brainDecide(
         inRange = e;
       }
     }
-    return {
+    return done("disengage_immobile_inrange", {
       intent: "Retreat",
       target_id: inRange?.id ?? null,
       waypoint: { x: pad[0]!, y: pad[1]! },
       chase: null,
       cast: null,
-    };
+    });
   }
 
   // Round 3: dodge a winding-up enemy area cast; low-HP units walk home.
   const dodge = dodgeWaypoint(state, u);
   if (dodge) {
-    return { intent: "Kite", target_id: null, waypoint: dodge, chase: null, cast: chooseExecutionCast(state, u, opts) };
+    return done("dodge", { intent: "Kite", target_id: null, waypoint: dodge, chase: null, cast: runCast(false) });
   }
   if (lowHpRetreat(state, u)) {
     const pad = u.team === "blue" ? opts.c.BLUE_SPAWN : opts.c.RED_SPAWN;
-    const cast = chooseExecutionCast(state, u, opts, true);
-    return { intent: "Retreat", target_id: cast?.target_id ?? null, waypoint: { x: pad[0]!, y: pad[1]! }, chase: null, cast };
+    const cast = runCast(true);
+    return done("low_hp_retreat", { intent: "Retreat", target_id: cast?.target_id ?? null, waypoint: { x: pad[0]!, y: pad[1]! }, chase: null, cast });
   }
 
   // Casts ride the movement intent. Replacing it with Cast dropped the chase
   // leash (§9.4) and the Hold melee Approach. beginCast still fires because
   // the tick compares intent to this same decision.
-  const cast = chooseExecutionCast(state, u, opts);
+  const plannerPath = !opts.peeling && !nearEnemy && !huntEnemy;
+  const plannerPlan = plannerPath ? planObjective(state, u, opts.tactic, opts.c) : null;
+  const plannerAt = plannerPlan ? atPlannerWaypoint(u, plannerPlan.waypoint) : false;
+  // Q4: §9.2 dwell override (do not trickle back into HoldZone inside the 1 s
+  // window after Retreat). Applied before the cast is chosen so the cast is
+  // gated against the final intent instead of being dropped silently in tick.
+  const dwellEligible =
+    state.t <= u.ai_no_trickle_until + 1e-9 &&
+    (u.intent === "Retreat" || u.intent === "Idle" || u.intent === "HoldZone");
+  const dwellOverride =
+    plannerPath && plannerPlan && plannerPlan.intent === "HoldZone" && !plannerAt && dwellEligible;
+  const dwellIntent: IntentName | null = dwellOverride
+    ? u.intent === "HoldZone"
+      ? "Retreat"
+      : (u.intent as IntentName)
+    : null;
+  const cast = runCast(dwellIntent === "Retreat");
 
-  if (!opts.peeling && !nearEnemy && !huntEnemy) {
-    const plan = planObjective(state, u, opts.tactic, opts.c);
-    if (plan) {
-      const at = atPlannerWaypoint(u, plan.waypoint);
+  if (plannerPath) {
+    if (plannerPlan) {
+      const at = atPlannerWaypoint(u, plannerPlan.waypoint);
       u.ai_at_planner_wp = at;
       if (!at) {
-        return {
-          intent: plan.intent,
+        if (dwellIntent !== null) {
+          const pad = u.team === "blue" ? opts.c.BLUE_SPAWN : opts.c.RED_SPAWN;
+          const waypoint =
+            dwellIntent === "Retreat"
+              ? { x: pad[0]!, y: pad[1]! }
+              : u.waypoint
+                ? { ...u.waypoint }
+                : null;
+          return done("planner_dwell_override", {
+            intent: dwellIntent,
+            target_id: u.ai_target_id ?? null,
+            waypoint,
+            chase: null,
+            cast,
+          });
+        }
+        return done("planner_move", {
+          intent: plannerPlan.intent,
           target_id: null,
-          waypoint: plan.waypoint,
+          waypoint: plannerPlan.waypoint,
           chase: null,
           cast,
-        };
+        });
       }
     }
-    return { intent: "Idle", target_id: null, waypoint: null, chase: null, cast };
+    return done("planner_idle", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast });
   }
 
   // Hold pose while an auto windup is in progress (missile spawns from fire pose).
   if (u.auto_windup_left > 1e-12) {
-    return {
+    return done("auto_windup", {
       intent: "Engage",
       target_id: u.auto_windup_target,
       waypoint: null,
       chase: opts.chase,
       cast,
-    };
+    });
   }
 
   // Blueprint `wait_cc`: hold at outer tether from enemy fight centroid until CC/R, low enemy, or timeout.
@@ -441,26 +506,26 @@ export function brainDecide(
         const dirY = dC > 1e-6 ? dy / len : 0;
         const wx = Math.min(23.5, Math.max(0.5, cx + dirX * outerTether));
         const wy = Math.min(14.5, Math.max(0.5, cy + dirY * outerTether));
-        return {
+        return done("wait_cc_kite", {
           intent: "Kite",
           target_id: null,
           waypoint: { x: wx, y: wy },
           chase: null,
           cast: null,
-        };
+        });
       }
       if (dC > outerTether + 0.5) {
         const wx = Math.min(23.5, Math.max(0.5, cx + (dx / dC) * outerTether));
         const wy = Math.min(14.5, Math.max(0.5, cy + (dy / dC) * outerTether));
-        return {
+        return done("wait_cc_approach", {
           intent: "Approach",
           target_id: null,
           waypoint: { x: wx, y: wy },
           chase: null,
           cast: null,
-        };
+        });
       }
-      return { intent: "Idle", target_id: null, waypoint: null, chase: null, cast: null };
+      return done("wait_cc_idle", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast: null });
     }
   }
 
@@ -473,7 +538,7 @@ export function brainDecide(
     const huntOrEngage = opts.tactic === "hunt" || effectiveCommit === "engage";
     if (!huntOrEngage) {
       if (isLabParked(u)) {
-        return { intent: "Idle", target_id: null, waypoint: null, chase: null, cast };
+        return done("outside_fight_lab_idle", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast });
       }
       if (!u.ai_first_auto_done) {
         const aa = state.units.find(
@@ -485,15 +550,15 @@ export function brainDecide(
             dist(u.x, u.y, e.x, e.y) <= u.stats.range,
         );
         if (aa) {
-          return {
+          return done("outside_fight_first_auto", {
             intent: "Engage",
             target_id: aa.id,
             waypoint: null,
             chase: null,
             cast,
-          };
+          });
         }
-        return { intent: "Idle", target_id: null, waypoint: null, chase: null, cast };
+        return done("outside_fight_idle", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast });
       }
     }
   }
@@ -527,10 +592,11 @@ export function brainDecide(
         : undefined,
     focusConvergence: activeBlueprint(state, u.team)?.focus_convergence,
     slotOrder: activeSlotOrder(state, u),
+    ...(opts.onTargetScores ? { onScores: opts.onTargetScores } : {}),
   });
 
   if (!targetId) {
-    return { intent: "Idle", target_id: null, waypoint: null, chase: null, cast };
+    return done("no_target", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast });
   }
 
   const target = state.units.find((x) => x.id === targetId)!;
@@ -545,7 +611,7 @@ export function brainDecide(
   // until the chase state is cleared externally.
   if (chase?.leashed) {
     if (chase.target_id === targetId || !targetId) {
-      return { intent: "Idle", target_id: targetId, waypoint: null, chase, cast };
+      return done("chase_leashed", { intent: "Idle", target_id: targetId, waypoint: null, chase, cast });
     }
   }
   // Open chase tracking only inside FIGHT_RADIUS (or an active fight). Far Hunt
@@ -577,33 +643,33 @@ export function brainDecide(
         start_t: chase.start_t,
         leashed: true,
       };
-      return { intent: "Idle", target_id: targetId, waypoint: null, chase: stopped, cast };
+      return done("chase_stop", { intent: "Idle", target_id: targetId, waypoint: null, chase: stopped, cast });
     }
   }
 
   const hold = rangedHoldWaypoint(state, u, target, effectiveCommit === "engage");
   if (hold) {
-    return { intent: d > u.stats.range ? "Approach" : "Kite", target_id: targetId, waypoint: hold, chase, cast };
+    return done("ranged_hold", { intent: d > u.stats.range ? "Approach" : "Kite", target_id: targetId, waypoint: hold, chase, cast });
   }
 
   if (effectiveCommit === "engage" && d > u.stats.range) {
     if (chase) {
-      return {
+      return done("engage_chase", {
         intent: "Chase",
         target_id: targetId,
         waypoint: { x: target.x, y: target.y },
         chase,
         cast,
-      };
+      });
     }
     // Hunt / engage acquisition outside the chase band — walk in (reach never 0).
-    return {
+    return done("engage_approach", {
       intent: "Approach",
       target_id: targetId,
       waypoint: { x: target.x, y: target.y },
       chase: null,
       cast,
-    };
+    });
   }
 
   const slack = kiteSlackTiles(effExecution(u.attrs, u.mastery, opts.c));
@@ -634,59 +700,59 @@ export function brainDecide(
   // collapses Positioning hold_dist on a kiting backliner (§8.4 L1025).
   if (effectiveCommit === "hold" && alliesInFight >= 2 && u.stats.range <= 2) {
     if (d <= u.stats.range + 0.3) {
-      return { intent: "Engage", target_id: targetId, waypoint: null, chase: keepChase, cast };
+      return done("hold_melee_engage", { intent: "Engage", target_id: targetId, waypoint: null, chase: keepChase, cast });
     }
-    return {
+    return done("hold_melee_approach", {
       intent: "Approach",
       target_id: targetId,
       waypoint: { x: target.x, y: target.y },
       chase: keepChase,
       cast,
-    };
+    });
   }
 
   // Backliners always seek the Positioning hold_dist ring (§8.4 L1025).
   if (u.stats.range > 2) {
     if (d < hd - 0.05 || (target.stats.range <= 2 && d < hd + 0.35)) {
-      return {
+      return done("backline_kite_close", {
         intent: "Kite",
         target_id: targetId,
         waypoint: ringWaypoint(),
         chase: keepChase,
         cast,
-      };
+      });
     }
     if (d > hd + Math.max(0.25, slack * 0.5)) {
-      return {
+      return done("backline_kite_far", {
         intent: effectiveCommit === "engage" ? "Approach" : "Kite",
         target_id: targetId,
         waypoint: ringWaypoint(),
         chase: keepChase,
         cast,
-      };
+      });
     }
-    return { intent: "Engage", target_id: targetId, waypoint: null, chase: keepChase, cast };
+    return done("backline_engage", { intent: "Engage", target_id: targetId, waypoint: null, chase: keepChase, cast });
   }
 
   // Melee under Hold outside a team fight: AA if in range, otherwise stand.
   if (effectiveCommit === "hold" && u.stats.range <= 2) {
     if (d <= u.stats.range + 0.3) {
-      return { intent: "Engage", target_id: targetId, waypoint: null, chase: keepChase, cast };
+      return done("melee_hold_inrange", { intent: "Engage", target_id: targetId, waypoint: null, chase: keepChase, cast });
     }
-    return { intent: "Idle", target_id: targetId, waypoint: null, chase: keepChase, cast };
+    return done("melee_hold_idle", { intent: "Idle", target_id: targetId, waypoint: null, chase: keepChase, cast });
   }
 
   if (d > hd + 0.3) {
-    return {
+    return done("melee_kite", {
       intent: effectiveCommit === "engage" ? "Approach" : "Kite",
       target_id: targetId,
       waypoint: { x: target.x, y: target.y },
       chase: keepChase,
       cast,
-    };
+    });
   }
 
-  return { intent: "Engage", target_id: targetId, waypoint: null, chase: keepChase, cast };
+  return done("final_engage", { intent: "Engage", target_id: targetId, waypoint: null, chase: keepChase, cast });
 }
 
 /**
@@ -718,8 +784,12 @@ function chooseExecutionCast(
     ultContext?: BlueprintUltContext;
   },
   p1Only = false,
+  trace?: CastTrace,
 ): CastProposal | null {
-  if (!castGatesClear(u, opts.c)) return null;
+  if (!castGatesClear(u, opts.c)) {
+    if (trace) trace.reason = "gates";
+    return null;
+  }
   const p = evaluateCastPolicy(state, u, {
     c: opts.c,
     focusId: opts.focusId,
@@ -737,8 +807,12 @@ function chooseExecutionCast(
     peeling: opts.peeling,
     currentTarget: opts.chase?.target_id ?? null,
     p1Only,
+    ...(trace ? { trace } : {}),
   });
-  if (!p) return null;
+  if (!p) {
+    if (trace && trace.reason === null) trace.reason = "no_proposal";
+    return null;
+  }
   const gate = blueprintUltGate(
     state,
     u,
@@ -750,7 +824,19 @@ function chooseExecutionCast(
       fightIds: opts.fightIds,
     },
   );
-  if (!gate.allow) return null;
-  if (gate.bypassUltWorthIt) return p;
-  return !ultWorthIt(state, u, p) ? null : p;
+  if (!gate.allow) {
+    if (trace) trace.reason = "ult_gate";
+    return null;
+  }
+  if (gate.bypassUltWorthIt) {
+    if (trace) trace.reason = null;
+    return p;
+  }
+  const worth = ultWorthIt(state, u, p);
+  if (!worth) {
+    if (trace) trace.reason = "ult_worth_it";
+    return null;
+  }
+  if (trace) trace.reason = null;
+  return p;
 }

@@ -30,6 +30,7 @@ export {
 export { extractFightDiagnostics } from "./diagnostics.js";
 export type { SideFightDiagnostics, MatchFightDiagnostics } from "./diagnostics.js";
 export type {
+  AiTraceEvent,
   MatchConfig,
   SimulateResult,
   SimEvent,

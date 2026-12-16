@@ -327,6 +327,15 @@ export interface CastPolicyOpts {
   currentTarget?: UnitId | null;
   /** Mobile Retreat/Regroup: only P1 (§9.4.1.2 gate 4). */
   p1Only?: boolean;
+  /** Q1 trace: filled in with why a cast was proposed or rejected. */
+  trace?: CastTrace;
+}
+
+export interface CastTrace {
+  /** null when a proposal was returned; otherwise the outer reject reason. */
+  reason: string | null;
+  attempts?: Array<{ tier: CastTier; skill: SkillKey; ok: boolean }>;
+  proposal?: { skill: SkillKey; tier?: CastTier; target_id: UnitId | null };
 }
 
 function d(a: { x: number; y: number }, b: { x: number; y: number }): number {
@@ -3229,24 +3238,57 @@ function reaimCarry(ctx: Ctx, p: CastProposal): CastProposal {
 }
 
 function evaluateFull(state: MatchState, u: UnitState, opts: CastPolicyOpts): CastProposal | null {
-  if (!castGatesClear(u, opts.c)) return null;
-  if (!CAST_POLICIES[u.champ]) return null;
+  const tr = opts.trace;
+  if (tr) tr.attempts = [];
+  if (!castGatesClear(u, opts.c)) {
+    if (tr) tr.reason = "gates";
+    return null;
+  }
+  if (!CAST_POLICIES[u.champ]) {
+    if (tr) tr.reason = "no_policy_row";
+    return null;
+  }
   const ctx = buildCtx(state, u, opts);
   const blockWind = windupBlocks(u);
   if (!blockWind && !opts.p1Only) {
     const pin = wallPinProposal(ctx);
-    if (pin) return pin;
+    if (pin) {
+      if (tr) {
+        tr.reason = null;
+        tr.proposal = { skill: pin.skill, ...(pin.tier ? { tier: pin.tier } : {}), target_id: pin.target_id };
+      }
+      return pin;
+    }
     const help = supportProposal(ctx);
-    if (help) return help;
+    if (help) {
+      if (tr) {
+        tr.reason = null;
+        tr.proposal = { skill: help.skill, ...(help.tier ? { tier: help.tier } : {}), target_id: help.target_id };
+      }
+      return help;
+    }
   }
   for (const tier of TIERS) {
     if (opts.p1Only && !tier.startsWith("P1")) continue;
     if (blockWind && !tier.startsWith("P1")) continue;
     for (const skill of skillOrder(u, tier)) {
       const got = trySkill(ctx, tier, skill);
-      if (got) return reaimCarry(ctx, got);
+      if (tr) tr.attempts!.push({ tier, skill, ok: got !== null });
+      if (got) {
+        const out = reaimCarry(ctx, got);
+        if (tr) {
+          tr.reason = null;
+          tr.proposal = {
+            skill: out.skill,
+            ...(out.tier ? { tier: out.tier } : {}),
+            target_id: out.target_id,
+          };
+        }
+        return out;
+      }
     }
   }
+  if (tr) tr.reason = "no_tier_proposal";
   return null;
 }
 
@@ -3332,9 +3374,17 @@ function simpleInRange(state: MatchState, u: UnitState, skill: SkillKey, targetI
 
 /** Test-table path: first enabled Q→W→R entry. Production does not use this. */
 function evaluateSimple(state: MatchState, u: UnitState, opts: CastPolicyOpts): CastProposal | null {
-  if (!castGatesClear(u, opts.c)) return null;
+  const tr = opts.trace;
+  if (tr) tr.attempts = [];
+  if (!castGatesClear(u, opts.c)) {
+    if (tr) tr.reason = "gates";
+    return null;
+  }
   const kitPolicy = opts.table?.[u.champ];
-  if (!kitPolicy) return null;
+  if (!kitPolicy) {
+    if (tr) tr.reason = "no_policy_row";
+    return null;
+  }
   const ex = effExecution(u.attrs, u.mastery, opts.c);
   for (const skill of ["Q", "W", "R"] as const) {
     const entry = kitPolicy[skill];
@@ -3343,14 +3393,23 @@ function evaluateSimple(state: MatchState, u: UnitState, opts: CastPolicyOpts): 
     if (entry.decision_min !== undefined && u.attrs.decision < entry.decision_min) continue;
     if (entry.execution_setup_min !== undefined && ex < entry.execution_setup_min) continue;
     const targetId = resolveTarget(state, u, entry.target, opts);
-    if (entry.target !== "none" && entry.target !== "self" && targetId === null) continue;
+    if (entry.target !== "none" && entry.target !== "self" && targetId === null) {
+      if (tr) tr.attempts!.push({ tier: "P4", skill, ok: false });
+      continue;
+    }
     if (entry.requires_mark && targetId) {
       const tgt = state.units.find((x) => x.id === targetId);
       if (!tgt || !hasMark(tgt.marks, entry.requires_mark, state.t)) continue;
     }
     if (!simpleInRange(state, u, skill, targetId)) continue;
+    if (tr) {
+      tr.attempts!.push({ tier: "P4", skill, ok: true });
+      tr.reason = null;
+      tr.proposal = { skill, target_id: targetId };
+    }
     return { skill, target_id: targetId };
   }
+  if (tr) tr.reason = "no_tier_proposal";
   return null;
 }
 

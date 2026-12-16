@@ -42,33 +42,62 @@ export function reachFactor(self: UnitState, target: UnitState): number {
   return 1 / (1 + 0.4 * dd + 0.08 * dd * dd);
 }
 
-export function targetingScore(
-  self: UnitState,
-  target: UnitState,
-  opts: {
-    c: Constants;
-    focusId: UnitId | null;
-    peeling: boolean;
-    tactic: "hold_the_pit" | "hunt" | "starve";
-    currentTarget: UnitId | null;
-    zoneOccupiedByTarget: boolean;
-    isolated: boolean;
-    all: UnitState[];
-    intentTarget: Partial<Record<UnitId, UnitId | null>>;
-    coachFocusSlot?: string | null;
-    coachFocusMult?: number;
-    teamwork?: number;
-    tf?: Teamfight;
-    /** exp/objectives points: Hunt values enemies standing on a point ×1.3. */
-    points?: ReadonlyArray<{ x: number; y: number; r: number }>;
-    /** Blueprint focus convergence policy (opt-in via MatchConfig.strategy). */
-    focusConvergence?: FocusConvergence;
-    /** Blueprint per-slot order (opt-in via MatchConfig.strategy). */
-    slotOrder?: ResolvedSlotOrder | null;
-  },
-): number {
-  if (!target.alive || isBanished(target.status)) return 0;
-  if (inOwnSanctuary(target.team, target.x, target.y, opts.c)) return 0;
+export interface TargetingScoreOpts {
+  c: Constants;
+  focusId: UnitId | null;
+  peeling: boolean;
+  tactic: "hold_the_pit" | "hunt" | "starve";
+  currentTarget: UnitId | null;
+  zoneOccupiedByTarget: boolean;
+  isolated: boolean;
+  all: UnitState[];
+  intentTarget: Partial<Record<UnitId, UnitId | null>>;
+  coachFocusSlot?: string | null;
+  coachFocusMult?: number;
+  teamwork?: number;
+  tf?: Teamfight;
+  /** exp/objectives points: Hunt values enemies standing on a point ×1.3. */
+  points?: ReadonlyArray<{ x: number; y: number; r: number }>;
+  /** Blueprint focus convergence policy (opt-in via MatchConfig.strategy). */
+  focusConvergence?: FocusConvergence;
+  /** Blueprint per-slot order (opt-in via MatchConfig.strategy). */
+  slotOrder?: ResolvedSlotOrder | null;
+}
+
+export interface TargetScoreEntry {
+  id: UnitId;
+  score: number;
+  factors: {
+    value: number;
+    killability: number;
+    reach: number;
+    sticky: number;
+    call: number;
+    tactic: number;
+    role: number;
+    slotTarget?: string;
+  };
+}
+
+interface TargetingParts {
+  value: number;
+  killability: number;
+  reach: number;
+  sticky: number;
+  call: number;
+  tactic: number;
+  role: number;
+  slotTarget?: string;
+  score: number;
+}
+
+function targetingScoreParts(self: UnitState, target: UnitState, opts: TargetingScoreOpts): TargetingParts {
+  if (!target.alive || isBanished(target.status)) {
+    return { value: 0, killability: 0, reach: 0, sticky: 0, call: 0, tactic: 0, role: 0, score: 0 };
+  }
+  if (inOwnSanctuary(target.team, target.x, target.y, opts.c)) {
+    return { value: 0, killability: 0, reach: 0, sticky: 0, call: 0, tactic: 0, role: 0, score: 0 };
+  }
 
   const slotTarget = opts.slotOrder?.target;
   const cls = CHAMPIONS[target.champ]?.class ?? "Fighter";
@@ -161,7 +190,11 @@ export function targetingScore(
     }
   }
 
-  return score;
+  return { value, killability, reach, sticky, call, tactic, role, ...(slotTarget ? { slotTarget } : {}), score };
+}
+
+export function targetingScore(self: UnitState, target: UnitState, opts: TargetingScoreOpts): number {
+  return targetingScoreParts(self, target, opts).score;
 }
 
 /** exp/teamfight-dynamics role split (not build spec). */
@@ -275,9 +308,14 @@ export function pickUnitTarget(
     points?: ReadonlyArray<{ x: number; y: number; r: number }>;
     focusConvergence?: FocusConvergence;
     slotOrder?: ResolvedSlotOrder | null;
+    /** Q1 trace: report the top-3 local target scores with factors. */
+    onScores?: (entries: TargetScoreEntry[]) => void;
   },
 ): UnitId | null {
-  if (opts.peeling && opts.peelDiverId) return opts.peelDiverId;
+  if (opts.peeling && opts.peelDiverId) {
+    opts.onScores?.([]);
+    return opts.peelDiverId;
+  }
 
   let legal = enemies.filter(
     (e) => e.alive && !isBanished(e.status) && !inOwnSanctuary(e.team, e.x, e.y, opts.c),
@@ -301,8 +339,8 @@ export function pickUnitTarget(
     if (open.length > 0) legal = open;
   }
 
-  const scoreOf = (e: UnitState, asFocus: boolean): number =>
-    targetingScore(self, e, {
+  const partsOf = (e: UnitState, asFocus: boolean): TargetingParts =>
+    targetingScoreParts(self, e, {
       c: opts.c,
       focusId: asFocus ? e.id : null,
       peeling: opts.peeling,
@@ -323,16 +361,42 @@ export function pickUnitTarget(
       focusConvergence: opts.focusConvergence,
       slotOrder: opts.slotOrder,
     });
+  const scoreOf = (e: UnitState, asFocus: boolean): number => partsOf(e, asFocus).score;
 
   if (opts.commitDisengage && opts.focusId) {
     const f = legal.find((e) => e.id === opts.focusId);
-    if (f) return f.id;
+    if (f) {
+      opts.onScores?.([]);
+      return f.id;
+    }
   }
 
+  const scored: TargetScoreEntry[] = [];
   let localBest: { id: UnitId; score: number } | null = null;
   for (const e of legal) {
-    const s = scoreOf(e, false);
+    const parts = partsOf(e, false);
+    const s = parts.score;
+    if (opts.onScores) {
+      scored.push({
+        id: e.id,
+        score: s,
+        factors: {
+          value: parts.value,
+          killability: parts.killability,
+          reach: parts.reach,
+          sticky: parts.sticky,
+          call: parts.call,
+          tactic: parts.tactic,
+          role: parts.role,
+          ...(parts.slotTarget ? { slotTarget: parts.slotTarget } : {}),
+        },
+      });
+    }
     if (!localBest || s > localBest.score) localBest = { id: e.id, score: s };
+  }
+  if (opts.onScores) {
+    scored.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    opts.onScores(scored.slice(0, 3));
   }
   if (!localBest) return null;
 

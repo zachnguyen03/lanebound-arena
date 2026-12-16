@@ -44,14 +44,45 @@ export function dodgeWaypoint(state: MatchState, u: UnitState): Pt | null {
   return null;
 }
 
-/** `disengage` or blueprint `kite_back`: under 30% HP (35% for kite_back) with an enemy within 4 tiles → walk home. */
+/**
+ * `disengage` or blueprint `kite_back`: under 30% HP (35% for kite_back) with an
+ * enemy within 4 tiles → walk home.
+ *
+ * Q3 retreat latch: once entered, stay committed for at least
+ * `retreat_min_commit_s` and only exit when HP recovers to `retreat_exit_hp`
+ * or no enemy is within `retreat_exit_r`. Without the latch the ratio test
+ * flipped Retreat↔fight every tick (lab/teamfight3: ~110 retreats/game vs 18).
+ */
 export function lowHpRetreat(state: MatchState, u: UnitState): boolean {
   const bp = activeBlueprint(state, u.team);
   const kiteBack = bp?.posture === "kite_back";
-  if (!state.config?.teamfight?.disengage && !kiteBack) return false;
+  const tf = state.config?.teamfight;
+  if (!tf?.disengage && !kiteBack) {
+    u.ai_low_hp_retreat_since = undefined;
+    return false;
+  }
   const thresh = kiteBack ? 0.35 : 0.3;
-  if (u.hp / Math.max(1, u.max_hp) >= thresh) return false;
-  return enemiesOf(state, u).some((e) => d2(u, e) <= 4);
+  const hpFrac = u.hp / Math.max(1, u.max_hp);
+  const enemies = enemiesOf(state, u);
+  const since = u.ai_low_hp_retreat_since;
+  if (since === undefined) {
+    if (hpFrac < thresh && enemies.some((e) => d2(u, e) <= 4)) {
+      u.ai_low_hp_retreat_since = state.t;
+      return true;
+    }
+    return false;
+  }
+  const exitHp = tf?.retreat_exit_hp ?? 0.55;
+  const minCommit = tf?.retreat_min_commit_s ?? 1.5;
+  const exitR = tf?.retreat_exit_r ?? 6;
+  const committed = state.t - since >= minCommit - 1e-9;
+  const healed = hpFrac >= exitHp - 1e-9;
+  const noEnemy = !enemies.some((e) => d2(u, e) <= exitR);
+  if (committed && (healed || noEnemy)) {
+    u.ai_low_hp_retreat_since = undefined;
+    return false;
+  }
+  return true;
 }
 
 /** `ranged_hold` or blueprint backline/kite_back: step back from close melee, else stop at holdFactor× range from target. */

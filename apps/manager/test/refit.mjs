@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { cpus } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { simAiHash, STAMP_PATH } from './fit-hash.mjs';
 
 const n = +(process.argv[2] ?? 600), chunk = 100, fit = fileURLToPath(new URL('./fit.mjs', import.meta.url));
 const jobs = [];
@@ -16,5 +17,16 @@ const t0 = Date.now(), total = jobs.length;
 await Promise.all(Array.from({ length: Math.max(1, cpus().length - 2) }, worker));
 if (process.env.REFIT_OUT) writeFileSync(process.env.REFIT_OUT, lines.join('\n') + '\n'); // raw lines, to re-merge after pasting
 console.error(`${total} jobs, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-const merge = execFile('npx', ['tsx', fit, 'merge'], { maxBuffer: 1 << 26 }, (e, out, err) => { process.stdout.write(out); if (e) { process.stderr.write(err); process.exit(1); } });
+const merge = execFile('npx', ['tsx', fit, 'merge'], { maxBuffer: 1 << 26 }, (e, out, err) => {
+  process.stdout.write(out);
+  if (e) { process.stderr.write(err); process.exit(1); }
+  const stamp = {
+    hash: simAiHash(),
+    refit_at: new Date().toISOString(),
+    games_per_case: n,
+    source: 'npm run manager:refit',
+  };
+  writeFileSync(STAMP_PATH, JSON.stringify(stamp, null, 2) + '\n');
+  console.error(`fit-stamp updated: ${stamp.hash} (${stamp.refit_at})`);
+});
 merge.stdin.end(lines.join('\n') + '\n');

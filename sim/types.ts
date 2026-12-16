@@ -108,6 +108,12 @@ export interface Teamfight {
   dodge?: boolean;
   /** Peel triggers at 4.5 tiles (spec 3) without the perception delay. */
   peel?: boolean;
+  /** Q3 retreat latch: exit once HP fraction reaches this (default 0.55). */
+  retreat_exit_hp?: number;
+  /** Q3 retreat latch: minimum seconds committed to a low-HP retreat (default 1.5). */
+  retreat_min_commit_s?: number;
+  /** Q3 retreat latch: also exit when no enemy is within this radius (default 6). */
+  retreat_exit_r?: number;
 }
 
 /**
@@ -238,6 +244,8 @@ export interface MatchConfig {
   ai_enabled?: boolean;
   /** Lab: skip Decision perception delay for peel geometry tests. */
   ai_ignore_perception?: boolean;
+  /** Q1: flag-gated AI decision trace (not part of the event log / digest). */
+  ai_trace?: boolean;
   /**
    * S3 lab: treat a net +1 fight win as occurring on this tick (§5.6 / _contract.md).
    */
@@ -454,6 +462,8 @@ export interface UnitState {
    * expires at regroup_s.
    */
   ai_retreat_suppress_until: number;
+  /** Q3: sim t when the low-HP retreat latch opened (undefined = not latched). */
+  ai_low_hp_retreat_since?: number;
   /**
    * §9.6 L1164: sim t until which WalkFromPad applies after a respawn.
    * Match-start spawn does not set this — only post-death respawn does.
@@ -740,6 +750,13 @@ export interface SimEvent {
   [key: string]: unknown;
 }
 
+export interface AiTraceEvent {
+  t: number;
+  tick: number;
+  type: "ai_l1" | "ai_decision";
+  [k: string]: unknown;
+}
+
 export interface SimulateResult {
   state: MatchState;
   events: SimEvent[];
@@ -749,6 +766,8 @@ export interface SimulateResult {
   tick_count: number;
   /** S2 peel lab counters (present when ai_enabled). */
   ai_stats?: { dive_geom: number; peel_fired: number; peel_rate: number | null };
+  /** Q1: decision trace (only when MatchConfig.ai_trace is true; excluded from digest). */
+  ai_trace?: AiTraceEvent[];
   /** S3 career stats (S3-R5-8 / S3-R5-9). */
   player_stats?: Array<{
     unit_id: UnitId;

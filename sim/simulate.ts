@@ -92,6 +92,7 @@ import { createCardRuntime, reapplyCardStats, tickCards } from "./cards.js";
 import { bountyMult, createMilestoneRuntime, tickMilestones } from "./milestones.js";
 import { createStrategyRuntime, tickStrategy } from "./strategy.js";
 import type {
+  AiTraceEvent,
   MatchConfig,
   MatchState,
   PlayerAttrs,
@@ -717,6 +718,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
   void rng.next("skillshot", 0);
 
   const events: SimEvent[] = [];
+  const aiTrace: AiTraceEvent[] | null = config.ai_trace === true ? [] : null;
   let seq = 0;
   let missiles: AutoMissile[] = [];
   let pendingLands: PendingSkillLand[] = [];
@@ -904,12 +906,22 @@ function simulateInner(config: MatchConfig): SimulateResult {
       u.ai_at_planner_wp = false;
       u.ai_no_trickle_until = 0;
       u.ai_first_auto_done = false;
+      u.ai_low_hp_retreat_since = undefined;
       emit("respawn", { unit_id: u.id, x: pose.x, y: pose.y, slot: u.slot });
     }
 
     // Phase 2: AI decide (Fight Call / peel / Unit Brain). Scripted motor wins per-unit.
     if (ai) {
-      tickAi(state, config, c, rng, ai, emit, deathsForAi);
+      tickAi(
+        state,
+        config,
+        c,
+        rng,
+        ai,
+        emit,
+        deathsForAi,
+        aiTrace ? (entry) => aiTrace.push(entry) : undefined,
+      );
     } else if (s3Live) {
       // Lightweight G9 fight track for claim opens when AI is off.
       const snap = evaluateFight(state.units, c, claimFight.fight_id);
@@ -1712,6 +1724,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
     tick_count: state.tick,
     player_stats,
     ...(ai_stats ? { ai_stats } : {}),
+    ...(aiTrace ? { ai_trace: aiTrace } : {}),
   };
 }
 
