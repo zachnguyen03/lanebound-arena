@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { evenOvrConfig } from "../sim/match_config.js";
 import { simulate } from "../sim/index.js";
-import { pickUnitTarget } from "../sim/ai/target.js";
+import { pickUnitTarget, targetSwitchGate } from "../sim/ai/target.js";
 import { evaluateFight } from "../sim/ai/fight.js";
 import { detectDives } from "../sim/ai/peel.js";
 import { DEFAULT_CONSTANTS } from "../sim/constants.js";
@@ -59,6 +59,17 @@ describe("S5 fight evaluator v2 (opt-in)", () => {
 });
 
 describe("S3 attribute-gated perception arm (opt-in)", () => {
+  it("Decision scales the target-switch margin only when attr_decisions is on", () => {
+    const mk = (decision: number) => ({ attrs: { decision } }) as any;
+    expect(targetSwitchGate(mk(10), undefined)).toBe(1.4);
+    expect(targetSwitchGate(mk(90), undefined)).toBe(1.4);
+    const tf = { attr_decisions: true } as any;
+    expect(targetSwitchGate(mk(10), tf)).toBeLessThan(targetSwitchGate(mk(90), tf));
+    expect(targetSwitchGate(mk(50), tf)).toBeCloseTo(1.25, 6);
+    expect(targetSwitchGate(mk(90), tf)).toBeCloseTo(1.49, 6);
+    expect(targetSwitchGate(mk(10), tf)).toBeCloseTo(1.15, 6);
+  });
+
   it("respect_perception stops tank/enchanter peel from bypassing perception delay", () => {
     const cfg = configOf({
       T: 0.5,

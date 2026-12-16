@@ -68,14 +68,25 @@ Branch: `feat/ai-s1-s5-s3-s2` (off `feat/ai-feel-targets`).
     `fight_eval_v2` stays opt-in/off.
 - Lab: `apps/lab/fight-eval-lab.ts` (v1/v2 Brier/AUC/logloss), `apps/lab/fight-eval-tune.ts` (grid).
 
-## S3 — attribute-driven perception/deliberation (first slice landed, opt-in)
+## S3 — attribute-driven perception/deliberation (incremental, opt-in)
 `MatchConfig.teamfight.attr_decisions = true` (default off):
 - Peel no longer bypasses attribute perception/reaction for tank/enchanter/bodyguard under
   `peel_priority: full` or `ignore_perception`; `detectDives` gains `respect_perception` and `tickAi`
   wires the flag. Test in `tests/ai-s1-s2-structural.test.ts` (perceived true fast vs false gated).
-- Next: Decision into option breadth (candidate targets/casts, re-decide latency / `decisionLagS`),
-  Positioning into scored hold cells, Teamwork into assignment obedience; then reduce `attr_scaling`
-  stepwise with fastsim refit.
+- Decision scales the target-switch margin via `targetSwitchGate`: default 1.4; with flag
+  `clamp(1.25 + 0.006*(Decision-50), 1.15, 1.65)` (low Decision switches on smaller advantages,
+  high Decision is more deliberate). Unit-tested.
+- Attribute ablation (`apps/lab/attr-ablation.ts`, n=20, all six attrs 75 vs 45, gap 30):
+  | arm | blue win % | duration | deaths |
+  |---|---:|---:|---:|
+  | scaling on | 100.0 | 117.2 s | 28.0 |
+  | scaling off | 55.0 | 138.2 s | 32.7 |
+  | scaling on + attr_decisions | 100.0 | 116.5 s | 27.4 |
+  | scaling off + attr_decisions | 60.0 | 133.7 s | 31.0 |
+  This confirms most of the rating gap currently comes from `attr_scaling` damage/stat terms:
+  behaviour hooks alone carry ~5–10 pp of a ~50 pp gap at this n; `attr_decisions` adds ~5 pp when
+  scaling is off. Next: add Decision option-breadth/re-decide latency + Teamwork obedience, then shrink
+  `attr_scaling` stepwise with fastsim refit and re-run this ablation.
 
 ## Evidence / labs
 `apps/lab/ai-feel.ts` (`--n`, `--gap`, `--angle`) and `docs/ai-feel-targets.md`; fastsim drift guard

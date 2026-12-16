@@ -197,6 +197,19 @@ export function targetingScore(self: UnitState, target: UnitState, opts: Targeti
   return targetingScoreParts(self, target, opts).score;
 }
 
+/**
+ * S3 target-switch margin: default 1.4. With `attr_decisions`, Decision
+ * scales how readily a unit abandons its current target (low Decision
+ * switches on smaller advantages, high Decision is more deliberate).
+ */
+export function targetSwitchGate(
+  self: Pick<UnitState, "attrs">,
+  tf?: Teamfight,
+): number {
+  if (tf?.attr_decisions !== true) return 1.4;
+  return clamp(1.25 + 0.006 * ((self.attrs.decision ?? 50) - 50), 1.15, 1.65);
+}
+
 /** exp/teamfight-dynamics role split (not build spec). */
 export function isDiver(u: UnitState): boolean {
   return (CHAMPIONS[u.champ]?.class ?? "Fighter") === "Assassin" || u.slot === "jungle";
@@ -449,7 +462,7 @@ export function pickUnitTarget(
     const cur = legal.find((e) => e.id === opts.currentTarget);
     if (cur) {
       const currentScore = scoreOf(cur, cur.id === opts.focusId);
-      if (localBest.score < currentScore * 1.4) return opts.currentTarget;
+      if (localBest.score < currentScore * targetSwitchGate(self, opts.tf)) return opts.currentTarget;
     }
   }
   return localBest.id;
