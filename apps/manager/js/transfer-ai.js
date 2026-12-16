@@ -146,8 +146,8 @@ export function clubNeeds(W, t) {
     if (!starter || bestQ < Q * 0.8) add(role, 'starter', 0.95);
     // Starter leaving for free soon and no protected renewal -> starter slot.
     else if (starter.contractEnd <= W.year && !plan.protectedIds.includes(starter.id)) add(role, 'starter', 0.8);
-    // Win-now club below its tier standard -> a star upgrade slot.
-    else if (plan.direction === 'win-now' && bestQ < Q && feeRoom > 100000) add(role, 'star', 0.55);
+    // Below the club's own standard -> an upgrade slot (a star slot for win-now clubs).
+    else if (bestQ < Q && feeRoom > 100000) add(role, plan.direction === 'win-now' ? 'star' : 'starter', plan.direction === 'win-now' ? 0.55 : 0.4);
     // Thin role depth.
     if (inRole.filter(p => p.squad === 'first').length < 2 && t.players.length < FIRST_TEAM_MAX) add(role, 'rotation', 0.45);
   }
@@ -238,7 +238,7 @@ export function sellerReservation(W, seller, p, buyer = null) {
   const plan = clubPlan(W, seller);
   let m = 1;
   if (plan.shopIds?.includes(p.id)) m *= 0.9;
-  if (plan.protectedIds?.includes(p.id)) m *= 1.35;
+  if (!p.listed && plan.protectedIds?.includes(p.id)) m *= 1.35;
   const cover = [...teamPlayers(W, seller), ...academyPlayers(W, seller)].filter(x => x.id !== p.id && x.role === p.role).length;
   const replacement = cover === 0 ? 1.25 : cover === 1 ? 1.1 : 1;
   // Contract length is already priced by smartAskingPrice; don't discount it twice.
@@ -307,6 +307,11 @@ export function advanceTalks(W, rng = transferRng(W)) {
       }
     }
 
+    if (!talk.winnerClubId) {
+      // Last-minute compromise: a seller meets a bid within 5% of the ask.
+      const best = talk.offers.filter(o => o.active).sort((a, b) => b.bid - a.bid)[0];
+      if (best && best.bid >= talk.asking * 0.95) { talk.winnerClubId = best.clubId; talk.fee = best.bid; }
+    }
     if (talk.winnerClubId) {
       talk.stage = 'terms';
       for (const o of talk.offers) {
@@ -340,10 +345,19 @@ export function resolveTalks(W, hooks) {
     for (const offer of ranked) {
       const buyer = team(W, offer.clubId);
       if (!buyer || offer.bid <= 0) continue;
-      const terms = negotiateTerms(W, p, buyer, {
-        wage: Math.round(wageFor(p) * 1.15 / 500) * 500, years: 2, role: offer.slotRole,
-      });
-      if (!terms.ok) { reopenSlot(W, offer); continue; }
+      const room = Math.max(0, effectiveWageBudget(buyer) - payroll(W, buyer));
+      if (room < 5000) { reopenSlot(W, offer); continue; }
+      // Try the standard package, then stretch (still inside the wage budget) before giving up.
+      const wages = [...new Set([
+        Math.min(room, Math.round(wageFor(p) * 1.15 / 500) * 500),
+        Math.min(room, Math.round(wageFor(p) * 1.4 / 500) * 500),
+      ])];
+      let terms = null;
+      for (const wage of wages) {
+        const r = negotiateTerms(W, p, buyer, { wage, years: 2, role: offer.slotRole });
+        if (r.ok) { terms = r; break; }
+      }
+      if (!terms) { reopenSlot(W, offer); continue; }
       hooks.money(W, buyer, -offer.bid, 'transfers');
       hooks.money(W, seller, offer.bid, 'transfers');
       hooks.removeFromClub(W, p);
@@ -417,7 +431,7 @@ export function chooseShopList(W, t) {
   const plan = clubPlan(W, t);
   const squad = teamPlayers(W, t);
   const academy = academyPlayers(W, t);
-  const best = [...squad].sort((a, b) => overall(b) - overall(a)).slice(0, 2).map(p => p.id);
+  const best = [...squad].sort((a, b) => (a.listed ? -1 : 0) - (b.listed ? -1 : 0) || overall(b) - overall(a)).slice(0, 2).map(p => p.id);
   const franchise = squad.filter(p => p.sig).map(p => p.id);
   plan.protectedIds = [...new Set([...best, ...franchise])];
   const shop = [];
@@ -441,7 +455,7 @@ export function chooseShopList(W, t) {
 export function canSell(W, t, p, offer = 0, { nearDeadline = false } = {}) {
   const plan = clubPlan(W, t);
   if (!t.starters.includes(p.id)) return true;
-  if (plan.protectedIds.includes(p.id) && offer < sellerReservation(W, t, p) * TRANSFER_TUNING.protection) return false;
+  if (!p.listed && plan.protectedIds.includes(p.id) && offer < sellerReservation(W, t, p) * TRANSFER_TUNING.protection) return false;
   if (nearDeadline) {
     const cover = [...teamPlayers(W, t), ...academyPlayers(W, t)].filter(x => x.id !== p.id && x.role === p.role).length;
     if (cover === 0) return false;
@@ -719,6 +733,27 @@ export function runTransferAI(W, hooks = {}) {
     if (!canSell(W, seller, p, buyerValuation(W, suitors[0].club, p, suitors[0].slot), { nearDeadline })) continue;
     openTalks(W, p, suitors.slice(0, 3));
     for (const s of suitors) s.slot.status = 'talking';
+    stats.talks++;
+  }
+
+  // 3b. Seller-driven: a listed player pulls buyers even without a pre-existing slot.
+  const listedPlayers = Object.values(W.players)
+    .filter(p => p && !p.retired && p.listed && p.teamId && p.teamId !== W.userTeamId)
+    .sort((a, b) => overall(b) - overall(a));
+  for (const p of listedPlayers) {
+    if (stats.talks >= TRANSFER_TUNING.paidTalkCap * 2) break;
+    if (['bidding', 'terms'].includes(W.transferTalks[p.id]?.stage)) continue;
+    const seller = team(W, p.teamId);
+    if (!seller) continue;
+    const buyers = W.teams
+      .filter(t => t.id !== W.userTeamId && t.id !== seller.id && (t.marketPlan?.windowDeals ?? 0) < TRANSFER_TUNING.maxDealsPerClubPerWindow)
+      .map(t => ({ club: t, r: interestScore(W, p, t) }))
+      .filter(x => x.r)
+      .sort((a, b) => b.r.score - a.r.score)
+      .slice(0, 2);
+    if (!buyers.length) continue;
+    if (!canSell(W, seller, p, Math.max(...buyers.map(x => buyerValuation(W, x.club, p))), { nearDeadline })) continue;
+    openTalks(W, p, buyers.map(x => ({ club: x.club, slot: { role: p.role, level: 'starter', minQuality: squadQuality(W, x.club) * SLOT_LEVELS.starter } })));
     stats.talks++;
   }
 
