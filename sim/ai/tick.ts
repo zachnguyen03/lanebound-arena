@@ -9,6 +9,7 @@
  */
 import { abilityFor } from "../ability_mods.js";
 import { beginCast } from "../cast.js";
+import { inOwnSanctuary } from "../map.js";
 import { shapeFormation } from "./formation.js";
 import { createCastMemory, notePolicyCast, observeCastMemory } from "./cast_policy.js";
 import type { Constants } from "../constants.js";
@@ -726,7 +727,11 @@ export function tickAi(
       // exposure and ult opportunity cost can be measured from the trace alone.
       let nearestEnemyD: number | null = null;
       for (const e of state.units) {
-        if (!e.alive || e.team === u.team || isBanished(e.status)) continue;
+        if (!e.alive || e.team === u.team || isBanished(e.status) || e.is_decoy) continue;
+        // Only legally threatening enemies count: not on their own pad and not
+        // hidden from this unit by smoke.
+        if (inOwnSanctuary(e.team, e.x, e.y, c)) continue;
+        if (smokeBlocks(state, u, e)) continue;
         const dd = Math.hypot(e.x - u.x, e.y - u.y);
         if (nearestEnemyD === null || dd < nearestEnemyD) nearestEnemyD = dd;
       }

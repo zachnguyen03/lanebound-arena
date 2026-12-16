@@ -640,6 +640,19 @@ export function brainDecide(
     return done("no_target", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast });
   }
   if (stayLeashedId) {
+    const held = state.units.find((x) => x.id === stayLeashedId)!;
+    const heldD = dist(u.x, u.y, held.x, held.y);
+    // Q6/follow-up: a leashed unit whose held target is in its attack range
+    // should be fighting (Engage), not parked in Idle while it can attack.
+    if (heldD <= u.stats.range + 0.3) {
+      return done("chase_leashed_engage", {
+        intent: "Engage",
+        target_id: stayLeashedId,
+        waypoint: null,
+        chase: opts.chase,
+        cast,
+      });
+    }
     return done("chase_leashed", {
       intent: "Idle",
       target_id: stayLeashedId,

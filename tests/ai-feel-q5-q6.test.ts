@@ -14,6 +14,8 @@ import {
 } from "../sim/index.js";
 import { matchConfig } from "../apps/manager/js/engine.js";
 import { TEAMFIGHT_R3 } from "../sim/cadence.js";
+import { brainDecide } from "../sim/ai/brain.js";
+import { DEFAULT_CONSTANTS } from "../sim/constants.js";
 
 describe("Q6 focus replacement on the death-triggered L1", () => {
   it("a dead focus is replaced by a living enemy instead of staying null", () => {
@@ -71,6 +73,47 @@ describe("focus continuity across death-triggered L1 while the fight continues",
     );
     expect(afterDeath.length).toBeGreaterThan(0);
     for (const e of afterDeath) expect(e.focus_id).not.toBeNull();
+  });
+});
+
+describe("leashed target in attack range fights instead of idling", () => {
+  it("returns Engage (chase_leashed_engage) with the held leashed target in range, Idle when out of range", () => {
+    const st = simulate({
+      ...defaultEvenConfig(20261122),
+      ai_enabled: true,
+      constants: { MATCH_T: 0 },
+    }).state as unknown as Record<string, any>;
+    st.t = 1;
+    st.units = st.units.filter((x: any) => x.id === "blue:mid" || x.id === "red:mid");
+    const me = st.units.find((x: any) => x.id === "blue:mid");
+    const foe = st.units.find((x: any) => x.id === "red:mid");
+    for (const x of st.units) {
+      x.alive = true;
+      x.hp = x.max_hp;
+      x.status = { ...x.status, effects: [], spawn_shield_until: 0 };
+      x.spawn_shield_until = 0;
+      x.walk_from_pad_until = 0;
+      x.ai_low_hp_retreat_since = undefined;
+    }
+    me.x = 12; me.y = 4; foe.x = 13; foe.y = 4; // d = 1, inside melee range
+    const opts = {
+      c: DEFAULT_CONSTANTS,
+      commit: "engage" as const,
+      focusId: foe.id,
+      peelDiverId: null,
+      peeling: false,
+      tactic: "hold_the_pit" as const,
+      fightIds: [me.id, foe.id],
+      intentTarget: {},
+      chase: { target_id: foe.id, start_x: 12, start_y: 4, start_t: 0, leashed: true, leash_skip: [{ id: foe.id, until: 5 }] },
+    };
+    const inRange = brainDecide(st as any, me, opts);
+    expect(inRange.branch).toBe("chase_leashed_engage");
+    expect(inRange.intent).toBe("Engage");
+    foe.x = 20; foe.y = 4; // out of reach: hold Idle
+    const out = brainDecide(st as any, me, opts);
+    expect(out.branch).toBe("chase_leashed");
+    expect(out.intent).toBe("Idle");
   });
 });
 

@@ -50,6 +50,7 @@ export const COMBAT_BRANCHES = new Set([
   "melee_hold_idle",
   "melee_hold_close_threat",
   "chase_leashed",
+  "chase_leashed_engage",
   "auto_windup",
   "outside_fight_first_auto",
 ]);

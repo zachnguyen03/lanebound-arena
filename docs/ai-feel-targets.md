@@ -25,28 +25,32 @@ Values are per game, summed over all 10 units (unit-seconds).
 
 ## Baseline and current (20 Manager games, gap 0)
 
-`Baseline` = first refined measurement on the consolidated branch. `Current` = after focus continuity
-across death-triggered L1 and the melee Hold threat close (same seeds; fight trajectories shift slightly
-between runs, so per-game values are not perfectly isolated).
+`Baseline` = first refined measurement on the consolidated branch. `Current` = after focus continuity,
+melee Hold threat close, leash-in-range Engage and legal-threat filtering (same seeds; fight trajectories
+shift slightly between runs, so per-game values are not perfectly isolated).
+
+Note: from this pass `nearest_enemy_d` / `enemy_in_range` count only **legally threatening** enemies
+(alive, non-banished, non-decoy, not on their own pad, not smoke-blocked). The 1.67 idle-in-range below is
+under the tightened definition and is not directly comparable to the earlier 2.98.
 
 | Metric / game | Baseline | Current | Target | Status |
 |---|---:|---:|---:|---|
-| Decisions | 13,934 | 14,051 | — | per-game unit decisions |
-| Idle (all idle-like) | 119.2 unit-s | 125.5 | — | includes safe holds / objective holding |
-| Idle engaged (`<= 8` tiles, non-safe) | 95.4 unit-s | 97.6 | **<= 70** | open |
-| Idle in range (strict) | 2.08 unit-s | 2.98 | **<= 1.0** | open (was 3.88 with focus fix alone; melee close cuts it) |
-| Idle while fight call active + enemy <= 8 | 50.4 unit-s | 56.5 | **<= 35** | open |
-| Focus-null during active fights (all branches) | 134.4 unit-s | 43.0 | — | mostly dead/planner/walk before |
-| **Focus-null combat** | **54.1 unit-s** | **15.6** | **<= 25** | **met (-71%)** |
-| — called / uncalled | 29.15 / 24.98 | 4.03 / 11.53 | — | called -86%, uncalled -54% |
-| R ready in fights (all) | 127.8 unit-s | 122.7 | — | |
-| **R ready in combat** | **52.5 unit-s** | **48.9** | **<= 40** | open |
-| R opportunities (collapsed ready sequences) | — | **49.0** | — | cast 1.63% (0.8/game), held 48.2/game |
+| Decisions | 13,934 | 13,992 | — | per-game unit decisions |
+| Idle (all idle-like) | 119.2 unit-s | 123.4 | — | includes safe holds / objective holding |
+| Idle engaged (`<= 8` tiles, non-safe) | 95.4 unit-s | 94.9 | **<= 70** | open |
+| Idle in range (strict, legal threat) | 2.08 unit-s* | 1.67 | **<= 1.0** | open (tightened definition) |
+| Idle while fight call active + enemy <= 8 | 50.4 unit-s | 54.0 | **<= 35** | open |
+| Focus-null during active fights (all branches) | 134.4 unit-s | 40.9 | — | mostly dead/planner/walk before |
+| **Focus-null combat** | **54.1 unit-s** | **14.6** | **<= 25** | **met (-73%)** |
+| — called / uncalled | 29.15 / 24.98 | 4.01 / 10.56 | — | called -86%, uncalled -58% |
+| R ready in fights (all) | 127.8 unit-s | 121.4 | — | |
+| **R ready in combat** | **52.5 unit-s** | **48.3** | **<= 40** | open |
+| R opportunities (collapsed ready sequences) | — | **48.2** | — | cast 1.56% (0.75/game), held 47.45/game |
 | Opportunity held reasons | — | no_tier 29.5, ult_gate 6.95, ult_worth 5.35, gates 3.75/game | — | per game |
-| R casts | 28.15 | 29.5 | >= 28 | ok |
-| AoE R hits/cast | 2.16 | 2.23 | **>= 2.4** | open |
-| Casts | 222.9 | 223.4 | — | 100% applied |
-| Cast/move target mismatch | 16.2% | 15.2% | **<= 10%** | open |
+| R casts | 28.15 | 28.7 | >= 28 | ok |
+| AoE R hits/cast | 2.16 | 2.21 | **>= 2.4** | open |
+| Casts | 222.9 | 221.6 | — | 100% applied |
+| Cast/move target mismatch | 16.2% | 15.3% | **<= 10%** | open |
 
 ## Diagnostic breakdown
 
@@ -78,9 +82,13 @@ between runs, so per-game values are not perfectly isolated).
 - **Melee Hold threat close**: melee under Hold outside a team fight now closes (`Approach`) when the
   target can hit it from its current cell (instead of idling in the foe's range); it still Idles when
   neither side can reach (1v1 melee hold test updated accordingly). Branch id: `melee_hold_close_threat`.
+- **Leashed target in range fights**: a leashed unit holding its target in Idle now returns `Engage`
+  (`chase_leashed_engage`) when the held target is in attack range; out-of-range leashed holding is
+  unchanged (chase-stop acceptance still green).
 - **Ult opportunities**: consecutive R-ready combat ticks per unit are collapsed into one opportunity
-  (baseline 49.0/game, 1.63% cast, 48.2 held); reasons are recorded per held opportunity.
-- **Trace**: added `fight_called`, strict `enemy_in_range`, `cast_angle_hits`.
+  (48.2/game, 1.56% cast, 47.45 held); reasons are recorded per held opportunity.
+- **Trace**: added `fight_called`, strict `enemy_in_range`, `cast_angle_hits`; `nearest_enemy_d` now
+  filters to legally threatening enemies (excludes own-pad, smoke and decoys).
 
 ## Ult angle search experiment (opt-in)
 
