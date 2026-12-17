@@ -339,19 +339,20 @@ export function resolveTalks(W, hooks) {
     if (talk.stage !== 'terms') continue;
     const p = W.players[talk.pid];
     const seller = p?.teamId ? team(W, p.teamId) : null;
-    if (!p || !seller) { talk.stage = 'collapsed'; continue; }
+    if (!p || !seller || p.loan || p.preContract || seller.players.length <= ROSTER_MIN) { talk.stage = 'collapsed'; continue; }
     const ranked = [...talk.offers].sort((a, b) => b.bid - a.bid);
     let completed = false;
     for (const offer of ranked) {
       const buyer = team(W, offer.clubId);
-      if (!buyer || offer.bid <= 0) continue;
+      if (!buyer || offer.bid <= 0 || buyer.id === seller.id) continue;
+      if (buyer.players.length >= FIRST_TEAM_MAX || buyer.cash < offer.bid || transferRoom(buyer) < offer.bid) { reopenSlot(W, offer); continue; }
       const room = Math.max(0, effectiveWageBudget(buyer) - payroll(W, buyer));
       if (room < 5000) { reopenSlot(W, offer); continue; }
       // Try the standard package, then stretch (still inside the wage budget) before giving up.
       const wages = [...new Set([
-        Math.min(room, Math.round(wageFor(p) * 1.15 / 500) * 500),
-        Math.min(room, Math.round(wageFor(p) * 1.4 / 500) * 500),
-      ])];
+        Math.floor(Math.min(room, Math.round(wageFor(p) * 1.15 / 500) * 500) / 500) * 500,
+        Math.floor(Math.min(room, Math.round(wageFor(p) * 1.4 / 500) * 500) / 500) * 500,
+      ])].filter(w => w >= 5000);
       let terms = null;
       for (const wage of wages) {
         const r = negotiateTerms(W, p, buyer, { wage, years: 2, role: offer.slotRole });
@@ -573,7 +574,8 @@ export function runFreeAgency(W, hooks) {
       const proxy = replace ? { ...t, players: t.players.filter(id => id !== replace.id) } : t;
       const r = interestScore(W, p, proxy);
       if (!r) continue;
-      const wage = Math.round(Math.min(room, Math.max(wageFor(p), wageFor(p) * (1 + r.score / 400))) / 500) * 500;
+      const wage = Math.floor(Math.min(room, Math.max(wageFor(p), wageFor(p) * (1 + r.score / 400))) / 500) * 500;
+      if (wage < 5000) continue;
       const years = p.age <= 21 ? 3 : 2;
       const willing = willingnessScore(W, p, proxy, { wage, years, role: p.role });
       if (willing < TRANSFER_TUNING.willingnessFloor) continue;
@@ -656,7 +658,7 @@ export function tryAiTrade(W, a, b, hooks) {
   const slotA = planA.needs?.[0], slotB = planB.needs?.[0];
   if (!slotA || !slotB) return null;
   const pickFor = (from, to, slot) => teamPlayers(W, from)
-    .filter(p => p && p.role === slot.role && overall(p) >= (slot.minQuality ?? 0) * 0.85 &&
+    .filter(p => p && !p.loan && !p.preContract && p.role === slot.role && overall(p) >= (slot.minQuality ?? 0) * 0.85 &&
       !from.marketPlan?.protectedIds?.includes(p.id))
     .sort((x, y) => overall(y) - overall(x))[0];
   const fromB = pickFor(b, a, slotA);
@@ -665,7 +667,9 @@ export function tryAiTrade(W, a, b, hooks) {
   const vA = marketValue(W, fromA), vB = marketValue(W, fromB);
   if (Math.abs(vA - vB) > Math.max(vA, vB) * 0.15) return null;
   const cash = Math.max(0, Math.round((vB - vA) / 1000) * 1000); // A pays the difference
-  if (cash > transferRoom(a) || cash > b.cash) return null;
+  if (cash > transferRoom(a) || cash > a.cash) return null;
+  if (payroll(W, a) - fromA.wage + fromB.wage > effectiveWageBudget(a)) return null;
+  if (payroll(W, b) - fromB.wage + fromA.wage > effectiveWageBudget(b)) return null;
 
   hooks.removeFromClub(W, fromA);
   hooks.removeFromClub(W, fromB);
