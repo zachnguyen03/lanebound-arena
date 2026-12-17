@@ -7,6 +7,7 @@ import { state, go } from './state.js';
 import { esc, $, $$, on, num, card } from './dom.js';
 import { CHAMPIONS, CLASS_GROWTH } from '../../../../data/champions/defs.ts';
 import { KITS } from '../../../../data/champions/kits.ts';
+import { SANDBOX_KIT_PATCH } from '../../../../sim/balance.ts';
 import {
   drawHdUltsGround,
   drawHdUltsAir,
@@ -58,10 +59,23 @@ function statsAt(slug, L) {
   };
 }
 
+/** Kit as played in Manager matches: sandbox balance patch over spec data. */
+function effectiveKit(slug) {
+  const kit = KITS[slug];
+  const patch = SANDBOX_KIT_PATCH[slug];
+  if (!kit || !patch) return kit;
+  return {
+    ...kit,
+    ...(patch.Q ? { Q: { ...kit.Q, ...patch.Q } } : {}),
+    ...(patch.W ? { W: { ...kit.W, ...patch.W } } : {}),
+    ...(patch.R ? { R: { ...kit.R, ...patch.R } } : {}),
+  };
+}
+
 // 5-axis combat identity profile (0-100) derived from defs + kits
 function combatIdentity(slug) {
   const def = CHAMPIONS[slug];
-  const kit = KITS[slug];
+  const kit = effectiveKit(slug);
   if (!def || !kit) return { dmg: 50, def: 50, cc: 50, mob: 50, utl: 50 };
   const s5 = statsAt(slug, 5);
   const abs = [kit.Q, kit.W, kit.R];
@@ -360,7 +374,7 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const kit = KITS[slug];
+  const kit = effectiveKit(slug);
   const def = CHAMPIONS[slug];
   const prof = vfxProfile(slug);
   const ab = slotKey === 'Q' || slotKey === 'W' || slotKey === 'R' ? kit?.[slotKey] : null;
@@ -964,6 +978,33 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     // Subtle HUD badge inside preview canvas
     ctx.save();
     ctx.fillStyle = 'rgba(10, 14, 22, 0.78)';
+    // Kit-driven preview overlays: snare, ricochet, pin.
+    if (ab?.trap) {
+      const p = world(casterHomeX, casterY);
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = `rgba(${prof.rgb}, 0.9)`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(p.px, p.py, ab.trap.radius * TILE_W * 0.72, ab.trap.radius * TILE_H * 0.72, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (ab?.chain) {
+      const a = world(9.4, 4.6), b = world(11.2, 3.5);
+      ctx.save();
+      ctx.strokeStyle = `rgba(${prof.rgb}, 0.9)`;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(a.px, a.py - 20); ctx.lineTo(b.px, b.py - 20); ctx.stroke();
+      ctx.restore();
+    }
+    if (ab?.pin_marked) {
+      const p = world(9.4, 4.6);
+      ctx.save();
+      ctx.strokeStyle = `rgba(${prof.rgb}, 0.9)`;
+      ctx.beginPath(); ctx.ellipse(p.px, p.py, 1.1 * TILE_W * 0.72, 1.1 * TILE_H * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
     ctx.strokeStyle = slotKey === 'R' ? 'rgba(245, 196, 81, 0.7)' : 'rgba(148, 163, 184, 0.28)';
     ctx.lineWidth = 1;
     const badgeTxt = slotKey === 'AA'
@@ -1022,7 +1063,7 @@ export function championsView(el, args) {
   const slug = ui.champ;
   const c = CHAMPS[slug];
   const def = CHAMPIONS[slug];
-  const kit = KITS[slug];
+  const kit = effectiveKit(slug);
   const st = statsAt(slug, ui.level);
   const tr = tierById[slug];
   const sr = statById[slug];
