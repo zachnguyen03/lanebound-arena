@@ -99,7 +99,7 @@ export const SANDBOX_KIT_PATCH: KitPatch = {
   },
   helvar: {
     // Faultcaller: the lance splinters, the fault lingers, the cliff rises.
-    Q: { chain: { bounces: 2, range: 2.5, damage_pct: 0.45 } },
+    Q: { splinter: { count: 2, angle_deg: 35, length: 2.5, width: 0.4, damage_pct: 0.45 } },
     W: { crater: { pulses: 3, interval_s: 0.5, duration_s: 2.0, damage_pct: 0.35 } },
     R: { wall_segment: { length: 3.0, thickness: 0.5, duration_s: 2.0 } },
   },

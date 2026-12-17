@@ -58,7 +58,7 @@ describe("Helvar rework", () => {
       [{ tick: 5, src: hel, skill: "Q", aim: [20, 8] }],
       2.0,
     );
-    const shards = t.of("hit").filter((e) => e.skill_id === "Stoneverse:chain");
+    const shards = t.of("hit").filter((e) => e.skill_id === "Stoneverse:shard");
     expect(shards.length).toBeGreaterThanOrEqual(1);
   });
 

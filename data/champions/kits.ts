@@ -270,6 +270,14 @@ export interface AbilityDef {
   chain_from_mark?: boolean;
   /** Root applied to targets whose mark is consumed by this skill (Huntress R pin). */
   pin_marked?: { duration_s: number; school: School };
+  /** Shatter the line at its first hit into diverging short shards (Helvar Stoneverse). */
+  splinter?: {
+    count: number;
+    angle_deg: number;
+    length: number;
+    width: number;
+    damage_pct: number;
+  };
 }
 
 export interface PassiveDef {
