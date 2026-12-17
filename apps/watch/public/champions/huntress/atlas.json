@@ -10,7 +10,7 @@
   ],
   "outline": "#0E1018",
   "sheet": "sheets/huntress.png",
-  "note": "Blue faces right and red faces left on the live map (shape cue, map/spec.md \u00a75\u20136). Both facings are in the sheet so the engine can face movement later. Anchor is the foot point in the cell; blit at (world_x - anchor_x, world_y - anchor_y). Hit frames apply damage; projectile_spawn.offset is pixels from the foot anchor on that frame.",
+  "note": "Blue faces right and red faces left on the live map (shape cue, map/spec.md §5–6). Both facings are in the sheet so the engine can face movement later. Anchor is the foot point in the cell; blit at (world_x - anchor_x, world_y - anchor_y). Hit frames apply damage; projectile_spawn.offset is pixels from the foot anchor on that frame.",
   "palette": {
     "base": {
       "skin": "#D6A884",
@@ -60,7 +60,7 @@
       "ms": 100,
       "fps": 10,
       "loop": true,
-      "note": "6-step cycle, 1\u20132 px stride"
+      "note": "6-step cycle, 1–2 px stride"
     },
     "attack": {
       "n": 6,
@@ -1652,8 +1652,8 @@
               ],
               "index": 0,
               "displacement_tiles": [
-                0.0,
-                0.0
+                0,
+                0
               ]
             },
             {
@@ -1671,7 +1671,7 @@
               "index": 1,
               "displacement_tiles": [
                 -0.35,
-                0.0
+                0
               ]
             },
             {
@@ -1689,7 +1689,7 @@
               "index": 2,
               "displacement_tiles": [
                 -0.9,
-                0.0
+                0
               ]
             },
             {
@@ -1707,7 +1707,7 @@
               "index": 3,
               "displacement_tiles": [
                 -1.45,
-                0.0
+                0
               ]
             },
             {
@@ -1725,7 +1725,7 @@
               "index": 4,
               "displacement_tiles": [
                 -1.85,
-                0.0
+                0
               ]
             },
             {
@@ -1742,8 +1742,8 @@
               ],
               "index": 5,
               "displacement_tiles": [
-                -2.0,
-                0.0
+                -2,
+                0
               ]
             }
           ],
@@ -1795,8 +1795,8 @@
               ],
               "index": 0,
               "displacement_tiles": [
-                -0.0,
-                0.0
+                0,
+                0
               ]
             },
             {
@@ -1814,7 +1814,7 @@
               "index": 1,
               "displacement_tiles": [
                 0.35,
-                0.0
+                0
               ]
             },
             {
@@ -1832,7 +1832,7 @@
               "index": 2,
               "displacement_tiles": [
                 0.9,
-                0.0
+                0
               ]
             },
             {
@@ -1850,7 +1850,7 @@
               "index": 3,
               "displacement_tiles": [
                 1.45,
-                0.0
+                0
               ]
             },
             {
@@ -1868,7 +1868,7 @@
               "index": 4,
               "displacement_tiles": [
                 1.85,
-                0.0
+                0
               ]
             },
             {
@@ -1885,8 +1885,8 @@
               ],
               "index": 5,
               "displacement_tiles": [
-                2.0,
-                0.0
+                2,
+                0
               ]
             }
           ],
@@ -1940,8 +1940,8 @@
               ],
               "index": 0,
               "displacement_tiles": [
-                0.0,
-                0.0
+                0,
+                0
               ]
             },
             {
@@ -1959,7 +1959,7 @@
               "index": 1,
               "displacement_tiles": [
                 -0.35,
-                0.0
+                0
               ]
             },
             {
@@ -1977,7 +1977,7 @@
               "index": 2,
               "displacement_tiles": [
                 -0.9,
-                0.0
+                0
               ]
             },
             {
@@ -1995,7 +1995,7 @@
               "index": 3,
               "displacement_tiles": [
                 -1.45,
-                0.0
+                0
               ]
             },
             {
@@ -2013,7 +2013,7 @@
               "index": 4,
               "displacement_tiles": [
                 -1.85,
-                0.0
+                0
               ]
             },
             {
@@ -2030,8 +2030,8 @@
               ],
               "index": 5,
               "displacement_tiles": [
-                -2.0,
-                0.0
+                -2,
+                0
               ]
             }
           ],
@@ -2083,8 +2083,8 @@
               ],
               "index": 0,
               "displacement_tiles": [
-                -0.0,
-                0.0
+                0,
+                0
               ]
             },
             {
@@ -2102,7 +2102,7 @@
               "index": 1,
               "displacement_tiles": [
                 0.35,
-                0.0
+                0
               ]
             },
             {
@@ -2120,7 +2120,7 @@
               "index": 2,
               "displacement_tiles": [
                 0.9,
-                0.0
+                0
               ]
             },
             {
@@ -2138,7 +2138,7 @@
               "index": 3,
               "displacement_tiles": [
                 1.45,
-                0.0
+                0
               ]
             },
             {
@@ -2156,7 +2156,7 @@
               "index": 4,
               "displacement_tiles": [
                 1.85,
-                0.0
+                0
               ]
             },
             {
@@ -2173,8 +2173,8 @@
               ],
               "index": 5,
               "displacement_tiles": [
-                2.0,
-                0.0
+                2,
+                0
               ]
             }
           ],
@@ -3668,28 +3668,46 @@
     },
     "trap-armed": {
       "file": "vfx/trap-armed.png",
-      "anchor": [12, 20],
+      "anchor": [
+        12,
+        20
+      ],
       "note": "Huntress Switchback snare, armed ring"
     },
     "trap-snap": {
       "file": "vfx/trap-snap.png",
       "frames": 4,
-      "cell": [24, 24],
-      "anchor": [12, 20],
+      "cell": [
+        24,
+        24
+      ],
+      "anchor": [
+        12,
+        20
+      ],
       "duration_ms": 320,
       "note": "Huntress Switchback snare jaws closing"
     },
     "pin-ring": {
       "file": "vfx/pin-ring.png",
       "frames": 4,
-      "cell": [24, 24],
-      "anchor": [12, 12],
+      "cell": [
+        24,
+        24
+      ],
+      "anchor": [
+        12,
+        12
+      ],
       "duration_ms": 320,
       "note": "Huntress Horizon Volley pin rune"
     },
     "bounce-bolt": {
       "file": "vfx/bounce-bolt.png",
-      "anchor": [8, 8],
+      "anchor": [
+        16,
+        16
+      ],
       "note": "Huntress Keen Bolt ricochet dart"
     }
   },
@@ -4111,10 +4129,10 @@
       "ult_swoop": {
         "trigger": "ult",
         "duration_ms": 500,
-        "units": "pixels relative to caster foot anchor at 1\u00d7; flip x when the caster faces left",
+        "units": "pixels relative to caster foot anchor at 1×; flip x when the caster faces left",
         "waypoints": [
           {
-            "t": 0.0,
+            "t": 0,
             "offset": [
               -8,
               -20
@@ -4149,14 +4167,14 @@
             ]
           },
           {
-            "t": 1.0,
+            "t": 1,
             "offset": [
               18,
               -16
             ]
           }
         ],
-        "note": "Arcs over Huntress during ult frames 0\u20135 (500 ms), then she can send it to a mark."
+        "note": "Arcs over Huntress during ult frames 0–5 (500 ms), then she can send it to a mark."
       },
       "mark_circle": {
         "trigger": "keen-bolt-mark",
