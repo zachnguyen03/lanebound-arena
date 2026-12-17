@@ -468,6 +468,8 @@ export interface UnitState {
   ai_target_id: UnitId | null;
   /** Set by AI when Teamwork forbids freelance autos (focus dead / awaiting call). */
   ai_no_freelance?: boolean;
+  /** Set by AI during a mobile Retreat/Regroup so disengage stays followed after the suppress window. */
+  ai_retreat_no_freelance?: boolean;
   /**
    * S2-R4-5: sim t until which a mobile Retreat/Regroup suppresses new autos and
    * damage-only casts (0 = inactive). Cleared when the disengage call flips;

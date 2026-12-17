@@ -35,6 +35,7 @@ import {
 } from "./fight.js";
 import { detectDives, updatePerceptionSeen } from "./peel.js";
 import { chooseFocus, type TargetScoreEntry } from "./target.js";
+import { isRecentlyDamaged } from "./threat.js";
 
 export interface AiRuntime {
   last_l1_t: number;
@@ -732,24 +733,27 @@ export function tickAi(
       const pt = state.units.find((x) => x.id === prevTarget);
       if (pt && pt.alive && smokeBlocks(state, u, pt)) emit("smoke_retarget", { unit_id: u.id, from_id: prevTarget, to_id: targetId });
     }
-    // R #4 supersedes L1044 "Teamwork 50+ always-follow". Block freestyle autos
-    // only when the call's focus is dead/cleared and the brain named no target.
+    // R #4 supersedes L1044 "Teamwork 50+ always-follow". Track focus-dead /
+    // unnamed-target state, but do not let it freeze a unit that was just hit.
     u.ai_no_freelance =
       !!ai.fight_id &&
       targetId === null &&
-      (ai.focus[team] === null || ai.focus_died[team]);
+      (ai.focus[team] === null || ai.focus_died[team]) &&
+      !isRecentlyDamaged(u, state.t);
 
     // S2-R4-5 L1974: open a regroup_s suppress window on disengage Retreat/Regroup;
     // clear when the call flips. Expiry ends suppress without restarting.
     // Immobile exception: do not force ai_no_freelance (same retreatImmobile).
     const retreating =
       ai.commit[team] === "disengage" && (intent === "Retreat" || intent === "Regroup");
+    u.ai_retreat_no_freelance = false;
     if (retreating) {
       if (u.ai_retreat_suppress_until === 0) {
         u.ai_retreat_suppress_until = state.t + regroupS(u.attrs.decision);
       }
       if (!retreatImmobile(u, c)) {
         u.ai_no_freelance = true;
+        u.ai_retreat_no_freelance = true;
       }
     } else if (ai.commit[team] !== "disengage") {
       u.ai_retreat_suppress_until = 0;

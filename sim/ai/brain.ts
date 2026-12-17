@@ -30,6 +30,7 @@ import {
   HUNT_SENSE_R,
 } from "./planner.js";
 import { pickUnitTarget, type TargetScoreEntry } from "./target.js";
+import { recentAttacker } from "./threat.js";
 import { smokeBlocks } from "../wave2.js";
 import {
   blueprintUltGate,
@@ -349,6 +350,11 @@ export function brainDecide(
     }
   }
 
+  // Local "under fire": a recent legal attacker should pull the unit out of
+  // planner/hold idles. Disengage calls still win (followed below).
+  const threat = opts.commit === "disengage" ? null : recentAttacker(state, u, opts.c);
+  const respondThreat = threat !== null;
+
   // exp/objectives: a unit walking to / holding a side point is not in the main fight.
   const sideDuty = !!state.config?.objectives && !!sideDutyPlan(state, u, opts.tactic);
   const isParticipant = opts.fightIds.includes(u.id) && !sideDuty;
@@ -395,9 +401,10 @@ export function brainDecide(
   if (effectiveCommit === "hold" && nearEnemy && roverPrey(state, u)) {
     effectiveCommit = "engage";
   }
-  // Hunt keeps engage while a far legal body exists; other presets drop to hold
-  // once the local sense ring is empty.
-  if (opts.commit === "engage" && !nearEnemy && opts.tactic !== "hunt") {
+  // Under fire, do not downgrade an Engage call just because the attacker sits
+  // outside the local sense ring. Hold stays Hold so backliners keep their
+  // Positioning kite ring; the threat-aware branches close when needed.
+  if (opts.commit === "engage" && !nearEnemy && opts.tactic !== "hunt" && !respondThreat) {
     effectiveCommit = "hold";
   }
 
@@ -475,7 +482,7 @@ export function brainDecide(
   // Casts ride the movement intent. Replacing it with Cast dropped the chase
   // leash (§9.4) and the Hold melee Approach. beginCast still fires because
   // the tick compares intent to this same decision.
-  const plannerPath = !opts.peeling && !nearEnemy && !huntEnemy;
+  const plannerPath = !opts.peeling && !nearEnemy && !huntEnemy && !respondThreat;
   const plannerPlan = plannerPath ? planObjective(state, u, opts.tactic, opts.c) : null;
   const plannerAt = plannerPlan ? atPlannerWaypoint(u, plannerPlan.waypoint) : false;
   // Q4: §9.2 dwell override (do not trickle back into HoldZone inside the 1 s
@@ -542,7 +549,7 @@ export function brainDecide(
   }
 
   // Blueprint `wait_cc`: hold at outer tether from enemy fight centroid until CC/R, low enemy, or timeout.
-  if (opts.waitCcHold && opts.fightIds.length > 0) {
+  if (opts.waitCcHold && opts.fightIds.length > 0 && !respondThreat) {
     const fightEnemies = state.units.filter(
       (e) => e.alive && e.team !== u.team && !isBanished(e.status) && opts.fightIds.includes(e.id),
     );
@@ -612,7 +619,7 @@ export function brainDecide(
   //   planner walks are handled above when !nearEnemy.
   if (opts.fightIds.length === 0 && !opts.peeling) {
     const huntOrEngage = opts.tactic === "hunt" || effectiveCommit === "engage";
-    if (!huntOrEngage) {
+    if (!huntOrEngage && !respondThreat) {
       if (isLabParked(u)) {
         return done("outside_fight_lab_idle", { intent: "Idle", target_id: null, waypoint: null, chase: null, cast: runCast(false, null) });
       }
@@ -643,36 +650,42 @@ export function brainDecide(
     (e) => e.alive && e.team !== u.team && !isBanished(e.status) && !smokeBlocks(state, u, e) && opts.fightIds.includes(e.id),
   );
   const allEnemies = state.units.filter((e) => e.alive && e.team !== u.team && !isBanished(e.status) && !smokeBlocks(state, u, e));
-  const basePool = enemies.length > 0 && (isParticipant || !split) ? enemies : allEnemies;
+  let basePool = enemies.length > 0 && (isParticipant || !split) ? enemies : allEnemies;
+  // A recent attacker may be outside the formal Fight Call (e.g. a lone unit
+  // being collapsed on). Keep it in the candidate pool while under fire.
+  if (threat && !basePool.some((e) => e.id === threat.id)) basePool = [...basePool, threat];
   // Q6: after a chase stop, re-target away from the leashed target (and recent
   // leash-stopped targets). Fall back to the full pool if nothing else is legal.
+  // Under fire, ignore the old leash/skip state and acquire the attacker.
   const nowT = state.t;
   const leashSkip = new Set<UnitId>();
   for (const s of opts.chase?.leash_skip ?? []) if (s.until > nowT + 1e-9) leashSkip.add(s.id);
-  if (opts.chase?.leashed) leashSkip.add(opts.chase.target_id);
+  const leashActive = !!opts.chase?.leashed && !respondThreat;
+  if (leashActive && opts.chase) leashSkip.add(opts.chase.target_id);
   const pickable = (e: UnitState): boolean =>
     e.alive && !isBanished(e.status) && !inOwnSanctuary(e.team, e.x, e.y, opts.c);
   let pool = basePool;
   let stayLeashedId: UnitId | null = null;
-  if (opts.chase?.leashed) {
+  if (leashActive && opts.chase) {
     // Q6: switch only to another legal target that is not recently leash-skipped.
     // If none exists, hold Idle on the leashed target (no ping-pong between
     // skipped targets; the chase-stop contract keeps the old stop semantics).
     const alternatives = basePool.filter((e) => !leashSkip.has(e.id) && pickable(e));
     if (alternatives.length === 0) stayLeashedId = opts.chase.target_id;
     else pool = alternatives;
-  } else if (leashSkip.size > 0) {
+  } else if (!respondThreat && leashSkip.size > 0) {
     const filtered = basePool.filter((e) => !leashSkip.has(e.id) && pickable(e));
     pool = filtered.length > 0 ? filtered : basePool;
   }
-  const currentTargetForPick =
-    opts.chase && !leashSkip.has(opts.chase.target_id) ? opts.chase.target_id : null;
+  const currentTargetForPick = respondThreat
+    ? threat!.id
+    : opts.chase && !leashSkip.has(opts.chase.target_id)
+      ? opts.chase.target_id
+      : null;
 
   // R #4 Teamwork: follow focus via call_score vs local_score threshold (not a hard ≥50 stick).
   // Focus dead / illegal → pickUnitTarget falls through to local best.
-  const targetId =
-    stayLeashedId ??
-    pickUnitTarget(u, pool, {
+  const pickedTargetId = pickUnitTarget(u, pool, {
       c: opts.c,
       focusId: opts.focusId,
       peeling: false,
@@ -696,6 +709,10 @@ export function brainDecide(
       ...(opts.onTargetScores ? { onScores: opts.onTargetScores } : {}),
       ...(opts.aiRandom ? { aiRandom: opts.aiRandom } : {}),
     });
+  const targetId =
+    stayLeashedId ??
+    pickedTargetId ??
+    (respondThreat ? threat!.id : null);
 
   // Q5: evaluate casts against the movement target chosen above (perception gate
   // preserved inside buildCtx). combo_target stays an explicit override.
@@ -734,7 +751,8 @@ export function brainDecide(
 
   // Preserve chase origin across in-range Engage ticks so the 10-tile leash is
   // measured from the first Chase begin, not reset every time we briefly catch up.
-  let chase = opts.chase;
+  // Under fire, clear any old chase/leash and engage the attacker fresh.
+  let chase = respondThreat ? null : opts.chase;
   // Q6: once leashed, clear the old chase and keep targeting (the pool above
   // excluded the leashed target when an alternative exists). If no other legal
   // target exists, the unit still holds Idle on the leashed target as before.
@@ -770,7 +788,7 @@ export function brainDecide(
     const continuing =
       !!opts.chase && opts.chase.target_id === targetId && !opts.chase.leashed;
     const stop = chaseShouldStop(u, target, chase, opts.c, ttk, false, chaseRelax(state, u, target));
-    if (stop.stop && (stop.reason !== "ttk" || continuing)) {
+    if (stop.stop && (stop.reason !== "ttk" || continuing) && !respondThreat) {
       const skipped = [...carriedSkip.filter((s) => s.id !== targetId), { id: targetId, until: state.t + LEASH_SKIP_S }];
       const stopped = {
         target_id: targetId,
@@ -968,6 +986,15 @@ export function brainDecide(
         intent: "Approach",
         target_id: targetId,
         waypoint: wp,
+        chase: keepChase,
+        cast,
+      });
+    }
+    if (respondThreat) {
+      return done("melee_hold_close_threat", {
+        intent: "Approach",
+        target_id: threat!.id,
+        waypoint: { x: threat!.x, y: threat!.y },
         chase: keepChase,
         cast,
       });
