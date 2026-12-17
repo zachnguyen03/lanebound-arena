@@ -31,8 +31,33 @@ export const SANDBOX_KIT_PATCH: KitPatch = {
     R: { cc: [{ kind: "fear", category: "Lock", duration_s: 1.2, school: "magic" }] },
   },
   isra: {
-    Q: { range: 7.5 },
-    R: { range: 9, radius: 2.8, damage: { base: 130, atk: 0.75 }, CD_s: 70 },
+    Q: {
+      shape: "line",
+      range: 9,
+      length: 9,
+      width: 0.5,
+      pierce: "first",
+      land_delay_s: 0,
+      damage: { base: 90, atk: 0.7 },
+      fuse: {
+        delay_s: 1.5,
+        radius: 1.6,
+        damage_pct: 0.6,
+        slow: { pct: 0.25, duration_s: 1.5, school: "magic" },
+      },
+    },
+    W: {
+      CD_s: 10,
+      empower_autos: { count: 2, duration_s: 3.0, bonus: { base: 20, atk: 0.35 } },
+      as_buff: { pct: 0.2, duration_s: 3 },
+    },
+    R: {
+      range: 9,
+      radius: 2.8,
+      damage: { base: 130, atk: 0.75 },
+      CD_s: 70,
+      crater: { pulses: 3, interval_s: 0.5, duration_s: 2.5, damage_pct: 0.18 },
+    },
   },
   kerrig: {
     l1: { hp: 1060, pres: 34 },

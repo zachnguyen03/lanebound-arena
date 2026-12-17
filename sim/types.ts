@@ -599,6 +599,17 @@ export interface UnitState {
   harvest_ward_at_start?: boolean;
   /** Experimental deep strategy multipliers (only when MatchConfig.strategy is set). */
   strategy?: import("./strategy.js").StrategyUnitMods;
+  /** Delayed charge planted on this unit (Isra Fuse Shot); detonates at `at`. */
+  fuse?: {
+    source_id: UnitId;
+    at: number;
+    radius: number;
+    /** Pre-level-scale base damage of the detonation. */
+    base_raw: number;
+    physical: boolean;
+    skill_id: string;
+    slow?: { pct: number; duration_s: number; school: "physical" | "magic" };
+  };
 }
 
 export interface Displacement {

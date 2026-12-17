@@ -433,8 +433,32 @@ function applyEvent(
     case "move": {
       const u = getUnit(state, ev.unit_id);
       if (!u) break;
-      if (typeof ev.x === "number") u.x = ev.x;
-      if (typeof ev.y === "number") u.y = ev.y;
+      const nx = typeof ev.x === "number" ? ev.x : u.x;
+      const ny = typeof ev.y === "number" ? ev.y : u.y;
+      // View-only arrival smear for instantaneous dashes / displacements:
+      // a one-tick position jump becomes a zero-length dash telegraph from
+      // the old pose to the new one (rendered as a ghost trail).
+      if (Math.hypot(nx - u.x, ny - u.y) >= 0.75) {
+        state.effects.telegraphs.push({
+          id: `dashland:${u.id}:${ev.seq}`,
+          unitId: u.id,
+          champ: u.champ,
+          team: u.team,
+          skillId: typeof ev.skill_id === "string" ? ev.skill_id : "dash",
+          skillKey: "?",
+          kind: "dash",
+          isUlt: false,
+          startedAt: ev.t,
+          endsAt: ev.t + 0.5,
+          aimX: u.x,
+          aimY: u.y,
+          targetId: null,
+          radius: 0,
+          width: 0,
+        });
+      }
+      u.x = nx;
+      u.y = ny;
       if (typeof ev.vx === "number") u.vx = ev.vx;
       if (typeof ev.vy === "number") u.vy = ev.vy;
       // Facing from movement; hold last while idle.

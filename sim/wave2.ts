@@ -65,6 +65,8 @@ export interface GroundField {
   slow_pct?: number;
   outside_dr?: number;
   force_hit?: boolean;
+  /** Scale this field's per-pulse damage by this fraction (crater pulses). */
+  pulse_damage_pct?: number;
 }
 
 /** Corvan R ballistic missile in flight. */
@@ -917,7 +919,22 @@ export function tickGroundFieldPulses(
         y: f.y,
         pulses_left: f.pulses_left - 1,
       });
-      queueHit(source, ability, hits, f.x, f.y);
+      let pulseAb = ability;
+      if (f.pulse_damage_pct !== undefined && ability.damage && ability.damage !== "none") {
+        const d = ability.damage;
+        pulseAb = {
+          ...ability,
+          damage: {
+            base: d.base * f.pulse_damage_pct,
+            ...(d.atk !== undefined ? { atk: d.atk * f.pulse_damage_pct } : {}),
+            ...(d.pow !== undefined ? { pow: d.pow * f.pulse_damage_pct } : {}),
+            ...(d.target_max_hp !== undefined
+              ? { target_max_hp: d.target_max_hp * f.pulse_damage_pct }
+              : {}),
+          },
+        };
+      }
+      queueHit(source, pulseAb, hits, f.x, f.y);
       // Gale: refresh slow + ensure drift field is live.
       if (f.kind === "gale" && ability.slow) {
         for (const v of hits) {

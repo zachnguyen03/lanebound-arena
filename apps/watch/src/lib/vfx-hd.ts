@@ -777,17 +777,25 @@ function drawHdDashAfterimages(
     ctx.restore();
   };
 
-  // Explicit dash telegraphs (active + 0.35s lingering arrival trail)
+  // Explicit dash telegraphs (active + lingering arrival trail). The linger is
+  // long enough for self-dashes, which land ~1.3 s after cast end, to keep a
+  // readable motion trail; zero-length telegraphs are arrival smears.
+  const DASH_TRAIL_LINGER = 0.6;
   for (const tele of state.effects.telegraphs) {
     if (tele.kind !== "dash") continue;
-    if (state.t < tele.startedAt || state.t > tele.endsAt + 0.35) continue;
+    if (state.t < tele.startedAt || state.t > tele.endsAt + DASH_TRAIL_LINGER) continue;
     const u = state.units[tele.unitId];
     if (!u || !u.alive) continue;
     renderedUnits.add(u.id);
     const cur = world(u.x, u.y);
     const aim = world(tele.aimX, tele.aimY);
+    if (tele.id.startsWith("dashland:")) {
+      const fade = 1 - clamp01((state.t - tele.startedAt) / (tele.endsAt - tele.startedAt));
+      drawGhostBurst(u, aim.px, aim.py, cur.px, cur.py, fade);
+      continue;
+    }
     const post = Math.max(0, state.t - tele.endsAt);
-    const fade = 1 - clamp01(post / 0.35);
+    const fade = 1 - clamp01(post / DASH_TRAIL_LINGER);
     // Trail behind unit toward aim/origin
     const backX = cur.px - (aim.px - cur.px) * 0.45;
     const backY = cur.py - (aim.py - cur.py) * 0.45;

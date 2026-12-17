@@ -7,6 +7,7 @@ import { state, go } from './state.js';
 import { esc, $, $$, on, num, card } from './dom.js';
 import { CHAMPIONS, CLASS_GROWTH } from '../../../../data/champions/defs.ts';
 import { KITS } from '../../../../data/champions/kits.ts';
+import { SANDBOX_KIT_PATCH } from '../../../../sim/balance.ts';
 import {
   drawHdUltsGround,
   drawHdUltsAir,
@@ -58,10 +59,26 @@ function statsAt(slug, L) {
   };
 }
 
+/**
+ * Kit as actually played in Manager matches: the sandbox balance patch
+ * layered over the authored spec data (same merge as sim `withKitPatch`).
+ */
+function effectiveKit(slug) {
+  const kit = KITS[slug];
+  const patch = SANDBOX_KIT_PATCH[slug];
+  if (!kit || !patch) return kit;
+  return {
+    ...kit,
+    ...(patch.Q ? { Q: { ...kit.Q, ...patch.Q } } : {}),
+    ...(patch.W ? { W: { ...kit.W, ...patch.W } } : {}),
+    ...(patch.R ? { R: { ...kit.R, ...patch.R } } : {}),
+  };
+}
+
 // 5-axis combat identity profile (0-100) derived from defs + kits
 function combatIdentity(slug) {
   const def = CHAMPIONS[slug];
-  const kit = KITS[slug];
+  const kit = effectiveKit(slug);
   if (!def || !kit) return { dmg: 50, def: 50, cc: 50, mob: 50, utl: 50 };
   const s5 = statsAt(slug, 5);
   const abs = [kit.Q, kit.W, kit.R];
@@ -360,7 +377,7 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const kit = KITS[slug];
+  const kit = effectiveKit(slug);
   const def = CHAMPIONS[slug];
   const prof = vfxProfile(slug);
   const ab = slotKey === 'Q' || slotKey === 'W' || slotKey === 'R' ? kit?.[slotKey] : null;
@@ -1022,7 +1039,7 @@ export function championsView(el, args) {
   const slug = ui.champ;
   const c = CHAMPS[slug];
   const def = CHAMPIONS[slug];
-  const kit = KITS[slug];
+  const kit = effectiveKit(slug);
   const st = statsAt(slug, ui.level);
   const tr = tierById[slug];
   const sr = statById[slug];

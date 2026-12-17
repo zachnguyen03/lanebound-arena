@@ -1050,6 +1050,28 @@ function resolveOnTargets(
       });
     }
 
+    // Fuse: plant a delayed charge on hostile hits (Isra Fuse Shot).
+    if (ab.fuse && v.team !== source.team && v.alive) {
+      const base_raw =
+        abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * ab.fuse.damage_pct;
+      v.fuse = {
+        source_id: source.id,
+        at: state.t + ab.fuse.delay_s,
+        radius: ab.fuse.radius,
+        base_raw,
+        physical: (ab.school ?? "magic") === "physical",
+        skill_id,
+        slow: ab.fuse.slow,
+      };
+      emit("fuse_apply", {
+        target_id: v.id,
+        source_id: source.id,
+        skill_id,
+        at: v.fuse.at,
+        radius: ab.fuse.radius,
+      });
+    }
+
     // Tarq Q: champ hit refunds W CD.
     if (
       ab.cd_refund &&
@@ -1673,7 +1695,51 @@ function resolveCastEnd(
     });
   }
 
+  // Lingering crater field after an AoE lands (Isra Starfall Mortar).
+  queueCrater(state, source, ab, land_x, land_y, forceHit, emit);
+
   resolveOnTargets(state, source, ab, skill, units, primary, forceHit, rng, c, emit, land_x, land_y, aim_x, aim_y);
+}
+
+/** Register the lingering crater field for an AoE that just landed. */
+function queueCrater(
+  state: MatchState,
+  source: UnitState,
+  ab: AbilityDef,
+  x: number,
+  y: number,
+  forceHit: boolean,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  if (!ab.crater) return;
+  ensureWave2State(state);
+  state.ground_fields!.push({
+    kind: "salt_ring",
+    owner_id: source.id,
+    team: source.team,
+    x,
+    y,
+    radius: ab.radius ?? 2,
+    end_t: state.t + ab.crater.duration_s,
+    next_pulse_t: state.t + ab.crater.interval_s,
+    pulses_left: ab.crater.pulses,
+    pulse_interval_s: ab.crater.interval_s,
+    skill_id: ab.name,
+    school: (ab.school ?? "magic") as "physical" | "magic",
+    pulse_damage_pct: ab.crater.damage_pct,
+    // Crater is anchored to the impact point, not tethered to the caster.
+    salt_tether: 999,
+    force_hit: forceHit,
+  });
+  emit("crater_start", {
+    unit_id: source.id,
+    skill_id: ab.name,
+    x,
+    y,
+    radius: ab.radius ?? 2,
+    pulses: ab.crater.pulses,
+    duration_s: ab.crater.duration_s,
+  });
 }
 
 /** Knock up enemies around a boosted dash/leap landing; the CC is credited to the boost's source. */
@@ -2115,6 +2181,7 @@ export function landPendingSkills(
     }
 
     // Sanctuary enemies already dropped by unitsInCircle / clipPointAoE.
+    queueCrater(state, source, ab, clip.land_x, clip.land_y, true, emit);
     resolveOnTargets(
       state,
       source,
@@ -2145,6 +2212,60 @@ export function processScriptedCasts(
   for (const cast of casts) {
     if (cast.tick !== state.tick) continue;
     beginCast(state, cast, c, emit);
+  }
+}
+
+/**
+ * Delayed fuse charges (Isra Fuse Shot): when a charge's timer reaches zero
+ * (or its host dies), it detonates as an AoE around the host's position.
+ */
+export function tickFuses(
+  state: MatchState,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  for (const u of state.units) {
+    const f = u.fuse;
+    if (!f) continue;
+    if (u.alive && state.t < f.at - 1e-9) continue;
+    u.fuse = undefined;
+    const source = state.units.find((x) => x.id === f.source_id);
+    if (!source) continue;
+    const hits = unitsInCircle(
+      state.units,
+      u.x,
+      u.y,
+      f.radius,
+      c.BODY_RADIUS,
+      (e) => e.alive && e.team !== source.team,
+      c,
+      source.team,
+    );
+    emit("fuse_detonate", {
+      source_id: source.id,
+      target_id: u.id,
+      skill_id: f.skill_id,
+      x: u.x,
+      y: u.y,
+      radius: f.radius,
+      hits: hits.map((h) => h.id),
+    });
+    for (const v of hits) {
+      queueDamage(state, source, v, `${f.skill_id}:fuse`, f.base_raw, f.physical, 1, c);
+      if (f.slow) {
+        state.pending_status.push({
+          seq: state.event_seq,
+          source_id: source.id,
+          target_id: v.id,
+          kind: "slow",
+          category: "handicap",
+          raw_duration: f.slow.duration_s,
+          school: f.slow.school,
+          slow: f.slow.pct,
+          skill_id: `${f.skill_id}:fuse`,
+        });
+      }
+    }
   }
 }
 

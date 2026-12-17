@@ -236,6 +236,22 @@ export interface AbilityDef {
   shield_break?: { frac: number; bonus_dmg?: number };
   /** Counter-play: apply "grounded" on fixed ground-field pulses. */
   ground_on_pulse?: { duration_s: number; school: School };
+  /** Delayed charge planted on enemies hit by this skill (Isra Fuse Shot). */
+  fuse?: {
+    delay_s: number;
+    radius: number;
+    /** Fraction of this skill's base damage dealt by the detonation. */
+    damage_pct: number;
+    slow?: AbilitySlow;
+  };
+  /** Lingering damaging crater after this AoE lands (Isra Starfall Mortar). */
+  crater?: {
+    pulses: number;
+    interval_s: number;
+    duration_s: number;
+    /** Fraction of this skill's base damage per pulse. */
+    damage_pct: number;
+  };
 }
 
 export interface PassiveDef {

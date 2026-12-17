@@ -30,6 +30,7 @@ import {
   tickCasts,
   tickChannels,
   tickDecoys,
+  tickFuses,
   tickPulseAuras,
   tickThrows,
   landLeapBoost,
@@ -1222,6 +1223,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
     tickGroundFieldPulses(state, c, state.t, emit, (source, ab, hits) => {
       queueFloodgatePulse(state, source, ab, hits, c);
     });
+    tickFuses(state, c, emit);
     tickSaltTether(state, state.t, emit);
     landBallisticMissiles(state, c, emit);
     tickThrows(state, c, emit);

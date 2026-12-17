@@ -148,9 +148,8 @@ const RECIPES: Record<string, Partial<Record<SkillKey, SkillVfxRecipe>>> = {
   },
   isra: {
     Q: {
-      telegraph: "aoe",
+      telegraph: "line",
       projectile: "mortar-shell",
-      groundFx: "ground-ring",
       trail: "spark",
     },
     W: { telegraph: "dash" },
