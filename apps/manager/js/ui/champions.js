@@ -998,6 +998,24 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
       ctx.beginPath(); ctx.moveTo(a.px, a.py - 20); ctx.lineTo(b.px, b.py - 20); ctx.stroke();
       ctx.restore();
     }
+    if (ab?.crater) {
+      const p = world(9.4, 4.6);
+      ctx.save();
+      ctx.strokeStyle = `rgba(${prof.rgb}, 0.9)`;
+      ctx.setLineDash([3, 5]);
+      ctx.beginPath(); ctx.ellipse(p.px, p.py, 2 * TILE_W * 0.72, 2 * TILE_H * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(p.px + (i - 1) * 18, p.py, 4, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.restore();
+    }
+    if (ab?.wall_segment) {
+      const p = world(13.5, 4.6);
+      ctx.save();
+      ctx.strokeStyle = `rgba(${prof.rgb}, 0.95)`;
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(p.px, p.py - ab.wall_segment.length * TILE_H * 0.5); ctx.lineTo(p.px, p.py + ab.wall_segment.length * TILE_H * 0.5); ctx.stroke();
+      ctx.restore();
+    }
     if (ab?.pin_marked) {
       const p = world(9.4, 4.6);
       ctx.save();
