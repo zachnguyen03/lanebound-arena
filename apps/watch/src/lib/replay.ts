@@ -566,6 +566,29 @@ function applyEvent(
       applyProjectileSpawnFx(state, ev, allEvents, eventIdx);
       break;
     }
+    case "crater_start": {
+      const u = getUnit(state, ev.unit_id);
+      const skillId = typeof ev.skill_id === "string" ? ev.skill_id : "";
+      if (u && u.champ === "helvar" && skillId === "Faultline") {
+        state.effects.skillStrips.push({
+          id: `strip:helvar-fissure:${ev.seq}`,
+          champ: "helvar",
+          slug: "helvar-w-fissure",
+          team: u.team,
+          unitId: u.id,
+          followId: null,
+          x: u.x,
+          y: u.y,
+          aimX: typeof ev.x === "number" ? ev.x : u.x,
+          aimY: typeof ev.y === "number" ? ev.y : u.y,
+          startedAt: ev.t,
+          endsAt:
+            ev.t +
+            (typeof ev.duration_s === "number" ? ev.duration_s : 2),
+        });
+      }
+      break;
+    }
     case "status_apply": {
       applyStatusApplyFx(state, ev);
       break;
@@ -1688,6 +1711,45 @@ function applyCastEndFx(state: MatchViewState, ev: SimEvent): void {
       ? ev.skill_id
       : unit.castSkill ?? "";
   if (!skillId || skillId === "auto") return;
+  // Helvar Cliffwake: authored ridge wall at the line end, perpendicular to
+  // the aim vector, holding 2.0 s then playing its crumble frame.
+  if (unit.champ === "helvar" && skillId === "Cliffwake") {
+    const openTele = [...state.effects.telegraphs]
+      .reverse()
+      .find((t) => t.unitId === unit.id && t.skillId === skillId);
+    const aimX = openTele?.aimX ?? unit.x;
+    const aimY = openTele?.aimY ?? unit.y;
+    const dx = aimX - unit.x;
+    const dy = aimY - unit.y;
+    const len = Math.hypot(dx, dy);
+    const fx = len > 1e-6 ? dx / len : unit.facing === "left" ? -1 : 1;
+    const fy = len > 1e-6 ? dy / len : 0;
+    const px = -fy;
+    const py = fx;
+    const half = 1.5;
+    const wallEndsAt = ev.t + 2.0;
+    state.effects.skillStrips.push({
+      id: `strip:helvar-cliff:${ev.seq}`,
+      champ: "helvar",
+      slug: "helvar-r-cliff",
+      team: unit.team,
+      unitId: unit.id,
+      followId: null,
+      x: aimX,
+      y: aimY,
+      aimX,
+      aimY,
+      sourceId: unit.id,
+      startedAt: ev.t,
+      endsAt: wallEndsAt + 0.24,
+      wallX0: aimX - px * half,
+      wallY0: aimY - py * half,
+      wallX1: aimX + px * half,
+      wallY1: aimY + py * half,
+      wallThickness: 0.5,
+      wallEndsAt,
+    });
+  }
   const recipe = skillVfxRecipe(unit.champ, skillId);
   const artKey =
     recipe.projectile ??
@@ -1947,6 +2009,10 @@ function applyHitFx(state: MatchViewState, ev: SimEvent): void {
     ? skillVfxRecipe(source.champ, skillId)
     : { impact: [] as string[] };
   const id = `hit:${ev.seq}`;
+  // Helvar's authored impact strips run longer than the generic hit flash
+  // (q-splinter is 300 ms / 5 frames); keep the flash alive for the full strip.
+  const flashDur =
+    (source?.champ ?? target.champ) === "helvar" ? 0.32 : HIT_FLASH_DUR;
   state.effects.hitFlashes.push({
     id,
     targetId: target.id,
@@ -1955,13 +2021,48 @@ function applyHitFx(state: MatchViewState, ev: SimEvent): void {
     skillId,
     impactKeys: recipe.impact ?? [],
     startedAt: ev.t,
-    endsAt: ev.t + HIT_FLASH_DUR,
+    endsAt: ev.t + flashDur,
   });
 }
 
 function applyStatusApplyFx(state: MatchViewState, ev: SimEvent): void {
   const kind = typeof ev.kind === "string" ? ev.kind : "";
   if (!kind) return;
+  // Helvar passive Fracture: shred applications carry the thin crack decal.
+  if (kind === "shred") {
+    const target = getUnit(state, ev.target_id);
+    const source = getUnit(state, ev.source_id);
+    if (target && source?.champ === "helvar") {
+      const dur =
+        typeof ev.applied_duration === "number"
+          ? ev.applied_duration
+          : typeof ev.raw_duration === "number"
+            ? ev.raw_duration
+            : 4;
+      for (const s of state.effects.skillStrips) {
+        if (
+          s.champ === "helvar" &&
+          s.slug === "helvar-fracture" &&
+          s.followId === target.id &&
+          s.endsAt > ev.t
+        ) {
+          s.endsAt = ev.t;
+        }
+      }
+      state.effects.skillStrips.push({
+        id: `strip:fracture:${ev.seq}`,
+        champ: "helvar",
+        slug: "helvar-fracture",
+        team: source.team,
+        unitId: source.id,
+        followId: target.id,
+        x: target.x,
+        y: target.y,
+        startedAt: ev.t,
+        endsAt: ev.t + Math.max(dur, 0.4),
+      });
+    }
+  }
   // Show designer plates for known kinds; shield handled separately.
   const show =
     isStatusIconKind(kind) ||
@@ -2137,6 +2238,18 @@ function applyStatusExpireFx(state: MatchViewState, ev: SimEvent): void {
   const kind = typeof ev.kind === "string" ? ev.kind : "";
   const targetId = typeof ev.target_id === "string" ? ev.target_id : null;
   if (!targetId || !kind) return;
+  if (kind === "shred") {
+    for (const s of state.effects.skillStrips) {
+      if (
+        s.champ === "helvar" &&
+        s.slug === "helvar-fracture" &&
+        s.followId === targetId &&
+        s.endsAt > ev.t
+      ) {
+        s.endsAt = ev.t;
+      }
+    }
+  }
   for (const s of state.effects.statuses) {
     if (
       s.targetId === targetId &&

@@ -3536,7 +3536,17 @@
       "files": [
         "vfx/chip-right.png",
         "vfx/chip-left.png"
-      ]
+      ],
+      "frames": 1,
+      "cell": [
+        8,
+        7
+      ],
+      "anchor": [
+        4,
+        3.5
+      ],
+      "note": "Helvar Crystal Scar auto chip"
     },
     "stoneverse": {
       "files": [
@@ -3544,7 +3554,18 @@
         "vfx/stoneverse-left-blue.png",
         "vfx/stoneverse-right-red.png",
         "vfx/stoneverse-left-red.png"
-      ]
+      ],
+      "frames": 2,
+      "cell": [
+        17,
+        8
+      ],
+      "anchor": [
+        15,
+        4
+      ],
+      "duration_ms": 80,
+      "note": "Helvar Crystal Scar stone lance (tip anchor, 2-frame shimmer)"
     },
     "faultline": {
       "procedural": "helvar.fault_crack"
@@ -3601,6 +3622,20 @@
       ],
       "duration_ms": 540,
       "note": "Helvar Cliffwake ridge (2x)"
+    },
+    "fracture-mark": {
+      "file": "vfx/fracture-mark.png",
+      "frames": 4,
+      "cell": [
+        16,
+        16
+      ],
+      "anchor": [
+        8,
+        8
+      ],
+      "duration_ms": 400,
+      "note": "Helvar passive Fracture crack decal; keeps the faded frame while shred is active"
     }
   },
   "portrait": {

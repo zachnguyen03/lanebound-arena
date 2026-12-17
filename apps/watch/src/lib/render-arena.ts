@@ -7,7 +7,12 @@ import {
 } from "./champ-atlas";
 import { sortDrawItems } from "./draw-order";
 import { ARENA_INTRINSIC } from "./hud-layout";
-import { renderVfx, renderWave1StripPass, ultShakeAt } from "./render-vfx";
+import {
+  renderHelvarGroundVfx,
+  renderVfx,
+  renderWave1StripPass,
+  ultShakeAt,
+} from "./render-vfx";
 import { drawHdUnitAttackVfx, hdTraumaShakeAt, renderHdVfxGround, vfxProfile } from "./vfx-hd";
 import { computeUnitRigPose, weaponMuzzlePx } from "./champ-rig";
 import { padGroundPx } from "./spawn";
@@ -643,10 +648,12 @@ export function renderArena(
   if (showVfx) {
     if (isHd) {
       renderHdVfxGround(ctx, state, assets);
+      renderHelvarGroundVfx(ctx, assets, state);
     } else {
       renderUltPass(ctx, assets.ults, state, "ground", sanctuaries);
       // Wave-1 skill ground strips under bodies.
       renderWave1StripPass(ctx, assets, state, "ground");
+      renderHelvarGroundVfx(ctx, assets, state);
     }
   }
 

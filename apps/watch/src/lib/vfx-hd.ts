@@ -72,7 +72,7 @@ export const CHAMP_VFX: Record<string, ChampVfxProfile> = {
   sedge: P("marsh", "orb", "#F5C85B", "#9ED47A", "245,200,91"),
   ysol: P("kiln", "orb", "#FF9A4A", "#FFE082", "255,154,74"),
   kerrig: P("prism", "blade", "#C878FF", "#F062C0", "200,120,255"),
-  helvar: P("stone", "orb", "#72CCFF", "#CFE8FF", "114,204,255"),
+  helvar: P("tide", "orb", "#72CCFF", "#CFE8FF", "114,204,255"),
   huntress: P("marsh", "arrow", "#5CE0C0", "#FFE28A", "92,224,192"),
   maelis: P("prism", "shard", "#E480FF", "#F5C6FF", "228,128,255"),
   saelo: P("time", "orb", "#A6F2B0", "#D6C8FF", "166,242,176"),
@@ -660,6 +660,7 @@ function drawHdAftermathGround(
   }
   // Recently finished Ultimates
   for (const u of state.effects.ults) {
+    if (u.champ === "helvar") continue; // authored Cliffwake ridge owns the aftermath
     const age = state.t - u.endsAt;
     if (age < 0 || age > AFTERMATH_DUR + 0.6) continue;
     const pos = world(u.anchorX, u.anchorY);
@@ -667,7 +668,7 @@ function drawHdAftermathGround(
   }
   // Recently landed non-auto skill projectiles (small crisp scorch / puddle where they hit)
   for (const p of state.effects.projectiles) {
-    if (p.isAuto) continue;
+    if (p.isAuto || p.champ === "helvar") continue;
     const age = state.t - p.endedAt;
     if (age < 0 || age > 1.6) continue;
     const pos = world(p.toX, p.toY);
@@ -1034,6 +1035,7 @@ function drawHdWalls(ctx: CanvasRenderingContext2D, state: MatchViewState, strip
 
 export function drawHdUltsGround(ctx: CanvasRenderingContext2D, state: MatchViewState, ults: UltFx[]): void {
   for (const u of ults) {
+    if (u.champ === "helvar") continue; // authored r-cliff ridge replaces procedural Cliffwake
     const dur = Math.max(0.4, u.endsAt - u.startedAt);
     const p = clamp01((state.t - u.startedAt) / dur);
     const fade = p < 0.78 ? 1 : 1 - (p - 0.78) / 0.22;
@@ -1801,6 +1803,7 @@ function drawHdProjectiles(
   projectiles: ProjectileFx[],
 ): void {
   for (const p of projectiles) {
+    if (p.champ === "helvar") continue; // atlas stoneverse / chip sprites render the whole kit
     const dur = Math.max(1e-6, p.endedAt - p.spawnT);
     const u = clamp01((state.t - p.spawnT) / dur);
     const prof = vfxProfile(p.champ);
@@ -2184,6 +2187,7 @@ export function drawHdUltsAir(
   }
 
   for (const u of ults) {
+    if (u.champ === "helvar") continue; // authored r-cliff ridge replaces procedural Cliffwake
     const dur = Math.max(0.4, u.endsAt - u.startedAt);
     const p = clamp01((state.t - u.startedAt) / dur);
     const fade = p < 0.78 ? 1 : 1 - (p - 0.78) / 0.22;
@@ -3020,6 +3024,7 @@ function drawHdHitFlashes(
   active: ReturnType<typeof activeEffectsAt>,
 ): void {
   for (const flash of active.hitFlashes) {
+    if (flash.champ === "helvar") continue; // atlas q-splinter / w-fissure / r-cliff strips
     const unit = state.units[flash.targetId];
     if (!unit) continue;
     const { px, py } = world(unit.x, unit.y);
@@ -3094,6 +3099,7 @@ function drawHdUltPulses(
 ): void {
   for (const pulse of active.ultPulses) {
     const unit = state.units[pulse.unitId];
+    if (unit?.champ === "helvar") continue; // r-cliff ridge is the R beat
     const x = unit?.x ?? pulse.x;
     const y = unit?.y ?? pulse.y;
     const { px, py } = world(x, y);
