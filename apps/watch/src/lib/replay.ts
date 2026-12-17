@@ -643,6 +643,35 @@ function applyEvent(
       if (typeof ev.y === "number") u.y = ev.y;
       break;
     }
+    case "splinter": {
+      const src = getUnit(state, ev.source_id);
+      const tgt = getUnit(state, ev.target_id);
+      if (!src || !tgt) break;
+      const base = Math.atan2(tgt.y - src.y, tgt.x - src.x);
+      const deg = typeof ev.angle_deg === "number" ? ev.angle_deg : 35;
+      const n = typeof ev.count === "number" ? ev.count : 2;
+      for (let i = 0; i < n; i++) {
+        const a = base + ((i - (n - 1) / 2) * deg * Math.PI) / 180;
+        state.effects.telegraphs.push({
+          id: `splinter:${tgt.id}:${ev.seq}:${i}`,
+          unitId: tgt.id,
+          champ: tgt.champ,
+          team: tgt.team,
+          skillId: typeof ev.skill_id === "string" ? ev.skill_id : "",
+          skillKey: "Q",
+          kind: "line",
+          isUlt: false,
+          startedAt: ev.t,
+          endsAt: ev.t + 0.22,
+          aimX: tgt.x + Math.cos(a) * 2.5,
+          aimY: tgt.y + Math.sin(a) * 2.5,
+          targetId: null,
+          radius: 0,
+          width: 0.4,
+        });
+      }
+      break;
+    }
     case "trap_spawn": {
       const u = getUnit(state, ev.unit_id);
       if (!u) break;
