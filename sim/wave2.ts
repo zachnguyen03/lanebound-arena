@@ -312,19 +312,31 @@ export function wave2DamageTakenMult(
   if (target.champ === "tavi") {
     const p = kitPassive(target.champ);
     if (p?.salt_circle_dr !== undefined && !(p.off_under_break && underBreak(target.status, now))) {
-      for (const f of state.ground_fields ?? []) {
-        if (f.owner_id !== target.id) continue;
-        if (f.kind !== "salt_ring" && f.kind !== "tide_circle") continue;
-        if (now >= f.end_t - 1e-12) continue;
-        if (dist(target.x, target.y, f.x, f.y) <= f.radius + 1e-9) {
-          m *= 1 - p.salt_circle_dr;
-          break;
-        }
-      }
+      if (insideOwnSaltField(target, state, now)) m *= 1 - p.salt_circle_dr;
     }
   }
 
   return m;
+}
+
+/**
+ * True while `u` stands inside one of its own live ground fields of the given kinds.
+ * Shared by Tavi's Salt Circle 10% DR and her Q High Tide form swap, so both read
+ * the same boundary and end-tick rules.
+ */
+export function insideOwnSaltField(
+  u: UnitState,
+  state: MatchState,
+  now: number,
+  kinds: readonly string[] = ["salt_ring", "tide_circle"],
+): boolean {
+  for (const f of state.ground_fields ?? []) {
+    if (f.owner_id !== u.id) continue;
+    if (!kinds.includes(f.kind)) continue;
+    if (now >= f.end_t - 1e-12) continue;
+    if (dist(u.x, u.y, f.x, f.y) <= f.radius + 1e-9) return true;
+  }
+  return false;
 }
 
 export function linksAmp(source: UnitState, target: UnitState, now: number): number {

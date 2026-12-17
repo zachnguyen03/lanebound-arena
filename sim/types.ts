@@ -456,6 +456,8 @@ export interface UnitState {
   cast_aim_y: number;
   cast_force_hit: boolean;
   cast_seq: number;
+  /** Alternate form chosen at cast start (Tavi Q High Tide: ring while inside her salt field). */
+  cast_form?: "base" | "field";
   /** Instant circle AoE: unit ids in radius at cast_start (Still Hour / Mire). */
   cast_snapshot_ids: UnitId[] | null;
   break_until: number;

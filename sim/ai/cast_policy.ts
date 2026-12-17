@@ -11,7 +11,7 @@ import { CHAMPIONS } from "../../data/champions/defs.js";
 import { KITS, type AbilityDef } from "../../data/champions/kits.js";
 import { canCastSkill, isDashAbilityForUnit } from "../cast.js";
 import { rMinLevel } from "../teamfight.js";
-import { castReach, garrowBallastActive, isPhased, smokeBlocks } from "../wave2.js";
+import { castReach, garrowBallastActive, insideOwnSaltField, isPhased, smokeBlocks } from "../wave2.js";
 import type { Constants } from "../constants.js";
 import { abilityBaseRaw } from "../formula.js";
 import {
@@ -2910,6 +2910,16 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
 
   if (champ === "tavi") {
     if (skill === "Q") {
+      // High Tide: inside her own salt field the ring reaches r 3.4 around her and
+      // cannot miss, so it outvalues the cone when the fight is on top of her.
+      if (insideOwnSaltField(ctx.u, ctx.state, ctx.state.t)) {
+        const ringR = KITS.tavi!.Q.field_form?.radius ?? 3.4;
+        const inRing = circleAt(ctx, ctx.u.x, ctx.u.y, ringR, "enemy");
+        if (inRing.length >= 2) {
+          const pick = inRing[0]!;
+          return prop("Q", tier, pick.id, { x: pick.x, y: pick.y });
+        }
+      }
       if (tier === "P2") {
         const x = followX(ctx, 5.5);
         if (x) return prop("Q", "P2", x.id, { x: x.x, y: x.y });

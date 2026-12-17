@@ -228,6 +228,20 @@ export interface AbilityDef {
   fixed_pulse?: boolean;
   /** Wave 2: field duration for fixed pulses / cages (end-tick Q8). */
   field_duration_s?: number;
+  /**
+   * Alternate form while the caster stands inside one of their own ground fields (Tavi Q High Tide).
+   * The form is chosen at cast start and keeps shape/radius/damage/slow overrides for that cast.
+   */
+  field_form?: {
+    /** Ground-field kinds that qualify (Tavi: salt_ring / tide_circle). */
+    field_kinds: string[];
+    shape: AbilityShape;
+    radius?: number;
+    damage?: AbilityDamage;
+    slow?: AbilitySlow;
+    /** Only take this form when at least one enemy is inside the form radius; else cast the base form. */
+    require_enemy_in_radius?: boolean;
+  };
   /** Wave 2: salt-field tether distance (Tavi P drawback). */
   salt_tether?: number;
   /** Counter-play: apply anti-heal ("grievous") on hit. */
@@ -1794,7 +1808,18 @@ export const KITS: Record<string, ChampKit> = {
       damage: { base: 120, pow: 0.95 },
       CD_s: 6.5,
       cast_s: 0.28,
-      special: ["Aim per target"],
+      field_form: {
+        field_kinds: ["salt_ring", "tide_circle"],
+        shape: "circle_self",
+        radius: 3.4,
+        damage: { base: 100, pow: 0.8 },
+        slow: { pct: 0.2, duration_s: 1.0, school: "magic" },
+        require_enemy_in_radius: true,
+      },
+      special: [
+        "Aim per target",
+        "inside her own salt field: Tide Sweep ring r 3.4 (no Aim roll, 20% slow 1.0 s)",
+      ],
     },
     W: {
       name: "Salt Ring",
