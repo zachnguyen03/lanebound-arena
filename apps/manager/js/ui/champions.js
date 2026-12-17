@@ -381,6 +381,15 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
   const hasPoses = MINI_25D_POSE_SLUGS.has(slug);
   const poseRec = hasPoses ? loadImg(`./champions/${slug}/mini-25d-poses.png`) : null;
   const miniRec = loadImg(`./champions/${slug}/mini-25d.png`);
+  // Helvar — Crystal Scar authored strips (served from Watch public assets).
+  const helvarRec = slug === 'helvar' ? {
+    stone: loadImg('./champions/helvar/vfx/stoneverse-right-blue.png'),
+    chip: loadImg('./champions/helvar/vfx/chip-right.png'),
+    splinter: loadImg('./champions/helvar/vfx/q-stoneverse.png'),
+    fissure: loadImg('./champions/helvar/vfx/w-faultline.png'),
+    cliff: loadImg('./champions/helvar/vfx/r-cliffwake.png'),
+    fracture: loadImg('./champions/helvar/vfx/fracture-mark.png'),
+  } : null;
 
   // Exact Watch world(x, y) mapping: px = x * 44, py = y * 32 so drawHdUltsGround/Air align 1:1!
   const W = canvas.width;
@@ -493,6 +502,106 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     ctx.restore();
   }
 
+  function drawHelvarStrip(rec, cellW, cellH, frames, ax, ay, frame, x, y, opts = {}) {
+    if (!rec?.ready) return;
+    const fi = ((Math.floor(frame) % frames) + frames) % frames;
+    const scale = opts.scale ?? 2;
+    ctx.save();
+    ctx.globalAlpha *= opts.alpha ?? 1;
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(x), Math.round(y));
+    if (opts.rot) ctx.rotate(opts.rot);
+    if (opts.flipX) ctx.scale(-1, 1);
+    ctx.drawImage(
+      rec.img,
+      fi * cellW, 0, cellW, cellH,
+      Math.round(-ax * scale), Math.round(-ay * scale), cellW * scale, cellH * scale,
+    );
+    ctx.restore();
+  }
+
+  function helvarWallPoint(cx, cy) {
+    const ox = world(cx, cy).px;
+    const oy = world(cx, cy).py;
+    const tx = world(primary.x, primary.y).px;
+    const ty = world(primary.x, primary.y).py;
+    return {
+      x: Math.min(W - 118, tx + 2.4 * TILE_W),
+      y: ty,
+      rot: Math.atan2(tx - ox, -(ty - oy)),
+    };
+  }
+
+  function drawHelvarGroundFx(t, cx, cy) {
+    if (!helvarRec || slotKey !== 'W') return;
+    const hitT = t - castS;
+    if (hitT < 0) return;
+    const ox = world(cx, cy).px;
+    const oy = world(cx, cy).py;
+    const tx = world(primary.x, primary.y).px;
+    const ty = world(primary.x, primary.y).py;
+    const rot = Math.atan2(ty - oy, tx - ox);
+    const frame = Math.min(5, Math.floor((hitT * 1000) / 80));
+    const remain = loopDur - t;
+    const alpha = remain < 0.35 ? Math.max(0, remain / 0.35) : 1;
+    drawHelvarStrip(helvarRec.fissure, 96, 32, 6, 2, 16, frame, ox, oy, { rot, alpha });
+  }
+
+  function drawHelvarAirFx(t, cx, cy) {
+    if (!helvarRec) return;
+    const ox = world(cx, cy).px;
+    const oy = world(cx, cy).py;
+    const tx = world(primary.x, primary.y).px;
+    const ty = world(primary.x, primary.y).py;
+    const hitT = t - castS;
+    const fadeOut = Math.max(0, Math.min(1, (loopDur - t) / 0.25));
+
+    if (slotKey === 'Q') {
+      if (hitT < 0) return;
+      if (hitT < 0.32) {
+        const p = Math.min(1, hitT / 0.30);
+        const px = ox + (tx - ox) * p;
+        drawHelvarStrip(helvarRec.stone, 17, 8, 2, 15, 4, Math.floor((hitT * 1000) / 80) % 2, px, oy - 24);
+      }
+      const impactT = hitT - 0.30;
+      if (impactT >= 0 && impactT < 0.75) {
+        const frame = Math.min(4, Math.floor((impactT * 1000) / 60));
+        const alpha = Math.max(0, 1 - Math.max(0, impactT - 0.30) / 0.30) * fadeOut;
+        drawHelvarStrip(helvarRec.splinter, 32, 24, 5, 24, 12, frame, tx, ty - 24, { alpha });
+      }
+      if (impactT >= 0) {
+        const frame = impactT < 0.1 ? 0 : impactT < 0.2 ? 1 : impactT < 0.3 ? 2 : 3;
+        drawHelvarStrip(helvarRec.fracture, 16, 16, 4, 8, 8, frame, tx, ty - 26, { alpha: fadeOut });
+      }
+    } else if (slotKey === 'R') {
+      if (hitT < 0) return;
+      const wall = helvarWallPoint(cx, cy);
+      let frame = 4;
+      let alpha = 1;
+      if (hitT < 0.09) frame = 0;
+      else if (hitT < 0.18) frame = 1;
+      else if (hitT < 0.27) frame = 2;
+      else if (hitT < 0.36) frame = 3;
+      else if (hitT < 1.85) frame = 4;
+      else {
+        frame = 5;
+        const u = Math.min(1, Math.max(0, (hitT - 1.85) / 0.25));
+        alpha = 1 - u;
+      }
+      drawHelvarStrip(helvarRec.cliff, 64, 64, 6, 32, 60, frame, wall.x, wall.y, { rot: wall.rot, alpha: alpha * fadeOut });
+    } else if (slotKey === 'AA') {
+      if (hitT <= 0 || hitT >= 0.46) return;
+      const p = Math.min(1, hitT / 0.28);
+      const px = ox + (tx - ox) * p;
+      const alpha = Math.max(0, 1 - Math.max(0, hitT - 0.30) / 0.16);
+      drawHelvarStrip(helvarRec.chip, 8, 7, 1, 4, 3.5, 0, px, oy - 24, { alpha });
+    } else if (slotKey === 'P') {
+      if (hitT <= 0) return;
+      const frame = hitT < 0.1 ? 0 : hitT < 0.2 ? 1 : hitT < 0.3 ? 2 : 3;
+      drawHelvarStrip(helvarRec.fracture, 16, 16, 4, 8, 8, frame, tx, ty - 28, { alpha: fadeOut });
+    }
+  }
+
   function drawTelegraphAndSkillFx(t, cx, cy) {
     if (!ab) return;
     const ox = world(cx, cy).px;
@@ -519,10 +628,11 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
       ctx.lineWidth = 2;
 
       if (ab.wall_segment) {
-        const halfLen = (ab.wall_segment.length ?? 6) * TILE_H * 0.34;
+        const halfLen = (ab.wall_segment.length ?? 6) * TILE_H * (slug === 'helvar' ? 0.5 : 0.34);
+        const wall = slug === 'helvar' ? helvarWallPoint(cx, cy) : { x: tx, y: ty };
         ctx.beginPath();
-        ctx.moveTo(tx, ty - halfLen);
-        ctx.lineTo(tx, ty + halfLen);
+        ctx.moveTo(wall.x, wall.y - halfLen);
+        ctx.lineTo(wall.x, wall.y + halfLen);
         ctx.lineWidth = 5;
         ctx.stroke();
       } else if (ab.throw_ally) {
@@ -629,7 +739,7 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     }
 
     // 2. Fenwick R Reed Curtain: 6-tile impassable glowing emerald wall + pin indicator
-    if (ab.wall_segment && hitT > 0) {
+    if (slug === 'fenwick' && ab.wall_segment && hitT > 0) {
       const grow = Math.min(1, hitT / 0.22);
       const halfLen = (ab.wall_segment.length ?? 6) * TILE_H * 0.34 * grow;
       ctx.save();
@@ -747,8 +857,8 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
       ctx.restore();
     }
 
-    // Active Q/W impact/projectile VFX after windup
-    if (slotKey !== 'R' && hitT > 0 && !ab.smoke && !ab.throw_ally && !ab.leap_boost) {
+    // Active Q/W impact/projectile VFX after windup (Helvar uses authored strips)
+    if (slotKey !== 'R' && hitT > 0 && !ab.smoke && !ab.throw_ally && !ab.leap_boost && slug !== 'helvar') {
       ctx.globalCompositeOperation = 'lighter';
       if (ab.shape === 'line' || ab.shape === 'target') {
         const travel = Math.min(1, hitT / 0.36);
@@ -884,8 +994,11 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     }] : [];
 
     // Ground pass
-    if (slotKey === 'R') {
+    if (slotKey === 'R' && slug !== 'helvar') {
       drawHdUltsGround(ctx, fakeState, fakeUlts);
+    }
+    if (slug === 'helvar' && slotKey === 'W') {
+      drawHelvarGroundFx(elapsed, cx, cy);
     }
     drawTelegraphAndSkillFx(elapsed, cx, cy);
 
@@ -947,8 +1060,10 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     // Draw Champion 2.5D Sprite
     drawChampSprite(cx, cy, poseIdx, bobY);
 
-    // Air pass: AA slash/projectile OR real Watch HD Ultimate Air centerpiece!
-    if (slotKey === 'AA' && hitT > 0 && hitT < 0.48) {
+    // Air pass: Helvar authored strips, AA slash/projectile, or Watch HD Ult centerpiece.
+    if (slug === 'helvar') {
+      drawHelvarAirFx(elapsed, cx, cy);
+    } else if (slotKey === 'AA' && hitT > 0 && hitT < 0.48) {
       const cpos = world(cx, cy);
       const tpos = world(primary.x, primary.y);
       const slash = Math.max(0, 1 - hitT / 0.32);
@@ -996,6 +1111,24 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
       ctx.strokeStyle = `rgba(${prof.rgb}, 0.9)`;
       ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(a.px, a.py - 20); ctx.lineTo(b.px, b.py - 20); ctx.stroke();
+      ctx.restore();
+    }
+    if (ab?.crater && slug !== 'helvar') {
+      const p = world(9.4, 4.6);
+      ctx.save();
+      ctx.strokeStyle = `rgba(${prof.rgb}, 0.9)`;
+      ctx.setLineDash([3, 5]);
+      ctx.beginPath(); ctx.ellipse(p.px, p.py, 2 * TILE_W * 0.72, 2 * TILE_H * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(p.px + (i - 1) * 18, p.py, 4, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.restore();
+    }
+    if (ab?.wall_segment && slug !== 'helvar') {
+      const p = world(13.5, 4.6);
+      ctx.save();
+      ctx.strokeStyle = `rgba(${prof.rgb}, 0.95)`;
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(p.px, p.py - ab.wall_segment.length * TILE_H * 0.5); ctx.lineTo(p.px, p.py + ab.wall_segment.length * TILE_H * 0.5); ctx.stroke();
       ctx.restore();
     }
     if (ab?.pin_marked) {

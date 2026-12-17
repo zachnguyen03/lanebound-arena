@@ -1365,6 +1365,28 @@ function resolveOnTargets(
     }
   }
 
+  // Splinter: the line shatters at its first hit into short diverging shards.
+  if (ab.splinter) {
+    const curr = resolvedHits.find((h) => h.alive && h.team !== source.team);
+    if (curr) {
+      const ang = Math.atan2(curr.y - source.y, curr.x - source.x);
+      const sp = ab.splinter;
+      emit("splinter", { source_id: source.id, target_id: curr.id, skill_id, x: curr.x, y: curr.y, count: sp.count, angle_deg: sp.angle_deg });
+      for (let i = 0; i < sp.count; i++) {
+        const a = ang + ((i - (sp.count - 1) / 2) * sp.angle_deg * Math.PI) / 180;
+        const ex = curr.x + Math.cos(a) * sp.length;
+        const ey = curr.y + Math.sin(a) * sp.length;
+        for (const e of state.units) {
+          if (!e.alive || e.is_decoy || e.team === source.team || e.id === curr.id) continue;
+          if (isBanished(e.status) || inOwnSanctuary(e.team, e.x, e.y, c)) continue;
+          if (distPointToSegment(e.x, e.y, curr.x, curr.y, ex, ey) > sp.width / 2 + c.BODY_RADIUS) continue;
+          const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * sp.damage_pct;
+          if (base > 0) queueDamage(state, source, e, `${skill_id}:shard`, base, physical, 1, c);
+        }
+      }
+    }
+  }
+
   // Heals / dispel / shields — ally shapes & self / self_dash
   if (ab.heal || ab.dispel || ab.shield) {
     let recipients: UnitState[] = [];

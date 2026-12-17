@@ -6,7 +6,7 @@
   "faction": "Highcairn",
   "lean": "Damage",
   "slot": 5,
-  "source": "Notion Lanebound \u2014 GDD / Champions v3.0; look from champions/portraits/painted/helvar/helvar-1024.png",
+  "source": "Notion Lanebound — GDD / Champions v3.0; look from champions/portraits/painted/helvar/helvar-1024.png",
   "cell": [
     18,
     24
@@ -67,7 +67,7 @@
       "ms": 110,
       "fps": 9,
       "loop": true,
-      "note": "heavy 1\u20132 px stride, planted"
+      "note": "heavy 1–2 px stride, planted"
     },
     "attack": {
       "n": 6,
@@ -430,7 +430,7 @@
         "ms": 110,
         "fps": 9,
         "loop": true,
-        "note": "heavy 1\u20132 px stride, planted",
+        "note": "heavy 1–2 px stride, planted",
         "frames": [
           {
             "i": 0,
@@ -523,7 +523,7 @@
         "ms": 110,
         "fps": 9,
         "loop": true,
-        "note": "heavy 1\u20132 px stride, planted",
+        "note": "heavy 1–2 px stride, planted",
         "frames": [
           {
             "i": 0,
@@ -616,7 +616,7 @@
         "ms": 110,
         "fps": 9,
         "loop": true,
-        "note": "heavy 1\u20132 px stride, planted",
+        "note": "heavy 1–2 px stride, planted",
         "frames": [
           {
             "i": 0,
@@ -709,7 +709,7 @@
         "ms": 110,
         "fps": 9,
         "loop": true,
-        "note": "heavy 1\u20132 px stride, planted",
+        "note": "heavy 1–2 px stride, planted",
         "frames": [
           {
             "i": 0,
@@ -3536,7 +3536,17 @@
       "files": [
         "vfx/chip-right.png",
         "vfx/chip-left.png"
-      ]
+      ],
+      "frames": 1,
+      "cell": [
+        8,
+        7
+      ],
+      "anchor": [
+        4,
+        3.5
+      ],
+      "note": "Helvar Crystal Scar auto chip"
     },
     "stoneverse": {
       "files": [
@@ -3544,7 +3554,18 @@
         "vfx/stoneverse-left-blue.png",
         "vfx/stoneverse-right-red.png",
         "vfx/stoneverse-left-red.png"
-      ]
+      ],
+      "frames": 2,
+      "cell": [
+        17,
+        8
+      ],
+      "anchor": [
+        15,
+        4
+      ],
+      "duration_ms": 80,
+      "note": "Helvar Crystal Scar stone lance (tip anchor, 2-frame shimmer)"
     },
     "faultline": {
       "procedural": "helvar.fault_crack"
@@ -3559,6 +3580,62 @@
     "slow": {
       "file": "vfx/slow.png",
       "note": "shared drag language"
+    },
+    "q-splinter": {
+      "file": "vfx/q-stoneverse.png",
+      "frames": 5,
+      "cell": [
+        32,
+        24
+      ],
+      "anchor": [
+        24,
+        12
+      ],
+      "duration_ms": 300,
+      "note": "Helvar Stoneverse splinter shards"
+    },
+    "w-fissure": {
+      "file": "vfx/w-faultline.png",
+      "frames": 6,
+      "cell": [
+        96,
+        32
+      ],
+      "anchor": [
+        2,
+        16
+      ],
+      "duration_ms": 480,
+      "note": "Helvar Faultline fissure (2x)"
+    },
+    "r-cliff": {
+      "file": "vfx/r-cliffwake.png",
+      "frames": 6,
+      "cell": [
+        64,
+        64
+      ],
+      "anchor": [
+        32,
+        60
+      ],
+      "duration_ms": 540,
+      "note": "Helvar Cliffwake ridge (2x)"
+    },
+    "fracture-mark": {
+      "file": "vfx/fracture-mark.png",
+      "frames": 4,
+      "cell": [
+        16,
+        16
+      ],
+      "anchor": [
+        8,
+        8
+      ],
+      "duration_ms": 400,
+      "note": "Helvar passive Fracture crack decal; keeps the faded frame while shred is active"
     }
   },
   "portrait": {
@@ -3573,9 +3650,9 @@
     ],
     "painted": true,
     "sizes": {
-      "64": "portrait/portrait.png",
+      "24": "portrait/portrait-24.png",
       "44": "portrait/portrait-44.png",
-      "24": "portrait/portrait-24.png"
+      "64": "portrait/portrait.png"
     }
   },
   "icons": {
