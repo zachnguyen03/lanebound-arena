@@ -1,8 +1,8 @@
 {
-  "hash": "438e8adf96a2fa4baa6213e6ec9b6e951c128c098a5680aeb2baa9968dfb5698",
+  "hash": "574baec760e7209cae595dddfa8b2f985e4441929d39da62c0d5feec59a8f57b",
   "refit_at": "2026-12-16T10:33:29.298Z",
   "games_per_case": 600,
   "source": "npm run manager:refit",
-  "stamped_at": "2026-12-16T10:46:18.413Z",
-  "note": "Hash re-stamped on feat/ai-feel-q5-q6 after Q5/Q6 (sim/ai behaviour changed; no fastsim constants refit yet). Run npm run manager:refit before the next constants paste."
+  "stamped_at": "2026-12-17T04:10:49.432Z",
+  "note": "Hash re-stamped on ai-decision-making-tweak after Layer A/B under-fire + side-duty release (sim/ai behaviour changed; no fastsim constants refit yet). Run npm run manager:refit before the next constants paste."
 }

@@ -3,6 +3,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { brainDecide } from "../sim/ai/brain.js";
+import {
+  planObjective,
+  sideDutyPlan,
+  type TacticPreset,
+} from "../sim/ai/planner.js";
 import { tickAutos } from "../sim/combat.js";
 import { DEFAULT_CONSTANTS } from "../sim/constants.js";
 import { RngBank } from "../sim/rng.js";
@@ -395,3 +400,164 @@ describe("Layer A: local under-fire response", () => {
   });
 });
 
+describe("Layer B: side duty is a task, not an identity", () => {
+  it("all points owned + no threat on the point releases the side unit (null sideDuty, team fallback)", () => {
+    const pts = [
+      point("north", "blue"),
+      point("centre", "blue"),
+      point("south", "blue"),
+    ];
+    const top = bare({
+      id: "blue:top",
+      team: "blue",
+      slot: "top",
+      champ: "brannoch",
+      x: 12,
+      y: 2.2,
+    });
+    const ally = bare({
+      id: "blue:mid",
+      team: "blue",
+      slot: "mid",
+      champ: "sedge",
+      x: 12,
+      y: 8,
+    });
+    const foe = bare({
+      id: "red:mid",
+      team: "red",
+      slot: "mid",
+      champ: "tolle",
+      x: 14,
+      y: 8,
+    });
+    const state = objectiveState(pts, [top, ally, foe]);
+    // Enemy is ~5.8 tiles from north: inside the old 6-tile defend radius, outside the new one.
+    expect(Math.hypot(foe.x - 12, foe.y - 2.2)).toBeGreaterThan(5.5);
+    expect(sideDutyPlan(state, top, "hold_the_pit")).toBeNull();
+    const fallback = planObjective(state, top, "hold_the_pit", c);
+    expect(fallback).not.toBeNull();
+    expect(Math.hypot(fallback!.waypoint.x - 12, fallback!.waypoint.y - 8)).toBeLessThan(2);
+
+    const d = brainDecide(state, top, {
+      ...brainOpts({ focusId: foe.id }),
+      fightIds: [top.id, ally.id, foe.id],
+    });
+    expect(d.branch).not.toBe("planner_idle");
+    expect(d.target_id).not.toBeNull();
+    expect(d.intent).not.toBe("Idle");
+  });
+
+  it("rotates from a quiet owned home point to the nearest unowned point", () => {
+    const pts = [
+      point("north", "blue"),
+      point("centre", "blue"),
+      point("south", null),
+    ];
+    const top = bare({
+      id: "blue:top",
+      team: "blue",
+      slot: "top",
+      champ: "brannoch",
+      x: 12,
+      y: 2.2,
+    });
+    const state = objectiveState(pts, [top]);
+    const plan = sideDutyPlan(state, top, "hold_the_pit");
+    expect(plan).not.toBeNull();
+    expect(plan!.intent).toBe("HoldZone");
+    expect(plan!.waypoint.y).toBeGreaterThan(10);
+    const near = plan!.waypoint;
+    expect(Math.hypot(near.x - 12, near.y - 13.8)).toBeLessThan(0.5);
+  });
+
+  it("stays to defend an owned point when an enemy is actually on it or hostile capture progress exists", () => {
+    const top = bare({
+      id: "blue:top",
+      team: "blue",
+      slot: "top",
+      champ: "brannoch",
+      x: 12,
+      y: 2.2,
+    });
+    const onPoint = bare({
+      id: "red:top",
+      team: "red",
+      slot: "top",
+      champ: "rhedan",
+      x: 12,
+      y: 3.0,
+    });
+    const stateOn = objectiveState(
+      [point("north", "blue"), point("centre", "blue"), point("south", "blue")],
+      [top, onPoint],
+    );
+    const onPlan = sideDutyPlan(stateOn, top, "hold_the_pit");
+    expect(onPlan).not.toBeNull();
+    expect(onPlan!.waypoint.y).toBeLessThan(5);
+
+    // Hostile capture progress with the enemy currently far away still needs a defender.
+    const farFoe = bare({
+      id: "red:top",
+      team: "red",
+      slot: "top",
+      champ: "rhedan",
+      x: 20,
+      y: 12,
+    });
+    const stateBar = objectiveState(
+      [
+        point("north", "blue", { bar_red: 4 }),
+        point("centre", "blue"),
+        point("south", "blue"),
+      ],
+      [top, farFoe],
+    );
+    const barPlan = sideDutyPlan(stateBar, top, "hold_the_pit");
+    expect(barPlan).not.toBeNull();
+    expect(barPlan!.waypoint.y).toBeLessThan(5);
+  });
+
+  it("releases quiet side units across tactic presets while preserving pulse shrine duty", () => {
+    const pts = [
+      point("north", "blue"),
+      point("centre", "blue"),
+      point("south", "blue"),
+    ];
+    for (const tactic of ["hold_the_pit", "hunt", "starve"] as TacticPreset[]) {
+      const top = bare({
+        id: "blue:top",
+        team: "blue",
+        slot: "top",
+        champ: "brannoch",
+        x: 12,
+        y: 2.2,
+      });
+      const foe = bare({
+        id: "red:mid",
+        team: "red",
+        slot: "mid",
+        champ: "tolle",
+        x: 12,
+        y: 8,
+      });
+      const state = objectiveState(pts, [top, foe]);
+      expect(sideDutyPlan(state, top, tactic), tactic).toBeNull();
+      const plan = planObjective(state, top, tactic, c);
+      expect(plan, tactic).not.toBeNull();
+    }
+
+    // Pulse shrines keep their existing duty behavior (mode !== points path untouched).
+    const pulsePts = [point("north", "blue"), point("south", "blue")];
+    const top = bare({
+      id: "blue:top",
+      team: "blue",
+      slot: "top",
+      champ: "brannoch",
+      x: 12,
+      y: 2.2,
+    });
+    const pulseState = objectiveState(pulsePts, [top], "pulse", 40);
+    expect(sideDutyPlan(pulseState, top, "hold_the_pit")).not.toBeNull();
+  });
+});

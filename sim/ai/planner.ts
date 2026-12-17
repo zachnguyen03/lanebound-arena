@@ -339,11 +339,20 @@ function objectivePlan(state: MatchState, u: UnitState, tactic: TacticPreset, si
     if (free) p = free;
   }
   // Home point held (points) or already paid (pulse): take the nearest point we do not own.
-  if (!p || (mode === "points" && p.owner === u.team && !enemyNear(state, u, p, 6))) {
+  // An owned point only needs a defender while it is being contested/captured
+  // or an enemy is actually on it; otherwise the unit is released to the team
+  // plan (null) instead of idling on a quiet side point forever.
+  if (!p) {
     const open = live
       .filter((x) => x.owner !== u.team)
       .sort((a, b) => dist(u.x, u.y, a.x, a.y) - dist(u.x, u.y, b.x, b.y));
     p = open[0] ?? p;
+  } else if (mode === "points" && p.owner === u.team && !pointNeedsDefense(state, u, p)) {
+    const open = live
+      .filter((x) => x.owner !== u.team)
+      .sort((a, b) => dist(u.x, u.y, a.x, a.y) - dist(u.x, u.y, b.x, b.y));
+    if (open[0]) p = open[0];
+    else return null;
   }
   if (!p) return null;
   if (sideOnly && p.id === "centre") return null;
@@ -363,6 +372,32 @@ function outnumberedAt(state: MatchState, u: UnitState, p: { x: number; y: numbe
 
 function enemyNear(state: MatchState, u: UnitState, p: { x: number; y: number }, r: number): boolean {
   return state.units.some((e) => e.alive && e.team !== u.team && dist(e.x, e.y, p.x, p.y) <= r + 1e-9);
+}
+
+/** How far outside a point's capture radius counts as "actually on the point". */
+const POINT_DEFEND_MARGIN = 1.0;
+
+/** Owned point needs defense on hostile capture progress or an enemy on it. */
+function pointNeedsDefense(
+  state: MatchState,
+  u: UnitState,
+  p: { id: string; x: number; y: number; r: number },
+): boolean {
+  const enemy = u.team === "blue" ? "red" : "blue";
+  const bars =
+    state.obj_points?.find((x) => x.id === p.id) ??
+    (state.objectives?.find((x) => x.id === p.id) as
+      | { bar_blue?: number; bar_red?: number }
+      | undefined);
+  const enemyBar = enemy === "blue" ? (bars?.bar_blue ?? 0) : (bars?.bar_red ?? 0);
+  if (enemyBar > 0) return true;
+  return state.units.some(
+    (e) =>
+      e.alive &&
+      e.team === enemy &&
+      !isBanished(e.status) &&
+      dist(e.x, e.y, p.x, p.y) <= p.r + POINT_DEFEND_MARGIN + 1e-9,
+  );
 }
 
 export interface PlannerPlan {
