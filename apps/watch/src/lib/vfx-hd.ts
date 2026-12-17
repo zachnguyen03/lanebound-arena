@@ -815,6 +815,40 @@ function drawHdTelegraphsGround(
   for (const tele of telegraphs) {
     const caster = state.units[tele.unitId];
     if (!caster || !caster.alive) continue;
+    // Snare ring (Huntress Switchback): pulsing trap ring, no cast spoke.
+    if (tele.id.startsWith("trap:")) {
+      const prof = vfxProfile(tele.champ);
+      const ramp = BLACKBODY[prof.theme];
+      const p = world(tele.aimX, tele.aimY);
+      const prog = clamp01(
+        (state.t - tele.startedAt) / Math.max(1e-6, tele.endsAt - tele.startedAt),
+      );
+      const pulse = 0.72 + 0.28 * Math.sin(state.t * 9);
+      const rx = tele.radius * TILE_W;
+      const ry = tele.radius * TILE_H * 0.72;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = (1 - prog) * 0.95 * pulse;
+      ctx.strokeStyle = ramp.mid;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.ellipse(p.px, p.py, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 8; i++) {
+        const th = (i / 8) * Math.PI * 2;
+        const ix = p.px + Math.cos(th) * (rx - 2);
+        const iy = p.py + Math.sin(th) * (ry - 2);
+        ctx.strokeStyle = ramp.core;
+        ctx.beginPath();
+        ctx.moveTo(ix, iy);
+        ctx.lineTo(ix - Math.cos(th) * 5, iy - Math.sin(th) * 4);
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
     const a = world(caster.x, caster.y);
     const target = tele.targetId
       ? state.units[tele.targetId as keyof typeof state.units]

@@ -3665,6 +3665,32 @@
         6
       ],
       "duration_ms": 70
+    },
+    "trap-armed": {
+      "file": "vfx/trap-armed.png",
+      "anchor": [12, 20],
+      "note": "Huntress Switchback snare, armed ring"
+    },
+    "trap-snap": {
+      "file": "vfx/trap-snap.png",
+      "frames": 4,
+      "cell": [24, 24],
+      "anchor": [12, 20],
+      "duration_ms": 320,
+      "note": "Huntress Switchback snare jaws closing"
+    },
+    "pin-ring": {
+      "file": "vfx/pin-ring.png",
+      "frames": 4,
+      "cell": [24, 24],
+      "anchor": [12, 12],
+      "duration_ms": 320,
+      "note": "Huntress Horizon Volley pin rune"
+    },
+    "bounce-bolt": {
+      "file": "vfx/bounce-bolt.png",
+      "anchor": [8, 8],
+      "note": "Huntress Keen Bolt ricochet dart"
     }
   },
   "portrait": {

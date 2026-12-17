@@ -619,6 +619,36 @@ function applyEvent(
       if (typeof ev.y === "number") u.y = ev.y;
       break;
     }
+    case "trap_spawn": {
+      const u = getUnit(state, ev.unit_id);
+      if (!u) break;
+      state.effects.telegraphs.push({
+        id: `trap:${u.id}:${ev.seq}`,
+        unitId: u.id,
+        champ: u.champ,
+        team: u.team,
+        skillId: typeof ev.skill_id === "string" ? ev.skill_id : "",
+        skillKey: "W",
+        kind: "aoe",
+        isUlt: false,
+        startedAt: ev.t,
+        endsAt: typeof ev.end_t === "number" ? ev.end_t : ev.t + 4,
+        aimX: typeof ev.x === "number" ? ev.x : u.x,
+        aimY: typeof ev.y === "number" ? ev.y : u.y,
+        targetId: null,
+        radius: typeof ev.radius === "number" ? ev.radius : 1.2,
+        width: 0,
+      });
+      break;
+    }
+    case "trap_trigger": {
+      const u = getUnit(state, ev.unit_id);
+      if (!u) break;
+      for (const tele of state.effects.telegraphs) {
+        if (tele.id.startsWith(`trap:${u.id}:`) && tele.endsAt > ev.t) tele.endsAt = ev.t;
+      }
+      break;
+    }
     case "decoy_spawn": {
       const decoyId = typeof ev.decoy_id === "string" ? ev.decoy_id : "";
       const owner = getUnit(state, ev.owner_id);

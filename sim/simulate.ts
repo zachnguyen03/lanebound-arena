@@ -60,6 +60,7 @@ import {
   pruneWave2Fields,
   tickCageLeashes,
   tickGroundFieldPulses,
+  tickGroundTraps,
   tickPairLeashes,
   tickSaltTether,
 } from "./wave2.js";
@@ -1220,6 +1221,9 @@ function simulateInner(config: MatchConfig): SimulateResult {
     // Wave 2: fixed pulses, salt tether, ballistic missiles, reed snaps, phased hits, leashes.
     ensureWave2State(state);
     tickGroundFieldPulses(state, c, state.t, emit, (source, ab, hits) => {
+      queueFloodgatePulse(state, source, ab, hits, c);
+    });
+    tickGroundTraps(state, c, state.t, emit, (source, ab, hits) => {
       queueFloodgatePulse(state, source, ab, hits, c);
     });
     tickSaltTether(state, state.t, emit);

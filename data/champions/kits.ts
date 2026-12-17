@@ -236,6 +236,24 @@ export interface AbilityDef {
   shield_break?: { frac: number; bonus_dmg?: number };
   /** Counter-play: apply "grounded" on fixed ground-field pulses. */
   ground_on_pulse?: { duration_s: number; school: School };
+  /** Persistent snare left at the caster's position on cast (Huntress Switchback). */
+  trap?: {
+    radius: number;
+    arm_s: number;
+    duration_s: number;
+    damage: AbilityDamage;
+    cc?: AbilityCc[];
+    /** Apply a mark to the first enemy champion that triggers the trap. */
+    mark?: { kind: "huntress" | "kerrig" | "fenwick_lit"; duration_s: number };
+    /** Damage multiplier when the victim already carries a mark. */
+    bonus_vs_marked?: number;
+    /** Extra seconds of CC when the victim already carries a mark. */
+    marked_cc_bonus_s?: number;
+  };
+  /** Only chain (see `chain`) when the first target already carries this skill's mark. */
+  chain_from_mark?: boolean;
+  /** Root applied to targets whose mark is consumed by this skill (Huntress R pin). */
+  pin_marked?: { duration_s: number; school: School };
 }
 
 export interface PassiveDef {

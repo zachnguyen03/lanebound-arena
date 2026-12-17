@@ -45,7 +45,7 @@ export interface ReedCurtain {
 
 /** Fixed ground field (Salt Ring / Tide-Circle / Seawall / Gale). */
 export interface GroundField {
-  kind: "salt_ring" | "tide_circle" | "seawall" | "gale" | "quill_phased" | "smoke";
+  kind: "salt_ring" | "tide_circle" | "seawall" | "gale" | "quill_phased" | "smoke" | "trap";
   owner_id: UnitId;
   team: Team;
   x: number;
@@ -65,6 +65,10 @@ export interface GroundField {
   slow_pct?: number;
   outside_dr?: number;
   force_hit?: boolean;
+  /** Snare arming time (sim t); before this the trap is inert. */
+  arm_t?: number;
+  /** One-shot snare payload (Huntress Switchback). */
+  trap?: AbilityDef["trap"];
 }
 
 /** Corvan R ballistic missile in flight. */
@@ -951,6 +955,99 @@ export function tickGroundFieldPulses(
       f.pulses_left -= 1;
       f.next_pulse_t += f.pulse_interval_s ?? 0.5;
       if (f.pulses_left <= 0) break;
+    }
+  }
+}
+
+/**
+ * One-shot ground snares (Huntress Switchback). After arming, the first enemy
+ * champion inside the radius triggers damage, CC and an optional mark, then the
+ * trap is spent.
+ */
+export function tickGroundTraps(
+  state: MatchState,
+  c: Constants,
+  now: number,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+  queueHit: (source: UnitState, ab: AbilityDef, hits: UnitState[], cx: number, cy: number) => void,
+): void {
+  for (const f of state.ground_fields ?? []) {
+    if (f.kind !== "trap" || !f.trap) continue;
+    if ((f.pulses_left ?? 0) <= 0) continue;
+    if (now + 1e-9 < (f.arm_t ?? 0)) continue;
+    const source = state.units.find((u) => u.id === f.owner_id);
+    if (!source || !source.alive) {
+      f.pulses_left = 0;
+      f.end_t = now;
+      continue;
+    }
+    const ability = (["W", "R", "Q"] as const)
+      .map((k) => abilityFor(source, k))
+      .find((ab) => ab.name === f.skill_id);
+    if (!ability) {
+      f.pulses_left = 0;
+      f.end_t = now;
+      continue;
+    }
+    const hits = unitsInCircle(
+      state.units.filter((x) => !x.is_decoy && x.alive),
+      f.x,
+      f.y,
+      f.radius,
+      c.BODY_RADIUS,
+      (e) => e.team !== source.team,
+      c,
+      source.team,
+    );
+    if (!hits.length) continue;
+    f.pulses_left = 0;
+    f.end_t = now;
+    emit("trap_trigger", {
+      unit_id: source.id,
+      skill_id: f.skill_id,
+      x: f.x,
+      y: f.y,
+      targets: hits.map((h) => h.id),
+    });
+    for (const v of hits) {
+      const marked = v.marks.some((m) => m.expires_t > now);
+      const mult = marked ? (f.trap.bonus_vs_marked ?? 1) : 1;
+      const dmg = f.trap.damage;
+      const scaled: AbilityDef = {
+        ...ability,
+        damage: {
+          base: dmg.base * mult,
+          ...(dmg.atk !== undefined ? { atk: dmg.atk * mult } : {}),
+          ...(dmg.pow !== undefined ? { pow: dmg.pow * mult } : {}),
+          ...(dmg.target_max_hp !== undefined ? { target_max_hp: dmg.target_max_hp * mult } : {}),
+        },
+        slow: undefined,
+        cc: [],
+      };
+      queueHit(source, scaled, [v], f.x, f.y);
+      for (const cc of f.trap.cc ?? []) {
+        let kindStr = cc.kind.toLowerCase();
+        if (kindStr === "time-stop" || kindStr === "time_stop") kindStr = "timestop";
+        state.pending_status.push({
+          seq: state.event_seq,
+          source_id: source.id,
+          target_id: v.id,
+          kind: kindStr as import("./status.js").CcKind,
+          category: cc.category.toLowerCase() as import("./status.js").CcCategory,
+          raw_duration: cc.duration_s + (marked ? (f.trap.marked_cc_bonus_s ?? 0) : 0),
+          school: cc.school ?? ability.school ?? "magic",
+          skill_id: f.skill_id,
+        });
+      }
+      if (f.trap.mark) {
+        applyMark(v.marks, f.trap.mark.kind, source.id, now, f.trap.mark.duration_s);
+        emit("mark_apply", {
+          target_id: v.id,
+          kind: f.trap.mark.kind,
+          source_id: source.id,
+          duration: f.trap.mark.duration_s,
+        });
+      }
     }
   }
 }
