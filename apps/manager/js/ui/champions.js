@@ -59,10 +59,7 @@ function statsAt(slug, L) {
   };
 }
 
-/**
- * Kit as actually played in Manager matches: the sandbox balance patch
- * layered over the authored spec data (same merge as sim `withKitPatch`).
- */
+/** Kit as played in Manager matches: sandbox balance patch over spec data. */
 function effectiveKit(slug) {
   const kit = KITS[slug];
   const patch = SANDBOX_KIT_PATCH[slug];
@@ -981,6 +978,33 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     // Subtle HUD badge inside preview canvas
     ctx.save();
     ctx.fillStyle = 'rgba(10, 14, 22, 0.78)';
+    // Kit-driven preview overlays: snare, ricochet, pin.
+    if (ab?.trap) {
+      const p = world(casterHomeX, casterY);
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = `rgba(${prof.rgb}, 0.9)`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(p.px, p.py, ab.trap.radius * TILE_W * 0.72, ab.trap.radius * TILE_H * 0.72, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (ab?.chain) {
+      const a = world(9.4, 4.6), b = world(11.2, 3.5);
+      ctx.save();
+      ctx.strokeStyle = `rgba(${prof.rgb}, 0.9)`;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(a.px, a.py - 20); ctx.lineTo(b.px, b.py - 20); ctx.stroke();
+      ctx.restore();
+    }
+    if (ab?.pin_marked) {
+      const p = world(9.4, 4.6);
+      ctx.save();
+      ctx.strokeStyle = `rgba(${prof.rgb}, 0.9)`;
+      ctx.beginPath(); ctx.ellipse(p.px, p.py, 1.1 * TILE_W * 0.72, 1.1 * TILE_H * 0.72, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
     ctx.strokeStyle = slotKey === 'R' ? 'rgba(245, 196, 81, 0.7)' : 'rgba(148, 163, 184, 0.28)';
     ctx.lineWidth = 1;
     const badgeTxt = slotKey === 'AA'

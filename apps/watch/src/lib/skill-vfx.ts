@@ -76,9 +76,9 @@ const RECIPES: Record<string, Partial<Record<SkillKey, SkillVfxRecipe>>> = {
     },
   },
   huntress: {
-    Q: { telegraph: "line", huntressProjectile: "skill" },
-    W: { telegraph: "dash" },
-    R: { telegraph: "aoe", huntressProjectile: "skill", ultEmphasis: true },
+    Q: { telegraph: "line", huntressProjectile: "skill", impact: ["bounce-bolt"] },
+    W: { telegraph: "dash", impact: ["trap-snap"] },
+    R: { telegraph: "aoe", huntressProjectile: "skill", impact: ["pin-ring"], ultEmphasis: true },
   },
   sedge: {
     Q: { telegraph: "cone", groundFx: "lantern-arc" },

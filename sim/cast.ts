@@ -998,6 +998,12 @@ function resolveOnTargets(
   }
 
   let pulled = 0;
+  // Marks held before this cast resolves (used to gate mark-driven chain).
+  const preMarked = new Set(
+    ab.mark_kind
+      ? hits.filter((h) => hasMark(h.marks, ab.mark_kind!, state.t)).map((h) => h.id)
+      : [],
+  );
   for (const v of resolvedHits) {
     if (!v.alive) continue;
     if (isBanished(v.status) && v.team !== source.team) continue;
@@ -1033,6 +1039,19 @@ function resolveOnTargets(
           fin *= bonus;
           consumeMark(v.marks, ab.mark_kind, state.t);
           emit("mark_consume", { target_id: v.id, kind: ab.mark_kind, source_id: source.id });
+          // Pin: consuming a mark roots the victim briefly (Huntress R).
+          if (ab.pin_marked) {
+            state.pending_status.push({
+              seq: state.event_seq,
+              source_id: source.id,
+              target_id: v.id,
+              kind: "root",
+              category: "bind",
+              raw_duration: ab.pin_marked.duration_s,
+              school: ab.pin_marked.school,
+              skill_id,
+            });
+          }
         }
       }
       queueDamage(state, source, v, skill_id, base, physical, fin, c);
@@ -1276,6 +1295,10 @@ function resolveOnTargets(
   // Multi-target chain bounce (e.g. Mirren R Kiln Chorus): bounces from primary hit to nearest unvisited enemies.
   if (ab.chain && ab.chain.bounces > 0) {
     let curr = resolvedHits.find((h) => h.alive && h.team !== source.team);
+    // Optional gate: only chain off a target already carrying this skill's mark.
+    if (curr && ab.chain_from_mark && !preMarked.has(curr.id)) {
+      curr = undefined;
+    }
     if (curr) {
       const visited = new Set<string>([curr.id]);
       const dmgPct = ab.chain.damage_pct ?? 0.85;
@@ -1299,6 +1322,16 @@ function resolveOnTargets(
         visited.add(best.id);
         if (base > 0) {
           queueDamage(state, source, best, `${skill_id}:chain`, base, physical, 1, c);
+        }
+        // Chained prey also carries the mark (Huntress Q ricochet).
+        if (ab.mark_dur_s !== undefined && ab.mark_kind) {
+          applyMark(best.marks, ab.mark_kind, source.id, state.t, ab.mark_dur_s);
+          emit("mark_apply", {
+            target_id: best.id,
+            kind: ab.mark_kind,
+            source_id: source.id,
+            duration: ab.mark_dur_s,
+          });
         }
         if (ab.chain.apply_cc && (ab.cc || ab.slow)) {
           queueStatus(state, source, best, ab, {
@@ -1697,6 +1730,8 @@ function resolveCastEnd(
 
   // Lingering crater field after an AoE lands (Isra Starfall Mortar).
   queueCrater(state, source, ab, land_x, land_y, forceHit, emit);
+  // Trap: leave a persistent snare at the caster's position (Huntress W).
+  queueTrap(state, source, ab, emit);
 
   resolveOnTargets(state, source, ab, skill, units, primary, forceHit, rng, c, emit, land_x, land_y, aim_x, aim_y);
 }
@@ -1739,6 +1774,40 @@ function queueCrater(
     radius: ab.radius ?? 2,
     pulses: ab.crater.pulses,
     duration_s: ab.crater.duration_s,
+  });
+}
+
+/** Register a one-shot ground snare at the caster's current position. */
+function queueTrap(
+  state: MatchState,
+  source: UnitState,
+  ab: AbilityDef,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  if (!ab.trap) return;
+  ensureWave2State(state);
+  state.ground_fields!.push({
+    kind: "trap",
+    owner_id: source.id,
+    team: source.team,
+    x: source.x,
+    y: source.y,
+    radius: ab.trap.radius,
+    end_t: state.t + ab.trap.duration_s,
+    arm_t: state.t + ab.trap.arm_s,
+    pulses_left: 1,
+    skill_id: ab.name,
+    school: (ab.school ?? "magic") as "physical" | "magic",
+    trap: ab.trap,
+  });
+  emit("trap_spawn", {
+    unit_id: source.id,
+    skill_id: ab.name,
+    x: source.x,
+    y: source.y,
+    radius: ab.trap.radius,
+    arm_t: state.t + ab.trap.arm_s,
+    end_t: state.t + ab.trap.duration_s,
   });
 }
 

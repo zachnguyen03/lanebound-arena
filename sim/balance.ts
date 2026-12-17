@@ -77,6 +77,26 @@ export const SANDBOX_KIT_PATCH: KitPatch = {
   mirren: {
     W: { cc: [{ kind: "hex", category: "Lock", duration_s: 1.3, school: "magic" }] },
   },
+  huntress: {
+    Q: {
+      chain: { bounces: 1, range: 4.0, damage_pct: 0.6 },
+      chain_from_mark: true,
+    },
+    W: {
+      CD_s: 12,
+      trap: {
+        radius: 1.2,
+        arm_s: 0.4,
+        duration_s: 4,
+        damage: { base: 60, atk: 0.4 },
+        cc: [{ kind: "root", category: "Bind", duration_s: 1.0, school: "physical" }],
+        mark: { kind: "huntress", duration_s: 4 },
+        bonus_vs_marked: 1.3,
+        marked_cc_bonus_s: 0.5,
+      },
+    },
+    R: { pin_marked: { duration_s: 0.6, school: "physical" } },
+  },
 };
 
 /**
