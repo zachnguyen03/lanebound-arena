@@ -30,6 +30,8 @@ const TIER_META = {
   C: { short: 'Niche', label: 'Low Priority', hint: 'Bottom 25% — niche or struggling' },
 };
 
+const kdaOf = r => (r.gp ? (r.kpm + r.apm) / Math.max(r.dpm, 1 / 30) : null);
+
 const TABLE_COLS = [
   { key: 'name', label: 'Champion', title: 'Sort by champion name' },
   { key: 'tier', label: 'Tier', title: 'Sort by meta tier' },
@@ -37,7 +39,11 @@ const TABLE_COLS = [
   { key: 'pickRate', label: 'Pick%', n: 1, title: 'Share of games where the champion is picked' },
   { key: 'banRate', label: 'Ban%', n: 1, title: 'Share of games where the champion is banned' },
   { key: 'win', label: 'Win%', n: 1, title: 'Win rate when picked (arrow = change vs previous patch)' },
+  { key: 'kda', label: 'KDA', n: 1, title: 'Kill–death–assist ratio: (kills + assists) ÷ max(deaths, one per game)' },
   { key: 'dmgPm', label: 'DMG/m', n: 1, title: 'Damage to champions per minute — games with player telemetry' },
+  { key: 'objPm', label: 'OBJ/m', n: 1, title: 'Objective points captured per minute — map contribution' },
+  { key: 'takenPm', label: 'TAKEN/m', n: 1, title: 'Damage taken per minute — durability and frontline pressure' },
+  { key: 'healPm', label: 'HEAL/m', n: 1, title: 'Healing done per minute — sustain and support output' },
   { key: 'avgRating', label: 'Rating', n: 1, title: 'Average player rating — games with player telemetry' },
   { key: 'mod', label: 'Patch', title: 'Cumulative balance modifiers on this patch' },
 ];
@@ -50,7 +56,11 @@ const SORT_VAL = {
   pickRate: r => (r.games ? r.pickRate : null),
   banRate: r => (r.games ? r.banRate : null),
   win: r => (r.picks ? r.win : null),
+  kda: r => kdaOf(r),
   dmgPm: r => (r.gp ? r.dmgPm : null),
+  objPm: r => (r.gp ? r.objPm : null),
+  takenPm: r => (r.gp ? r.takenPm : null),
+  healPm: r => (r.gp ? r.healPm : null),
   avgRating: r => (r.gp ? r.avgRating : null),
   mod: r => r.meta ?? 0,
 };
@@ -318,7 +328,11 @@ export function championMetaView(el) {
       <td class="n num">${hasGames ? pct0(r.pickRate) : '—'}</td>
       <td class="n num">${hasGames ? pct0(r.banRate) : '—'}</td>
       <td class="n num ${wrClass(wr)}">${r.picks ? pct1(r.win) : '—'}${trend != null ? `<span class="cm-trend ${trend > 0 ? 'good' : 'bad'}" title="Win rate ${signed(trend, 1)} pts vs Patch ${esc(prevId)}">${trend > 0 ? '▲' : '▼'}</span>` : ''}</td>
+      <td class="n num" title="${r.gp ? `Kills ${num(r.kpm, 2)} / Deaths ${num(r.dpm, 2)} / Assists ${num(r.apm, 2)} per min` : 'No player telemetry sample'}">${r.gp ? num(kdaOf(r), 2) : '—'}</td>
       <td class="n num">${r.gp ? Math.round(r.dmgPm) : '—'}</td>
+      <td class="n num">${r.gp ? num(r.objPm, 2) : '—'}</td>
+      <td class="n num">${r.gp ? Math.round(r.takenPm) : '—'}</td>
+      <td class="n num">${r.gp ? Math.round(r.healPm) : '—'}</td>
       <td class="n num">${r.gp ? num(r.avgRating, 2) : '—'}</td>
       <td>${modCell(r)}</td>
     </tr>`;
@@ -387,7 +401,7 @@ export function championMetaView(el) {
         </section>
 
         <section class="card cm-tablecard">
-          <div class="ch"><h3>Champion Analytics</h3><span class="meta">${filteredRows.length} shown · click headers to sort · click row for spotlight</span></div>
+          <div class="ch"><h3>Champion Analytics</h3><span class="meta">${filteredRows.length} shown · sort headers · KDA / combat / objective / durability telemetry</span></div>
           <div class="cm-tbl-scroll">
             <table class="cm-tbl">
               <thead><tr>${tableHead}</tr></thead>
