@@ -2,6 +2,7 @@
 // sortable analytics table and patch notes / archive. No DOM side effects outside `el`.
 import { CHAMPS, CHAMP_IDS, ROLES, roleLabel } from '../data.js';
 import { tierList, patchStats, formatModSummary } from '../meta.js';
+import { ARENAS, ARENA_IDS } from '../arenas.js';
 import { fmtDate } from '../world.js';
 import { esc, $, on, num } from './dom.js';
 import { state } from './state.js';
@@ -9,6 +10,7 @@ import { state } from './state.js';
 const ui = {
   role: '',
   cls: '',
+  arena: '',
   sort: 'presence',
   dir: -1,
   noteFilter: 'all',
@@ -33,19 +35,19 @@ const TIER_META = {
 const kdaOf = r => (r.gp ? (r.kpm + r.apm) / Math.max(r.dpm, 1 / 30) : null);
 
 const TABLE_COLS = [
-  { key: 'name', label: 'Champion', title: 'Sort by champion name' },
-  { key: 'tier', label: 'Tier', title: 'Sort by meta tier' },
-  { key: 'presence', label: 'Presence', n: 1, title: 'Pick rate + ban rate: how often the champion is contested' },
-  { key: 'pickRate', label: 'Pick%', n: 1, title: 'Share of games where the champion is picked' },
-  { key: 'banRate', label: 'Ban%', n: 1, title: 'Share of games where the champion is banned' },
-  { key: 'win', label: 'Win%', n: 1, title: 'Win rate when picked (arrow = change vs previous patch)' },
-  { key: 'kda', label: 'KDA', n: 1, title: 'Kill–death–assist ratio: (kills + assists) ÷ max(deaths, one per game)' },
-  { key: 'dmgPm', label: 'DMG/m', n: 1, title: 'Damage to champions per minute — games with player telemetry' },
-  { key: 'objPm', label: 'OBJ/m', n: 1, title: 'Objective points captured per minute — map contribution' },
-  { key: 'takenPm', label: 'TAKEN/m', n: 1, title: 'Damage taken per minute — durability and frontline pressure' },
-  { key: 'healPm', label: 'HEAL/m', n: 1, title: 'Healing done per minute — sustain and support output' },
-  { key: 'avgRating', label: 'Rating', n: 1, title: 'Average player rating — games with player telemetry' },
-  { key: 'mod', label: 'Patch', title: 'Cumulative balance modifiers on this patch' },
+  { key: 'name', label: 'Champion', w: 15.1, title: 'Sort by champion name' },
+  { key: 'tier', label: 'Tier', w: 5.6, title: 'Sort by meta tier' },
+  { key: 'presence', label: 'Presence', n: 1, w: 8.6, title: 'Pick rate + ban rate: how often the champion is contested' },
+  { key: 'pickRate', label: 'Pick%', n: 1, w: 6.6, title: 'Share of games where the champion is picked' },
+  { key: 'banRate', label: 'Ban%', n: 1, w: 6, title: 'Share of games where the champion is banned' },
+  { key: 'win', label: 'Win%', n: 1, w: 6, title: 'Win rate when picked (arrow = change vs previous patch)' },
+  { key: 'kda', label: 'KDA', n: 1, w: 5.3, title: 'Kill–death–assist ratio: (kills + assists) ÷ max(deaths, one per game)' },
+  { key: 'dmgPm', label: 'DMG/m', n: 1, w: 6.6, title: 'Damage to champions per minute — games with player telemetry' },
+  { key: 'objPm', label: 'OBJ/m', n: 1, w: 6.6, title: 'Objective points captured per minute — map contribution' },
+  { key: 'takenPm', label: 'TAKEN/m', n: 1, w: 8, title: 'Damage taken per minute — durability and frontline pressure' },
+  { key: 'healPm', label: 'HEAL/m', n: 1, w: 7.3, title: 'Healing done per minute — sustain and support output' },
+  { key: 'avgRating', label: 'Rating', n: 1, w: 7.3, title: 'Average player rating — games with player telemetry' },
+  { key: 'mod', label: 'Patch', w: 11, title: 'Cumulative balance modifiers on this patch' },
 ];
 
 const SORT_VAL = {
@@ -88,10 +90,11 @@ function modTitle(row) {
 }
 
 function modCell(row) {
-  const mods = formatModSummary(row.mod, 2);
+  const mods = formatModSummary(row.mod, 20);
   if (!mods.length) return '<span class="dim">—</span>';
-  const full = modTitle(row);
-  return `<span class="cm-mods" title="${esc(full)}">${mods.map(x => `<span class="cm-mod ${x.good ? 'good' : 'bad'}">${esc(x.label)} ${x.pct > 0 ? '+' : ''}${x.pct}%</span>`).join('')}</span>`;
+  const x = mods[0];
+  const more = mods.length - 1;
+  return `<span class="cm-mods" title="${esc(modTitle(row))}"><span class="cm-mod ${x.good ? 'good' : 'bad'}">${esc(x.label)} ${x.pct > 0 ? '+' : ''}${x.pct}%</span>${more > 0 ? `<span class="cm-mod-more">+${more}</span>` : ''}</span>`;
 }
 
 function wrClass(wr) {
@@ -104,7 +107,7 @@ function metricCell(value, max, color = 'var(--c-action)') {
   return `<span class="cm-barval"><span class="num">${pct0(value)}</span><i><b style="width:${pct}%;background:${color}"></b></i></span>`;
 }
 
-function renderScatter(rows) {
+function renderScatter(rows, mapInfo) {
   const games = rows[0]?.games ?? 0;
   const draftRows = rows.filter(r => r.picks > 0);
   if (!draftRows.length) {
@@ -119,13 +122,13 @@ function renderScatter(rows) {
       return `<div class="cm-chart-empty">
         <div class="cm-empty-rings" aria-hidden="true"><i></i><i></i><i></i></div>
         <b>No picks for these filters</b>
-        <span class="dim small">None of the filtered champions were picked on this patch. Clear a filter or check the tier board for the rest of the field.</span>
+        <span class="dim small">None of the filtered champions were picked on this patch${mapInfo ? ` on ${esc(mapInfo.name)}` : ''}. Clear a filter or check the tier board for the rest of the field.</span>
       </div>`;
     }
     return `<div class="cm-chart-empty">
       <div class="cm-empty-rings" aria-hidden="true"><i></i><i></i><i></i></div>
       <b>No draft data yet</b>
-      <span class="dim small">Tier board ranks champions by active patch modifiers until matches are played. Presence and win rate populate after the first games.</span>
+      <span class="dim small">${mapInfo ? `No games on ${esc(mapInfo.name)} yet on this patch — tier board` : 'Tier board'} ranks champions by active patch modifiers until matches are played. Presence and win rate populate after the first games.</span>
     </div>`;
   }
   const W = 460, H = 190;
@@ -197,7 +200,9 @@ function renderScatter(rows) {
 export function championMetaView(el) {
   const W = state.W;
   if (!W) return;
-  const tl = tierList(W);
+  const arena = ui.arena && ARENAS[ui.arena] ? ui.arena : '';
+  const mapInfo = arena ? ARENAS[arena] : null;
+  const tl = tierList(W, arena ? { arena } : {});
   const curPatch = W.patch ?? null;
   const curId = curPatch?.id ?? null;
   const games = tl[0]?.games ?? 0;
@@ -214,8 +219,9 @@ export function championMetaView(el) {
   const curIdx = patchEntries.findIndex(p => p.id === curId);
   const prevEntry = curIdx >= 0 ? patchEntries[curIdx + 1] : null;
   const prevId = prevEntry?.id && prevEntry.id !== curId ? prevEntry.id : null;
-  const hasPrev = !!prevId && (W.games ?? []).some(g => g.pt === prevId);
-  const prevRows = hasPrev ? patchStats(W, prevId).rows : null;
+  const prevStats = prevId ? patchStats(W, prevId, arena ? { arena } : {}) : null;
+  const hasPrev = !!prevStats && prevStats.n > 0;
+  const prevRows = hasPrev ? prevStats.rows : null;
 
   const sortedAll = tl.slice().sort((a, b) => b.score - a.score);
   const rowById = Object.fromEntries(tl.map(r => [r.id, r]));
@@ -274,7 +280,7 @@ export function championMetaView(el) {
     `<div class="cm-kpi cm-kpi-blue">
       <div class="cm-kpi-top"><span>Games Analyzed</span><i>Patch ${esc(curId ?? '—')}</i></div>
       <div class="cm-kpi-value">${games ? games.toLocaleString() : '0'}<small>games</small></div>
-      <div class="cm-kpi-foot">${games ? `${CHAMP_IDS.length} champions · pick/ban + telemetry` : 'Awaiting the first draft of the patch'}</div>
+      <div class="cm-kpi-foot">${games ? `${mapInfo ? `${esc(mapInfo.name)} · ` : ''}${CHAMP_IDS.length} champions · pick/ban + telemetry` : 'Awaiting the first draft of the patch'}</div>
     </div>`,
     `<div class="cm-kpi cm-kpi-gold">
       <div class="cm-kpi-top"><span>Meta Leader</span><i>Score ${leader ? num(leader.score, 2) : '—'}</i></div>
@@ -302,10 +308,17 @@ export function championMetaView(el) {
     `<button type="button" class="cm-fbtn ${!ui.role ? 'on' : ''}" data-cm-role="">All roles</button>`,
     ...ROLES.map(r => `<button type="button" class="cm-fbtn ${ui.role === r ? 'on' : ''}" data-cm-role="${esc(r)}" style="--rc:${ROLE_COLOR[r]}"><i style="background:${ROLE_COLOR[r]}"></i>${esc(roleLabel(r))}</button>`),
   ].join('');
+  const mapSelect = `<span class="cm-mapwrap" style="--mc:${mapInfo?.accent ?? 'var(--c-line-2)'}" title="${esc(mapInfo ? mapInfo.rule : 'Filter analytics by map type')}">
+    <i></i>
+    <select id="cm-map" class="cm-sel" aria-label="Filter map type">
+      <option value="">All maps</option>
+      ${ARENA_IDS.map(id => `<option value="${esc(id)}" ${arena === id ? 'selected' : ''}>${esc(ARENAS[id].name)}</option>`).join('')}
+    </select>
+  </span>`;
 
   const tableHead = TABLE_COLS.map(col => {
     const active = ui.sort === col.key;
-    return `<th class="${col.n ? 'n' : ''} ${active ? 'sort' : ''}" data-cm-sort="${col.key}" title="${esc(col.title ?? `Sort by ${col.label}`)}">${esc(col.label)}${active ? `<i class="cm-sarrow">${ui.dir > 0 ? '▲' : '▼'}</i>` : ''}</th>`;
+    return `<th class="${col.n ? 'n' : ''} ${active ? 'sort' : ''}" data-cm-sort="${col.key}" title="${esc(col.title ?? `Sort by ${col.label}`)}">${esc(col.label)}<i class="cm-sarrow">${active ? (ui.dir > 0 ? '▲' : '▼') : ''}</i></th>`;
   }).join('');
 
   const rowsHtml = sortedRows.map(r => {
@@ -375,10 +388,11 @@ export function championMetaView(el) {
       <div class="cm-title">
         <div class="cm-kicker"><span class="cm-pulse"></span> LIVE META · PATCH ${esc(curId ?? '—')}${curPatch ? ` <span class="dim">· ${esc(fmtDate(curPatch.year, curPatch.day))}</span>` : ''}</div>
         <div class="cm-title-row"><h2 class="disp">Champions Meta</h2><span class="cm-chip">${patchEntries.length} patch${patchEntries.length === 1 ? '' : 'es'} tracked</span></div>
-        <p class="cm-sub">${games ? `${games.toLocaleString()} games analyzed across all leagues & events · pick/ban rates, win rate and combat telemetry` : 'No games on this patch yet — tier board ranks by active patch modifiers until drafts are played'}${hasPrev ? ` · win-rate arrows vs Patch ${esc(prevId)}` : ''}</p>
+        <p class="cm-sub">${games ? `${games.toLocaleString()} games ${mapInfo ? `on ${esc(mapInfo.name)}` : 'across all leagues & events'} · pick/ban, win rate & combat telemetry${hasPrev ? ` · trends vs Patch ${esc(prevId)}` : ''}` : `No games ${mapInfo ? `on ${esc(mapInfo.name)} ` : ''}on this patch yet — tier board ranks by active patch modifiers until drafts are played`}</p>
       </div>
       <div class="cm-tools">
         <div class="cm-filter-row" role="group" aria-label="Filter role">${roleButtons}</div>
+        ${mapSelect}
         <select id="cm-cls" class="cm-sel" aria-label="Filter champion class">
           <option value="">All classes</option>
           ${classes.map(c => `<option value="${esc(c)}" ${ui.cls === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
@@ -404,6 +418,7 @@ export function championMetaView(el) {
           <div class="ch"><h3>Champion Analytics</h3><span class="meta">${filteredRows.length} shown · sort headers · KDA / combat / objective / durability telemetry</span></div>
           <div class="cm-tbl-scroll">
             <table class="cm-tbl">
+              <colgroup>${TABLE_COLS.map(col => `<col style="width:${col.w}%">`).join('')}</colgroup>
               <thead><tr>${tableHead}</tr></thead>
               <tbody>${rowsHtml || `<tr><td colspan="${TABLE_COLS.length}" class="cm-empty-cell">No champions match these filters. Clear the role or class filter to see the full roster.</td></tr>`}</tbody>
             </table>
@@ -414,7 +429,7 @@ export function championMetaView(el) {
       <div class="cm-right">
         <section class="card cm-chartcard">
           <div class="ch"><h3>Meta Landscape</h3><span class="meta">${filteredRows.filter(r => r.picks > 0).length} contested · bubble = picks</span></div>
-          <div class="cm-chart-body">${renderScatter(filteredRows)}</div>
+          <div class="cm-chart-body">${renderScatter(filteredRows, mapInfo)}</div>
           <div class="cm-chart-foot">
             <span class="cm-legend-roles">${legendRole}</span>
             <span class="dim">Presence → · Win rate ↑ · Dashed split at 50% WR</span>
@@ -445,6 +460,7 @@ export function championMetaView(el) {
   // Interactions: every control re-renders this view in place.
   const render = () => championMetaView(el);
   on(el, '[data-cm-role]', 'click', btn => { ui.role = btn.dataset.cmRole; render(); });
+  $('#cm-map', el)?.addEventListener('change', e => { ui.arena = e.target.value; render(); });
   $('#cm-cls', el)?.addEventListener('change', e => { ui.cls = e.target.value; render(); });
   on(el, 'th[data-cm-sort]', 'click', th => {
     const key = th.dataset.cmSort;
