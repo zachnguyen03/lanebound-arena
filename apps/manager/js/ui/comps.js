@@ -2,7 +2,7 @@
 import { ROLES, roleLabel, CHAMPS, REGIONS, REGION_INFO, TIERS, EVENTS, overall, isV2 } from '../data.js';
 import {
   userTeam, team, teamPlayers, allPlayers, strength, headOf, knowledge, sortedTable, currentSplit, fmtDate, dayOfDate, weekday, involvesUser, tierName, QUOTA, intlFormatOf, intlQuota, sortedSwiss,
-  compKeys, archiveYears, playerRows, teamRows, champRows, cardRows, gameRows, ledger, toCSV, tierList, formatModSummary,
+  compKeys, archiveYears, playerRows, teamRows, champRows, cardRows, gameRows, ledger, toCSV,
   datahub, nationalityOf, styleLine, isUnavailable, roleRating, ensureCoach,
   ensureWorldCup, nationalRankings, selectWorldCupField, iso3Of, macroRegionOf, nationColor,
   ensureRecords, ensureHallOfFame, allTimeCareerLeaders, hofEligibleRetired, hofActiveOnPace, HOF_THRESHOLD, HOF_IMMORTAL, HOF_MAX_PER_YEAR,
@@ -23,45 +23,8 @@ function wirePickers(el) {
 export function competitions(el, args, sub) {
   const W = state.W, u = userTeam(W);
   ui.region ??= u.region; ui.split ??= currentSplit(W);
-  ({ league, world, bracket, international, worldcup, schedule, awards, meta })[sub ?? 'league'](el, W, u);
+  ({ league, world, bracket, international, worldcup, schedule, awards })[sub ?? 'league'](el, W, u);
   wirePickers(el);
-}
-
-// ---------- Meta: patch notes, tier list, champion kits ----------
-const pctS = v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
-function meta(el, W, u) {
-  const tl = tierList(W), p = W.patch, role = ui.metaRole ?? '';
-  const rows = tl.filter(r => !role || CHAMPS[r.id].roles.includes(role));
-  const modTxt = m => formatModSummary(m, 3).map(x => `<span class="${x.good ? 'good' : 'bad'}">${esc(x.label)} ${pctS(x.pct / 100)}</span>`).join(' ');
-  const renderNoteBlock = n => {
-    if (!Array.isArray(n.changes) || !n.changes.length) {
-      return `<li class="${n.dir > 0 ? 'good' : 'bad'}">${n.dir > 0 ? '▲' : '▼'} ${esc(n.text)}</li>`;
-    }
-    const badge = n.kind === 'adjust'
-      ? '<span class="tag">⇄ ADJUST</span>'
-      : n.severity === 'hard'
-        ? '<span class="tag bad">▼▼ HARD NERF</span>'
-        : n.severity === 'major'
-          ? '<span class="tag good">▲▲ MAJOR BUFF</span>'
-          : n.dir < 0
-            ? '<span class="tag bad">▼ NERF</span>'
-            : '<span class="tag good">▲ BUFF</span>';
-    return `<div class="mb" style="padding:6px 8px;border:1px solid var(--c-line,rgba(255,255,255,.08));border-radius:6px">
-      <div class="row between" style="align-items:center;gap:6px">
-        <a class="tm" href="#/champions/${esc(n.id)}">${champSprite(n.id, 20)} <b>${esc(CHAMPS[n.id]?.name ?? n.id)}</b></a>
-        ${badge}
-      </div>
-      ${n.reason ? `<div class="dim small" style="margin:3px 0 4px;font-style:italic">${esc(n.reason)}</div>` : ''}
-      <ul class="small" style="margin:0;padding-left:16px">${n.changes.map(c => `<li class="${c.dir > 0 ? 'good' : 'bad'}">${c.dir > 0 ? '▲' : '▼'} ${esc(c.text)}</li>`).join('')}</ul>
-    </div>`;
-  };
-  el.innerHTML = `<div class="pad split-wide-r">
-    ${card(`Patch ${esc(p?.id ?? '—')}`, `${(W.patches ?? []).length} patches tracked`, `<div class="pad-s scroll" style="max-height:78vh">${(W.patches ?? []).slice().reverse().slice(0, 4).map(x => `<div class="mb"><div class="row between" style="margin-bottom:6px"><b>Patch ${esc(x.id)}</b> <span class="dim small">${fmtDate(x.year, x.day)} ${x.year}</span></div>${x.notes.some(n => Array.isArray(n.changes)) ? x.notes.map(renderNoteBlock).join('') : `<ul class="small">${x.notes.map(renderNoteBlock).join('')}</ul>`}</div>`).join('') || '<p class="dim">No patches yet.</p>'}
-      <p class="dim small">Patches land monthly and ahead of every international event (Vernal, Grand Convergence, World Cup). They diagnose previous-patch stats (WR, presence, DPM, tankiness, healing) to apply 4–5 kit &amp; base-stat adjustments per champion; untouched changes fade by 30% each patch.</p></div>`)}
-    ${card('Tier list', `${tl[0]?.games ?? 0} games across all leagues & events ${select('metarole', [['', 'All roles'], ...ROLES.map(r => [r, roleLabel(r)])], role)}`, `<div class="scroll"><table><thead><tr><th>Tier</th><th>Champion</th><th>Class</th><th class="n">Pick%</th><th class="n">Ban%</th><th class="n">Win%</th><th>Patch</th></tr></thead><tbody>
-      ${rows.map(r => `<tr><td><b class="${r.tier === 'S' ? 'gold' : ''}">${r.tier}</b></td><td><a class="tm" href="#/champions/${r.id}">${champSprite(r.id, 22)} ${esc(CHAMPS[r.id].name)}</a></td><td class="small">${CHAMPS[r.id].cls}</td><td class="n">${r.games ? `${Math.round(r.pickRate * 100)}%` : '–'}</td><td class="n">${r.games ? `${Math.round(r.banRate * 100)}%` : '–'}</td><td class="n">${r.picks ? num(r.win * 100, 0) : '–'}</td><td class="small">${modTxt(r.mod)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="pad-s dim small">Tiers rank pick/ban presence plus win rate across all leagues, tiers, and international events on this patch.</p>`)}</div>`;
-  $('select[data-metarole]', el).onchange = e => { ui.metaRole = e.target.value; rr(); };
 }
 
 /** Format-2 standings marks: top 8 to playoffs everywhere; top two tiers also have a play-in (n-2) and relegation (last). */

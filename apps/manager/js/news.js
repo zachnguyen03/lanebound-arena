@@ -81,7 +81,7 @@ export function newsPatch(W, p, reactions = null) {
     }
     return `• ${x.text}`;
   }).join('\n');
-  story(W, 'patch', 65, head, `Balance changes:\n${bodyLines}\n\nBuffed champions are worth more in the draft; check Competitions › Meta.${extra}`);
+  story(W, 'patch', 65, head, `Balance changes:\n${bodyLines}\n\nBuffed champions are worth more in the draft; check Champions › Meta.${extra}`);
 }
 export function newsAward(W, c, mvp, rating) {
   story(W, 'award', 60, `${mvp.name} named ${c.name} MVP`, `${mvp.name} of ${team(W, mvp.teamId)?.name ?? 'no club'} averaged a ${rating.toFixed(2)} rating across the split.`, { clubs: [mvp.teamId], players: [mvp.id], tone: 1 });
