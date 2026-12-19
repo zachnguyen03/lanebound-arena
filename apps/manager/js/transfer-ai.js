@@ -1,7 +1,7 @@
 // AI-to-AI transfer engine: club plans, need slots, valuation, talks, free agency and telemetry.
 // Pure data logic (no DOM). World mutation (money/join/remove) goes through hooks passed by club.js,
 // so this module never imports club.js and stays free of cycles.
-import { hashStr, mulberry32, teamPlayers, academyPlayers, team, payroll, wageCap, autoStarters, ROSTER_MIN, FIRST_TEAM_MAX, ACADEMY_MAX, wageFor } from './world.js';
+import { hashStr, mulberry32, teamPlayers, academyPlayers, team, payroll, autoStarters, ROSTER_MIN, FIRST_TEAM_MAX, ACADEMY_MAX, wageFor, isMoveLocked } from './world.js';
 import { ROLES, overall, clamp } from './data.js';
 import { transferWindow, smartAskingPrice, marketValue, interestScore, recordTransfer } from './transfers.js';
 import { transferRoom, effectiveWageBudget } from './finance.js';
@@ -24,6 +24,9 @@ export const TRANSFER_TUNING = {
   freeAgentCap: 120,     // free agents evaluated per weekly tick
   willingnessFloor: 0.35,
 };
+
+export const PROTECTED_LIMIT = 5; // each club may protect up to five players (premium pricing only)
+const PROTECTED_PREMIUM = 1.35;
 
 /** Lazily create the additive save fields. No SAVE_VERSION bump (repo convention). */
 export function ensureTransferState(W) {
@@ -55,8 +58,7 @@ function identityOf(t) {
 
 function marketWindowKey(W) {
   const w = transferWindow(W);
-  if (!w.open) return `${W.year}:closed`;
-  return `${W.year}:${w.name === 'Mid-season' ? 'mid' : 'off'}`;
+  return w.open ? w.key : `${W.year}:closed`;
 }
 
 /**
@@ -66,9 +68,9 @@ function marketWindowKey(W) {
 export function clubPlan(W, t) {
   ensureTransferState(W);
   const key = marketWindowKey(W);
-  if (t.marketPlan && t.marketPlan.year === W.year && t.marketPlan.windowKey === key) return t.marketPlan;
+  if (t.marketPlan && t.marketPlan.windowKey === key) { t.marketPlan.year = W.year; return t.marketPlan; }
   const identity = t.marketPlan?.identity ?? identityOf(t);
-  const sameWindow = t.marketPlan?.year === W.year && t.marketPlan?.windowKey === key;
+  const sameWindow = t.marketPlan?.windowKey === key;
   const starters = teamPlayers(W, t).filter(p => t.starters.includes(p.id));
   const avgAge = starters.length ? starters.reduce((n, p) => n + p.age, 0) / starters.length : 24;
   const q = squadQuality(W, t);
@@ -113,7 +115,7 @@ export function clubNeeds(W, t) {
   const Q = squadQuality(W, t);
   if (!Q) return [];
   // Cache per relevant roster/budget state so repeated calls in one tick (and talks between weeks) keep slot status.
-  const needsKey = [W.year, plan.windowKey, t.players.length, t.academy.length, t.starters.join(','), t.cash, transferRoom(t), payroll(W, t)].join('|');
+  const needsKey = [plan.windowKey, t.players.length, t.academy.length, t.starters.join(','), t.cash, transferRoom(t), payroll(W, t)].join('|');
   if (plan.needsKey === needsKey) return plan.needs;
   const squad = teamPlayers(W, t);
   const academy = academyPlayers(W, t);
@@ -171,7 +173,7 @@ export function clubNeeds(W, t) {
 export function buildMarketIndex(W) {
   const index = new Map(ROLES.map(r => [r, []]));
   for (const p of Object.values(W.players)) {
-    if (!p || p.retired || !p.teamId || p.loan || p.preContract) continue;
+    if (!p || p.retired || !p.teamId || p.loan || p.preContract || isMoveLocked(W, p)) continue;
     index.get(p.role)?.push(p.id);
   }
   for (const ids of index.values()) ids.sort((a, b) => overall(W.players[b]) - overall(W.players[a]));
@@ -184,6 +186,7 @@ export function shortlistSlot(W, t, slot, index) {
   for (const pid of index.get(slot.role) ?? []) {
     const p = W.players[pid];
     if (!p || p.teamId === t.id) continue;
+    if (isMoveLocked(W, p)) continue; // must stay at least one split at a new club
     if (p.teamId === W.userTeamId) continue; // user players only through the offer flow
     const seller = team(W, p.teamId);
     if (!seller || seller.players.length <= ROSTER_MIN) continue;
@@ -238,7 +241,7 @@ export function sellerReservation(W, seller, p, buyer = null) {
   const plan = clubPlan(W, seller);
   let m = 1;
   if (plan.shopIds?.includes(p.id)) m *= 0.9;
-  if (!p.listed && plan.protectedIds?.includes(p.id)) m *= 1.35;
+  if (!p.listed && plan.protectedIds?.includes(p.id)) m *= PROTECTED_PREMIUM; // protected = premium price only
   const cover = [...teamPlayers(W, seller), ...academyPlayers(W, seller)].filter(x => x.id !== p.id && x.role === p.role).length;
   const replacement = cover === 0 ? 1.25 : cover === 1 ? 1.1 : 1;
   // Contract length is already priced by smartAskingPrice; don't discount it twice.
@@ -339,7 +342,7 @@ export function resolveTalks(W, hooks) {
     if (talk.stage !== 'terms') continue;
     const p = W.players[talk.pid];
     const seller = p?.teamId ? team(W, p.teamId) : null;
-    if (!p || !seller || p.loan || p.preContract || seller.players.length <= ROSTER_MIN) { talk.stage = 'collapsed'; continue; }
+    if (!p || !seller || p.loan || p.preContract || isMoveLocked(W, p) || seller.players.length <= ROSTER_MIN) { talk.stage = 'collapsed'; continue; }
     const ranked = [...talk.offers].sort((a, b) => b.bid - a.bid);
     let completed = false;
     for (const offer of ranked) {
@@ -424,17 +427,46 @@ export function negotiateTerms(W, p, t, terms = {}) {
   return { ok: true, likelihood: l, wage, years, msg: `${p.name} agrees to ${years} year(s).` };
 }
 
+/** Up to five protected players for the user's club (premium pricing only, never a hard block). */
+export function protectedIdsOf(W, t) {
+  if (!t) return [];
+  if (W?.userTeamId === t.id) {
+    t.protectedIds = (t.protectedIds ?? []).filter(id => W.players[id]?.teamId === t.id);
+    return t.protectedIds;
+  }
+  return clubPlan(W, t).protectedIds ?? [];
+}
+
+/** Protect/unprotect one of the user's players. Returns an error string or null. */
+export function setProtected(W, pid, on = true) {
+  const t = team(W, W.userTeamId), p = W.players[pid];
+  if (!t || !p || p.teamId !== t.id) return 'Player is not at your club.';
+  t.protectedIds = (t.protectedIds ?? []).filter(id => W.players[id]?.teamId === t.id);
+  if (on) {
+    if (p.listed) return 'Unlist the player before protecting them.';
+    if (t.protectedIds.includes(pid)) return null;
+    if (t.protectedIds.length >= PROTECTED_LIMIT) return `You can protect at most ${PROTECTED_LIMIT} players.`;
+    t.protectedIds.push(pid);
+  } else {
+    t.protectedIds = t.protectedIds.filter(id => id !== pid);
+  }
+  return null;
+}
+
 /**
- * Refresh the club's protected core (two best players + franchise/signature players) and its
- * shop list (surplus, expiring, rebuild assets, prospects blocked by a starter). Max 5.
+ * Refresh the club's protected core (up to five best non-listed players, preferring signature
+ * and starting players) and its shop list (surplus, expiring, rebuild assets, prospects blocked
+ * by a starter). Max 5 on each list; protected means premium pricing only.
  */
 export function chooseShopList(W, t) {
   const plan = clubPlan(W, t);
   const squad = teamPlayers(W, t);
   const academy = academyPlayers(W, t);
-  const best = [...squad].sort((a, b) => (a.listed ? -1 : 0) - (b.listed ? -1 : 0) || overall(b) - overall(a)).slice(0, 2).map(p => p.id);
-  const franchise = squad.filter(p => p.sig).map(p => p.id);
-  plan.protectedIds = [...new Set([...best, ...franchise])];
+  const ranked = [...squad].filter(p => p && !p.listed).sort((a, b) =>
+    (b.sig ? 1 : 0) - (a.sig ? 1 : 0) ||
+    (t.starters.includes(b.id) ? 1 : 0) - (t.starters.includes(a.id) ? 1 : 0) ||
+    overall(b) - overall(a) || String(a.id).localeCompare(String(b.id)));
+  plan.protectedIds = ranked.slice(0, PROTECTED_LIMIT).map(p => p.id);
   const shop = [];
   for (const p of squad) {
     if (plan.protectedIds.includes(p.id)) continue;
@@ -454,6 +486,7 @@ export function chooseShopList(W, t) {
  * reservation times the protection factor; near the deadline a starter with no cover is blocked.
  */
 export function canSell(W, t, p, offer = 0, { nearDeadline = false } = {}) {
+  if (isMoveLocked(W, p)) return false;
   const plan = clubPlan(W, t);
   if (!t.starters.includes(p.id)) return true;
   if (!p.listed && plan.protectedIds.includes(p.id) && offer < sellerReservation(W, t, p) * TRANSFER_TUNING.protection) return false;
@@ -525,9 +558,9 @@ export function aiPreContracts(W) {
     if (!slot) continue;
     const cands = Object.values(W.players).filter(p =>
       p && !p.retired && p.teamId && p.teamId !== t.id && p.teamId !== W.userTeamId &&
-      !p.preContract && !p.loan && p.contractEnd <= W.year && p.role === slot.role &&
+      !p.preContract && !p.loan && !isMoveLocked(W, p) && p.contractEnd <= W.year && p.role === slot.role &&
       overall(p) >= slot.minQuality * 0.85 && overall(p) <= slot.minQuality * 1.2 &&
-      wageFor(p) <= slot.maxWage && payroll(W, t) + wageFor(p) <= wageCap(t),
+      wageFor(p) <= slot.maxWage && payroll(W, t) + wageFor(p) <= effectiveWageBudget(t),
     ).sort((a, b) => overall(b) - overall(a)).slice(0, 8);
     const target = cands.find(p => willingnessScore(W, p, t, {
       wage: Math.round(wageFor(p) * 1.2 / 500) * 500, years: 2, role: slot.role,
@@ -557,6 +590,7 @@ export function runFreeAgency(W, hooks) {
     .sort((a, b) => (hashStr(a.id + ':' + W.day) % 997) - (hashStr(b.id + ':' + W.day) % 997));
   let signed = 0;
   for (const p of pool.slice(0, TRANSFER_TUNING.freeAgentCap)) {
+    if (isMoveLocked(W, p)) continue; // released before serving one split: cannot sign elsewhere yet
     const suitors = [];
     for (const t of W.teams) {
       if (t.id === W.userTeamId) continue;
@@ -565,7 +599,7 @@ export function runFreeAgency(W, hooks) {
       // A full club may still upgrade: it must drop a clearly weaker non-starter.
       let replace = null;
       if (squad === 'first' && t.players.length >= FIRST_TEAM_MAX) {
-        const weak = teamPlayers(W, t).filter(x => !t.starters.includes(x.id)).sort((a, b) => overall(a) - overall(b))[0];
+        const weak = teamPlayers(W, t).filter(x => !t.starters.includes(x.id) && !isMoveLocked(W, x)).sort((a, b) => overall(a) - overall(b))[0];
         if (!weak || overall(p) <= overall(weak) + 2) continue;
         replace = weak;
       }
@@ -614,7 +648,7 @@ export function runAiLoans(W) {
   for (const parent of W.teams) {
     if (parent.id === W.userTeamId || parent.players.length <= ROSTER_MIN) continue;
     const surplus = teamPlayers(W, parent)
-      .filter(p => p && !parent.starters.includes(p.id) && !p.loan && p.contractEnd > W.year)
+      .filter(p => p && !parent.starters.includes(p.id) && !p.loan && !isMoveLocked(W, p) && p.contractEnd > W.year)
       .sort((a, b) => overall(a) - overall(b));
     for (const p of surplus.slice(0, 2)) {
       if (rng() > 0.03 * TRANSFER_TUNING.loanRate) continue;
@@ -658,7 +692,7 @@ export function tryAiTrade(W, a, b, hooks) {
   const slotA = planA.needs?.[0], slotB = planB.needs?.[0];
   if (!slotA || !slotB) return null;
   const pickFor = (from, to, slot) => teamPlayers(W, from)
-    .filter(p => p && !p.loan && !p.preContract && p.role === slot.role && overall(p) >= (slot.minQuality ?? 0) * 0.85 &&
+    .filter(p => p && !p.loan && !p.preContract && !isMoveLocked(W, p) && p.role === slot.role && overall(p) >= (slot.minQuality ?? 0) * 0.85 &&
       !from.marketPlan?.protectedIds?.includes(p.id))
     .sort((x, y) => overall(y) - overall(x))[0];
   const fromB = pickFor(b, a, slotA);
@@ -742,7 +776,7 @@ export function runTransferAI(W, hooks = {}) {
 
   // 3b. Seller-driven: a listed player pulls buyers even without a pre-existing slot.
   const listedPlayers = Object.values(W.players)
-    .filter(p => p && !p.retired && p.listed && p.teamId && p.teamId !== W.userTeamId)
+    .filter(p => p && !p.retired && p.listed && p.teamId && p.teamId !== W.userTeamId && !isMoveLocked(W, p))
     .sort((a, b) => overall(b) - overall(a));
   for (const p of listedPlayers) {
     if (stats.talks >= TRANSFER_TUNING.paidTalkCap * 2) break;

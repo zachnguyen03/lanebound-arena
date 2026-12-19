@@ -139,7 +139,7 @@ One shared score used by both sides: club level vs ability (heavily weighted), l
 ### 8. Seller policy and squad repair
 
 - **Shop list:** surplus players, expiring veterans not being renewed, rebuild assets, and prospects blocked by a starter.
-- **Core protection:** a starter is not sold unless a replacement slot is open, the fee is ≥ protection threshold, or the plan is rebuild.
+- **Core protection (up to 5, premium only):** each club protects up to five non-listed players (listed players are ineligible). Protected players remain sellable at a 35% premium over their reservation price; protection never makes a player untouchable.
 - **Repair:** any starter sale opens a replacement slot immediately, preferring academy promotion, then shortlist/free agency.
 - Near deadline, a sale is blocked if no replacement is reachable.
 
@@ -171,7 +171,7 @@ One shared score used by both sides: club level vs ability (heavily weighted), l
 
 - Roster minimum (5 starters + usable backups) and maximum always hold.
 - Core-player protection.
-- Same-window resale lock.
+- One-split stay lock: no same-window resale, including across New Year in the off-season window; unlock only in the next transfer window.
 - Max deals per club per window (2–3) and max bids per player per window.
 - Salary cap and cash floor; AI never spends beyond budget.
 - Deadline priority: fill empty roles before upgrades.
@@ -245,3 +245,9 @@ The existing `apps/manager/test/transfers.test.mjs` must keep passing.
 | `willingnessFloor` | 0.35 | player acceptance floor for AI terms |
 
 Ten-season harness (`apps/manager/test/transfer-balance.test.mjs`, no match simulation): 2,250 deals, 74% free transfers, average paid fee 0.90× market value, tier-0/1/2 mean starter strength 71.1 / 65.1 / 50.7 with sd 8.1 / 5.6 / 2.3. These are regression bands, not real-world calibration; re-run the harness after tuning.
+
+## Follow-up rules (2026-12-19)
+
+- **Flat wage cap, club-specific budgets.** Every tier shares a $1.5M league wage cap (`WAGE_CAP = [1_500_000, 1_500_000, 1_500_000]`). Each club's board computes its own wage and transfer budgets from its revenue/cash (`computeSeasonBudgets`), initialized at world creation; the effective wage budget is the lower of the club budget and the league cap. Contract wages are calibrated to the new cap (`wageFor` coefficient 86,800), and `ECONOMY_SCALE` is 1.5.
+- **One-split stay rule.** A player who joins a club via transfer, free agency, swap, or pre-contract arrival is locked to that club through the current transfer window and cannot be sold, bought, swapped, loaned, released-and-resigned elsewhere, or replaced by AI free agency until the next transfer window opens (at least one split later). The off-season window is one logical window across New Year (`key` `${year}:off`), so a December signing stays locked after Jan 1. Enforcement lives in `recordTransfer`/`join` (lock field `p.moveLockWindow`), `isMoveLocked`, `canSell`, `shortlistSlot`, `resolveTalks`, `clubResponse`, `offerTerms`, `acceptOffer`, `loanOutPlayer`, `runFreeAgency`, `runAiLoans`, `tryAiTrade`, and `aiPreContracts`.
+- **Protected lists up to 5 (premium only).** Each club may protect up to five non-listed players (`PROTECTED_LIMIT = 5`). AI clubs select their best non-listed core (signature/starters first) in `chooseShopList`; the user can protect/unprotect up to five in the Contracts screen via `setProtected`. Protection never blocks a sale: it raises the seller reservation by 35% (`sellerReservation` / `canSell`), and AI offers for a user's protected player carry the same 35% premium. Listed players are never protected, and the shop list remains capped at five and excludes protected players.
