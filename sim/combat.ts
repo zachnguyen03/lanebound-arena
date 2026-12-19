@@ -431,12 +431,12 @@ function pickAutoTarget(state: MatchState, atk: UnitState, c: Constants): UnitSt
       if (d <= atk.stats.range) return pref;
     }
   }
-  // R #4: L1044 "Teamwork 50+ always-follow" is superseded. Block freestyle
-  // nearest-in-range only when the brain set ai_no_freelance (focus dead/cleared).
-  // S2-R4-5: immobile Retreat still freelances via the same retreatImmobile predicate.
-  if (atk.ai_target_id === null && atk.ai_no_freelance && !retreatImmobile(atk, c)) {
-    return null;
-  }
+  // S2-R4-5 mobile Retreat/Regroup stays followed even after the suppress
+  // window expires: no freelanced auto while the disengage call holds.
+  if (atk.ai_retreat_no_freelance && !retreatImmobile(atk, c)) return null;
+  // R #4: L1044 "Teamwork 50+ always-follow" is superseded. Focus-dead
+  // ai_no_freelance no longer blocks in-range autos: a unit that can hit an
+  // enemy must not stand idle. Pick the nearest legal in-range target below.
   let best: UnitState | null = null;
   let bestD = Infinity;
   let bestIndex = Infinity;

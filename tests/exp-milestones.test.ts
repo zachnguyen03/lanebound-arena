@@ -14,7 +14,10 @@ const arena = (seed: number): MatchConfig => ({
   ...evenOvrConfig(seed), objectives: { mode: "points" }, teamfight: { ...TEAMFIGHT_R3 }, attr_scaling: true,
   constants: { ...SANDBOX_CONSTANTS }, kit_patch: SANDBOX_KIT_PATCH,
 });
-const TYPES = ["spree", "shutdown", "anchor_start", "anchor_end", "sweep", "momentum", "reset"];
+// Anchor is exercised in the controlled tick fixture below: side-duty AI now
+// releases captured points when quiet, so seeded matches no longer camp an
+// owned point for 20 s straight.
+const TYPES = ["spree", "shutdown", "sweep", "momentum", "reset"];
 const SEEDS = [11, 12, 13, 14, 15, 16];
 
 describe("exp milestones", () => {
@@ -94,6 +97,10 @@ describe("exp milestones", () => {
     rt.anchor["blue:f"]!.since = 0; st.t = 60;
     tickMilestones(st, rt, evs, emit);
     expect(units[1]!.milestone!.taken).toBeCloseTo(0.96 * 0.9, 12);
+    expect(out.some((e) => e.type === "anchor_start" && e.unit_id === "blue:f")).toBe(true);
+    units[1]!.x = 0; // leave the owned point -> anchor ends
+    tickMilestones(st, rt, evs, emit);
+    expect(out.some((e) => e.type === "anchor_end" && e.unit_id === "blue:f")).toBe(true);
     // Marksman/Tank/Enchanter at streak >= 3: fire dmg only, no momentum
     for (const id of ["blue:m", "blue:t", "blue:e"]) rt.streak[id] = 3;
     tickMilestones(st, rt, evs, emit);
@@ -132,8 +139,8 @@ describe("exp milestones", () => {
   });
 
   it("execute card: hits under the threshold kill and the death credits the holder", () => {
-    // Seed 11 -> 12 -> 14 (round 3 micro-tuning shifted the trajectory: seeds 12/13 hit a same-tick ally kill).
-    const cfg: MatchConfig = { ...arena(14), cards: { blue: [{ id: "x", owner: "adc", trigger: { on: "time", t: 1 }, effects: [{ stat: "execute", v: 0.5, target: "owner" }] }], red: [] } };
+    // Seed 11 -> 12 -> 14 -> 16: round 3 micro-tuning and later the under-fire AI response shifted trajectories into same-tick ally kills on the executed target. 16 is clean with and without the Helvar/Tavi reworks.
+    const cfg: MatchConfig = { ...arena(16), cards: { blue: [{ id: "x", owner: "adc", trigger: { on: "time", t: 1 }, effects: [{ stat: "execute", v: 0.5, target: "owner" }] }], red: [] } };
     const evs = simulate(cfg).events, ex = evs.filter((e) => e.type === "execute");
     expect(ex.length).toBeGreaterThan(0);
     for (const e of ex) {
