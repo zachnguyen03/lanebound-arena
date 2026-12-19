@@ -3586,6 +3586,34 @@
       "red"
     ]
   },
+  "skills": {
+    "q": {
+      "anim": "skill",
+      "key": "Q",
+      "name": "Lantern Sweep",
+      "shape": "circle",
+      "file": "q-lantern-sweep"
+    },
+    "w": {
+      "anim": "bind",
+      "key": "W",
+      "name": "Wickbind",
+      "shape": "line",
+      "file": "w-wickbind"
+    },
+    "r": {
+      "anim": "ult",
+      "key": "R",
+      "name": "Mire Drowse",
+      "shape": "circle",
+      "file": "r-mire-drowse"
+    },
+    "p": {
+      "name": "Bog Wilt",
+      "shape": "passive",
+      "file": "p-bog-wilt"
+    }
+  },
   "icons": {
     "q": {
       "file": "icons/q-lantern-sweep.png",
@@ -3613,6 +3641,15 @@
       ],
       "name": "Mire Drowse",
       "shape": "circle"
+    },
+    "p": {
+      "file": "icons/p-bog-wilt.png",
+      "size": [
+        24,
+        24
+      ],
+      "name": "Bog Wilt",
+      "shape": "passive"
     }
   }
 }

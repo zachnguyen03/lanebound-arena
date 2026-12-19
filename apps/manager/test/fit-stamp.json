@@ -1,8 +1,8 @@
 {
-  "hash": "574baec760e7209cae595dddfa8b2f985e4441929d39da62c0d5feec59a8f57b",
+  "hash": "fa118a890f712ad9fa81061e6bd4bd4e52bcf6c5aecb30f63e199110ece521eb",
   "refit_at": "2026-12-16T10:33:29.298Z",
   "games_per_case": 600,
   "source": "npm run manager:refit",
-  "stamped_at": "2026-12-17T04:10:49.432Z",
-  "note": "Hash re-stamped on ai-decision-making-tweak after Layer A/B under-fire + side-duty release (sim/ai behaviour changed; no fastsim constants refit yet). Run npm run manager:refit before the next constants paste."
+  "stamped_at": "2026-12-19T00:00:00.000Z",
+  "note": "Hash re-stamped on master when merging champion-vfx-update: covers ai-decision-making-tweak (under-fire + side-duty release) and feat/tavi-rework (High Tide cast_policy). Hash is over LF (committed) file contents. No fastsim constants refit yet. Run npm run manager:refit before the next constants paste."
 }

@@ -3723,6 +3723,34 @@
       "red"
     ]
   },
+  "skills": {
+    "q": {
+      "anim": "skill",
+      "key": "Q",
+      "name": "Keen Bolt",
+      "shape": "line",
+      "file": "q-keen-bolt"
+    },
+    "w": {
+      "anim": "dash",
+      "key": "W",
+      "name": "Switchback",
+      "shape": "streak",
+      "file": "w-switchback"
+    },
+    "r": {
+      "anim": "ult",
+      "key": "R",
+      "name": "Horizon Volley",
+      "shape": "circle",
+      "file": "r-horizon-volley"
+    },
+    "p": {
+      "name": "Trophies",
+      "shape": "passive",
+      "file": "p-trophies"
+    }
+  },
   "icons": {
     "q": {
       "file": "icons/q-keen-bolt.png",
@@ -3750,6 +3778,15 @@
       ],
       "name": "Horizon Volley",
       "shape": "circle"
+    },
+    "p": {
+      "file": "icons/p-trophies.png",
+      "size": [
+        24,
+        24
+      ],
+      "name": "Trophies",
+      "shape": "passive"
     }
   },
   "afterimage_layer": {

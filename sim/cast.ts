@@ -2160,6 +2160,8 @@ export function beginCast(
   payload.y = source.cast_aim_y;
   // Additive lab field. Absent on scripted casts. digestEvents strips it.
   if (cast.tier) payload.tier = cast.tier;
+  // Alternate cast form (Tavi Q High Tide): tells Watch which VFX recipe to play.
+  if (source.cast_form === "field") payload.cast_form = "field";
   emit("cast_start", payload);
 }
 

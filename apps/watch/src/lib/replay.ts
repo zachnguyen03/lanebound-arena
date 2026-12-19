@@ -5,7 +5,12 @@ import {
   isStatusIconKind,
   skillMetaByName,
 } from "./skill-meta";
-import { autoProjectileKey, skillVfxRecipe } from "./skill-vfx";
+import {
+  autoProjectileKey,
+  isTaviHighTideCast,
+  skillVfxRecipe,
+  TAVI_HIGH_TIDE_RADIUS,
+} from "./skill-vfx";
 import { DUMMY_MAX_HP, spawnPose, unitId } from "./spawn";
 import { ULT_AFTER_HIT_S, ULT_PRE_HIT_MAX_S, ULT_RULES } from "./ult-vfx";
 import type {
@@ -1214,7 +1219,11 @@ function applyCastStartFx(
 ): void {
   const skillId = typeof ev.skill_id === "string" ? ev.skill_id : "";
   const meta = skillMetaByName(skillId);
-  const recipe = skillVfxRecipe(u.champ, skillId);
+  const castForm = typeof ev.cast_form === "string" ? ev.cast_form : null;
+  const recipe = skillVfxRecipe(u.champ, skillId, castForm);
+  const castRadius = isTaviHighTideCast(u.champ, skillId, castForm)
+    ? TAVI_HIGH_TIDE_RADIUS
+    : (meta?.radius ?? 0);
   const castTime =
     typeof ev.cast_time === "number" ? ev.cast_time : meta?.cast_s ?? 0.4;
   const aimX =
@@ -1247,7 +1256,7 @@ function applyCastStartFx(
     aimX,
     aimY,
     targetId,
-    radius: meta?.radius ?? 0,
+    radius: castRadius,
     width: meta?.width ?? 0.6,
     groundFx: recipe.groundFx,
   });
@@ -1292,7 +1301,7 @@ function applyCastStartFx(
       recipe.telegraph === "self" || recipe.telegraph === "aoe" || recipe.telegraph === "dash"
         ? u.id
         : null;
-    const radius = meta?.radius ?? 0;
+    const radius = castRadius;
     const dist = Math.hypot(aimX - u.x, aimY - u.y);
     const strip = wave2StripSpawn(u, recipe.groundFx, {
       id: `strip:${id}`,

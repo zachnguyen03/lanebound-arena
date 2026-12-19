@@ -294,6 +294,14 @@ export const MINI_25D_POSE_SLUGS = new Set<string>([
   "teodric",
   "torun",
   "vashti",
+  // Batch 4 (7 — 30/30 total)
+  "rhedan",
+  "sedge",
+  "tolle",
+  "ves",
+  "wenna",
+  "yarrow",
+  "ysol",
 ]);
 
 function loadImageOptional(src: string): Promise<HTMLImageElement | null> {

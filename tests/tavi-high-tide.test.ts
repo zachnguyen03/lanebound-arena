@@ -203,6 +203,39 @@ describe("Tavi Q High Tide (field form)", () => {
     expect(qRolls(r).length).toBeGreaterThan(0);
   });
 
+  it("cast_start marks the ring form with cast_form: field, cone casts omit it", () => {
+    const units = {
+      [TAVI]: { x: 11, y: 8, level: 7, champ: "tavi", spawn_shield_until: 0, auto_next_start_t: 999 },
+      [FRONT]: { x: 14, y: 8, level: 7, champ: "huntress", spawn_shield_until: 0, auto_next_start_t: 999, hp: 9000 },
+    } as MatchConfig["unit_overrides"];
+    const ring = simulate(
+      cfg({
+        unit_overrides: units,
+        scripted_casts: [
+          { tick: 1, source_id: TAVI, skill: "W", aim_x: 11, aim_y: 8 },
+          { tick: 12, source_id: TAVI, skill: "Q", aim_x: 14, aim_y: 8 },
+        ],
+      }),
+    );
+    const ringStarts = ring.events.filter(
+      (e) => e.type === "cast_start" && e.unit_id === TAVI && e.skill_id === qName(),
+    );
+    expect(ringStarts).toHaveLength(1);
+    expect(ringStarts[0]!.cast_form).toBe("field");
+
+    const cone = simulate(
+      cfg({
+        unit_overrides: units,
+        scripted_casts: [{ tick: 1, source_id: TAVI, skill: "Q", aim_x: 14, aim_y: 8, force_hit: true }],
+      }),
+    );
+    const coneStarts = cone.events.filter(
+      (e) => e.type === "cast_start" && e.unit_id === TAVI && e.skill_id === qName(),
+    );
+    expect(coneStarts).toHaveLength(1);
+    expect(coneStarts[0]!.cast_form).toBeUndefined();
+  });
+
   it("ring damage uses the form numbers (100 + 0.8 POW) and applies a 1.0 s slow", () => {
     const r = simulate(
       cfg({

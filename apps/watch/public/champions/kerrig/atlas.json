@@ -235,6 +235,11 @@
       "file": "r-reeling-cut",
       "delivery": "melee",
       "target_reaction": "knocked back ~15 px, Break plate follows"
+    },
+    "p": {
+      "name": "Sever",
+      "shape": "passive",
+      "file": "p-sever"
     }
   },
   "status": {
@@ -4511,6 +4516,15 @@
       ],
       "name": "Reeling Cut",
       "shape": "target"
+    },
+    "p": {
+      "file": "icons/p-sever.png",
+      "size": [
+        24,
+        24
+      ],
+      "name": "Sever",
+      "shape": "passive"
     }
   },
   "animations_order": [

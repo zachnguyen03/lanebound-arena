@@ -1,0 +1,54 @@
+{
+ "effect": "Tide Sweep (Q High Tide)",
+ "champion": "Tavi",
+ "slug": "tavi-tide-sweep",
+ "kind": "field",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Tavi Q High Tide form while standing inside her own Salt Ring / Tide-Circle: circle_self r 3.4 (149.6 px diameter at 1x), 0.28 s cast, lands on tick 3 (300 ms), 20% slow for 1.0 s, no Aim roll. Frames 0-4 = 48 ms windup pouring the ring; frame 5 = 60 ms bridge, land at 300 ms; frames 6-9 = 100 ms run/dissolve; total 700 ms.",
+ "hit_ms": [300],
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "tavi-tide-sweep-ground-blue-1x.png",
+    "red": "tavi-tide-sweep-ground-red-1x.png"
+   },
+   "cell": [152, 112],
+   "anchor": [76, 56],
+   "frames": [
+    { "i": 0, "phase": "windup", "rect": [1, 1, 152, 112], "ms": 48, "hit": false },
+    { "i": 1, "phase": "windup", "rect": [154, 1, 152, 112], "ms": 48, "hit": false },
+    { "i": 2, "phase": "windup", "rect": [307, 1, 152, 112], "ms": 48, "hit": false },
+    { "i": 3, "phase": "windup", "rect": [460, 1, 152, 112], "ms": 48, "hit": false },
+    { "i": 4, "phase": "windup", "rect": [613, 1, 152, 112], "ms": 48, "hit": false },
+    { "i": 5, "phase": "bridge", "rect": [766, 1, 152, 112], "ms": 60, "hit": true },
+    { "i": 6, "phase": "run", "rect": [919, 1, 152, 112], "ms": 100, "hit": false },
+    { "i": 7, "phase": "run", "rect": [1072, 1, 152, 112], "ms": 100, "hit": false },
+    { "i": 8, "phase": "run", "rect": [1225, 1, 152, 112], "ms": 100, "hit": false },
+    { "i": 9, "phase": "dissolve", "rect": [1378, 1, 152, 112], "ms": 100, "hit": false }
+   ],
+   "total_ms": 700
+  },
+  "air": {
+   "files": {
+    "blue": "tavi-tide-sweep-air-blue-1x.png",
+    "red": "tavi-tide-sweep-air-red-1x.png"
+   },
+   "cell": [26, 24],
+   "anchor": [13, 20],
+   "frames": [
+    { "i": 0, "phase": "windup", "rect": [1, 1, 26, 24], "ms": 48, "hit": false },
+    { "i": 1, "phase": "windup", "rect": [28, 1, 26, 24], "ms": 48, "hit": false },
+    { "i": 2, "phase": "windup", "rect": [55, 1, 26, 24], "ms": 48, "hit": false },
+    { "i": 3, "phase": "windup", "rect": [82, 1, 26, 24], "ms": 48, "hit": false },
+    { "i": 4, "phase": "windup", "rect": [109, 1, 26, 24], "ms": 48, "hit": false },
+    { "i": 5, "phase": "bridge", "rect": [136, 1, 26, 24], "ms": 60, "hit": true },
+    { "i": 6, "phase": "run", "rect": [163, 1, 26, 24], "ms": 100, "hit": false },
+    { "i": 7, "phase": "run", "rect": [190, 1, 26, 24], "ms": 100, "hit": false },
+    { "i": 8, "phase": "run", "rect": [217, 1, 26, 24], "ms": 100, "hit": false },
+    { "i": 9, "phase": "dissolve", "rect": [244, 1, 26, 24], "ms": 100, "hit": false }
+   ],
+   "total_ms": 700
+  }
+ }
+}

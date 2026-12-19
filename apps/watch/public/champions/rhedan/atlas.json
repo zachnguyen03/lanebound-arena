@@ -224,6 +224,11 @@
       "file": "r-keelbreak",
       "delivery": "melee",
       "target_reaction": "popped ~12 px into the air, thrown ~7 px out (knockup)"
+    },
+    "p": {
+      "name": "Hullbreaker",
+      "shape": "passive",
+      "file": "p-hullbreaker"
     }
   },
   "status": {
@@ -4304,6 +4309,15 @@
       ],
       "name": "Keelbreak",
       "shape": "circle"
+    },
+    "p": {
+      "file": "icons/p-hullbreaker.png",
+      "size": [
+        24,
+        24
+      ],
+      "name": "Hullbreaker",
+      "shape": "passive"
     }
   },
   "animations_order": [

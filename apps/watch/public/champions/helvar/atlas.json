@@ -141,6 +141,11 @@
       "name": "Cliffwake",
       "shape": "line",
       "file": "r-cliffwake"
+    },
+    "p": {
+      "name": "Fracture",
+      "shape": "passive",
+      "file": "p-fracture"
     }
   },
   "status": {
@@ -3682,6 +3687,15 @@
       ],
       "name": "Cliffwake",
       "shape": "line"
+    },
+    "p": {
+      "file": "icons/p-fracture.png",
+      "size": [
+        24,
+        24
+      ],
+      "name": "Fracture",
+      "shape": "passive"
     }
   },
   "animations_order": [

@@ -81,7 +81,7 @@ const RECIPES: Record<string, Partial<Record<SkillKey, SkillVfxRecipe>>> = {
     R: { telegraph: "aoe", huntressProjectile: "skill", impact: ["pin-ring"], ultEmphasis: true },
   },
   sedge: {
-    Q: { telegraph: "cone", groundFx: "lantern-arc" },
+    Q: { telegraph: "cone", groundFx: "sedge-lantern-sweep" },
     W: { telegraph: "line", projectile: "projectile-wick" },
     R: { telegraph: "aoe", projectile: "tick-mote", ultEmphasis: true },
   },
@@ -248,13 +248,32 @@ const RECIPES: Record<string, Partial<Record<SkillKey, SkillVfxRecipe>>> = {
   },
 };
 
+/** Tavi Q High Tide (field_form) ring radius in tiles (matches KITS.tavi.Q.field_form.radius). */
+export const TAVI_HIGH_TIDE_RADIUS = 3.4;
+
+export function isTaviHighTideCast(
+  champ: string,
+  skillId: string,
+  castForm?: string | null,
+): boolean {
+  return (
+    champ === "tavi" &&
+    castForm === "field" &&
+    skillMetaByName(skillId)?.key === "Q"
+  );
+}
+
 export function skillVfxRecipe(
   champ: string,
   skillId: string,
+  castForm?: string | null,
 ): SkillVfxRecipe {
   const meta = skillMetaByName(skillId);
   const base = defaultRecipe(skillId);
   if (!meta) return base;
+  if (isTaviHighTideCast(champ, skillId, castForm)) {
+    return { ...base, telegraph: "self", groundFx: "tavi-tide-sweep" };
+  }
   const row = RECIPES[champ]?.[meta.key];
   if (!row) return base;
   return { ...base, ...row, ultEmphasis: row.ultEmphasis ?? meta.key === "R" };
