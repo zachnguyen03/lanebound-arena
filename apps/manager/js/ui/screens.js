@@ -8,6 +8,7 @@ import {
 import {
   userTeam, team, teamPlayers, academyPlayers, allPlayers, overall, strength, payroll, wageCap, capRoom, valueOf, wageFor, MASTERY, potentialStars, fmtDate, weekday, nationalityOf,
   nextUserSeries, involvesUser, userLeague, sortedTable, currentSplit, autoStarters, setStarter, promote, demote, transferList, releaseCompensation, releasePlayer,
+  setProtected, protectedIdsOf, PROTECTED_LIMIT,
   termsLikelihood, playerAsk, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
   staffMarket, employedCoaches, hireStaff, poachCoach, poachWillingness, renewCoach, fireStaff, buyoutOf, upgradeFacility, FACILITIES, STAFF_ROLES, COACH_ATTRS, COACH_ATTR_LABEL, COACH_TRAITS, COACH_ROLE_WEIGHTS, coachAttr, roleRating, ensureCoach, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
   conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, metaValue, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
@@ -80,7 +81,7 @@ export function home(el) {
   }
   for (const p of allPlayers(W, u).filter(p => p.contractEnd <= W.year)) calls.push([`${esc(p.name)}'s contract ends this year`, `Asking ${money(playerAsk(p, u))} a year`, 'Negotiate', `#/squad/contracts/${p.id}`]);
   for (const p of u.starters.map(id => W.players[id]).filter(p => p.condition < 60)) calls.push([`${esc(p.name)} is fatigued`, `Condition ${Math.round(p.condition)}%. Lighter training or a rest day helps.`, 'Training', '#/training']);
-  if (payroll(W, u) > wageCap(u)) calls.push(['Over the wage cap', `Payroll ${money(payroll(W, u))} of ${money(wageCap(u))}. Signings are blocked.`, 'Contracts', '#/squad/contracts']);
+  if (payroll(W, u) > effectiveWageBudget(u)) calls.push(['Over the wage budget', `Payroll ${money(payroll(W, u))} of ${money(effectiveWageBudget(u))} (league cap ${money(wageCap(u))}). Signings are blocked.`, 'Contracts', '#/squad/contracts']);
   if (u.cash < 0) calls.push(['Cash is negative', `${money(u.cash)}. Sell or release players.`, 'Club', '#/club']);
   const callsHtml = calls.length ? calls.slice(0, 5).map(([t, d, b, href]) => `<div class="call"><div><b>${t}</b><div class="dim small">${d}</div></div><a class="btn btn-secondary" href="${href}">${b}</a></div>`).join('') : `<div class="pad-s">${empty('All clear', 'Nothing needs a decision right now.')}</div>`;
 
@@ -203,7 +204,7 @@ function squadPlayers(el) {
   const mr = moraleRules(u), head = headOf(u);
   const avgMorale = Math.round(starters.reduce((n, q) => n + (q.morale ?? 60), 0) / Math.max(1, starters.length));
   const dyn = dynamicsData(W, u);
-  const pay = payroll(W, u), cap = wageCap(u), capPct = Math.min(100, Math.round((pay / Math.max(1, cap)) * 100));
+  const pay = payroll(W, u), cap = effectiveWageBudget(u), capPct = Math.min(100, Math.round((pay / Math.max(1, cap)) * 100));
   const expiring = first.filter(q => q.contractEnd <= W.year).length;
   const healthCount = activeHealthIssues(W, u).length;
   const row = (q, role) => {
@@ -330,13 +331,20 @@ function lineup(el) {
 
 function contracts(el, args) {
   const W = state.W, u = userTeam(W);
+  const protIds = new Set(protectedIdsOf(W, u));
   const rows = allPlayers(W, u).map(p => ({ p, id: p.id, name: p.name, squad: p.squad, role: p.role, age: p.age, ovr: overall(p), wage: p.wage, end: p.contractEnd, value: valueOf(p), ask: playerAsk(p, u), like: termsLikelihood(W, p, u, { wage: p.wage, years: 2 }) }));
-  el.innerHTML = `<div class="pad">${card('Contracts', `Payroll ${money(payroll(W, u))} · cap ${money(wageCap(u))} · room <b class="${capRoom(W, u) < 0 ? 'bad' : ''}">${money(capRoom(W, u))}</b>`, `<div class="scroll">${table('contracts', [
-    { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, u.color, 24)} ${pLink(r.p)}</span>` }, { key: 'squad', label: 'Squad' }, { key: 'role', label: 'Role', fmt: r => roleLabel(r.role) }, { key: 'age', label: 'Age', n: 1 }, { key: 'ovr', label: 'OVR', n: 1 },
+  el.innerHTML = `<div class="pad">${card('Contracts', `Payroll ${money(payroll(W, u))} · budget ${money(effectiveWageBudget(u))} · cap ${money(wageCap(u))} · room <b class="${capRoom(W, u) < 0 ? 'bad' : ''}">${money(capRoom(W, u))}</b> · protected ${protIds.size}/${PROTECTED_LIMIT}`, `<div class="scroll">${table('contracts', [
+    { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, u.color, 24)} ${pLink(r.p)}${protIds.has(r.id) ? ' <span class="tag hi" title="Protected: clubs must pay a premium">PROTECTED</span>' : ''}</span>` }, { key: 'squad', label: 'Squad' }, { key: 'role', label: 'Role', fmt: r => roleLabel(r.role) }, { key: 'age', label: 'Age', n: 1 }, { key: 'ovr', label: 'OVR', n: 1 },
     { key: 'wage', label: 'Wage / yr', n: 1, fmt: r => money(r.wage) }, { key: 'end', label: 'Ends', n: 1, fmt: r => `<span class="${r.end <= W.year ? 'warn' : ''}">${r.end}</span>` }, { key: 'ask', label: 'Asks', n: 1, fmt: r => money(r.ask) },
-    { key: 'value', label: 'Value', n: 1, fmt: r => money(r.value) }, { key: 'act', label: '', fmt: r => `<button class="btn btn-secondary" data-renew="${r.id}">Renew</button> <button class="btn btn-ghost" data-list="${r.id}">${r.p.listed ? 'Unlist' : 'List'}</button>${!u.starters.includes(r.id) ? ` <button class="btn btn-ghost" data-loan="${r.id}">Loan</button>` : ''} <button class="btn btn-ghost" data-release="${r.id}">Release</button>` },
+    { key: 'value', label: 'Value', n: 1, fmt: r => money(r.value) }, { key: 'act', label: '', fmt: r => `<button class="btn btn-secondary" data-renew="${r.id}">Renew</button> <button class="btn btn-ghost" data-list="${r.id}">${r.p.listed ? 'Unlist' : 'List'}</button> <button class="btn btn-ghost" data-protect="${r.id}">${protIds.has(r.id) ? 'Unprotect' : 'Protect'}</button>${!u.starters.includes(r.id) ? ` <button class="btn btn-ghost" data-loan="${r.id}">Loan</button>` : ''} <button class="btn btn-ghost" data-release="${r.id}">Release</button>` },
   ], rows, { defaultSort: { key: 'end', dir: 1 } })}</div>`)}</div>`;
   wireTables(el, rr);
+  on(el, '[data-protect]', 'click', b => {
+    const p = W.players[b.dataset.protect];
+    const err = setProtected(W, p.id, !protIds.has(p.id));
+    toast(err ?? (protIds.has(p.id) ? `${p.name} is no longer protected.` : `${p.name} protected (+35% premium).`), !!err);
+    rr();
+  });
   on(el, '[data-renew]', 'click', b => renewDrawer(W, W.players[b.dataset.renew]));
   on(el, '[data-loan]', 'click', b => {
     const p = W.players[b.dataset.loan], dests = loanTargets(W, p);
@@ -1165,7 +1173,7 @@ function clubFinance(el) {
               <button class="btn btn-ghost btn-xs" data-shift="50000">+$50k → Transfer</button>
               <button class="btn btn-ghost btn-xs" data-shift="200000">+$200k → Transfer</button>
             </div>
-            <div class="row mt"><button class="btn btn-secondary btn-xs" id="budget" ${u.capBonus ? 'disabled' : ''}>${u.capBonus ? 'Board raised cap (+10%)' : 'Request +10% cap from board'}</button></div>
+            <div class="row mt"><button class="btn btn-secondary btn-xs" id="budget" ${u.capBonus ? 'disabled' : ''}>${u.capBonus ? 'Board raised budget (+10%)' : 'Request +10% budget from board'}</button></div>
           </div>
           <div class="cb-sep">
             <h4 class="caps dim">Credit facility (${(u.loans ?? []).length}/2 loans)</h4>
@@ -1975,13 +1983,13 @@ export function teamView(el, [tid]) {
   // KPI #4: Own club shows Finances & Payroll; AI club shows ONLY public Player Wage Bill
   const wageKpi = own
     ? (() => {
-        const cap = wageCap(t);
+        const cap = effectiveWageBudget(t);
         const capPct = Math.min(100, Math.round((pay / Math.max(1, cap)) * 100));
         return `<div class="card pp-kpi">
           <span class="caps dim">Cash &amp; Payroll</span>
           <b class="disp xl num ${t.cash < 0 ? 'bad' : ''}">${money(t.cash)}</b>
           ${bar(capPct, pay > cap ? 'var(--c-bad)' : capPct > 85 ? 'var(--c-warn)' : 'var(--c-blue)', '100%')}
-          <span class="pp-sub ${pay > cap ? 'bad' : 'dim'}">${money(pay)} / ${money(cap)} cap</span>
+          <span class="pp-sub ${pay > cap ? 'bad' : 'dim'}">${money(pay)} / ${money(cap)} budget</span>
         </div>`;
       })()
     : `<div class="card pp-kpi">

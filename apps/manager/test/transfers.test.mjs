@@ -6,6 +6,7 @@ import {
   transferWindow, marketValue, smartAskingPrice, clubResponse, counterIncomingOffer,
   loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, returnExpiredLoans,
   canPreContract, offerPreContract, interestedClubs, offseasonPlayers, addRivalry, weekly, playerAsk,
+  isMoveLocked,
 } from '../js/career.js';
 
 const W = createWorld();
@@ -66,20 +67,32 @@ const target = W.players[other.players[0]];
 
 // 4. Living AI-to-AI transfers during open window
 {
-  W.day = 160;
-  // List a strong player on a Tier-1 club so an affluent Tier-0 AI club buys them
-  const sellerAi = W.teams.find(t => t.id !== u.id && t.tier === 1 && t.players.length > ROSTER_MIN);
-  const starAi = W.players[sellerAi.players[0]];
-  starAi.listed = true;
-  for (const k of ['aim', 'reflexes', 'execution', 'decision', 'positioning', 'teamwork']) starAi[k] = 84;
-  const origClub = starAi.teamId;
-  let moved = false;
-  for (let wk = 0; wk < 8 && !moved; wk++) {
-    weekly(W);
-    if (starAi.teamId && starAi.teamId !== origClub) moved = true;
+  // List one strong player per role, each from a different Tier-1 club, so whichever role the
+  // week's AI buyers are short in, there is a listed high-OVR target (tighter club budgets and
+  // per-role shopping made a single listing knife-edge).
+  const listed = [];
+  const usedSellers = new Set();
+  for (const role of ['Top', 'Jungle', 'Mid', 'Carry', 'Support']) {
+    const sellerAi = W.teams.find(t => t.id !== u.id && t.tier === 1 && !usedSellers.has(t.id) && t.players.length > ROSTER_MIN
+      && t.players.some(pid => W.players[pid].role === role));
+    if (!sellerAi) continue;
+    usedSellers.add(sellerAi.id);
+    const p = W.players[sellerAi.players.find(pid => W.players[pid].role === role)];
+    p.listed = true;
+    for (const k of ['aim', 'reflexes', 'execution', 'decision', 'positioning', 'teamwork']) p[k] = 84;
+    listed.push({ p, origClub: p.teamId });
   }
-  assert.ok(moved, 'AI-to-AI market should buy listed high-OVR players during open window');
-  console.log(`✓ Living AI-to-AI transfers passed (${starAi.name} moved to ${starAi.teamId})`);
+  assert.ok(listed.length >= 3, `Expected listed stars from at least 3 Tier-1 sellers, got ${listed.length}`);
+  // Walk the whole mid-season window (days 145..194), one weekly tick per week.
+  let mover = null;
+  for (let day = 145; day <= 194 && !mover; day += 7) {
+    W.day = day;
+    assert.ok(transferWindow(W).open, `Day ${day} should be inside the mid-season window`);
+    weekly(W);
+    mover = listed.find(({ p, origClub }) => p.teamId && p.teamId !== origClub && p.teamId !== u.id)?.p ?? null;
+  }
+  assert.ok(mover, 'AI-to-AI market should buy listed high-OVR players during open window');
+  console.log(`✓ Living AI-to-AI transfers passed (${mover.name} moved to ${mover.teamId})`);
 }
 
 // 5. Player loans (loan out, recall, and season-end return)
@@ -106,6 +119,7 @@ const target = W.players[other.players[0]];
 }
 
 // 6. Bosman pre-contracts
+let preContractArrivalId = null;
 {
   W.day = 200; // second half of season
   const bosTarget = W.players[other.players[1]];
@@ -118,12 +132,19 @@ const target = W.players[other.players[0]];
   offseasonPlayers(W);
   assert.equal(bosTarget.teamId, u.id, 'Pre-contract player must join user club at offseason rollover');
   assert.ok(!bosTarget.preContract, 'preContract field should clear on arrival');
+  preContractArrivalId = bosTarget.id;
   console.log('✓ Bosman pre-contracts passed');
 }
 
 // 7. Interested clubs (FM-style player profile interest)
 {
-  const star = W.players[u.starters[0]];
+  // Players who just joined (e.g. the §6 pre-contract arrival) are move-locked for a split and
+  // must not attract interest; use an unlocked starter for the positive case.
+  const locked = W.players[preContractArrivalId];
+  assert.ok(isMoveLocked(W, locked), 'Fresh pre-contract arrival should be move-locked');
+  assert.equal(interestedClubs(W, locked, 5).length, 0, 'Move-locked player must not attract interested clubs');
+  const star = teamPlayers(W, u).find(p => u.starters.includes(p.id) && !isMoveLocked(W, p));
+  assert.ok(star, 'User squad should have an unlocked starter for interest test');
   star.listed = true;
   star.contractEnd = W.year;
   // Give a same-region rival cash & open slot

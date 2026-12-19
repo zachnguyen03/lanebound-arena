@@ -2,7 +2,7 @@
 // job offers (after a sacking, or approaches from bigger clubs), budget requests and long-term club goals.
 // W.board = { conf, warned }  ·  W.manager = { rep, history: [...], offers: [...], unemployedSince }
 import { REGIONS, PLAN_PRESETS, clonePlan } from './data.js';
-import { team, userTeam, mail, clamp, teamPlayers } from './world.js';
+import { team, userTeam, mail, clamp, teamPlayers, wageCap } from './world.js';
 import { newsPressure } from './news.js';
 
 const ordinal = n => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
@@ -104,8 +104,9 @@ export function requestBudget(W) {
   if (u.capBonus) return { ok: false, msg: 'The board already raised the budget this season.' };
   if (W.board.conf < 50) return { ok: false, msg: `The board refuses: confidence is ${Math.round(W.board.conf)} (needs 50).` };
   u.capBonus = 0.1;
+  if (u.budgets) u.budgets.wage = Math.min(wageCap(u), Math.round(Math.max(u.budgets.wage, u.budgets.wage * 1.1) / 1000) * 1000);
   boardDelta(W, -10, 'Budget increase approved');
-  return { ok: true, msg: 'Approved: +10% wage cap until the season review.' };
+  return { ok: true, msg: 'Approved: +10% wage budget/cap until the season review.' };
 }
 
 // ---------- Long-term goals ----------

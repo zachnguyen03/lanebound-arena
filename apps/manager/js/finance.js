@@ -3,7 +3,7 @@
 import { REGION_INFO, clamp, overall } from './data.js';
 import {
   userTeam, teamPlayers, academyPlayers, allPlayers, mail, payroll, wageCap, sponsorBase,
-  ROSTER_MIN, ECONOMY_SCALE, valueOf, makePlayer, autoStarters, rand, randInt,
+  ROSTER_MIN, ECONOMY_SCALE, valueOf, makePlayer, autoStarters, rand, randInt, moveLockKey,
 } from './world.js';
 import { boardDelta } from './board.js';
 import { SENTIMENT_NEUTRAL, sentimentRevMult } from './fans.js';
@@ -249,6 +249,7 @@ export function executeForcedSale(W, t, pid) {
     p.teamId = buyer.id;
     p.squad = 'first';
     p.listed = false;
+    p.moveLockWindow = moveLockKey(W);
     buyer.players.push(p.id);
     (p.transfers ??= []).unshift({ year: W.year, day: W.day, fromId: t.id, toId: buyer.id, from: t.name, fromTag: t.tag, to: buyer.name, toTag: buyer.tag, fee, wage: p.wage ?? 0, kind: 'transfer' });
     if (p.transfers.length > 15) p.transfers.length = 15;
@@ -275,6 +276,7 @@ export function executeForcedSale(W, t, pid) {
     trialist.squad = 'first';
     trialist.wage = 5000;
     trialist.contractEnd = W.year;
+    trialist.moveLockWindow = moveLockKey(W);
     t.players.push(trialist.id);
     (trialist.transfers ??= []).unshift({ year: W.year, day: W.day, fromId: null, toId: t.id, from: 'Free Agent', fromTag: 'FA', to: t.name, toTag: t.tag, fee: 0, wage: 5000, kind: 'free' });
   }

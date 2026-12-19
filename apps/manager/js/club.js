@@ -14,7 +14,7 @@ import {
   returnExpiredLoans, signPreContract, resolvePreContracts, interestedClubs, recordTransfer, marketValue,
 } from './transfers.js';
 import { patchWeekly } from './meta.js';
-import { ensureTransferState, renewDecision, clubPlan, runTransferAI } from './transfer-ai.js';
+import { ensureTransferState, renewDecision, clubPlan, runTransferAI, protectedIdsOf } from './transfer-ai.js';
 import { devLabWeekly } from './devlab.js';
 import { buildSponsorPackage, sponsorEventsWeekly, resolveSponsorEvent } from './sponsors.js';
 import { fansWeekly } from './fans.js';
@@ -27,7 +27,7 @@ import { migrateSoloqPlayer } from './soloq.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
   allPlayers, autoStarters, mail, payroll, wageCap, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, FACILITIES, STAFF_ROLES, sponsorName, sponsorBase, TRAITS, fmtDate,
-  coachAttr, roleRating, ensureCoach,
+  coachAttr, roleRating, ensureCoach, moveLockKey, isMoveLocked,
 } from './world.js';
 
 // ---------------- Finances ----------------
@@ -39,7 +39,8 @@ export function money(W, t, amount, cat) {
   const m = (t.fin[monthKey(W)] ??= {});
   m[cat] = (m[cat] ?? 0) + amount;
 }
-export const capRoom = (W, t) => wageCap(t) - payroll(W, t);
+// Room under the club's own board-set wage budget (which is itself bounded by the league cap).
+export const capRoom = (W, t) => effectiveWageBudget(t) - payroll(W, t);
 
 // ---------------- Training ----------------
 export const DRILLS = {
@@ -170,6 +171,8 @@ function removeFromClub(W, p) {
   const t = team(W, p.teamId);
   if (!t) return;
   t.players = t.players.filter(id => id !== p.id); t.academy = t.academy.filter(id => id !== p.id);
+  if (t.protectedIds?.includes(p.id)) t.protectedIds = t.protectedIds.filter(id => id !== p.id);
+  if (t.marketPlan?.protectedIds?.includes(p.id)) t.marketPlan.protectedIds = t.marketPlan.protectedIds.filter(id => id !== p.id);
   p.teamId = null; p.squad = null; p.listed = false;
   if (t.starters.includes(p.id) || t.players.length < ROSTER_MIN) fillAndStart(W, t);
 }
@@ -188,6 +191,7 @@ function join(W, t, p, { wage = wageFor(p), years = 2, squad } = {}) {
   if (p.amateur) p.amateur = false;
   if (W.soloq?.amateurs) W.soloq.amateurs = W.soloq.amateurs.filter(id => id !== p.id);
   p.teamId = t.id; p.wage = wage; p.contractEnd = W.year + years - 1; p.morale = 72; p.listed = false;
+  p.moveLockWindow = moveLockKey(W); // must stay at least one split before another move
   p.squad = squad ?? (wasAmateur && p.age <= 20 && t.academy.length < ACADEMY_MAX
     ? 'academy'
     : (t.players.length < FIRST_TEAM_MAX ? 'first' : 'academy'));
@@ -229,7 +233,7 @@ export function fillAndStart(W, t) {
   while (t.players.length < ROSTER_MIN) {
     const room = Math.max(0, capRoom(W, t));
     const maxOvr = t.tier === 0 ? 99 : t.tier === 1 ? 74 : 62;
-    const pool = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired);
+    const pool = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired && !isMoveLocked(W, p));
     if (!pool.length) break;
     // Prefer the strongest free agent the club can actually afford & attract for its tier.
     const realistic = pool.filter(p => wageFor(p) <= Math.max(15000, room) && overall(p) <= maxOvr);
@@ -268,7 +272,7 @@ export const playerAsk = (p, t) => Math.round(wageFor(p) * (1 + Math.max(0, (60 
 export function renew(W, pid, terms) {
   const u = userTeam(W), p = W.players[pid];
   const l = termsLikelihood(W, p, u, terms);
-  if (payroll(W, u) - p.wage + terms.wage > wageCap(u)) return { ok: false, likelihood: l, msg: 'That wage would break the wage cap.' };
+  if (payroll(W, u) - p.wage + terms.wage > effectiveWageBudget(u)) return { ok: false, likelihood: l, msg: 'That wage would break the wage budget.' };
   if (terms.bonus > u.cash) return { ok: false, likelihood: l, msg: 'Not enough cash for the signing bonus.' };
   if (l < 0.5) { recordAgentDeal(W, u, p.agentId, false); p.morale = clamp(p.morale - 3, 20, 100); return { ok: false, likelihood: l, msg: `${p.name} turns the offer down.` }; }
   p.wage = terms.wage; p.contractEnd = W.year + terms.years; money(W, u, -terms.bonus, 'bonuses'); addPromises(W, p, terms.promises);
@@ -323,6 +327,8 @@ export function clubResponse(W, pid, { fee, swapPid = null }) {
   const p = W.players[pid], seller = team(W, p.teamId), u = userTeam(W);
   const win = transferWindow(W);
   if (!win.open) return { result: 'reject', msg: `Transfer window is closed (${win.name}). Opens in ${win.nextIn} days.`, attemptsLeft: 0 };
+  if (isMoveLocked(W, p)) return { result: 'reject', msg: `${p.name} only joined ${seller?.name ?? 'their club'} this window and must stay at least one split before another move.`, attemptsLeft: 0 };
+  if (swapPid && isMoveLocked(W, W.players[swapPid])) return { result: 'reject', msg: `${W.players[swapPid].name} only joined this window and cannot be included in a swap yet.`, attemptsLeft: 0 };
   const neg = (W.negotiations[pid] ??= { attempts: 3, stage: 'fee' });
   if (neg.attempts <= 0) return { result: 'reject', msg: `${seller.name} have ended talks.`, attemptsLeft: 0 };
   if (seller.players.length + seller.academy.length <= ROSTER_MIN + (swapPid ? -1 : 0) && p.squad === 'first') return { result: 'reject', msg: `${seller.name} won't sell below ${ROSTER_MIN} players.`, attemptsLeft: neg.attempts };
@@ -347,6 +353,7 @@ export function clubResponse(W, pid, { fee, swapPid = null }) {
 // Step 2: player terms; completes the transfer when accepted.
 export function offerTerms(W, pid, terms) {
   const p = W.players[pid], u = userTeam(W), neg = W.negotiations[pid], free = !p.teamId;
+  if (isMoveLocked(W, p)) return { ok: false, msg: `${p.name} must stay at least one split at their current club before another move.` };
   if (!free && neg?.stage !== 'terms') return { ok: false, msg: 'Agree a fee with the club first.' };
   if (u.players.length + u.academy.length >= FIRST_TEAM_MAX + ACADEMY_MAX) return { ok: false, msg: 'Your squad is full (20).' };
   const out = !free && neg.swapPid ? W.players[neg.swapPid].wage : 0;
@@ -398,10 +405,14 @@ export function inboundOfferChance(W, p, hasMajor = false) {
 export function aiBids(W, chance = 0.25, rng = Math.random) {
   const u = userTeam(W);
   if (!u) return;
+  const protectedIds = protectedIdsOf(W, u);
   for (const p of allPlayers(W, u)) {
+    if (isMoveLocked(W, p)) continue;
     if (W.offers.some(o => o.pid === p.id && o.status === 'open')) continue;
+    const protectedP = protectedIds.includes(p.id);
+    const minValue = valueOf(p) * (protectedP ? 1.35 : 1);
     const interested = interestedClubs(W, p, 8).filter(x =>
-      x.level !== 'Bid' && x.team.id !== u.id && x.team.cash > valueOf(p) && capRoom(W, x.team) > p.wage && x.team.players.length < FIRST_TEAM_MAX
+      x.level !== 'Bid' && x.team.id !== u.id && x.team.cash > minValue && capRoom(W, x.team) > p.wage && x.team.players.length < FIRST_TEAM_MAX
     );
     const hasMajor = interested.some(x => x.level === 'Major');
     const want = inboundOfferChance(W, p, hasMajor) * chance * 4 * (overall(p) > 55 ? 1 : 0.4);
@@ -414,10 +425,11 @@ export function aiBids(W, chance = 0.25, rng = Math.random) {
     }
     const buyer = weighted.length
       ? weighted[Math.floor(rng() * weighted.length)]
-      : (p.listed ? (W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > valueOf(p) && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX))[Math.floor(rng() * Math.max(1, W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > valueOf(p) && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX).length))] : null);
+      : (p.listed ? (W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > minValue && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX))[Math.floor(rng() * Math.max(1, W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > minValue && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX).length))] : null);
     if (!buyer) continue;
     const lo = p.listed ? 0.8 : 1, hi = p.listed ? 1.1 : 1.35;
-    const fee = Math.round(valueOf(p) * (lo + rng() * (hi - lo)) / 1000) * 1000;
+    const premium = protectedP ? 1.35 : 1; // protected players only leave for a premium offer
+    const fee = Math.round(valueOf(p) * (lo + rng() * (hi - lo)) * premium / 1000) * 1000;
     if (fee < fairnessFloor(W, p)) continue; // never an insulting lowball
     const o = {
       id: `o${W.nextMsg}`, pid: p.id, from: buyer.id, fee,
@@ -433,6 +445,7 @@ export function aiBids(W, chance = 0.25, rng = Math.random) {
 export function acceptOffer(W, oid) {
   const o = W.offers.find(x => x.id === oid), p = W.players[o.pid], u = userTeam(W), buyer = team(W, o.from);
   if (o.status !== 'open') return 'This offer is no longer open.';
+  if (isMoveLocked(W, p)) return `${p.name} joined this window and cannot be sold until the next transfer window.`;
   const soldRole = p.role;
   money(W, u, o.fee, 'transfers'); money(W, buyer, -o.fee, 'transfers');
   recordTransferSale(u, o.fee); recordTransferSpend(buyer, o.fee);
@@ -685,9 +698,9 @@ export function aiMarket(W, offseason) {
     if (t.id === W.userTeamId) continue;
     if (offseason) { // release weak bench players
       const avg = t.starters.length ? t.starters.reduce((n, id) => n + overall(W.players[id]), 0) / 5 : 50;
-      for (const p of teamPlayers(W, t)) if (!t.starters.includes(p.id) && overall(p) < avg - 15 && t.players.length > ROSTER_MIN + 1) { recordTransfer(W, p, t.id, null, 0, 'release', 0); removeFromClub(W, p); W.freeAgents.push(p.id); }
-      // Over the wage cap (e.g. after relegation): shed the priciest non-starters, academy first.
-      for (const p of allPlayers(W, t).filter(x => !t.starters.includes(x.id)).sort((a, b) => (a.squad === 'academy' ? -1 : 0) - (b.squad === 'academy' ? -1 : 0) || b.wage - a.wage)) {
+      for (const p of teamPlayers(W, t)) if (!t.starters.includes(p.id) && !isMoveLocked(W, p) && overall(p) < avg - 15 && t.players.length > ROSTER_MIN + 1) { recordTransfer(W, p, t.id, null, 0, 'release', 0); removeFromClub(W, p); W.freeAgents.push(p.id); }
+      // Over the wage budget/cap (e.g. after relegation): shed the priciest non-starters, academy first.
+      for (const p of allPlayers(W, t).filter(x => !t.starters.includes(x.id) && !isMoveLocked(W, x)).sort((a, b) => (a.squad === 'academy' ? -1 : 0) - (b.squad === 'academy' ? -1 : 0) || b.wage - a.wage)) {
         if (capRoom(W, t) >= 0) break;
         if (p.squad === 'first' && t.players.length <= ROSTER_MIN) continue;
         recordTransfer(W, p, t.id, null, 0, 'release', 0); removeFromClub(W, p); W.freeAgents.push(p.id);
@@ -696,7 +709,7 @@ export function aiMarket(W, offseason) {
     // Academy: top-league clubs keep a few prospects.
     if (offseason && t.tier === 0) {
       while (t.academy.length < 4) {
-        const prospect = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired && p.age <= 19).sort((a, b) => b.potential - a.potential)[0];
+        const prospect = W.freeAgents.map(id => W.players[id]).filter(p => !p.retired && !isMoveLocked(W, p) && p.age <= 19).sort((a, b) => b.potential - a.potential)[0];
         if (!prospect) break;
         join(W, t, prospect, { wage: Math.min(wageFor(prospect), 15000), years: 2, squad: 'academy' });
         recordTransfer(W, prospect, null, t.id, 0, 'free');

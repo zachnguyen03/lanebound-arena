@@ -1,6 +1,6 @@
 ﻿// P10 Recruitment Focus: saved briefs, deterministic recommendations/near matches, and capped auto-scouting.
 import { ROLES, overall, clamp } from './data.js';
-import { userTeam, mail, wageCap, payroll, valueOf } from './world.js';
+import { userTeam, mail, wageBudgetOf, payroll, valueOf } from './world.js';
 import { SCOUT_COST, scout, knowledge } from './club.js';
 
 export const MAX_BRIEFS = 5;
@@ -69,7 +69,7 @@ function scoreOf(W, p, brief, u) {
   const ageFit = 1 - Math.min(1, Math.abs(p.age - pri.age) / 18);
   const potFit = clamp((k.potential - 50) / 49, 0, 1);
   const ovrFit = clamp((k.ability - 35) / 55, 0, 1);
-  const room = Math.max(0, wageCap(u) - payroll(W, u));
+  const room = Math.max(0, wageBudgetOf(W, u) - payroll(W, u));
   const wageFit = clamp(1 - Math.max(0, p.wage - room) / Math.max(1, room), 0, 1);
   const price = p.teamId ? valueOf(p) : 0;
   const priceFit = brief.budget ? clamp(1 - Math.max(0, price - brief.budget) / Math.max(1, brief.budget), 0, 1) : 1;

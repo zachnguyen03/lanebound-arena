@@ -4,6 +4,7 @@ import { ROLES, clamp, overall, roleLabel, isV2 } from './data.js';
 import {
   team, userTeam, teamPlayers, allPlayers, mail, payroll, wageCap, valueOf, wageFor,
   autoStarters, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, rand, randInt, pick, dayOfDate,
+  transferWindowState, moveLockKey, isMoveLocked,
 } from './world.js';
 import { isRivalry } from './people.js';
 import { newsTransfer } from './news.js';
@@ -15,6 +16,7 @@ const fmtMoney = n => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Ma
 /** Record a player transfer/move onto p.transfers (newest first, capped at 15). */
 export function recordTransfer(W, p, fromId, toId, fee, kind, wage = null) {
   if (!W || !p) return;
+  const moveKind = kind ?? (fee ? 'transfer' : 'free');
   const fromT = fromId ? team(W, fromId) : null;
   const toT = toId ? team(W, toId) : null;
   (p.transfers ??= []).unshift({
@@ -28,21 +30,18 @@ export function recordTransfer(W, p, fromId, toId, fee, kind, wage = null) {
     toTag: toId ? (toT?.tag ?? '?') : 'FA',
     fee: fee ?? 0,
     wage: wage ?? p.wage ?? 0,
-    kind: kind ?? (fee ? 'transfer' : 'free'),
+    kind: moveKind,
   });
   if (p.transfers.length > 15) p.transfers.length = 15;
+  // Newly signed/traded players must stay at least one split (until the next transfer window).
+  if (toId && ['transfer', 'free', 'swap', 'pre-contract'].includes(moveKind)) p.moveLockWindow = moveLockKey(W);
 }
 
 // ---------------- 1. Transfer Windows ----------------
-// Off-season: days 315..365 and 0..25 (mid-Nov through late Jan)
+// Off-season: days 315..365 and 0..25 (mid-Nov through late Jan), one window across New Year
 // Mid-season: days 145..195 (late May through mid July)
 export function transferWindow(W) {
-  const d = W.day ?? 0;
-  if (d >= 315) return { open: true, name: 'Off-season', daysLeft: 365 - d + 25, nextIn: 0 };
-  if (d <= 25) return { open: true, name: 'Off-season', daysLeft: 25 - d, nextIn: 0 };
-  if (d >= 145 && d <= 195) return { open: true, name: 'Mid-season', daysLeft: 195 - d, nextIn: 0 };
-  const nextIn = d < 145 ? 145 - d : 315 - d;
-  return { open: false, name: d < 145 ? 'Closed (Spring)' : 'Closed (Summer)', daysLeft: 0, nextIn };
+  return transferWindowState(W);
 }
 
 // ---------------- 2. Dynamic Valuation & Club Posture ----------------
@@ -107,6 +106,7 @@ export function counterIncomingOffer(W, oid, wantFee) {
   if (!o) return { ok: false, msg: 'This offer is no longer open.' };
   const p = W.players[o.pid], buyer = team(W, o.from);
   if (!p || !buyer) return { ok: false, msg: 'Invalid offer.' };
+  if (isMoveLocked(W, p)) return { ok: false, msg: `${p.name} joined this window and cannot be sold until the next transfer window.` };
   const ask = Math.round(wantFee / 1000) * 1000;
   if (ask <= o.fee) return { ok: false, msg: 'Counter-offer must be higher than the current bid.' };
   const maxWilling = Math.min(buyer.cash, Math.round(marketValue(W, p) * (p.listed ? 1.18 : 1.38) / 1000) * 1000);
@@ -150,7 +150,7 @@ export function aiTransfers(W, moneyFn, joinFn, removeFn) {
 
     // Look for listed players, cash-strapped sellers, or lower-tier stars better than our weakest starter
     const cands = Object.values(W.players).filter(p => {
-      if (p.retired || !p.teamId || p.teamId === buyer.id || p.teamId === W.userTeamId || p.loan) return false;
+      if (p.retired || !p.teamId || p.teamId === buyer.id || p.teamId === W.userTeamId || p.loan || isMoveLocked(W, p)) return false;
       if (p.role !== role) return false;
       if (overall(p, role) < weakest.ov + 3) return false;
       const seller = team(W, p.teamId);
@@ -240,6 +240,7 @@ export function loanOutPlayer(W, pid, targetTeamId) {
   const u = userTeam(W), p = W.players[pid], dest = team(W, targetTeamId);
   if (!u || !p || p.teamId !== u.id) return { ok: false, msg: 'Player is not at your club.' };
   if (p.loan) return { ok: false, msg: 'Player is already on loan.' };
+  if (isMoveLocked(W, p)) return { ok: false, msg: `${p.name} only joined this transfer window and must stay at least one split before going out on loan.` };
   if (u.starters.includes(p.id)) return { ok: false, msg: 'Remove the player from your starting five before loaning them out.' };
   if (p.squad === 'first' && u.players.length <= ROSTER_MIN) return { ok: false, msg: `Keep at least ${ROSTER_MIN} first-team players.` };
   if (!dest || dest.id === u.id) return { ok: false, msg: 'Choose a valid destination club.' };
@@ -446,6 +447,7 @@ export function interestedClubs(W, p, limit = 5) {
 export function interestScore(W, p, t, slot = null) {
   if (!W || !p || !t || p.retired) return null;
   if (t.id === p.teamId || t.id === W.userTeamId) return null;
+  if (p.teamId && isMoveLocked(W, p)) return null; // just joined: must stay at least one split
   if (t.cash < 60000) return null;
 
   const ov = overall(p);

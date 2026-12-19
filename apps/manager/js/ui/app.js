@@ -425,7 +425,8 @@ function newCareer(region) {
         <section class="card"><div class="ch"><h3>${esc(t.name)}</h3><span class="meta">${esc(tierName(region, t.tier))}</span></div>
           <div class="pad-s">${crest(t, 64)}
             <div class="kv"><span>Board expects</span><b>${esc(t.target)}</b></div><div class="kv"><span>Cash</span><b>${money(t.cash)}</b></div>
-            <div class="kv"><span>Wage cap</span><b>${money(WAGE_CAP[t.tier])}</b></div>
+            <div class="kv"><span>Wage budget</span><b>${money(t.budgets?.wage ?? WAGE_CAP[t.tier])}</b></div>
+            <div class="kv"><span>League wage cap</span><b>${money(WAGE_CAP[t.tier])}</b></div>
             <h4 class="caps mt">Starting five</h4>
             ${t.starters.map(id => W.players[id]).map(p => `<div class="kv"><span>${roleLabel(p.role)} · ${esc(p.name)}</span><b>${overall(p)}</b></div>`).join('')}
           </div>

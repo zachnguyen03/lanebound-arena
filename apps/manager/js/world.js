@@ -3,6 +3,7 @@ import { ROLES, CHAMP_IDS, CHAMPS, REGIONS, REGION_INFO, TIERS, TIER_SIZE, LEAGU
 import { absDay, capProf, rollAdaptability } from './mastery.js';
 import { coachStyle } from './coach.js';
 import { assignAgents } from './agents.js';
+import { resetSeasonBudgets } from './finance.js';
 import TEAMS_DATA from '../data/lol-2026/teams.json';
 import PLAYERS_DATA from '../data/lol-2026/players.json';
 import COACHES_DATA from '../data/lol-2026/coaches.json';
@@ -10,10 +11,10 @@ import COACHES_DATA from '../data/lol-2026/coaches.json';
 export const SAVE_VERSION = 13; // v13: champion mastery (adaptability, conf, peak, lastPlayed; prof capped at ceiling); v12: players have one preferred role (role2 dropped); v11: gamble v2 cards replace 5 ids; v10: agent relationships (P9); v9: finance overhaul (budgets, fanbase, revenue/operating streams, loans, cash crisis); v8: head coaches have a style and AI plans follow it; v7: gamble cards replace 8 card ids; v6: real LoL 2026 clubs and players
 export const START_YEAR = 2027;
 export const FIRST_TEAM_MAX = 10, ACADEMY_MAX = 10, ROSTER_MIN = 5;
-// Per-tier wage caps sized for real 2026 payrolls: max club in tier + ~15% headroom, rounded clean.
-// ECONOMY_SCALE lifts starting cash, sponsors and prizes by the same top-league factor so the books still close.
-export const WAGE_CAP = [3_800_000, 650_000, 200_000]; // per tier, covers first team + academy
-export const ECONOMY_SCALE = WAGE_CAP[0] / 1_000_000; // 3.8 — was $1M top-league cap before real rosters
+// One league-wide wage cap for every tier; each club's board still sets its own
+// wage/transfer budget below that ceiling from its revenue and cash ({ budgets }).
+export const WAGE_CAP = [1_500_000, 1_500_000, 1_500_000];
+export const ECONOMY_SCALE = WAGE_CAP[0] / 1_000_000; // 1.5 — scales cash, sponsors and prizes with the cap
 
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const randInt = (a, b) => Math.floor(rand(a, b + 1));
@@ -28,10 +29,35 @@ export const weekday = (year, day) => dateOf(year, day).getUTCDay(); // 0 Sun ..
 export const fmtDate = (year, day, opts = { weekday: 'short', day: 'numeric', month: 'short' }) => dateOf(year, day).toLocaleDateString('en-GB', { ...opts, timeZone: 'UTC' });
 export const dayOfDate = (year, month, date) => Math.round((Date.UTC(year, month, date) - Date.UTC(year, 0, 1)) / 864e5);
 
+// ---------------- Transfer window calendar & move locks ----------------
+// The off-season window spans Nov 11 (day 315) to Jan 26 (day 25) across the New Year,
+// so its key uses the year it started in: a signing made before Jan 1 stays locked after Jan 1.
+export function transferWindowState(W) {
+  const d = W?.day ?? 0, y = W?.year ?? 0;
+  if (d >= 315) return { open: true, name: 'Off-season', key: `${y}:off`, daysLeft: 365 - d + 25, nextIn: 0 };
+  if (d <= 25) return { open: true, name: 'Off-season', key: `${y - 1}:off`, daysLeft: 25 - d, nextIn: 0 };
+  if (d >= 145 && d <= 195) return { open: true, name: 'Mid-season', key: `${y}:mid`, daysLeft: 195 - d, nextIn: 0 };
+  const nextIn = d < 145 ? 145 - d : 315 - d;
+  const nextKey = d < 145 ? `${y}:mid` : `${y}:off`;
+  return { open: false, name: d < 145 ? 'Closed (Spring)' : 'Closed (Summer)', key: null, nextKey, daysLeft: 0, nextIn };
+}
+/** Window a player joining now is locked to: this window if open, otherwise the next one. */
+export function moveLockKey(W) {
+  const w = transferWindowState(W);
+  return w.open ? w.key : w.nextKey;
+}
+/** True while a newly signed/traded player must stay at their club (through this window; unlock next window). */
+export function isMoveLocked(W, p) {
+  if (!W || !p || !p.moveLockWindow) return false;
+  const w = transferWindowState(W);
+  const current = w.open ? w.key : w.nextKey;
+  return p.moveLockWindow === current;
+}
+
 // ---------------- Player economics ----------------
 export const ability = p => overall(p);
-// Annual wage the player expects.
-export const wageFor = p => Math.round((5000 + Math.max(0, (overall(p) - 30) / 50) ** 2.5 * 220000) / 500) * 500;
+// Annual wage the player expects. Coefficient calibrated so a full superstar roster sits just under the $1.5M cap.
+export const wageFor = p => Math.round((5000 + Math.max(0, (overall(p) - 30) / 50) ** 2.5 * 86800) / 500) * 500;
 export function valueOf(p) { // transfer value in $
   const ov = overall(p), age = p.age;
   const ageMult = age <= 19 ? 1.6 : age <= 22 ? 1.35 : age <= 25 ? 1 : age <= 27 ? 0.75 : 0.45;
@@ -519,6 +545,7 @@ export function createWorld() {
   for (let i = 0; i < 60; i++) { const p = makePlayer(W, rand(28, 55), pick(ROLES)); W.freeAgents.push(p.id); }
   for (let i = 0; i < 30; i++) { const p = makePlayer(W, rand(26, 52), pick(ROLES), randInt(14, 17)); W.freeAgents.push(p.id); }
   assignAgents(W);
+  resetSeasonBudgets(W); // every club starts with its own board-set budgets under the shared league cap
   return W;
 }
 
@@ -542,6 +569,7 @@ export const strength = (W, t) => Math.round(t.starters.reduce((n, pid, i) => n 
 export const leagueTeams = (W, region, tier = 0) => W.teams.filter(t => t.region === region && t.tier === tier);
 export const payroll = (W, t) => allPlayers(W, t).reduce((n, p) => n + p.wage, 0);
 export const wageCap = t => Math.round(WAGE_CAP[t.tier] * (1 + (t.capBonus ?? 0)));
+export const wageBudgetOf = (W, t) => Math.min(wageCap(t), t?.budgets?.wage ?? wageCap(t));
 
 const fit = (p, role) => {
   const base = overall(p, role) * (p.role === role ? 1 : 0.85) * (0.85 + 0.15 * (p.condition ?? 100) / 100);
