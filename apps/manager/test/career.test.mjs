@@ -37,8 +37,10 @@ assert.equal(lowball.result, 'reject');
 const ok = clubResponse(W, target.id, { fee: askingPrice(W, target) });
 assert.ok(ok.result === 'accept' || ok.result === 'counter', `expected accept or counter at asking price, got ${ok.result}`);
 if (ok.result === 'counter') {
+  // A rival's bidding-war counter can exceed the user's club-specific budget; then the fee is refused on budget.
   const ok2 = clubResponse(W, target.id, { fee: ok.counter });
-  assert.equal(ok2.result, 'accept');
+  if (ok.counter <= transferRoom(u)) assert.equal(ok2.result, 'accept');
+  else assert.match(ok2.msg, /Exceeds transfer budget/);
 }
 assert.equal(upgradeFacility(W, 'training'), null);
 assert.match(upgradeFacility(W, 'media'), /One build/);
