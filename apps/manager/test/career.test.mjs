@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   createWorld, newSeason, setUserTeam, simTo, userTeam, team, compsThisYear, sortedTable, payroll, wageCap, overall, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN,
-  playerRows, champRows, teamRows, compKeys, toCSV, renew, scout, knowledge, clubResponse, offerTerms, askingPrice, promote, upgradeFacility, START_YEAR, REGIONS, CFG, takeJob,
+  playerRows, champRows, teamRows, compKeys, toCSV, renew, scout, knowledge, clubResponse, offerTerms, askingPrice, transferRoom, promote, upgradeFacility, START_YEAR, REGIONS, CFG, takeJob,
 } from '../js/career.js';
 import { runPayload } from '../js/fastsim.js';
 import { CHAMP_IDS } from '../js/data.js';
@@ -22,10 +22,16 @@ setUserTeam(W, u0.id);
 const u = userTeam(W);
 const mine = W.players[u.players[0]];
 assert.ok(renew(W, mine.id, { wage: mine.wage * 3, years: 2, bonus: 0 }).likelihood > 0.5);
-const target = W.teams.find(t => t.id !== u.id && t.tier === 0).players.map(id => W.players[id]).find(p => !t0Starter(p));
+// Clubs have their own board-set transfer budgets, so pick a Tier-0 bench player the user club can afford.
+const target = W.teams.filter(t => t.id !== u.id && t.tier === 0).flatMap(t => t.players.map(id => W.players[id]))
+  .find(p => !t0Starter(p) && askingPrice(W, p) <= transferRoom(u));
 function t0Starter(p) { return team(W, p.teamId).starters.includes(p.id); }
+assert.ok(target, 'Some Tier-0 bench player should be affordable within the user transfer budget');
 assert.equal(scout(W, target.id), null);
 assert.ok(knowledge(W, target).ability[1] - knowledge(W, target).ability[0] > 5, 'unscouted range is wide');
+const overBudget = clubResponse(W, target.id, { fee: transferRoom(u) + 1000 });
+assert.equal(overBudget.result, 'reject');
+assert.match(overBudget.msg, /Exceeds transfer budget/);
 const lowball = clubResponse(W, target.id, { fee: Math.round(askingPrice(W, target) * 0.3) });
 assert.equal(lowball.result, 'reject');
 const ok = clubResponse(W, target.id, { fee: askingPrice(W, target) });
