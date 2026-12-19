@@ -169,12 +169,14 @@ export interface SkillStripFx {
    * (Free Fall / Gallows short leaps). 1 = authored timing.
    */
   windupScale?: number;
-  /** Wall segment endpoints in tiles (Fenwick Reed Curtain; matches sim). */
+  /** Wall segment endpoints in tiles (Fenwick Reed Curtain / Helvar Cliffwake; matches sim). */
   wallX0?: number;
   wallY0?: number;
   wallX1?: number;
   wallY1?: number;
   wallThickness?: number;
+  /** Helvar Cliffwake wall expiry; after this the strip plays its crumble frame. */
+  wallEndsAt?: number;
 }
 
 /** Projectile travelling between spawn and land / hit. */

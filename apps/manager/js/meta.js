@@ -202,8 +202,9 @@ function pickTargets(ordered, count, exclude, maxPerRole = 2) {
 
 // Champion performance on a patch across all recorded league, playoff, promo, international, and World Cup games
 // (all tiers & regions, including Challenger and Amateur): pick%, ban%, presence, win rate, and per-minute telemetry.
-export function patchStats(W, pt = W.patch?.id) {
-  const games = (W.games ?? []).filter(g => g.pt === pt);
+export function patchStats(W, pt = W.patch?.id, opts = {}) {
+  const arena = typeof opts === 'string' ? opts : opts?.arena;
+  const games = (W.games ?? []).filter(g => g.pt === pt && (!arena || (g.arena ?? 'sanctum') === arena));
   const s = Object.fromEntries(CHAMP_IDS.map(id => [id, {
     picks: 0, bans: 0, wins: 0,
     gp: 0, mins: 0, k: 0, d: 0, a: 0, obj: 0, dmg: 0, taken: 0, heal: 0, ratingSum: 0,
@@ -522,8 +523,9 @@ export function patchWeekly(W) {
 }
 
 // Tier list for the current patch: S/A/B/C by presence and win rate, with the patch change.
-export function tierList(W) {
-  const { n, rows } = patchStats(W);
+export function tierList(W, opts = {}) {
+  const arena = typeof opts === 'string' ? opts : opts?.arena;
+  const { n, rows } = patchStats(W, W.patch?.id, arena ? { arena } : {});
   return CHAMP_IDS.map(id => {
     const x = rows[id], sc = n ? power(x) : metaValue(W.patch?.mods?.[id]) * 4;
     return { id, ...x, games: n, score: sc, mod: W.patch?.mods?.[id] ?? null, meta: W.patch?.meta?.[id] ?? 0 };

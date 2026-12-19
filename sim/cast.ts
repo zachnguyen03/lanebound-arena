@@ -114,6 +114,7 @@ import {
 import { WAVE2_FLAGS } from "./wave2_flags.js";
 import { clipMove } from "./map.js";
 import { kitPassive } from "./passives.js";
+import { insideOwnSaltField } from "./wave2.js";
 
 export type { PendingSkillLand, PendingStatus, PendingHeal, PendingShield };
 export { tickChannels, tickDecoys, tickPulseAuras, endChannel, endFloodgate };
@@ -127,6 +128,22 @@ function shapeRollsAim(shape: AbilityShape): boolean {
     shape === "circle_target" ||
     shape === "cone_target"
   );
+}
+
+/**
+ * Effective ability for this cast: a kit with `field_form` (Tavi Q High Tide) swaps to its
+ * alternate shape while `cast_form === "field"`. The form is snapshotted at cast start.
+ */
+function effectiveAbility(source: UnitState, ab: AbilityDef): AbilityDef {
+  const ff = ab.field_form;
+  if (!ff || source.cast_form !== "field") return ab;
+  return {
+    ...ab,
+    shape: ff.shape,
+    radius: ff.radius ?? ab.radius,
+    damage: ff.damage ?? ab.damage,
+    slow: ff.slow ?? ab.slow,
+  };
 }
 
 function shapeNeedsTarget(shape: AbilityShape): boolean {
@@ -422,6 +439,8 @@ function collectHits(
   c: Constants,
 ): { units: UnitState[]; primary: UnitState | null; land_x: number; land_y: number } {
   const bodyR = c.BODY_RADIUS;
+  // Field form (Tavi Q High Tide) overrides shape/radius for this cast.
+  ab = effectiveAbility(source, ab);
   const shape = ab.shape;
   const { nx, ny } = aimDir(source, aim_x, aim_y, target);
 
@@ -690,6 +709,8 @@ function resolveOnTargets(
   aim_x: number,
   aim_y: number,
 ): void {
+  // Field form (Tavi Q High Tide): shape, radius, damage and slow for this cast.
+  ab = effectiveAbility(source, ab);
   const skill_id = ab.name;
   const physical = ab.school === "physical";
   const rolls = shapeRollsAim(ab.shape);
@@ -1344,6 +1365,28 @@ function resolveOnTargets(
     }
   }
 
+  // Splinter: the line shatters at its first hit into short diverging shards.
+  if (ab.splinter) {
+    const curr = resolvedHits.find((h) => h.alive && h.team !== source.team);
+    if (curr) {
+      const ang = Math.atan2(curr.y - source.y, curr.x - source.x);
+      const sp = ab.splinter;
+      emit("splinter", { source_id: source.id, target_id: curr.id, skill_id, x: curr.x, y: curr.y, count: sp.count, angle_deg: sp.angle_deg });
+      for (let i = 0; i < sp.count; i++) {
+        const a = ang + ((i - (sp.count - 1) / 2) * sp.angle_deg * Math.PI) / 180;
+        const ex = curr.x + Math.cos(a) * sp.length;
+        const ey = curr.y + Math.sin(a) * sp.length;
+        for (const e of state.units) {
+          if (!e.alive || e.is_decoy || e.team === source.team || e.id === curr.id) continue;
+          if (isBanished(e.status) || inOwnSanctuary(e.team, e.x, e.y, c)) continue;
+          if (distPointToSegment(e.x, e.y, curr.x, curr.y, ex, ey) > sp.width / 2 + c.BODY_RADIUS) continue;
+          const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * sp.damage_pct;
+          if (base > 0) queueDamage(state, source, e, `${skill_id}:shard`, base, physical, 1, c);
+        }
+      }
+    }
+  }
+
   // Heals / dispel / shields — ally shapes & self / self_dash
   if (ab.heal || ab.dispel || ab.shield) {
     let recipients: UnitState[] = [];
@@ -1506,7 +1549,8 @@ function resolveCastEnd(
 ): void {
   const skill = source.cast_skill;
   if (!skill) return;
-  const ab = abilityFor(source, skill);
+  // Form was snapshotted at cast start (Tavi Q High Tide); keep it through this resolve.
+  const ab = effectiveAbility(source, abilityFor(source, skill));
   const skill_id = ab.name;
   const target = source.cast_target ? state.units.find((u) => u.id === source.cast_target) : null;
   const aim_x = source.cast_aim_x;
@@ -1516,6 +1560,7 @@ function resolveCastEnd(
   source.attack_reset_pending = false;
   source.cast_skill = null;
   source.cast_target = null;
+  source.cast_form = undefined;
 
   emit("cast_end", { unit_id: source.id, skill_id, skill });
 
@@ -2027,6 +2072,26 @@ export function beginCast(
   if (!canCast(source, cast.skill, state, cast, c)) return;
 
   const ab = abilityFor(source, cast.skill);
+  // High Tide form snapshot: inside her own salt field Q becomes the Tide Sweep ring.
+  // The fallback keeps the cone when nothing is in ring range (no reach trap).
+  source.cast_form = "base";
+  const fieldForm = ab.field_form;
+  if (fieldForm && insideOwnSaltField(source, state, state.t, fieldForm.field_kinds)) {
+    const ringR = fieldForm.radius ?? ab.radius ?? 0;
+    const enemyInRing =
+      !fieldForm.require_enemy_in_radius ||
+      unitsInCircle(
+        state.units,
+        source.x,
+        source.y,
+        ringR,
+        c.BODY_RADIUS,
+        (u) => u.team !== source.team,
+        c,
+        source.team,
+      ).length > 0;
+    if (enemyInRing) source.cast_form = "field";
+  }
   cancelAutoWindup(source);
   source.attack_reset_pending = true;
 
@@ -2064,8 +2129,9 @@ export function beginCast(
 
   // Instant circle AoEs snapshot occupants at cast_start so a long windup
   // cannot be walked out of before resolve (Saelo R / Sedge R acceptance).
+  const effShape = effectiveAbility(source, ab).shape;
   if (
-    (ab.shape === "circle_point" || ab.shape === "circle_self") &&
+    (effShape === "circle_point" || effShape === "circle_self") &&
     !(ab.land_delay_s && ab.land_delay_s > 0)
   ) {
     const tgt = source.cast_target
@@ -2108,6 +2174,7 @@ export function cancelCast(
   u.cast_left = 0;
   u.cast_skill = null;
   u.cast_target = null;
+  u.cast_form = undefined;
   u.cast_snapshot_ids = null;
   u.attack_reset_pending = false;
   // Interrupted Turncoat / any windup: no break VFX; channel not yet started.

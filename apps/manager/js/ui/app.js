@@ -25,7 +25,8 @@ const TABS = [
 const SUBS = {
   squad: [['players', 'Players'], ['lineup', 'Lineup'], ['contracts', 'Contracts'], ['academy', 'Academy']],
   transfers: [['market', 'Market'], ['shortlist', 'Shortlist'], ['offers', 'Offers'], ['world', 'World Transfers']],
-  competitions: [['league', 'League'], ['world', 'World'], ['bracket', 'Bracket'], ['international', 'International'], ['worldcup', 'World Cup'], ['schedule', 'Schedule'], ['awards', 'Awards'], ['meta', 'Meta']],
+  competitions: [['league', 'League'], ['world', 'World'], ['bracket', 'Bracket'], ['international', 'International'], ['worldcup', 'World Cup'], ['schedule', 'Schedule'], ['awards', 'Awards']],
+  champions: [['spotlight', 'Spotlight'], ['meta', 'Meta']],
   stats: [['overview', 'Overview'], ['datahub', 'Data Hub'], ['players', 'Players'], ['champions', 'Champions'], ['cards', 'Cards'], ['teams', 'Teams'], ['games', 'Games'], ['replays', 'Replays'], ['economy', 'Economy'], ['records', 'Records'], ['hof', 'Hall of Fame']],
   club: [['finance', 'Finance'], ['board', 'Board & Governance'], ['history', 'Club History']],
 };
@@ -46,13 +47,16 @@ function route() {
   if (name === 'match') return M.match(app, args[0]);
   if (name === 'report') return M.report(app, args[0], +args[1] || null);
   if (name === 'rollover') return rollover();
+  if (name === 'competitions' && args[0] === 'meta') return go('#/champions/meta');
   const view = VIEWS[name] ?? S.home;
   const tab = TABS.find(t => t[0] === name) ? name : null;
-  const sub = SUBS[name] ? (args[0] && SUBS[name].some(s => s[0] === args[0]) ? args[0] : SUBS[name][0][0]) : null;
+  const subMatch = !!SUBS[name] && !!args[0] && SUBS[name].some(s => s[0] === args[0]);
+  const sub = SUBS[name] ? (subMatch ? args[0] : SUBS[name][0][0]) : null;
+  const viewArgs = SUBS[name] ? (subMatch ? args.slice(1) : args) : args;
   app.innerHTML = `${topBar(tab ?? (name === 'inbox' || name === 'settings' ? name : ''))}${sub ? `<nav class="subtabs" aria-label="Sections">${SUBS[name].map(([k, l]) => `<a href="#/${name}/${k}" class="${k === sub ? 'on' : ''}"><span class="${k === sub ? 'on' : ''}">${l}</span></a>`).join('')}</nav>` : ''}<main id="view" class="view"></main>`;
   wireTop();
   const el = $('#view', app);
-  try { (name === 'stats' && sub === 'replays' ? M.replays : view)(el, sub ? args.slice(1) : args, sub); } catch (e) { console.error(e); el.innerHTML = errorState(e); }
+  try { (name === 'stats' && sub === 'replays' ? M.replays : view)(el, viewArgs, sub); } catch (e) { console.error(e); el.innerHTML = errorState(e); }
 }
 state.rerender = route;
 window.addEventListener('hashchange', route);

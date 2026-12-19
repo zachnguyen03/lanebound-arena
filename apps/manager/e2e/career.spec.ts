@@ -16,7 +16,8 @@ async function fits(page: Page, where: string) {
 const SCREENS = [
   "home", "squad/players", "squad/lineup", "squad/contracts", "squad/academy", "training", "tactics",
   "transfers/market", "transfers/shortlist", "transfers/offers",
-  "competitions/league", "competitions/bracket", "competitions/international", "competitions/schedule", "competitions/awards", "competitions/meta",
+  "competitions/league", "competitions/bracket", "competitions/international", "competitions/schedule", "competitions/awards",
+  "champions", "champions/meta",
   "stats/overview", "stats/players", "stats/champions", "stats/teams", "stats/games", "stats/replays", "stats/economy",
   "club", "inbox", "settings",
 ];
@@ -36,7 +37,7 @@ test("career: tabs, a full match, the rest of the season", async ({ page }) => {
     await page.goto(`/#/${s}`);
     await page.waitForTimeout(150);
     await fits(page, s);
-    if (["home", "tactics", "competitions/meta", "stats/players"].includes(s)) await shot(page, s.replace("/", "-"));
+    if (["home", "tactics", "champions/meta", "stats/players"].includes(s)) await shot(page, s.replace("/", "-"));
   }
 
   // Sim to the first fixture, then play every game of the series.

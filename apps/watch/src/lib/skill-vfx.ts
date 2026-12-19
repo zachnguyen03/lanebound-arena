@@ -112,9 +112,9 @@ const RECIPES: Record<string, Partial<Record<SkillKey, SkillVfxRecipe>>> = {
     R: { telegraph: "aoe", groundFx: "lock-tide", ultEmphasis: true },
   },
   helvar: {
-    Q: { telegraph: "line", projectile: "stoneverse" },
-    W: { telegraph: "line", groundFx: "faultline" },
-    R: { telegraph: "line", groundFx: "cliffwake", ultEmphasis: true },
+    Q: { telegraph: "line", projectile: "stoneverse", impact: ["q-splinter"] },
+    W: { telegraph: "line", groundFx: "faultline", impact: ["w-fissure"] },
+    R: { telegraph: "line", groundFx: "cliffwake", impact: ["r-cliff"], ultEmphasis: true },
   },
   maelis: {
     Q: { telegraph: "line", projectile: "prism" },

@@ -271,8 +271,14 @@ function blitSpriteAt(
   if (sprite.cell && sprite.frames) {
     const [cw, ch] = sprite.cell;
     const fi = frameIndex % sprite.frames;
-    const dx = (sprite.offset_from_foot?.[0] ?? -Math.floor(cw / 2)) * scale;
-    const dy = (sprite.offset_from_foot?.[1] ?? -ch) * scale;
+    // Authored cell strips use their atlas anchor (e.g. q-splinter [24,12],
+    // w-fissure [2,16], r-cliff [32,60]); fall back to the legacy foot offset.
+    const dx = (sprite.anchor
+      ? -sprite.anchor[0]
+      : (sprite.offset_from_foot?.[0] ?? -Math.floor(cw / 2))) * scale;
+    const dy = (sprite.anchor
+      ? -sprite.anchor[1]
+      : (sprite.offset_from_foot?.[1] ?? -ch)) * scale;
     blitNearest(
       ctx,
       sheet,
@@ -334,6 +340,225 @@ function resolveEntrySprite(
       img(assets, champ, `vfx/${key}.png`);
   }
   return { sprite, image };
+}
+
+/**
+ * Helvar — The Faultcaller authored Crystal Scar strips (mockup pack).
+ * All artwork is authored 1× pixel art and blitted at 2× nearest-neighbour.
+ * Drawn in both the HD and legacy arena paths so the kit reads the same.
+ */
+interface HelvarSpriteOpts {
+  frame?: number;
+  scale?: number;
+  alpha?: number;
+  team?: Team;
+  facing?: Facing;
+  flipX?: boolean;
+  rot?: number;
+}
+
+function drawHelvarAtOrigin(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  key: string,
+  opts: HelvarSpriteOpts = {},
+): boolean {
+  const team = opts.team ?? "blue";
+  const facing = opts.facing ?? "right";
+  const scale = opts.scale ?? VFX_SCALE;
+  const frame = opts.frame ?? 0;
+  const resolved = resolveEntrySprite(assets, "helvar", key, team, facing);
+  const image = resolved?.image;
+  const sprite = resolved?.sprite;
+  const cell = sprite?.cell;
+  const frames = sprite?.frames;
+  if (!image || !sprite || !cell || !frames) {
+    return false;
+  }
+  const [cw, ch] = cell;
+  const fi = ((Math.floor(frame) % frames) + frames) % frames;
+  let ax = sprite.anchor?.[0] ?? cw / 2;
+  const ay = sprite.anchor?.[1] ?? ch / 2;
+  // stoneverse-left files are mirrored cells; mirror the tip anchor too.
+  if (key === "stoneverse" && sprite.file.includes("-left-")) {
+    ax = cw - 1 - ax;
+  }
+  ctx.save();
+  ctx.globalAlpha *= opts.alpha ?? 1;
+  ctx.imageSmoothingEnabled = false;
+  if (opts.flipX) ctx.scale(-1, 1);
+  blitNearest(
+    ctx,
+    image,
+    fi * cw,
+    0,
+    cw,
+    ch,
+    Math.round(-ax * scale),
+    Math.round(-ay * scale),
+    cw * scale,
+    ch * scale,
+  );
+  ctx.restore();
+  return true;
+}
+
+function drawHelvarSpriteAt(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  key: string,
+  x: number,
+  y: number,
+  opts: HelvarSpriteOpts = {},
+): boolean {
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(y));
+  if (opts.rot) ctx.rotate(opts.rot);
+  const ok = drawHelvarAtOrigin(ctx, assets, key, opts);
+  ctx.restore();
+  return ok;
+}
+
+/** Ground layer: Faultline fissure scar under bodies / telegraph. */
+export function renderHelvarGroundVfx(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+): void {
+  const active = activeEffectsAt(state.effects, state.t);
+  for (const s of active.skillStrips) {
+    if (s.champ !== "helvar" || s.slug !== "helvar-w-fissure") continue;
+    const elapsed = state.t - s.startedAt;
+    const resolved = resolveEntrySprite(assets, "helvar", "w-fissure", s.team, "right");
+    const durationMs = resolved?.sprite.duration_ms ?? 480;
+    const frames = resolved?.sprite.frames ?? 6;
+    const frameMs = durationMs / Math.max(1, frames);
+    let frame = Math.min(frames - 1, Math.floor((elapsed * 1000) / frameMs));
+    if (elapsed * 1000 >= durationMs) frame = frames - 1;
+    const remain = s.endsAt - state.t;
+    const alpha = remain < 0.28 ? clamp01(remain / 0.28) : 1;
+    const dx = (s.aimX ?? s.x) - s.x;
+    const dy = (s.aimY ?? s.y) - s.y;
+    const rot = Math.hypot(dx, dy) > 1e-4 ? Math.atan2(dy * TILE_H, dx * TILE_W) : 0;
+    drawHelvarSpriteAt(
+      ctx,
+      assets,
+      "w-fissure",
+      s.x * TILE_W,
+      s.y * TILE_H,
+      { team: s.team, frame, alpha, rot },
+    );
+  }
+}
+
+/** Air layer: Q projectile/impact, R cliff ridge, passive Fracture decals. */
+export function renderHelvarAirVfx(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+): void {
+  const active = activeEffectsAt(state.effects, state.t);
+
+  // Cliffwake ridge at the line end (holds f4 for the 2 s wall, crumbles f5).
+  for (const s of active.skillStrips) {
+    if (s.champ !== "helvar" || s.slug !== "helvar-r-cliff") continue;
+    const wallEnd = s.wallEndsAt ?? s.endsAt;
+    let frame = 4;
+    let alpha = 1;
+    if (state.t < wallEnd) {
+      const ms = (state.t - s.startedAt) * 1000;
+      frame = ms < 90 ? 0 : ms < 180 ? 1 : ms < 270 ? 2 : ms < 360 ? 3 : 4;
+    } else {
+      frame = 5;
+      const crumble = Math.max(1e-3, s.endsAt - wallEnd);
+      alpha = clamp01(1 - (state.t - wallEnd) / crumble);
+    }
+    const src = s.sourceId
+      ? state.units[s.sourceId as keyof typeof state.units]
+      : null;
+    const wx = src ? (s.x - src.x) * TILE_W : 1;
+    const wy = src ? (s.y - src.y) * TILE_H : 0;
+    // Orient teeth away from the caster and the base along the wall tangent.
+    const rot = Math.hypot(wx, wy) > 1e-3 ? Math.atan2(wx, -wy) : 0;
+    drawHelvarSpriteAt(ctx, assets, "r-cliff", s.x * TILE_W, s.y * TILE_H, {
+      team: s.team,
+      frame,
+      alpha,
+      rot,
+    });
+  }
+
+  // Auto chip & Q stoneverse lances.
+  for (const p of active.projectiles) {
+    if (p.champ !== "helvar" || !p.artKey) continue;
+    const dur = Math.max(1e-6, p.endedAt - p.spawnT);
+    const u = clamp01((state.t - p.spawnT) / dur);
+    const px = lerp(p.fromX, p.toX, u) * TILE_W;
+    const py = lerp(p.fromY, p.toY, u) * TILE_H - 12;
+    const facingWanted: Facing = p.toX < p.fromX ? "left" : "right";
+    if (p.artKey === "chip") {
+      drawHelvarSpriteAt(ctx, assets, "chip", px, py, {
+        team: p.team,
+        facing: facingWanted,
+        frame: 0,
+      });
+    } else if (p.artKey === "stoneverse") {
+      const elapsedMs = (state.t - p.spawnT) * 1000;
+      drawHelvarSpriteAt(ctx, assets, "stoneverse", px, py, {
+        team: p.team,
+        facing: facingWanted,
+        frame: Math.floor(elapsedMs / 80) % 2,
+      });
+    }
+  }
+
+  // Q splinter impacts (5 frames / 300 ms) at each hit target.
+  for (const flash of active.hitFlashes) {
+    if (flash.champ !== "helvar") continue;
+    const target = state.units[flash.targetId];
+    if (!target) continue;
+    const age = state.t - flash.startedAt;
+    const src = flash.sourceId
+      ? state.units[flash.sourceId as keyof typeof state.units]
+      : null;
+    const mirrorX = !!src && target.x < src.x;
+    const px = target.x * TILE_W;
+    const py = target.y * TILE_H - 12;
+    for (const key of flash.impactKeys) {
+      if (key !== "q-splinter") continue;
+      const resolved = resolveEntrySprite(assets, "helvar", key, target.team, target.facing);
+      const frames = resolved?.sprite.frames ?? 5;
+      const durationMs = resolved?.sprite.duration_ms ?? 300;
+      const frame = Math.min(frames - 1, Math.floor((age * 1000) / (durationMs / frames)));
+      drawHelvarSpriteAt(ctx, assets, key, px, py, {
+        team: target.team,
+        frame,
+        flipX: mirrorX,
+        alpha: 1 - clamp01((age - durationMs / 1000) / 0.12),
+      });
+    }
+  }
+
+  // Passive Fracture decal on targets carrying Helvar's shred.
+  for (const s of active.skillStrips) {
+    if (s.champ !== "helvar" || s.slug !== "helvar-fracture") continue;
+    const tgt = s.followId
+      ? state.units[s.followId as keyof typeof state.units]
+      : null;
+    if (!tgt || !tgt.alive) continue;
+    const age = state.t - s.startedAt;
+    const frame = age < 0.1 ? 0 : age < 0.2 ? 1 : age < 0.3 ? 2 : 3;
+    const remain = s.endsAt - state.t;
+    const alpha = remain < 0.22 ? clamp01(remain / 0.22) : 1;
+    drawHelvarSpriteAt(
+      ctx,
+      assets,
+      "fracture-mark",
+      tgt.x * TILE_W,
+      tgt.y * TILE_H - 18,
+      { team: tgt.team, frame, alpha },
+    );
+  }
 }
 
 function drawCasterFlashes(
@@ -619,6 +844,7 @@ function drawProjectiles(
   active: ReturnType<typeof activeEffectsAt>,
 ): void {
   for (const p of active.projectiles) {
+    if (p.champ === "helvar") continue; // renderHelvarAirVfx draws chip / stoneverse
     const dur = Math.max(1e-6, p.endedAt - p.spawnT);
     const u = clamp01((state.t - p.spawnT) / dur);
     const x = lerp(p.fromX, p.toX, u);
@@ -709,6 +935,7 @@ function drawHitFlashes(
   active: ReturnType<typeof activeEffectsAt>,
 ): void {
   for (const flash of active.hitFlashes) {
+    if (flash.champ === "helvar") continue; // renderHelvarAirVfx draws authored strips
     const unit = state.units[flash.targetId];
     if (!unit) continue;
     const { px, py } = world(unit.x, unit.y);
@@ -1536,6 +1763,7 @@ export function renderVfx(
   if (isHd) {
     // Option-B Signature Procedural Volumetric VFX air pass
     renderHdVfxAir(ctx, state, ARENA_INTRINSIC.w, opts.height);
+    renderHelvarAirVfx(ctx, assets, state);
     drawHdStatusPills(ctx, state, active);
     drawSkillTags(ctx, state, active);
     drawDamageNums(ctx, state, active);
@@ -1558,6 +1786,7 @@ export function renderVfx(
   drawMeleeSmears(ctx, assets, state, active);
   drawProjectiles(ctx, assets, state, active);
   drawHitFlashes(ctx, assets, state, active);
+  renderHelvarAirVfx(ctx, assets, state);
   drawStatusIcons(ctx, assets, state, active, opts.artScale ?? 2);
   drawSkillTags(ctx, state, active);
   drawDamageNums(ctx, state, active);
