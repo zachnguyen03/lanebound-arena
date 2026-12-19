@@ -1,8 +1,8 @@
 {
-  "hash": "438e8adf96a2fa4baa6213e6ec9b6e951c128c098a5680aeb2baa9968dfb5698",
+  "hash": "9b11c86895015fa14b18f1d6acc4cc0f6eaa68a3f26f6a3f21071e49f2e86bb8",
   "refit_at": "2026-12-16T10:33:29.298Z",
   "games_per_case": 600,
   "source": "npm run manager:refit",
-  "stamped_at": "2026-12-16T10:46:18.413Z",
-  "note": "Hash re-stamped on feat/ai-feel-q5-q6 after Q5/Q6 (sim/ai behaviour changed; no fastsim constants refit yet). Run npm run manager:refit before the next constants paste."
+  "stamped_at": "2026-12-19T00:00:00.000Z",
+  "note": "Hash re-stamped on champion-vfx-update after including origin/feat/tavi-rework (sim/ai/cast_policy.ts High Tide change; no fastsim constants refit yet). Run npm run manager:refit before the next constants paste."
 }

@@ -1,0 +1,66 @@
+{
+ "effect": "Lantern Sweep (Q)",
+ "champion": "Sedge",
+ "slug": "sedge-lantern-sweep",
+ "kind": "cone",
+ "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+ "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+ "note": "Sedge Q Lantern Sweep: cone telegraph (range 5.5 tiles, radius 2.2), 0.28 s cast, lands on tick 3 (300 ms). Frames 0-4 = 48 ms windup; frame 5 = 60 ms bridge, land at 300 ms; frames 6-11 = 80 ms run; frames 12-15 = 100 ms fade; total 1180 ms.",
+ "hit_ms": [300],
+ "layers": {
+  "ground": {
+   "files": {
+    "blue": "sedge-lantern-sweep-ground-blue-1x.png",
+    "red": "sedge-lantern-sweep-ground-red-1x.png"
+   },
+   "cell": [128, 104],
+   "anchor": [4, 52],
+   "frames": [
+    { "i": 0, "phase": "windup", "rect": [1, 1, 128, 104], "ms": 48, "hit": false },
+    { "i": 1, "phase": "windup", "rect": [130, 1, 128, 104], "ms": 48, "hit": false },
+    { "i": 2, "phase": "windup", "rect": [259, 1, 128, 104], "ms": 48, "hit": false },
+    { "i": 3, "phase": "windup", "rect": [388, 1, 128, 104], "ms": 48, "hit": false },
+    { "i": 4, "phase": "windup", "rect": [517, 1, 128, 104], "ms": 48, "hit": false },
+    { "i": 5, "phase": "bridge", "rect": [646, 1, 128, 104], "ms": 60, "hit": true },
+    { "i": 6, "phase": "run", "rect": [775, 1, 128, 104], "ms": 80, "hit": false },
+    { "i": 7, "phase": "run", "rect": [904, 1, 128, 104], "ms": 80, "hit": false },
+    { "i": 8, "phase": "run", "rect": [1033, 1, 128, 104], "ms": 80, "hit": false },
+    { "i": 9, "phase": "run", "rect": [1162, 1, 128, 104], "ms": 80, "hit": false },
+    { "i": 10, "phase": "run", "rect": [1291, 1, 128, 104], "ms": 80, "hit": false },
+    { "i": 11, "phase": "run", "rect": [1420, 1, 128, 104], "ms": 80, "hit": false },
+    { "i": 12, "phase": "fade", "rect": [1549, 1, 128, 104], "ms": 100, "hit": false },
+    { "i": 13, "phase": "fade", "rect": [1678, 1, 128, 104], "ms": 100, "hit": false },
+    { "i": 14, "phase": "fade", "rect": [1807, 1, 128, 104], "ms": 100, "hit": false },
+    { "i": 15, "phase": "fade", "rect": [1936, 1, 128, 104], "ms": 100, "hit": false }
+   ],
+   "total_ms": 1180
+  },
+  "air": {
+   "files": {
+    "blue": "sedge-lantern-sweep-air-blue-1x.png",
+    "red": "sedge-lantern-sweep-air-red-1x.png"
+   },
+   "cell": [26, 24],
+   "anchor": [13, 20],
+   "frames": [
+    { "i": 0, "phase": "windup", "rect": [1, 1, 26, 24], "ms": 48, "hit": false },
+    { "i": 1, "phase": "windup", "rect": [28, 1, 26, 24], "ms": 48, "hit": false },
+    { "i": 2, "phase": "windup", "rect": [55, 1, 26, 24], "ms": 48, "hit": false },
+    { "i": 3, "phase": "windup", "rect": [82, 1, 26, 24], "ms": 48, "hit": false },
+    { "i": 4, "phase": "windup", "rect": [109, 1, 26, 24], "ms": 48, "hit": false },
+    { "i": 5, "phase": "bridge", "rect": [136, 1, 26, 24], "ms": 60, "hit": true },
+    { "i": 6, "phase": "run", "rect": [163, 1, 26, 24], "ms": 80, "hit": false },
+    { "i": 7, "phase": "run", "rect": [190, 1, 26, 24], "ms": 80, "hit": false },
+    { "i": 8, "phase": "run", "rect": [217, 1, 26, 24], "ms": 80, "hit": false },
+    { "i": 9, "phase": "run", "rect": [244, 1, 26, 24], "ms": 80, "hit": false },
+    { "i": 10, "phase": "run", "rect": [271, 1, 26, 24], "ms": 80, "hit": false },
+    { "i": 11, "phase": "run", "rect": [298, 1, 26, 24], "ms": 80, "hit": false },
+    { "i": 12, "phase": "fade", "rect": [325, 1, 26, 24], "ms": 100, "hit": false },
+    { "i": 13, "phase": "fade", "rect": [352, 1, 26, 24], "ms": 100, "hit": false },
+    { "i": 14, "phase": "fade", "rect": [379, 1, 26, 24], "ms": 100, "hit": false },
+    { "i": 15, "phase": "fade", "rect": [406, 1, 26, 24], "ms": 100, "hit": false }
+   ],
+   "total_ms": 1180
+  }
+ }
+}

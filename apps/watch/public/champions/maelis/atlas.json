@@ -144,6 +144,11 @@
       "name": "Duskburst",
       "shape": "circle",
       "file": "r-duskburst"
+    },
+    "p": {
+      "name": "Prism Charge",
+      "shape": "passive",
+      "file": "p-prism-charge"
     }
   },
   "status": {
@@ -3634,6 +3639,15 @@
       ],
       "name": "Duskburst",
       "shape": "circle"
+    },
+    "p": {
+      "file": "icons/p-prism-charge.png",
+      "size": [
+        24,
+        24
+      ],
+      "name": "Prism Charge",
+      "shape": "passive"
     }
   },
   "animations_order": [

@@ -219,6 +219,7 @@ export function wave1StripImagePaths(def: Wave1StripDef): string[] {
 
 /** Recipe groundFx keys that map 1:1 to vfx/<slug>/ folders. */
 export const WAVE1_STRIP_KEYS: Record<string, string[]> = {
+  sedge: ["sedge-lantern-sweep"],
   vashti: [
     "vashti-riptide-spin",
     "vashti-surge",
@@ -327,6 +328,7 @@ export const WAVE1_STRIP_KEYS: Record<string, string[]> = {
     "tavi-salt-ring",
     "tavi-slow",
     "tavi-tide-circle",
+    "tavi-tide-sweep",
   ],
   ves: [
     "ves-auto",

@@ -201,6 +201,93 @@ describe("ReplayEngine skill VFX intervals", () => {
     expect(mid.casterFlashes.some((f) => f.unitId === "blue:mid")).toBe(true);
   });
 
+  it("Sedge Q Lantern Sweep uses the authored sedge-lantern-sweep strip", () => {
+    const events = [
+      lineup,
+      ev({
+        type: "cast_start",
+        tick: 10,
+        seq: 1,
+        unit_id: "blue:jungle",
+        skill_id: "Lantern Sweep",
+        cast_time: 0.28,
+        x: 12,
+        y: 8,
+      }),
+      ev({ type: "xp_gain", tick: 30, seq: 2, unit_id: "blue:jungle", amount: 1 }),
+    ];
+    const s = new ReplayEngine(events).stateAt(11);
+    const tel = activeEffectsAt(s.effects, s.t).telegraphs.find((t) => t.unitId === "blue:jungle");
+    expect(tel?.groundFx).toBe("sedge-lantern-sweep");
+    const strip = s.effects.skillStrips.find((x) => x.champ === "sedge");
+    expect(strip?.slug).toBe("sedge-lantern-sweep");
+  });
+
+  it("Tavi High Tide Q (cast_form field) uses the Tide Sweep ring recipe and radius 3.4", () => {
+    const taviLineup = ev({
+      type: "match_start",
+      tick: 0,
+      seq: 0,
+      seed: 20261122,
+      blue_lineup: ["brannoch", "sedge", "tavi", "huntress", "ysol"],
+      red_lineup: ["rhedan", "tolle", "helvar", "maelis", "saelo"],
+    });
+    const events = [
+      taviLineup,
+      ev({
+        type: "cast_start",
+        tick: 10,
+        seq: 1,
+        unit_id: "blue:mid",
+        skill_id: "Brine Lash",
+        cast_time: 0.28,
+        cast_form: "field",
+        x: 12,
+        y: 8,
+      }),
+      ev({ type: "xp_gain", tick: 30, seq: 2, unit_id: "blue:mid", amount: 1 }),
+    ];
+    const s = new ReplayEngine(events).stateAt(11);
+    const tel = activeEffectsAt(s.effects, s.t).telegraphs.find((t) => t.unitId === "blue:mid");
+    expect(tel?.kind).toBe("self");
+    expect(tel?.groundFx).toBe("tavi-tide-sweep");
+    expect(tel?.radius).toBeCloseTo(3.4, 5);
+    const strip = s.effects.skillStrips.find((x) => x.champ === "tavi");
+    expect(strip?.slug).toBe("tavi-tide-sweep");
+    expect(strip?.followId).toBe("blue:mid");
+    expect(strip?.radius).toBeCloseTo(3.4, 5);
+  });
+
+  it("Tavi Q outside High Tide keeps the Brine Lash cone recipe", () => {
+    const taviLineup = ev({
+      type: "match_start",
+      tick: 0,
+      seq: 0,
+      seed: 20261122,
+      blue_lineup: ["brannoch", "sedge", "tavi", "huntress", "ysol"],
+      red_lineup: ["rhedan", "tolle", "helvar", "maelis", "saelo"],
+    });
+    const events = [
+      taviLineup,
+      ev({
+        type: "cast_start",
+        tick: 10,
+        seq: 1,
+        unit_id: "blue:mid",
+        skill_id: "Brine Lash",
+        cast_time: 0.28,
+        x: 14,
+        y: 8,
+      }),
+      ev({ type: "xp_gain", tick: 30, seq: 2, unit_id: "blue:mid", amount: 1 }),
+    ];
+    const s = new ReplayEngine(events).stateAt(11);
+    const tel = activeEffectsAt(s.effects, s.t).telegraphs.find((t) => t.unitId === "blue:mid");
+    expect(tel?.kind).toBe("cone");
+    expect(tel?.groundFx).toBe("tavi-brine-lash");
+    expect(s.effects.skillStrips.find((x) => x.champ === "tavi")?.slug).toBe("tavi-brine-lash");
+  });
+
   it("skill hit creates a flash distinct from autos", () => {
     const events = [
       lineup,
