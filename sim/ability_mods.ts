@@ -21,7 +21,10 @@ function modded(ab: AbilityDef, skill: Skill, m: NonNullable<NonNullable<UnitSta
       const d = out.damage;
       out.damage = { ...d, base: d.base * k, ...(d.atk != null ? { atk: d.atk * k } : {}), ...(d.pow != null ? { pow: d.pow * k } : {}) };
     }
-    for (const f of ["slow", "enemy_slow", "self_dr", "ally_dr", "as_buff", "ally_ms_buff"] as const) if (out[f]) (out as any)[f] = dur((out as any)[f]);
+    for (const f of ["slow", "enemy_slow", "self_dr", "ally_dr", "as_buff", "ally_ms_buff", "weaken"] as const) if (out[f]) (out as any)[f] = dur((out as any)[f]);
+    if (out.ricochet_gallery) {
+      out.ricochet_gallery = { ...out.ricochet_gallery, duration_s: out.ricochet_gallery.duration_s * k };
+    }
     if (out.heal) out.heal = { ...out.heal, base: out.heal.base * k, pow: out.heal.pow * k };
     if (out.shield) out.shield = { ...out.shield, base: out.shield.base * k, pow: out.shield.pow * k, duration_s: out.shield.duration_s * k, ...(out.shield.max_hp != null ? { max_hp: out.shield.max_hp * k } : {}) };
   }

@@ -518,7 +518,7 @@ export interface UnitState {
   is_decoy?: boolean;
   decoy_owner?: UnitId;
   decoy_expires_at?: number;
-  /** Wave 1: active channel after windup (Pell Lockstep Barrage). */
+  /** Wave 1: active channel after windup. */
   channel?: {
     skill: "Q" | "W" | "R";
     skill_id: string;
@@ -545,9 +545,25 @@ export interface UnitState {
   as_bonus?: number;
   as_bonus_until?: number;
   brace_until?: number;
+  /** Start of the current Brace window (freezes Rhythm's decay timer). */
+  brace_started_at?: number;
   rhythm_stacks?: number;
   rhythm_target?: UnitId | null;
   rhythm_last_t?: number;
+  /** Pell R Ricochet Gallery: auto-firing bounce shots at Locked targets. */
+  ricochet_gallery?: {
+    skill_id: string;
+    locked_ids: UnitId[];
+    priority_id: UnitId | null;
+    shots_total: number;
+    shots_left: number;
+    shots_fired: number;
+    next_shot_t: number;
+    end_t: number;
+    interval_s: number;
+    shot_damage: { base: number; atk?: number; pow?: number };
+    physical: boolean;
+  } | null;
   /** Ivo Two Faces overlay window. */
   twofaces_until?: number;
   /** Wenna Hedgegrowth resist buff. */
@@ -594,6 +610,9 @@ export interface UnitState {
   rust_until?: number;
   rust_from?: UnitId;
   oath_thorns_until?: number;
+  /** Ysol Karmic Debt: outgoing damage reduction while active. */
+  weaken_pct?: number;
+  weaken_until?: number;
   /** Wave 2: Yarrow Harvest Moon splash. */
   harvest_moon_until?: number;
   harvest_moon_splash?: { base: number; atk: number; pow: number; r: number };
@@ -615,6 +634,25 @@ export interface UnitState {
     skill_id: string;
     slow?: { pct: number; duration_s: number; school: "physical" | "magic" };
   };
+}
+
+export interface TidalWaveFx {
+  source_id: UnitId;
+  team: Team;
+  skill_id: string;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  length: number;
+  width: number;
+  speed: number;
+  /** Tiles travelled so far and at start of this tick. */
+  front: number;
+  prev_front: number;
+  /** Units already struck by this wave. */
+  hit_ids: UnitId[];
+  start_seq: number;
 }
 
 export interface Displacement {
@@ -773,6 +811,7 @@ export interface MatchState {
   /** Wave 2 runtime registries. */
   reed_curtains?: import("./wave2.js").ReedCurtain[];
   ground_fields?: import("./wave2.js").GroundField[];
+  tidal_waves?: TidalWaveFx[];
   ballistic_missiles?: import("./wave2.js").BallisticMissile[];
   reed_snaps?: import("./wave2.js").ReedSnap[];
   phased_hits?: import("./wave2.js").PhasedHit[];

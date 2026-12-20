@@ -39,10 +39,12 @@ import {
   applyRustStack,
   consumeEmpowerBonus,
   curtainFacePoint,
+  insideOwnVashtiTide,
   isPhased,
   rustPresShred,
   smokeBlocks,
   tryApplyFenwickLit,
+  weakenMult,
 } from "./wave2.js";
 import { unitsInCircle } from "./geometry.js";
 import { abilityBaseRaw } from "./formula.js";
@@ -146,7 +148,6 @@ export function tickAutos(
   missiles: AutoMissile[],
   emit: (type: string, payload: Record<string, unknown>) => void,
 ): void {
-  void emit;
   for (const atk of state.units) {
     if (!atk.alive || isDecoyUnit(atk)) continue;
     pruneDrBuffs(atk, state.t);
@@ -212,7 +213,15 @@ export function tickAutos(
       if (markAuto && hasMark(target.marks, "huntress", state.t)) raw *= 1 + markAuto;
       // Empower autos (Tarq / Quill / Yarrow).
       raw += consumeEmpowerBonus(atk, state.t, target.max_hp);
-      noteRhythmAuto(atk, target.id, state.t);
+      const rhythm = noteRhythmAuto(atk, target.id, state.t);
+      if (rhythm) {
+        emit("rhythm_stack", {
+          unit_id: atk.id,
+          target_id: rhythm.target_id,
+          stacks: rhythm.stacks,
+          reset: rhythm.reset,
+        });
+      }
       applyRustStack(target, atk, state.t);
 
       // Yarrow Harvest Moon splash bonus on primary (splash AoE queued below).
@@ -569,6 +578,7 @@ export function resolvePendingDamage(
     }
 
     mitigated *= attrDamageMult(state, source, target);
+    mitigated *= weakenMult(source, state.t);
     if (source.card || target.card) {
       let takenMult = target.card?.taken ?? 1;
       const rangeGate = target.card?.taken_range;
@@ -684,8 +694,8 @@ export function resolvePendingDamage(
 
       // Vashti Undertow: heal from post-mitigation skill damage (not autos).
       if (!isAuto && !isDecoyUnit(target) && abs.hpLoss > 0) {
-        const inPit = !!(state.zone && state.zone.occupied.includes(source.id));
-        const healRaw = undertowHeal(source, abs.hpLoss, state.t, inPit);
+        const inTide = insideOwnVashtiTide(source, state, state.t);
+        const healRaw = undertowHeal(source, abs.hpLoss, state.t, inTide);
         if (healRaw > 0 && source.alive) {
           const scale = kitPassive(source.champ)?.combat_heal_multiplier ?? c.COMBAT_HEAL_SCALE;
           const r = applyHeal(healRaw, {
@@ -704,6 +714,7 @@ export function resolvePendingDamage(
             raw: healRaw,
             applied: r.applied,
             combat_scaled: r.in_combat,
+            tide: inTide,
           });
         }
       }

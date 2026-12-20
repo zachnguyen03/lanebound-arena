@@ -1,0 +1,252 @@
+{
+  "effect": "Lock-Key (R Shot)",
+  "champion": "Pell",
+  "slug": "pell-lock-key",
+  "kind": "line",
+  "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+  "team_swap": {
+    "blue": {
+      "dk": "#245CB4",
+      "mid": "#4DA3FF",
+      "lt": "#A0CCFF"
+    },
+    "red": {
+      "dk": "#A8204A",
+      "mid": "#F5477A",
+      "lt": "#FF96B0"
+    }
+  },
+  "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+  "note": "R Lock-Key 10-tile line skillshot: windup brass track + aim dashes (f0-f3), key-bolt release on f4 at 400 ms, lock-tooth sparks & dissolve (f5-f7).",
+  "hit_ms": [
+    400
+  ],
+  "layers": {
+    "ground": {
+      "files": {
+        "blue": "pell-lock-key-ground-blue-1x.png",
+        "red": "pell-lock-key-ground-red-1x.png"
+      },
+      "cell": [
+        244,
+        26
+      ],
+      "anchor": [
+        8,
+        13
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            244,
+            26
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "windup",
+          "rect": [
+            246,
+            1,
+            244,
+            26
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 2,
+          "phase": "windup",
+          "rect": [
+            491,
+            1,
+            244,
+            26
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "windup",
+          "rect": [
+            736,
+            1,
+            244,
+            26
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 4,
+          "phase": "impact",
+          "rect": [
+            981,
+            1,
+            244,
+            26
+          ],
+          "ms": 100,
+          "hit": true
+        },
+        {
+          "i": 5,
+          "phase": "run",
+          "rect": [
+            1226,
+            1,
+            244,
+            26
+          ],
+          "ms": 150,
+          "hit": false
+        },
+        {
+          "i": 6,
+          "phase": "dissolve",
+          "rect": [
+            1471,
+            1,
+            244,
+            26
+          ],
+          "ms": 150,
+          "hit": false
+        },
+        {
+          "i": 7,
+          "phase": "dissolve",
+          "rect": [
+            1716,
+            1,
+            244,
+            26
+          ],
+          "ms": 200,
+          "hit": false
+        }
+      ],
+      "total_ms": 1000
+    },
+    "air": {
+      "files": {
+        "blue": "pell-lock-key-air-blue-1x.png",
+        "red": "pell-lock-key-air-red-1x.png"
+      },
+      "cell": [
+        244,
+        34
+      ],
+      "anchor": [
+        8,
+        33
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            244,
+            34
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "windup",
+          "rect": [
+            246,
+            1,
+            244,
+            34
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 2,
+          "phase": "windup",
+          "rect": [
+            491,
+            1,
+            244,
+            34
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "windup",
+          "rect": [
+            736,
+            1,
+            244,
+            34
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 4,
+          "phase": "impact",
+          "rect": [
+            981,
+            1,
+            244,
+            34
+          ],
+          "ms": 100,
+          "hit": true
+        },
+        {
+          "i": 5,
+          "phase": "run",
+          "rect": [
+            1226,
+            1,
+            244,
+            34
+          ],
+          "ms": 150,
+          "hit": false
+        },
+        {
+          "i": 6,
+          "phase": "dissolve",
+          "rect": [
+            1471,
+            1,
+            244,
+            34
+          ],
+          "ms": 150,
+          "hit": false
+        },
+        {
+          "i": 7,
+          "phase": "dissolve",
+          "rect": [
+            1716,
+            1,
+            244,
+            34
+          ],
+          "ms": 200,
+          "hit": false
+        }
+      ],
+      "total_ms": 1000
+    }
+  }
+}

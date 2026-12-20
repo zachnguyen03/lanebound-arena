@@ -1035,7 +1035,7 @@ function drawHdWalls(ctx: CanvasRenderingContext2D, state: MatchViewState, strip
 
 export function drawHdUltsGround(ctx: CanvasRenderingContext2D, state: MatchViewState, ults: UltFx[]): void {
   for (const u of ults) {
-    if (u.champ === "helvar" || u.champ === "teodric") continue; // authored strips replace procedural ult cone/ridge
+    if (u.champ === "helvar" || u.champ === "teodric" || u.champ === "ysol" || u.champ === "vashti" || u.champ === "pell") continue; // authored strips replace procedural ult cone/ridge
     const dur = Math.max(0.4, u.endsAt - u.startedAt);
     const p = clamp01((state.t - u.startedAt) / dur);
     const fade = p < 0.78 ? 1 : 1 - (p - 0.78) / 0.22;
@@ -1688,8 +1688,14 @@ export function renderHdVfxGround(
   assets?: WatchAssets,
 ): void {
   const active = activeEffectsAt(state.effects, state.t);
+  // Authored Wave-1/2 strips replace the procedural dashed telegraph.
+  const telegraphs = assets
+    ? active.telegraphs.filter(
+        (t) => !(t.groundFx && assets.wave1Strips[t.champ]?.[t.groundFx]),
+      )
+    : active.telegraphs;
   drawHdAftermathGround(ctx, state);
-  drawHdTelegraphsGround(ctx, state, active.telegraphs);
+  drawHdTelegraphsGround(ctx, state, telegraphs);
   drawHdWalls(ctx, state, active.skillStrips);
   drawHdUltsGround(ctx, state, active.ults);
   drawHdDashAfterimages(ctx, state, assets);
@@ -2187,7 +2193,7 @@ export function drawHdUltsAir(
   }
 
   for (const u of ults) {
-    if (u.champ === "helvar" || u.champ === "teodric") continue; // authored strips replace procedural ult cone/ridge
+    if (u.champ === "helvar" || u.champ === "teodric" || u.champ === "ysol" || u.champ === "vashti" || u.champ === "pell") continue; // authored strips replace procedural ult cone/ridge
     const dur = Math.max(0.4, u.endsAt - u.startedAt);
     const p = clamp01((state.t - u.startedAt) / dur);
     const fade = p < 0.78 ? 1 : 1 - (p - 0.78) / 0.22;

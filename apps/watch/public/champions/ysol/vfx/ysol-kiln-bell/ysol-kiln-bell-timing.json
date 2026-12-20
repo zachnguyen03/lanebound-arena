@@ -1,0 +1,300 @@
+{
+  "effect": "Kiln Bell (Q)",
+  "champion": "Ysol",
+  "slug": "ysol-kiln-bell",
+  "kind": "cone",
+  "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+  "team_swap": {
+    "blue": {
+      "dk": "#245CB4",
+      "mid": "#4DA3FF",
+      "lt": "#A0CCFF"
+    },
+    "red": {
+      "dk": "#A8204A",
+      "mid": "#F5477A",
+      "lt": "#FF96B0"
+    }
+  },
+  "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+  "note": "Q Kiln Bell: 80-deg cone, range 7.2 tiles, lands at 300 ms (frame 5). Heals Ysol/allies and damages/silences enemies 1.0 s.",
+  "hit_ms": [
+    300
+  ],
+  "layers": {
+    "ground": {
+      "files": {
+        "blue": "ysol-kiln-bell-ground-blue-1x.png",
+        "red": "ysol-kiln-bell-ground-red-1x.png"
+      },
+      "cell": [
+        168,
+        156
+      ],
+      "anchor": [
+        4,
+        78
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            168,
+            156
+          ],
+          "ms": 48,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "windup",
+          "rect": [
+            170,
+            1,
+            168,
+            156
+          ],
+          "ms": 48,
+          "hit": false
+        },
+        {
+          "i": 2,
+          "phase": "windup",
+          "rect": [
+            339,
+            1,
+            168,
+            156
+          ],
+          "ms": 48,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "windup",
+          "rect": [
+            508,
+            1,
+            168,
+            156
+          ],
+          "ms": 48,
+          "hit": false
+        },
+        {
+          "i": 4,
+          "phase": "windup",
+          "rect": [
+            677,
+            1,
+            168,
+            156
+          ],
+          "ms": 48,
+          "hit": false
+        },
+        {
+          "i": 5,
+          "phase": "bridge",
+          "rect": [
+            846,
+            1,
+            168,
+            156
+          ],
+          "ms": 60,
+          "hit": true
+        },
+        {
+          "i": 6,
+          "phase": "run",
+          "rect": [
+            1015,
+            1,
+            168,
+            156
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 7,
+          "phase": "run",
+          "rect": [
+            1184,
+            1,
+            168,
+            156
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 8,
+          "phase": "run",
+          "rect": [
+            1353,
+            1,
+            168,
+            156
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 9,
+          "phase": "dissolve",
+          "rect": [
+            1522,
+            1,
+            168,
+            156
+          ],
+          "ms": 100,
+          "hit": false
+        }
+      ],
+      "total_ms": 700
+    },
+    "air": {
+      "files": {
+        "blue": "ysol-kiln-bell-air-blue-1x.png",
+        "red": "ysol-kiln-bell-air-red-1x.png"
+      },
+      "cell": [
+        26,
+        24
+      ],
+      "anchor": [
+        13,
+        20
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            26,
+            24
+          ],
+          "ms": 48,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "windup",
+          "rect": [
+            28,
+            1,
+            26,
+            24
+          ],
+          "ms": 48,
+          "hit": false
+        },
+        {
+          "i": 2,
+          "phase": "windup",
+          "rect": [
+            55,
+            1,
+            26,
+            24
+          ],
+          "ms": 48,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "windup",
+          "rect": [
+            82,
+            1,
+            26,
+            24
+          ],
+          "ms": 48,
+          "hit": false
+        },
+        {
+          "i": 4,
+          "phase": "windup",
+          "rect": [
+            109,
+            1,
+            26,
+            24
+          ],
+          "ms": 48,
+          "hit": false
+        },
+        {
+          "i": 5,
+          "phase": "bridge",
+          "rect": [
+            136,
+            1,
+            26,
+            24
+          ],
+          "ms": 60,
+          "hit": true
+        },
+        {
+          "i": 6,
+          "phase": "run",
+          "rect": [
+            163,
+            1,
+            26,
+            24
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 7,
+          "phase": "run",
+          "rect": [
+            190,
+            1,
+            26,
+            24
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 8,
+          "phase": "run",
+          "rect": [
+            217,
+            1,
+            26,
+            24
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 9,
+          "phase": "dissolve",
+          "rect": [
+            244,
+            1,
+            26,
+            24
+          ],
+          "ms": 100,
+          "hit": false
+        }
+      ],
+      "total_ms": 700
+    }
+  }
+}

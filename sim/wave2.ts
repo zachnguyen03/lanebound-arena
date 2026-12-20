@@ -43,9 +43,19 @@ export interface ReedCurtain {
   skill_id: string;
 }
 
-/** Fixed ground field (Salt Ring / Tide-Circle / Seawall / Gale). */
+/** Fixed ground field (Salt Ring / Tide-Circle / Seawall / Gale / Vashti Tide). */
 export interface GroundField {
-  kind: "salt_ring" | "tide_circle" | "seawall" | "gale" | "quill_phased" | "smoke" | "trap";
+  kind:
+    | "salt_ring"
+    | "tide_circle"
+    | "seawall"
+    | "gale"
+    | "quill_phased"
+    | "smoke"
+    | "trap"
+    | "tide_pool"
+    | "wave_wake"
+    | "tidal_wave";
   owner_id: UnitId;
   team: Team;
   x: number;
@@ -71,6 +81,17 @@ export interface GroundField {
   arm_t?: number;
   /** One-shot snare payload (Huntress Switchback). */
   trap?: AbilityDef["trap"];
+  /** Vashti Tide segment endpoints (Wake / Flooded Current); absent = circle at x,y. */
+  x0?: number;
+  y0?: number;
+  x1?: number;
+  y1?: number;
+  half_width?: number;
+  /** Vashti Tide ally/owner move-speed bonus inside the zone. */
+  tide_ms_pct?: number;
+  tide_ms_owner_only?: boolean;
+  /** Vashti Flooded Current enemy move-speed slow inside the corridor. */
+  tide_enemy_slow_pct?: number;
 }
 
 /** Corvan R ballistic missile in flight. */
@@ -109,6 +130,7 @@ export function ensureWave2State(state: MatchState): void {
   state.ballistic_missiles ??= [];
   state.reed_snaps ??= [];
   state.phased_hits ??= [];
+  state.tidal_waves ??= [];
 }
 
 /** True while Garrow is in Breach travel ticks 5–8 (cast_end at tick 4 → travel 5–8). */
@@ -316,7 +338,100 @@ export function wave2DamageTakenMult(
     }
   }
 
+  // Vashti rework: 12% DR while standing in her own Tide.
+  if (target.champ === "vashti") {
+    const p = kitPassive(target.champ);
+    if (p?.undertow_tide_dr !== undefined && !(p.off_under_break && underBreak(target.status, now))) {
+      if (insideOwnVashtiTide(target, state, now)) m *= 1 - p.undertow_tide_dr;
+    }
+  }
+
   return m;
+}
+
+/** Distance from a point to a Tide segment field. */
+function distToTideSegment(
+  f: GroundField,
+  x: number,
+  y: number,
+): number {
+  const x0 = f.x0 ?? f.x;
+  const y0 = f.y0 ?? f.y;
+  const x1 = f.x1 ?? f.x;
+  const y1 = f.y1 ?? f.y;
+  const vx = x1 - x0;
+  const vy = y1 - y0;
+  const len2 = vx * vx + vy * vy;
+  let t = len2 > 1e-18 ? ((x - x0) * vx + (y - y0) * vy) / len2 : 0;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  const px = x0 + vx * t;
+  const py = y0 + vy * t;
+  return dist(x, y, px, py);
+}
+
+/** True when (x,y) lies inside a Vashti Tide field. */
+export function pointInVashtiTide(
+  f: GroundField,
+  x: number,
+  y: number,
+): boolean {
+  if (f.kind !== "tide_pool" && f.kind !== "wave_wake" && f.kind !== "tidal_wave") return false;
+  if (f.kind === "tide_pool") return dist(x, y, f.x, f.y) <= f.radius + 1e-9;
+  const half = f.half_width ?? f.radius;
+  return distToTideSegment(f, x, y) <= half + 1e-9;
+}
+
+/** True while `u` stands inside one of Vashti's own live Tide zones. */
+export function insideOwnVashtiTide(
+  u: UnitState,
+  state: MatchState,
+  now: number,
+): boolean {
+  for (const f of state.ground_fields ?? []) {
+    if (f.owner_id !== u.id) continue;
+    if (f.kind !== "tide_pool" && f.kind !== "wave_wake" && f.kind !== "tidal_wave") continue;
+    if (now >= f.end_t - 1e-12) continue;
+    if (pointInVashtiTide(f, u.x, u.y)) return true;
+  }
+  return false;
+}
+
+/** Tide zone move-speed bonus for an eligible unit (Wake = owner only, corridor = all allies). */
+export function vashtiTideMsBonus(
+  u: UnitState,
+  state: MatchState,
+  now: number,
+): number {
+  let bonus = 0;
+  for (const f of state.ground_fields ?? []) {
+    if (f.kind !== "tide_pool" && f.kind !== "wave_wake" && f.kind !== "tidal_wave") continue;
+    if (!f.tide_ms_pct) continue;
+    if (now >= f.end_t - 1e-12) continue;
+    if (u.team !== f.team) continue;
+    if (f.tide_ms_owner_only && u.id !== f.owner_id) continue;
+    if (!pointInVashtiTide(f, u.x, u.y)) continue;
+    bonus = Math.max(bonus, f.tide_ms_pct);
+  }
+  return bonus;
+}
+
+/** Flooded Current enemy move-speed slow fraction. */
+export function vashtiTideSlow(
+  u: UnitState,
+  state: MatchState,
+  now: number,
+): number {
+  let slow = 0;
+  for (const f of state.ground_fields ?? []) {
+    if (f.kind !== "tidal_wave") continue;
+    if (!f.tide_enemy_slow_pct) continue;
+    if (now >= f.end_t - 1e-12) continue;
+    if (u.team === f.team) continue;
+    if (!pointInVashtiTide(f, u.x, u.y)) continue;
+    slow = Math.max(slow, f.tide_enemy_slow_pct);
+  }
+  return slow;
 }
 
 /**
@@ -855,12 +970,27 @@ export function updraftMsBonus(u: UnitState, state: MatchState, now: number): nu
   if (u.ms_buff_until !== undefined && now < u.ms_buff_until - 1e-12) {
     bonus += u.ms_buff_pct ?? 0;
   }
+  bonus += vashtiTideMsBonus(u, state, now);
   return bonus;
 }
 
 export function grantMsBuff(u: UnitState, pct: number, duration_s: number, now: number): void {
   u.ms_buff_pct = Math.max(u.ms_buff_pct ?? 0, pct);
   u.ms_buff_until = Math.max(u.ms_buff_until ?? 0, now + duration_s);
+}
+
+/** Ysol Karmic Debt: outgoing damage is reduced while weakened. Expired windows do not leak values. */
+export function applyWeaken(target: UnitState, pct: number, duration_s: number, now: number): void {
+  const active = target.weaken_until !== undefined && now < target.weaken_until - 1e-12;
+  const current = active ? target.weaken_pct ?? 0 : 0;
+  target.weaken_pct = Math.max(current, pct);
+  target.weaken_until = Math.max(active ? target.weaken_until ?? 0 : 0, now + duration_s);
+}
+
+/** Multiplier on outgoing damage from a weakened source (1 = unaffected). */
+export function weakenMult(u: UnitState, now: number): number {
+  if (u.weaken_until === undefined || now >= u.weaken_until - 1e-12) return 1;
+  return 1 - Math.max(0, Math.min(0.9, u.weaken_pct ?? 0));
 }
 
 /** End Tavi fields when she is past the salt tether. */

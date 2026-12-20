@@ -63,6 +63,7 @@ import type {
 import {
   allyNearTarget,
   applyHedgegrowth,
+  applyInnerPeace,
   applyPullToward,
   applySwap,
   destroyDecoy,
@@ -76,6 +77,7 @@ import {
   plantDecoy,
   pushDrBuff,
   queueSkillDamage,
+  rhythmStacksActive,
   startChannel,
   startFloodgate,
   tickChannels,
@@ -91,6 +93,7 @@ import {
   applyRustStack,
   applySeawallPullIn,
   applySeawallPushOut,
+  applyWeaken,
   castReach,
   ensureWave2State,
   garrowBallastActive,
@@ -717,6 +720,56 @@ function resolveOnTargets(
   const physical = ab.school === "physical";
   const rolls = shapeRollsAim(ab.shape);
 
+  // Ysol Great Vow: global allied heal / dispel / buff (every living allied champion anywhere).
+  if (ab.global_ally) {
+    const allies = state.units.filter((v) => v.alive && v.team === source.team && !v.is_decoy);
+    emit("global_buff", {
+      source_id: source.id,
+      skill_id,
+      targets: allies.map((v) => v.id),
+      heal_base: ab.heal?.base ?? 0,
+      heal_pow: ab.heal?.pow ?? 0,
+      dr_pct: ab.ally_dr?.pct ?? 0,
+      dr_duration_s: ab.ally_dr?.duration_s ?? 0,
+      ms_pct: ab.ally_ms_buff?.pct ?? 0,
+      ms_duration_s: ab.ally_ms_buff?.duration_s ?? 0,
+    });
+    for (const v of allies) {
+      if (ab.dispel === "strong") {
+        const removed = strongDispel(v.status);
+        emit("dispel", { source_id: source.id, target_id: v.id, strength: "strong", removed });
+        for (const kind of removed) emit("status_expire", { target_id: v.id, kind });
+      } else if (ab.dispel === "basic") {
+        const removed = basicDispel(v.status);
+        emit("dispel", { source_id: source.id, target_id: v.id, strength: "basic", removed });
+        for (const kind of removed) emit("status_expire", { target_id: v.id, kind });
+      }
+      if (ab.heal) queueHeal(state, source, v, ab);
+      if (ab.shield) queueShield(state, source, v, ab);
+      if (ab.ally_dr) {
+        pushDrBuff(v, ab.ally_dr.pct, state.t + ab.ally_dr.duration_s, ab.name);
+        emit("dr_buff", {
+          unit_id: v.id,
+          source_id: source.id,
+          skill_id,
+          pct: ab.ally_dr.pct,
+          duration_s: ab.ally_dr.duration_s,
+        });
+      }
+      if (ab.ally_ms_buff) {
+        grantMsBuff(v, ab.ally_ms_buff.pct, ab.ally_ms_buff.duration_s, state.t);
+        emit("ms_buff", {
+          unit_id: v.id,
+          source_id: source.id,
+          skill_id,
+          pct: ab.ally_ms_buff.pct,
+          duration_s: ab.ally_ms_buff.duration_s,
+        });
+      }
+    }
+    return;
+  }
+
   // needs_mark fizzle (CD already started)
   if (ab.needs_mark) {
     const t = primary;
@@ -790,6 +843,85 @@ function resolveOnTargets(
     const oy = source.y;
     const dispsBefore = state.displacements.length;
     applyDash(state, source, ab, aim_x, aim_y, primary, c, emit);
+    // Vashti W Surge / Wavecrest: shove other enemies aside along the wave path
+    // and leave a short Wake Tide segment behind her.
+    if (ab.wave_wake) {
+      const wdx = source.x - ox;
+      const wdy = source.y - oy;
+      const wlen = Math.hypot(wdx, wdy);
+      if (wlen > 1e-9) {
+        const hitsPath = unitsBodyTouchPath(
+          state.units,
+          ox,
+          oy,
+          wdx,
+          wdy,
+          ab.wave_wake.width,
+          c.BODY_RADIUS,
+          source.team,
+        );
+        const shoved: UnitId[] = [];
+        for (const e of hitsPath) {
+          if (!e.alive || e.id === primary?.id || isBanished(e.status)) continue;
+          withWallPin(state, e, source.id, c, emit, () =>
+            applyKnockAsideFromPath(
+              e,
+              ox,
+              oy,
+              wdx,
+              wdy,
+              ab.wave_wake!.knock_aside,
+              wdx / wlen,
+              wdy / wlen,
+              c,
+              state.t,
+            ),
+          );
+          shoved.push(e.id);
+        }
+        if (shoved.length) {
+          emit("wave_shove", {
+            source_id: source.id,
+            skill_id,
+            targets: shoved,
+          });
+        }
+      }
+      ensureWave2State(state);
+      const wakeUntil = state.t + ab.wave_wake.duration_s;
+      const half = ab.wave_wake.width / 2;
+      state.ground_fields!.push({
+        kind: "wave_wake",
+        owner_id: source.id,
+        team: source.team,
+        x: ox,
+        y: oy,
+        radius: half,
+        x0: ox,
+        y0: oy,
+        x1: source.x,
+        y1: source.y,
+        half_width: half,
+        end_t: wakeUntil,
+        skill_id,
+        school: (ab.school ?? "physical") as "physical" | "magic",
+        tide_ms_pct: ab.wave_wake.ms_pct,
+        tide_ms_owner_only: true,
+      });
+      emit("tide_zone_start", {
+        unit_id: source.id,
+        skill_id,
+        kind: "wave_wake",
+        x0: ox,
+        y0: oy,
+        x1: source.x,
+        y1: source.y,
+        half_width: half,
+        width: ab.wave_wake.width,
+        duration_s: ab.wave_wake.duration_s,
+        until: wakeUntil,
+      });
+    }
     // Tailwind leap boost: spent by this dash/leap; the landing knocks up nearby enemies.
     const boost = source.leap_boost;
     if (boost && isLeapSkill(ab)) {
@@ -967,15 +1099,27 @@ function resolveOnTargets(
     emit("updraft_grant", { source_id: source.id, unit_id: primary.id, duration_s: lb.duration_s });
   }
 
-  // Pell Brace AS buff.
+  // Pell Brace: AS buff + DR stance + freezes Rhythm decay while active.
   if (ab.as_buff) {
     source.brace_until = state.t + ab.as_buff.duration_s;
+    source.brace_started_at = state.t;
     emit("as_buff", {
       unit_id: source.id,
       skill_id,
       pct: ab.as_buff.pct,
       duration_s: ab.as_buff.duration_s,
+      ...(ab.as_buff.dr_pct !== undefined ? { dr_pct: ab.as_buff.dr_pct } : {}),
     });
+    if (ab.as_buff.dr_pct !== undefined) {
+      pushDrBuff(source, ab.as_buff.dr_pct, state.t + ab.as_buff.duration_s, "brace");
+      emit("dr_buff", {
+        unit_id: source.id,
+        source_id: source.id,
+        skill_id,
+        pct: ab.as_buff.dr_pct,
+        duration_s: ab.as_buff.duration_s,
+      });
+    }
   }
 
   // Ostra W: shield caster too + taunt near ally.
@@ -1040,6 +1184,7 @@ function resolveOnTargets(
       ? hits.filter((h) => hasMark(h.marks, ab.mark_kind!, state.t)).map((h) => h.id)
       : [],
   );
+  let firstEnemyHit: UnitState | null = null;
   for (const v of resolvedHits) {
     if (!v.alive) continue;
     if (isBanished(v.status) && v.team !== source.team) continue;
@@ -1062,6 +1207,7 @@ function resolveOnTargets(
       }
     }
     if (!hit) continue;
+    if (!firstEnemyHit && v.team !== source.team) firstEnemyHit = v;
 
     // Damage (enemies only unless friendly-fire damage is authored — currently enemies only)
     // Path-width abilities already resolved damage along the dash.
@@ -1133,6 +1279,18 @@ function resolveOnTargets(
       if (ab.rust_stacks && v.team !== source.team && !shattered) {
         applyRustStack(v, source, state.t, ab.rust_stacks);
       }
+    }
+
+    // Ysol Karmic Debt: outgoing-damage reduction on enemies hit.
+    if (ab.weaken && v.team !== source.team && v.alive) {
+      applyWeaken(v, ab.weaken.pct, ab.weaken.duration_s, state.t);
+      emit("weaken_apply", {
+        source_id: source.id,
+        target_id: v.id,
+        skill_id,
+        pct: ab.weaken.pct,
+        duration_s: ab.weaken.duration_s,
+      });
     }
 
     // Marks (apply, do not consume) — from kit mark_dur_s + mark_kind
@@ -1325,26 +1483,46 @@ function resolveOnTargets(
     queueShield(state, source, source, ab);
   }
 
-  // Pell Skip Shot ricochet: from first enemy to nearest other enemy within range.
+  // Pell Skip Shot ricochet chain: number + falloff scale with active Rhythm stacks.
   if (ab.ricochet && ab.pierce === "first") {
-    const first = resolvedHits.find((h) => h.alive && h.team !== source.team);
+    const first = firstEnemyHit && firstEnemyHit.alive ? firstEnemyHit : null;
     if (first) {
-      let best: UnitState | null = null;
-      let bestD = Infinity;
-      for (const e of state.units) {
-        if (!e.alive || e.is_decoy || e.team === source.team || e.id === first.id) continue;
-        if (isBanished(e.status)) continue;
-        if (inOwnSanctuary(e.team, e.x, e.y, c)) continue;
-        const d = dist(first.x, first.y, e.x, e.y);
-        if (d <= ab.ricochet.range + 1e-9 && d < bestD - 1e-12) {
-          best = e;
-          bestD = d;
-        } else if (Math.abs(d - bestD) <= 1e-12 && best && e.index < best.index) {
-          best = e;
-        }
+      const rhythmStacks = rhythmStacksActive(source, state.t);
+      if (ab.ricochet.refresh_rhythm_timer && source.rhythm_target === first.id && rhythmStacks > 0) {
+        source.rhythm_last_t = state.t;
+        emit("rhythm_refresh", {
+          unit_id: source.id,
+          target_id: first.id,
+          stacks: rhythmStacks,
+        });
       }
-      if (best) {
-        const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * ab.ricochet.damage_pct;
+      let pcts = [ab.ricochet.damage_pct];
+      if (ab.ricochet.stack_tiers?.length) {
+        const tier = [...ab.ricochet.stack_tiers]
+          .sort((a, b) => b.min_stacks - a.min_stacks)
+          .find((x) => rhythmStacks >= x.min_stacks);
+        if (tier) pcts = tier.pcts;
+      }
+      const baseRaw = abilityBaseRaw(ab, source.stats.atk, source.stats.pow);
+      let curr = first;
+      const visited = new Set<string>([first.id]);
+      for (let hop = 0; hop < pcts.length; hop++) {
+        let best: UnitState | null = null;
+        let bestD = Infinity;
+        for (const e of state.units) {
+          if (!e.alive || e.is_decoy || e.team === source.team || visited.has(e.id)) continue;
+          if (isBanished(e.status)) continue;
+          if (inOwnSanctuary(e.team, e.x, e.y, c)) continue;
+          const d = dist(curr.x, curr.y, e.x, e.y);
+          if (d <= ab.ricochet.range + 1e-9 && d < bestD - 1e-12) {
+            best = e;
+            bestD = d;
+          } else if (Math.abs(d - bestD) <= 1e-12 && best && e.index < best.index) {
+            best = e;
+          }
+        }
+        if (!best) break;
+        visited.add(best.id);
         let hit = true;
         if (!forceHit) {
           hit = rollSkillshotHit(
@@ -1362,9 +1540,20 @@ function resolveOnTargets(
             skill_id: `${skill_id}:ricochet`,
           });
         }
-        if (hit && base > 0) {
-          queueDamage(state, source, best, `${skill_id}:ricochet`, base, physical, 1, c);
+        const pct = pcts[hop] ?? ab.ricochet.damage_pct;
+        emit("ricochet", {
+          source_id: source.id,
+          skill_id,
+          from_id: curr.id,
+          to_id: best.id,
+          hop,
+          damage_pct: pct,
+          hit,
+        });
+        if (hit && baseRaw > 0) {
+          queueDamage(state, source, best, `${skill_id}:ricochet`, baseRaw * pct, physical, 1, c);
         }
+        curr = best;
       }
     }
   }
@@ -1448,6 +1637,21 @@ function resolveOnTargets(
     let recipients: UnitState[] = [];
     if (ab.shape === "self" || ab.shape === "self_dash") recipients = [source];
     else if (ab.shape === "circle_ally" || ab.shape === "ally_target") recipients = hits;
+    else if (ab.shape === "cone" || ab.shape === "cone_target") {
+      // Ysol Kiln Bell: the bell toll heals every allied champion in the cone (including Ysol).
+      const { nx, ny } = aimDir(source, aim_x, aim_y, primary);
+      recipients = unitsInCone(
+        state.units,
+        source,
+        nx,
+        ny,
+        ab.range,
+        ab.angle_deg ?? 70,
+        c.BODY_RADIUS,
+        (u) => u.alive && u.team === source.team && !u.is_decoy,
+        c,
+      );
+    }
 
     if (ab.shape === "self" && ab.heal) {
       queueHeal(state, source, source, ab);
@@ -1591,8 +1795,425 @@ function resolveOnTargets(
     }
   }
 
+  // Vashti Q Riptide Spin: leave a Tide Pool at her feet.
+  if (ab.tide_pool) {
+    ensureWave2State(state);
+    const pool = ab.tide_pool;
+    const until = state.t + pool.duration_s;
+    state.ground_fields!.push({
+      kind: "tide_pool",
+      owner_id: source.id,
+      team: source.team,
+      x: source.x,
+      y: source.y,
+      radius: pool.radius,
+      end_t: until,
+      skill_id,
+      school: (ab.school ?? "physical") as "physical" | "magic",
+    });
+    emit("tide_zone_start", {
+      unit_id: source.id,
+      skill_id,
+      kind: "tide_pool",
+      x: source.x,
+      y: source.y,
+      radius: pool.radius,
+      duration_s: pool.duration_s,
+      until,
+    });
+  }
+
   void skill;
   void land_y;
+}
+
+function startTidalWave(
+  state: MatchState,
+  source: UnitState,
+  ab: AbilityDef,
+  aim_x: number,
+  aim_y: number,
+  target: UnitState | null,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  const tw = ab.tidal_wave!;
+  const { nx, ny } = aimDir(source, aim_x, aim_y, target);
+  const length = ab.length ?? ab.range;
+  ensureWave2State(state);
+  state.tidal_waves!.push({
+    source_id: source.id,
+    team: source.team,
+    skill_id: ab.name,
+    x: source.x,
+    y: source.y,
+    dx: nx,
+    dy: ny,
+    length,
+    width: tw.width,
+    speed: tw.speed,
+    front: 0,
+    prev_front: 0,
+    hit_ids: [],
+    start_seq: source.cast_seq,
+  });
+  emit("tidal_wave_start", {
+    unit_id: source.id,
+    skill_id: ab.name,
+    x: source.x,
+    y: source.y,
+    dx: nx,
+    dy: ny,
+    length,
+    width: tw.width,
+    speed: tw.speed,
+    duration_s: length / tw.speed,
+  });
+}
+
+/** Advance Vashti Tidal Wave entities; spawn the flooded current when they finish. */
+export function tickTidalWaves(
+  state: MatchState,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  const waves = state.tidal_waves;
+  if (!waves || waves.length === 0) return;
+  const keep: typeof waves = [];
+  for (const w of waves) {
+    const source = state.units.find((u) => u.id === w.source_id);
+    if (!source) continue;
+    const ab = abilityFor(source, "R");
+    if (!ab || !ab.tidal_wave) continue;
+    const prev = w.front;
+    const next = Math.min(w.length, prev + w.speed * c.DT);
+    const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow);
+    const physical = (ab.school ?? "physical") === "physical";
+    const bodyR = c.BODY_RADIUS;
+    for (const v of state.units) {
+      if (!v.alive || v.is_decoy || v.team === source.team) continue;
+      if (w.hit_ids.includes(v.id)) continue;
+      if (inOwnSanctuary(v.team, v.x, v.y, c)) continue;
+      const ux = v.x - w.x;
+      const uy = v.y - w.y;
+      const along = ux * w.dx + uy * w.dy;
+      const lat = Math.abs(-ux * w.dy + uy * w.dx);
+      if (lat > w.width / 2 + bodyR + 1e-9) continue;
+      if (along < prev - bodyR - 1e-9 || along > next + bodyR + 1e-9) continue;
+      w.hit_ids.push(v.id);
+      if (base > 0) queueDamage(state, source, v, ab.name, base, physical, 1, c);
+      queueStatus(state, source, v, ab, {});
+    }
+    w.prev_front = prev;
+    w.front = next;
+    if (next >= w.length - 1e-9) {
+      const tw = ab.tidal_wave;
+      const x1 = w.x + w.dx * w.length;
+      const y1 = w.y + w.dy * w.length;
+      const until = state.t + tw.corridor_duration_s;
+      ensureWave2State(state);
+      state.ground_fields!.push({
+        kind: "tidal_wave",
+        owner_id: source.id,
+        team: source.team,
+        x: w.x,
+        y: w.y,
+        radius: tw.width / 2,
+        x0: w.x,
+        y0: w.y,
+        x1,
+        y1,
+        half_width: tw.width / 2,
+        end_t: until,
+        skill_id: ab.name,
+        school: (ab.school ?? "physical") as "physical" | "magic",
+        tide_ms_pct: tw.corridor_ally_ms_pct,
+        tide_ms_owner_only: false,
+        tide_enemy_slow_pct: tw.corridor_enemy_slow_pct,
+      });
+      emit("tide_zone_start", {
+        unit_id: source.id,
+        skill_id: ab.name,
+        kind: "tidal_wave",
+        x0: w.x,
+        y0: w.y,
+        x1,
+        y1,
+        half_width: tw.width / 2,
+        width: tw.width,
+        duration_s: tw.corridor_duration_s,
+        until,
+        slow_pct: tw.corridor_enemy_slow_pct,
+        ally_ms_pct: tw.corridor_ally_ms_pct,
+      });
+      emit("tidal_wave_end", {
+        unit_id: source.id,
+        skill_id: ab.name,
+        x: x1,
+        y: y1,
+      });
+      continue;
+    }
+    keep.push(w);
+  }
+  state.tidal_waves = keep;
+}
+
+function endRicochetGallery(
+  source: UnitState,
+  reason: string,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  if (!source.ricochet_gallery) return;
+  const skill_id = source.ricochet_gallery.skill_id;
+  source.ricochet_gallery = null;
+  emit("ricochet_gallery_end", { unit_id: source.id, skill_id, reason });
+}
+
+/**
+ * Pell R Ricochet Gallery: Lock-Key line skillshot. On a champion hit, Locks the
+ * primary + up to 2 nearby champions and starts the automatic bounce gallery.
+ * On a miss, bursts at max range for a fraction of the damage (no spend/gallery).
+ */
+function startRicochetGallery(
+  state: MatchState,
+  source: UnitState,
+  ab: AbilityDef,
+  aim_x: number,
+  aim_y: number,
+  forceHit: boolean,
+  rng: RngBank,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  const g = ab.ricochet_gallery!;
+  const physical = ab.school === "physical";
+  const { nx, ny } = aimDir(source, aim_x, aim_y, null);
+  const rawLen = ab.length ?? ab.range;
+  const maxLen = Math.min(
+    rawLen,
+    lineLengthUntilCurtain(state, source, nx, ny, rawLen, state.t),
+    lineLengthUntilPillar(source.x, source.y, nx, ny, rawLen, c),
+  );
+  const lineHits = unitsInLine(
+    state.units,
+    source,
+    nx,
+    ny,
+    maxLen,
+    ab.width ?? 0.8,
+    c.BODY_RADIUS,
+    { pierce: "all", enemiesOnly: true, c },
+  );
+  let primary: UnitState | null = lineHits.find((h) => h.alive && !h.is_decoy && h.team !== source.team) ?? null;
+  if (primary && !forceHit) {
+    const hit = rollSkillshotHit(
+      rng,
+      effAim(source.attrs.aim, source.mastery),
+      primary.attrs.reflexes,
+      c,
+      unitKeyFromId(source.id),
+      isSkillshotDisabled(primary.status),
+    );
+    emit("skillshot_roll", {
+      source_id: source.id,
+      target_id: primary.id,
+      hit,
+      skill_id: ab.name,
+    });
+    if (!hit) primary = null;
+  }
+
+  if (!primary) {
+    const ex = source.x + nx * maxLen;
+    const ey = source.y + ny * maxLen;
+    const fallbackBase = abilityBaseRaw(ab, source.stats.atk, source.stats.pow) * g.fallback_pct;
+    const targets = unitsInCircle(
+      state.units,
+      ex,
+      ey,
+      g.fallback_radius,
+      c.BODY_RADIUS,
+      (u) => u.alive && u.team !== source.team,
+      c,
+      source.team,
+    );
+    for (const v of targets) {
+      if (fallbackBase > 0) queueDamage(state, source, v, ab.name, fallbackBase, physical, 1, c);
+    }
+    emit("ricochet_gallery_fallback", {
+      unit_id: source.id,
+      skill_id: ab.name,
+      x: ex,
+      y: ey,
+      radius: g.fallback_radius,
+      pct: g.fallback_pct,
+      target_ids: targets.map((v) => v.id),
+    });
+    return;
+  }
+
+  const primaryTarget = primary;
+  const extras = state.units
+    .filter(
+      (u) =>
+        u.alive &&
+        !u.is_decoy &&
+        u.team !== source.team &&
+        u.id !== primaryTarget.id &&
+        !isBanished(u.status) &&
+        !inOwnSanctuary(u.team, u.x, u.y, c),
+    )
+    .map((u) => ({ u, d: dist(primaryTarget.x, primaryTarget.y, u.x, u.y) }))
+    .filter(({ d }) => d <= g.chain_radius + 1e-9)
+    .sort((a, b) => a.d - b.d || a.u.index - b.u.index)
+    .slice(0, g.extra_targets)
+    .map(({ u }) => u);
+  const locked = [primaryTarget, ...extras];
+  const lockUntil = state.t + g.lock_duration_s;
+  for (const v of locked) {
+    applyMark(v.marks, "pell_lock", source.id, state.t, g.lock_duration_s);
+  }
+
+  const base = abilityBaseRaw(ab, source.stats.atk, source.stats.pow);
+  if (base > 0) queueDamage(state, source, primaryTarget, ab.name, base, physical, 1, c);
+
+  const activeStacks = rhythmStacksActive(source, state.t);
+  const stacksSpent = Math.min(g.max_stacks, activeStacks);
+  if ((source.rhythm_stacks ?? 0) > 0 || stacksSpent > 0) {
+    source.rhythm_stacks = 0;
+    source.rhythm_target = null;
+    source.rhythm_last_t = undefined;
+  }
+  if (stacksSpent > 0) {
+    emit("rhythm_spend", {
+      unit_id: source.id,
+      target_id: primaryTarget.id,
+      stacks_spent: stacksSpent,
+    });
+  }
+
+  const shots = g.base_shots + stacksSpent * g.shots_per_stack;
+  const interval = g.duration_s / Math.max(1, shots);
+  let priorityId: UnitId = primaryTarget.id;
+  for (const cand of [source.ai_target_id, source.auto_windup_target]) {
+    if (cand && locked.some((v) => v.id === cand)) {
+      priorityId = cand;
+      break;
+    }
+  }
+  if (source.ricochet_gallery) endRicochetGallery(source, "replaced", emit);
+  const endT = state.t + g.duration_s;
+  source.ricochet_gallery = {
+    skill_id: ab.name,
+    locked_ids: locked.map((v) => v.id),
+    priority_id: priorityId,
+    shots_total: shots,
+    shots_left: shots,
+    shots_fired: 0,
+    next_shot_t: state.t,
+    end_t: endT,
+    interval_s: interval,
+    shot_damage: { ...g.shot_damage },
+    physical,
+  };
+
+  if (stacksSpent >= g.slow_at_stacks) {
+    for (const v of locked) {
+      state.pending_status.push({
+        seq: state.event_seq,
+        source_id: source.id,
+        target_id: v.id,
+        kind: "slow",
+        category: "handicap",
+        raw_duration: g.duration_s,
+        school: (ab.school ?? "physical") as "physical" | "magic",
+        slow: g.slow_pct,
+        skill_id: ab.name,
+      });
+    }
+  }
+
+  emit("ricochet_gallery_start", {
+    unit_id: source.id,
+    skill_id: ab.name,
+    target_ids: locked.map((v) => v.id),
+    primary_id: primaryTarget.id,
+    lock_until: lockUntil,
+    lock_duration_s: g.lock_duration_s,
+    end_t: endT,
+    duration_s: g.duration_s,
+    shots,
+    stacks_spent: stacksSpent,
+    slow_pct: stacksSpent >= g.slow_at_stacks ? g.slow_pct : 0,
+  });
+}
+
+/** Advance active Ricochet Galleries: queue bounce shots, end on expiry / death / all targets dead. */
+export function tickRicochetGallery(
+  state: MatchState,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  for (const u of state.units) {
+    if (!u.ricochet_gallery) continue;
+    if (!u.alive) {
+      endRicochetGallery(u, "death", emit);
+      continue;
+    }
+    const g = u.ricochet_gallery;
+    if (state.t + 1e-12 >= g.end_t) {
+      endRicochetGallery(u, "expire", emit);
+      continue;
+    }
+    const anyTargetAlive = g.locked_ids.some((id) => {
+      const t = state.units.find((x) => x.id === id);
+      return !!t && t.alive;
+    });
+    if (!anyTargetAlive) {
+      endRicochetGallery(u, "targets_dead", emit);
+      continue;
+    }
+    while (g.shots_left > 0 && state.t + 1e-12 >= g.next_shot_t) {
+      const alive = g.locked_ids
+        .map((id) => state.units.find((x) => x.id === id))
+        .filter((t): t is UnitState => !!t && t.alive && !isBanished(t.status));
+      if (!alive.length) break;
+      let priority = alive.find((t) => t.id === u.ai_target_id);
+      if (!priority && u.auto_windup_target) {
+        priority = alive.find((t) => t.id === u.auto_windup_target);
+      }
+      if (!priority && g.priority_id) priority = alive.find((t) => t.id === g.priority_id);
+      if (!priority) priority = alive[0]!;
+      const order: UnitState[] = [priority];
+      const remaining = alive.filter((t) => t.id !== priority!.id);
+      while (remaining.length) {
+        const last = order[order.length - 1]!;
+        remaining.sort(
+          (a, b) => dist(last.x, last.y, a.x, a.y) - dist(last.x, last.y, b.x, b.y) || a.index - b.index,
+        );
+        order.push(remaining.shift()!);
+      }
+      const sd = g.shot_damage;
+      const baseRaw = sd.base + (sd.atk ?? 0) * u.stats.atk + (sd.pow ?? 0) * u.stats.pow;
+      for (const target of order) {
+        if (baseRaw > 0) {
+          queueDamage(state, u, target, `${g.skill_id}:gallery`, baseRaw, g.physical, 1, c);
+        }
+      }
+      g.shots_fired += 1;
+      g.shots_left -= 1;
+      g.next_shot_t += g.interval_s;
+      emit("ricochet_gallery_shot", {
+        unit_id: u.id,
+        skill_id: g.skill_id,
+        shot: g.shots_fired,
+        total: g.shots_total,
+        target_ids: order.map((t) => t.id),
+        primary_id: order[0]!.id,
+      });
+      if (g.shots_left <= 0) break;
+    }
+  }
 }
 
 function resolveCastEnd(
@@ -1619,6 +2240,18 @@ function resolveCastEnd(
   source.cast_form = undefined;
 
   emit("cast_end", { unit_id: source.id, skill_id, skill });
+
+  // Vashti R Tidal Wave: launch a traveling wide wave instead of an instant line hit.
+  if (ab.tidal_wave) {
+    startTidalWave(state, source, ab, aim_x, aim_y, target ?? null, emit);
+    return;
+  }
+
+  // Pell R Ricochet Gallery: Lock-Key line then automatic bounce shots / miss burst.
+  if (ab.ricochet_gallery) {
+    startRicochetGallery(state, source, ab, aim_x, aim_y, forceHit, rng, c, emit);
+    return;
+  }
 
   // Cairn Toss: with a throwable ally in reach the dash becomes a throw to the target's spot.
   if (ab.throw_ally && target && target.alive && target.team !== source.team) {
@@ -2518,6 +3151,17 @@ export function applyPendingHealsShields(
       applied: r.applied,
       combat_scaled: r.in_combat,
     });
+    // Ysol Inner Peace: every ally Ysol heals also gains a short DR window.
+    const innerPeace = applyInnerPeace(tgt, src, state.t);
+    if (innerPeace > 0) {
+      emit("dr_buff", {
+        unit_id: tgt.id,
+        source_id: src.id,
+        skill_id: "Inner Peace",
+        pct: innerPeace,
+        duration_s: kitPassive(src.champ)?.inner_peace_dur_s ?? 2,
+      });
+    }
   }
 
   for (const s of shields) {

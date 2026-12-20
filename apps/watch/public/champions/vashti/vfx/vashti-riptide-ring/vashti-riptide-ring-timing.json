@@ -1,0 +1,163 @@
+{
+  "effect": "Riptide Spin (Q)",
+  "champion": "Vashti",
+  "slug": "vashti-riptide-ring",
+  "kind": "field",
+  "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+  "team_swap": {
+    "blue": {
+      "dk": "#245CB4",
+      "mid": "#4DA3FF",
+      "lt": "#A0CCFF"
+    },
+    "red": {
+      "dk": "#A8204A",
+      "mid": "#F5477A",
+      "lt": "#FF96B0"
+    }
+  },
+  "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+  "note": "Reworked Q Riptide Spin: self-centred r2.0 sea-teal whirlpool ring pulling inward, hit at 200 ms (f2).",
+  "hit_ms": [
+    200
+  ],
+  "layers": {
+    "ground": {
+      "files": {
+        "blue": "vashti-riptide-ring-ground-blue-1x.png",
+        "red": "vashti-riptide-ring-ground-red-1x.png"
+      },
+      "cell": [
+        104,
+        80
+      ],
+      "anchor": [
+        52,
+        40
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            104,
+            80
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "windup",
+          "rect": [
+            106,
+            1,
+            104,
+            80
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 2,
+          "phase": "impact",
+          "rect": [
+            211,
+            1,
+            104,
+            80
+          ],
+          "ms": 60,
+          "hit": true
+        },
+        {
+          "i": 3,
+          "phase": "impact",
+          "rect": [
+            316,
+            1,
+            104,
+            80
+          ],
+          "ms": 60,
+          "hit": false
+        },
+        {
+          "i": 4,
+          "phase": "impact",
+          "rect": [
+            421,
+            1,
+            104,
+            80
+          ],
+          "ms": 60,
+          "hit": false
+        },
+        {
+          "i": 5,
+          "phase": "impact",
+          "rect": [
+            526,
+            1,
+            104,
+            80
+          ],
+          "ms": 60,
+          "hit": false
+        },
+        {
+          "i": 6,
+          "phase": "run",
+          "rect": [
+            631,
+            1,
+            104,
+            80
+          ],
+          "ms": 90,
+          "hit": false
+        },
+        {
+          "i": 7,
+          "phase": "run",
+          "rect": [
+            736,
+            1,
+            104,
+            80
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 8,
+          "phase": "dissolve",
+          "rect": [
+            841,
+            1,
+            104,
+            80
+          ],
+          "ms": 150,
+          "hit": false
+        },
+        {
+          "i": 9,
+          "phase": "dissolve",
+          "rect": [
+            946,
+            1,
+            104,
+            80
+          ],
+          "ms": 150,
+          "hit": false
+        }
+      ],
+      "total_ms": 930
+    }
+  }
+}

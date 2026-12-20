@@ -1,0 +1,153 @@
+{
+  "effect": "Ricochet Gallery (R Bounce Tracer)",
+  "champion": "Pell",
+  "slug": "pell-ricochet-gallery",
+  "kind": "line",
+  "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+  "team_swap": {
+    "blue": {
+      "dk": "#245CB4",
+      "mid": "#4DA3FF",
+      "lt": "#A0CCFF"
+    },
+    "red": {
+      "dk": "#A8204A",
+      "mid": "#F5477A",
+      "lt": "#FF96B0"
+    }
+  },
+  "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+  "note": "R Ricochet Gallery 3-tile bounce tracer between Locked targets (240 ms): brass/cream bolt reflecting off lock teeth into a 4-point impact star.",
+  "layers": {
+    "ground": {
+      "files": {
+        "blue": "pell-ricochet-gallery-ground-blue-1x.png",
+        "red": "pell-ricochet-gallery-ground-red-1x.png"
+      },
+      "cell": [
+        90,
+        22
+      ],
+      "anchor": [
+        8,
+        11
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            90,
+            22
+          ],
+          "ms": 50,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "impact",
+          "rect": [
+            92,
+            1,
+            90,
+            22
+          ],
+          "ms": 50,
+          "hit": false
+        },
+        {
+          "i": 2,
+          "phase": "run",
+          "rect": [
+            183,
+            1,
+            90,
+            22
+          ],
+          "ms": 60,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "dissolve",
+          "rect": [
+            274,
+            1,
+            90,
+            22
+          ],
+          "ms": 80,
+          "hit": false
+        }
+      ],
+      "total_ms": 240
+    },
+    "air": {
+      "files": {
+        "blue": "pell-ricochet-gallery-air-blue-1x.png",
+        "red": "pell-ricochet-gallery-air-red-1x.png"
+      },
+      "cell": [
+        90,
+        30
+      ],
+      "anchor": [
+        8,
+        29
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            90,
+            30
+          ],
+          "ms": 50,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "impact",
+          "rect": [
+            92,
+            1,
+            90,
+            30
+          ],
+          "ms": 50,
+          "hit": false
+        },
+        {
+          "i": 2,
+          "phase": "run",
+          "rect": [
+            183,
+            1,
+            90,
+            30
+          ],
+          "ms": 60,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "dissolve",
+          "rect": [
+            274,
+            1,
+            90,
+            30
+          ],
+          "ms": 80,
+          "hit": false
+        }
+      ],
+      "total_ms": 240
+    }
+  }
+}

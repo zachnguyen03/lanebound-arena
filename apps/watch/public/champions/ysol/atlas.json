@@ -88,7 +88,7 @@
       "ms": 83,
       "fps": 12,
       "loop": false,
-      "note": "Q Kiln Bell: swing the bell forward, rings open a cone, silence lands on 4",
+      "note": "Q Kiln Bell: swing the bell forward, rings open a healing cone, silence lands on 4",
       "hit": 4,
       "spawn": 4
     },
@@ -97,7 +97,7 @@
       "ms": 83,
       "fps": 12,
       "loop": false,
-      "note": "W Ember Mending: raise the bell, embers pour to the ally, heal + dispel on 4",
+      "note": "W Karmic Debt: raise the bell and toll a karmic seal, slow + weaken on 4",
       "hit": 4,
       "spawn": 4
     },
@@ -106,7 +106,7 @@
       "ms": 100,
       "fps": 10,
       "loop": false,
-      "note": "R Vowbreak: lift the staff, slam the butt down on 5, kiln cracks knock up",
+      "note": "R Great Vow: lift the staff, slam the butt down on 5, global bell resonance heals, dispels and buffs allies",
       "hit": 5,
       "spawn": 5
     },
@@ -136,15 +136,15 @@
     "w": {
       "anim": "mend",
       "key": "W",
-      "name": "Ember Mending",
-      "shape": "target",
+      "name": "Karmic Debt",
+      "shape": "circle",
       "file": "w-ember-mending"
     },
     "r": {
       "anim": "ult",
       "key": "R",
-      "name": "Vowbreak",
-      "shape": "circle",
+      "name": "Great Vow",
+      "shape": "global",
       "file": "r-vowbreak"
     }
   },
@@ -192,7 +192,7 @@
         3,
         0
       ],
-      "name": "Vowbreak",
+      "name": "Great Vow",
       "priority_band": "stun (airborne shares the stun band, spectator/spec.md)"
     },
     "dispel": {
@@ -200,7 +200,7 @@
       "ms": 100,
       "fps": 10,
       "loop": false,
-      "note": "W: the ally status plate cracks and falls, ember ring at the feet",
+      "note": "R: the ally status plate cracks and falls, ember ring at the feet",
       "files": [
         "vfx/dispel-0.png",
         "vfx/dispel-1.png",
@@ -215,7 +215,7 @@
         -10,
         -64
       ],
-      "name": "Ember Mending",
+      "name": "Great Vow",
       "removes": [
         "sleep",
         "hex",
@@ -1268,7 +1268,7 @@
         "ms": 83,
         "fps": 12,
         "loop": false,
-        "note": "Q Kiln Bell: swing the bell forward, rings open a cone, silence lands on 4",
+        "note": "Q Kiln Bell: swing the bell forward, rings open a healing cone, silence lands on 4",
         "frames": [
           {
             "i": 0,
@@ -1395,7 +1395,7 @@
         "ms": 83,
         "fps": 12,
         "loop": false,
-        "note": "Q Kiln Bell: swing the bell forward, rings open a cone, silence lands on 4",
+        "note": "Q Kiln Bell: swing the bell forward, rings open a healing cone, silence lands on 4",
         "frames": [
           {
             "i": 0,
@@ -1522,7 +1522,7 @@
         "ms": 83,
         "fps": 12,
         "loop": false,
-        "note": "Q Kiln Bell: swing the bell forward, rings open a cone, silence lands on 4",
+        "note": "Q Kiln Bell: swing the bell forward, rings open a healing cone, silence lands on 4",
         "frames": [
           {
             "i": 0,
@@ -1649,7 +1649,7 @@
         "ms": 83,
         "fps": 12,
         "loop": false,
-        "note": "Q Kiln Bell: swing the bell forward, rings open a cone, silence lands on 4",
+        "note": "Q Kiln Bell: swing the bell forward, rings open a healing cone, silence lands on 4",
         "frames": [
           {
             "i": 0,
@@ -1778,7 +1778,7 @@
         "ms": 83,
         "fps": 12,
         "loop": false,
-        "note": "W Ember Mending: raise the bell, embers pour to the ally, heal + dispel on 4",
+        "note": "W Karmic Debt: raise the bell and toll a karmic seal, slow + weaken on 4",
         "frames": [
           {
             "i": 0,
@@ -1905,7 +1905,7 @@
         "ms": 83,
         "fps": 12,
         "loop": false,
-        "note": "W Ember Mending: raise the bell, embers pour to the ally, heal + dispel on 4",
+        "note": "W Karmic Debt: raise the bell and toll a karmic seal, slow + weaken on 4",
         "frames": [
           {
             "i": 0,
@@ -2032,7 +2032,7 @@
         "ms": 83,
         "fps": 12,
         "loop": false,
-        "note": "W Ember Mending: raise the bell, embers pour to the ally, heal + dispel on 4",
+        "note": "W Karmic Debt: raise the bell and toll a karmic seal, slow + weaken on 4",
         "frames": [
           {
             "i": 0,
@@ -2159,7 +2159,7 @@
         "ms": 83,
         "fps": 12,
         "loop": false,
-        "note": "W Ember Mending: raise the bell, embers pour to the ally, heal + dispel on 4",
+        "note": "W Karmic Debt: raise the bell and toll a karmic seal, slow + weaken on 4",
         "frames": [
           {
             "i": 0,
@@ -2288,7 +2288,7 @@
         "ms": 100,
         "fps": 10,
         "loop": false,
-        "note": "R Vowbreak: lift the staff, slam the butt down on 5, kiln cracks knock up",
+        "note": "R Great Vow: lift the staff, slam the butt down on 5, global bell resonance heals, dispels and buffs allies",
         "frames": [
           {
             "i": 0,
@@ -2443,7 +2443,7 @@
         "ms": 100,
         "fps": 10,
         "loop": false,
-        "note": "R Vowbreak: lift the staff, slam the butt down on 5, kiln cracks knock up",
+        "note": "R Great Vow: lift the staff, slam the butt down on 5, global bell resonance heals, dispels and buffs allies",
         "frames": [
           {
             "i": 0,
@@ -2598,7 +2598,7 @@
         "ms": 100,
         "fps": 10,
         "loop": false,
-        "note": "R Vowbreak: lift the staff, slam the butt down on 5, kiln cracks knock up",
+        "note": "R Great Vow: lift the staff, slam the butt down on 5, global bell resonance heals, dispels and buffs allies",
         "frames": [
           {
             "i": 0,
@@ -2753,7 +2753,7 @@
         "ms": 100,
         "fps": 10,
         "loop": false,
-        "note": "R Vowbreak: lift the staff, slam the butt down on 5, kiln cracks knock up",
+        "note": "R Great Vow: lift the staff, slam the butt down on 5, global bell resonance heals, dispels and buffs allies",
         "frames": [
           {
             "i": 0,
@@ -3679,8 +3679,8 @@
         24,
         24
       ],
-      "name": "Ember Mending",
-      "shape": "target"
+      "name": "Karmic Debt",
+      "shape": "circle"
     },
     "r": {
       "file": "icons/r-vowbreak.png",
@@ -3688,8 +3688,8 @@
         24,
         24
       ],
-      "name": "Vowbreak",
-      "shape": "circle"
+      "name": "Great Vow",
+      "shape": "global"
     }
   },
   "animations_order": [

@@ -1,0 +1,201 @@
+{
+  "effect": "Undertow — Tide (P 14% Heal)",
+  "champion": "Vashti",
+  "slug": "vashti-undertow-tide",
+  "kind": "self",
+  "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+  "team_swap": {
+    "blue": {
+      "dk": "#245CB4",
+      "mid": "#4DA3FF",
+      "lt": "#A0CCFF"
+    },
+    "red": {
+      "dk": "#A8204A",
+      "mid": "#F5477A",
+      "lt": "#FF96B0"
+    }
+  },
+  "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+  "note": "Passive Undertow 14% Tide self-heal pulse: 5 sea-teal rivulets pulling inward + double 1 px team-trim ring + rising droplets (360 ms).",
+  "layers": {
+    "ground": {
+      "files": {
+        "blue": "vashti-undertow-tide-ground-blue-1x.png",
+        "red": "vashti-undertow-tide-ground-red-1x.png"
+      },
+      "cell": [
+        48,
+        24
+      ],
+      "anchor": [
+        24,
+        12
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            48,
+            24
+          ],
+          "ms": 30,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "windup",
+          "rect": [
+            50,
+            1,
+            48,
+            24
+          ],
+          "ms": 30,
+          "hit": false
+        },
+        {
+          "i": 2,
+          "phase": "windup",
+          "rect": [
+            99,
+            1,
+            48,
+            24
+          ],
+          "ms": 40,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "impact",
+          "rect": [
+            148,
+            1,
+            48,
+            24
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 4,
+          "phase": "dissolve",
+          "rect": [
+            197,
+            1,
+            48,
+            24
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 5,
+          "phase": "dissolve",
+          "rect": [
+            246,
+            1,
+            48,
+            24
+          ],
+          "ms": 100,
+          "hit": false
+        }
+      ],
+      "total_ms": 360
+    },
+    "air": {
+      "files": {
+        "blue": "vashti-undertow-tide-air-blue-1x.png",
+        "red": "vashti-undertow-tide-air-red-1x.png"
+      },
+      "cell": [
+        20,
+        32
+      ],
+      "anchor": [
+        10,
+        31
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            20,
+            32
+          ],
+          "ms": 30,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "windup",
+          "rect": [
+            22,
+            1,
+            20,
+            32
+          ],
+          "ms": 30,
+          "hit": false
+        },
+        {
+          "i": 2,
+          "phase": "windup",
+          "rect": [
+            43,
+            1,
+            20,
+            32
+          ],
+          "ms": 40,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "impact",
+          "rect": [
+            64,
+            1,
+            20,
+            32
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 4,
+          "phase": "dissolve",
+          "rect": [
+            85,
+            1,
+            20,
+            32
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 5,
+          "phase": "dissolve",
+          "rect": [
+            106,
+            1,
+            20,
+            32
+          ],
+          "ms": 100,
+          "hit": false
+        }
+      ],
+      "total_ms": 360
+    }
+  }
+}

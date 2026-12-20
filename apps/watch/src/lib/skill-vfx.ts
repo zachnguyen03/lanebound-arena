@@ -86,9 +86,9 @@ const RECIPES: Record<string, Partial<Record<SkillKey, SkillVfxRecipe>>> = {
     R: { telegraph: "aoe", projectile: "tick-mote", ultEmphasis: true },
   },
   ysol: {
-    Q: { telegraph: "cone", groundFx: "kiln-bell-cone", projectile: "ember-note" },
-    W: { telegraph: "self", groundFx: "mend-ring" },
-    R: { telegraph: "aoe", groundFx: "vowbreak-cracks", ultEmphasis: true },
+    Q: { telegraph: "cone", groundFx: "ysol-kiln-bell" },
+    W: { telegraph: "aoe", groundFx: "ysol-karmic-debt" },
+    R: { telegraph: "self", groundFx: "ysol-great-vow", ultEmphasis: true },
   },
   rhedan: {
     Q: { telegraph: "cone", smear: "tide-cleave-smear", impact: ["sparks", "dust"] },
@@ -162,9 +162,9 @@ const RECIPES: Record<string, Partial<Record<SkillKey, SkillVfxRecipe>>> = {
     },
   },
   vashti: {
-    Q: { telegraph: "aoe", groundFx: "vashti-riptide-spin" },
-    W: { telegraph: "dash", groundFx: "vashti-surge" },
-    R: { telegraph: "aoe", groundFx: "vashti-floodgate", ultEmphasis: true },
+    Q: { telegraph: "aoe", groundFx: "vashti-riptide-ring" },
+    W: { telegraph: "dash", groundFx: "vashti-wavecrest" },
+    R: { telegraph: "line", groundFx: "vashti-tidal-wave", ultEmphasis: true },
   },
   ivo: {
     Q: { telegraph: "cone", groundFx: "ivo-double-cut" },
@@ -177,9 +177,9 @@ const RECIPES: Record<string, Partial<Record<SkillKey, SkillVfxRecipe>>> = {
     R: { telegraph: "dash", groundFx: "mott-lights-out", ultEmphasis: true },
   },
   pell: {
-    Q: { telegraph: "line", projectile: "pell-skip-shot", groundFx: "pell-skip-shot" },
-    W: { telegraph: "self", groundFx: "pell-brace" },
-    R: { telegraph: "cone", groundFx: "pell-lockstep-barrage", ultEmphasis: true },
+    Q: { telegraph: "line", groundFx: "pell-skip-shot" },
+    W: { telegraph: "self" },
+    R: { telegraph: "line", groundFx: "pell-lock-key", ultEmphasis: true },
   },
   hobb: {
     Q: { telegraph: "line", projectile: "hobb-pitchfork-toss", groundFx: "hobb-pitchfork-toss" },

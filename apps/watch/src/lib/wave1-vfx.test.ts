@@ -90,6 +90,175 @@ describe("parseWave1Timing wave-2 layers", () => {
     expect(WAVE1_STRIP_KEYS.tavi).toContain("tavi-tide-sweep");
   });
 
+  it("registers every Ysol strip and parses its timing files", () => {
+    expect(WAVE1_STRIP_KEYS.ysol).toEqual([
+      "ysol-great-vow",
+      "ysol-inner-peace",
+      "ysol-karmic-debt",
+      "ysol-kiln-bell",
+    ]);
+    const root = path.resolve("apps/watch/public/champions");
+    const cases = [
+      ["ysol-inner-peace", 8, [40, 30], 1200, null, true],
+      ["ysol-kiln-bell", 10, [168, 156], 700, 300, false],
+      ["ysol-karmic-debt", 12, [120, 92], 1000, 300, false],
+      ["ysol-great-vow", 12, [168, 120], 1200, 500, false],
+    ] as const;
+    for (const [slug, n, groundCell, total, hit, loop] of cases) {
+      const raw = JSON.parse(
+        fs.readFileSync(
+          path.join(root, "ysol", "vfx", slug, `${slug}-timing.json`),
+          "utf8",
+        ),
+      );
+      const def = parseWave1Timing("ysol", slug, raw);
+      expect(def).not.toBeNull();
+      expect(def!.ground?.cell).toEqual(groundCell);
+      expect(def!.ground?.frames).toHaveLength(n);
+      expect(def!.total_ms).toBe(total);
+      expect(wave1FirstHitMs(def!)).toBe(hit);
+      expect(!!def!.ground?.loop).toBe(loop);
+      if (slug === "ysol-inner-peace") {
+        expect(def!.air).toBeUndefined();
+      } else {
+        expect(def!.air?.cell).toEqual([26, 24]);
+        expect(def!.air?.anchor).toEqual([13, 20]);
+        expect(def!.air?.frames).toHaveLength(n);
+      }
+      const layers = [def!.ground, def!.air].filter(
+        (l): l is NonNullable<typeof l> => !!l,
+      );
+      for (const layer of layers) {
+        for (const team of ["blue", "red"] as const) {
+          for (const suffix of ["-1x.png", "-2x.png"]) {
+            const rel = layer.files[team].replace("-1x.png", suffix);
+            expect(
+              fs.existsSync(path.join(root, "ysol", ...rel.split("/"))),
+            ).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it("registers every reworked Vashti strip and parses its timing files", () => {
+    expect(WAVE1_STRIP_KEYS.vashti).toEqual(
+      expect.arrayContaining([
+        "vashti-flooded-current",
+        "vashti-riptide-ring",
+        "vashti-tidal-wave",
+        "vashti-tide-pool",
+        "vashti-undertow-tide",
+        "vashti-wavecrest",
+      ]),
+    );
+    const root = path.resolve("apps/watch/public/champions");
+    const cases = [
+      ["vashti-riptide-ring", "ground", [104, 80], 10, 930, 200, false],
+      ["vashti-tide-pool", "ground", [104, 80], 8, 1200, null, true],
+      ["vashti-wavecrest", "ground", [116, 24], 8, 560, 200, false],
+      ["vashti-wavecrest", "air", [116, 48], 8, 560, 200, false],
+      ["vashti-tidal-wave", "ground", [208, 80], 16, 1600, 400, false],
+      ["vashti-tidal-wave", "air", [208, 112], 16, 1600, 400, false],
+      ["vashti-flooded-current", "ground", [208, 80], 8, 1200, null, true],
+      ["vashti-undertow-tide", "ground", [48, 24], 6, 360, null, false],
+      ["vashti-undertow-tide", "air", [20, 32], 6, 360, null, false],
+    ] as const;
+    const parsed = new Map<string, ReturnType<typeof parseWave1Timing>>();
+    for (const [slug, layer, cell, n, total, hit, loop] of cases) {
+      let def = parsed.get(slug);
+      if (!def) {
+        const raw = JSON.parse(
+          fs.readFileSync(
+            path.join(root, "vashti", "vfx", slug, `${slug}-timing.json`),
+            "utf8",
+          ),
+        );
+        def = parseWave1Timing("vashti", slug, raw);
+        expect(def).not.toBeNull();
+        parsed.set(slug, def);
+      }
+      const L = layer === "ground" ? def!.ground : def!.air;
+      expect(L?.cell).toEqual(cell);
+      expect(L?.frames).toHaveLength(n);
+      expect(L?.total_ms).toBe(total);
+      expect(!!L?.loop).toBe(loop);
+      const firstHit = wave1FirstHitMs(def!);
+      expect(firstHit).toBe(hit);
+      for (const team of ["blue", "red"] as const) {
+        for (const suffix of ["-1x.png", "-2x.png"]) {
+          const rel = L!.files[team].replace("-1x.png", suffix);
+          expect(
+            fs.existsSync(path.join(root, "vashti", ...rel.split("/"))),
+          ).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("registers every reworked Pell strip and parses its timing files", () => {
+    expect(WAVE1_STRIP_KEYS.pell).toEqual(
+      expect.arrayContaining([
+        "pell-brace",
+        "pell-lock-key",
+        "pell-lock-mark",
+        "pell-ricochet-gallery",
+        "pell-rhythm",
+        "pell-skip-shot",
+        "pell-skip-shot-ricochet",
+      ]),
+    );
+    const root = path.resolve("apps/watch/public/champions");
+    const cases = [
+      ["pell-rhythm", "ground", [34, 14], 8, 700, null, false],
+      ["pell-skip-shot", "ground", [178, 22], 6, 600, 300, false],
+      ["pell-skip-shot", "air", [178, 30], 6, 600, 300, false],
+      ["pell-skip-shot-ricochet", "ground", [90, 22], 3, 300, 0, false],
+      ["pell-skip-shot-ricochet", "air", [90, 30], 3, 300, 0, false],
+      ["pell-brace", "ground", [30, 12], 8, 1200, null, true],
+      ["pell-brace", "air", [26, 30], 8, 1200, null, true],
+      ["pell-lock-key", "ground", [244, 26], 8, 1000, 400, false],
+      ["pell-lock-key", "air", [244, 34], 8, 1000, 400, false],
+      ["pell-lock-mark", "ground", [36, 24], 8, 1200, null, true],
+      ["pell-lock-mark", "air", [26, 28], 8, 1200, null, true],
+      ["pell-ricochet-gallery", "ground", [90, 22], 4, 240, null, false],
+      ["pell-ricochet-gallery", "air", [90, 30], 4, 240, null, false],
+    ] as const;
+    const parsed = new Map<string, ReturnType<typeof parseWave1Timing>>();
+    for (const [slug, layer, cell, n, total, hit, loop] of cases) {
+      let def = parsed.get(slug);
+      if (!def) {
+        const raw = JSON.parse(
+          fs.readFileSync(
+            path.join(root, "pell", "vfx", slug, `${slug}-timing.json`),
+            "utf8",
+          ),
+        );
+        def = parseWave1Timing("pell", slug, raw);
+        expect(def).not.toBeNull();
+        parsed.set(slug, def);
+      }
+      const L = layer === "ground" ? def!.ground : def!.air;
+      expect(L?.cell).toEqual(cell);
+      expect(L?.frames).toHaveLength(n);
+      expect(L?.total_ms).toBe(total);
+      expect(!!L?.loop).toBe(loop);
+      if (slug !== "pell-rhythm") {
+        expect(wave1FirstHitMs(def!)).toBe(hit);
+      } else {
+        expect(def!.air).toBeUndefined();
+      }
+      for (const team of ["blue", "red"] as const) {
+        for (const suffix of ["-1x.png", "-2x.png"]) {
+          const rel = L!.files[team].replace("-1x.png", suffix);
+          expect(
+            fs.existsSync(path.join(root, "pell", ...rel.split("/"))),
+          ).toBe(true);
+        }
+      }
+    }
+  });
+
   it("parses the Sedge Lantern Sweep and Tavi Tide Sweep timing files", () => {
     const root = path.resolve("apps/watch/public/champions");
     const cases = [

@@ -72,7 +72,6 @@ export const ULT_RULES: Record<string, { slug: string; anchor: Anchor; orient: O
   rhedan: { slug: "rhedan-keelbreak", anchor: "target", orient: "flip" },
   saelo: { slug: "saelo-still-hour", anchor: "aim", orient: "none" },
   brannoch: { slug: "brannoch-stonefast", anchor: "caster", orient: "flip" },
-  ysol: { slug: "ysol-vowbreak", anchor: "aim", orient: "none" },
   torun: { slug: "torun-lock-tide", anchor: "aim", orient: "none" },
   tolle: { slug: "tolle-upwelling", anchor: "aim", orient: "none" },
   calder: { slug: "calder-ash-panic", anchor: "aim", orient: "none" },

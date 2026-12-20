@@ -39,13 +39,13 @@ describe("M2-38 Wave-1 L1/L7/L10 snapshots", () => {
 });
 
 describe("M2-38 Wave-1 damage formulas L7", () => {
-  it("Vashti Q/W/R pulse bases", () => {
+  it("Vashti reworked Q/W/R bases", () => {
     const s = statsAtLevel("vashti", 7);
     expect(abilityBaseRaw(KITS.vashti!.Q, s.atk, s.pow)).toBeCloseTo(113 + 0.6 * s.atk, 10);
     expect(abilityBaseRaw(KITS.vashti!.W, s.atk, s.pow)).toBeCloseTo(98 + 0.55 * s.atk, 10);
-    expect(abilityBaseRaw(KITS.vashti!.R, s.atk, s.pow)).toBeCloseTo(45 + 0.25 * s.atk, 10);
-    expect(KITS.vashti!.R.CD_s).toBe(55);
-    expect(KITS.vashti!.R.pulse_count).toBe(5);
+    expect(abilityBaseRaw(KITS.vashti!.R, s.atk, s.pow)).toBeCloseTo(140 + 0.8 * s.atk, 10);
+    expect(KITS.vashti!.R.CD_s).toBe(70);
+    expect(KITS.vashti!.R.tidal_wave?.width).toBeCloseTo(3.4, 10);
   });
 
   it("Ivo / Mott / Pell / Hobb / Wenna kit numbers", () => {
@@ -62,9 +62,11 @@ describe("M2-38 Wave-1 damage formulas L7", () => {
 
     const pell = statsAtLevel("pell", 7);
     expect(kitBase("pell", "Q", pell.atk, pell.pow)).toBeCloseTo(70 + 0.55 * pell.atk, 10);
-    expect(KITS.pell!.R.channel_volleys).toBe(8);
-    expect(KITS.pell!.R.channel_interval_s).toBe(0.3);
+    expect(KITS.pell!.R.name).toBe("Ricochet Gallery");
+    expect(KITS.pell!.R.ricochet_gallery?.base_shots).toBe(5);
+    expect(KITS.pell!.R.ricochet_gallery?.lock_duration_s).toBe(2.5);
     expect(KITS.pell!.W.as_buff?.pct).toBe(0.3);
+    expect(KITS.pell!.W.as_buff?.dr_pct).toBe(0.15);
 
     const hobb = statsAtLevel("hobb", 7);
     expect(kitBase("hobb", "R", hobb.atk, hobb.pow)).toBeCloseTo(165 + 0.4 * hobb.pow, 10);
@@ -79,38 +81,26 @@ describe("M2-38 Wave-1 damage formulas L7", () => {
   });
 });
 
-describe("M2-38 (a) Vashti Floodgate ends on Lock; Undertow heals skills", () => {
-  it("Lock during Floodgate ends remaining pulses; slow does not", () => {
+describe("M2-38 (a) Vashti Tidal Wave; Undertow heals skills", () => {
+  it("Tidal Wave launches at cast_end, hits the enemy lane, and leaves a flooded current", () => {
     const v = "blue:top" as UnitId;
     const enemy = "red:adc" as UnitId;
-    const locker = "red:top" as UnitId;
-    const r1 = simulate(
+    const r = simulate(
       cfg({
+        constants: { MATCH_T: 2.6 },
         unit_overrides: {
-          [v]: { x: 11.5, y: 8, level: 7, champ: "vashti", spawn_shield_until: 0, auto_next_start_t: 999 },
-          [enemy]: { x: 12.5, y: 8, level: 7, champ: "huntress", spawn_shield_until: 0, auto_next_start_t: 999, hp: 8000 },
-          [locker]: { x: 10, y: 8, level: 7, champ: "brannoch", spawn_shield_until: 0, auto_next_start_t: 999 },
+          [v]: { x: 10, y: 8, level: 7, champ: "vashti", spawn_shield_until: 0, auto_next_start_t: 999 },
+          [enemy]: { x: 14, y: 8, level: 7, champ: "huntress", spawn_shield_until: 0, auto_next_start_t: 999, hp: 8000 },
         },
-        scripted_casts: [{ tick: 2, source_id: v, skill: "R", force_hit: true }],
-        scripted_cc: [{ tick: 15, target_id: v, kind: "stun", duration: 1.0, source_id: locker }],
+        scripted_casts: [{ tick: 1, source_id: v, skill: "R", aim_x: 19, aim_y: 8, force_hit: true }],
       }),
     );
-    const pulses = r1.events.filter((e) => e.type === "pulse" && e.unit_id === v);
-    const end = r1.events.find((e) => e.type === "pulse_aura_end" && e.reason === "lock");
-    expect(end).toBeDefined();
-    expect(pulses.length).toBeLessThan(5);
-
-    const r2 = simulate(
-      cfg({
-        unit_overrides: {
-          [v]: { x: 11.5, y: 8, level: 7, champ: "vashti", spawn_shield_until: 0, auto_next_start_t: 999 },
-          [enemy]: { x: 12.5, y: 8, level: 7, champ: "huntress", spawn_shield_until: 0, auto_next_start_t: 999, hp: 8000 },
-        },
-        scripted_casts: [{ tick: 2, source_id: v, skill: "R", force_hit: true }],
-        scripted_cc: [{ tick: 15, target_id: v, kind: "slow", duration: 1.0, source_id: enemy }],
-      }),
-    );
-    expect(r2.events.filter((e) => e.type === "pulse" && e.unit_id === v).length).toBe(5);
+    expect(r.events.some((e) => e.type === "tidal_wave_start" && e.unit_id === v)).toBe(true);
+    expect(r.events.some((e) => e.type === "hit" && e.skill_id === "Tidal Wave" && e.target_id === enemy)).toBe(true);
+    const zone = r.events.find((e) => e.type === "tide_zone_start" && e.kind === "tidal_wave" && e.unit_id === v);
+    expect(zone).toBeDefined();
+    expect(Number(zone!.x1)).toBeCloseTo(19, 4);
+    expect(r.state.ground_fields?.some((f) => f.kind === "tidal_wave" && f.owner_id === v)).toBe(true);
   });
 
   it("Undertow heals from Q skill damage, not autos", () => {
@@ -222,45 +212,31 @@ describe("M2-38 (c) Mott Lights Out silence + Isolation", () => {
   });
 });
 
-describe("M2-38 (d) Pell channel R8-4", () => {
-  it("fires 8 volleys; silence ends channel; slow does not", () => {
+describe("M2-38 (d) Pell Ricochet Gallery (non-channel)", () => {
+  it("fires 5 base gallery shots; silence and slow do not interrupt the Gallery", () => {
     const pell = "blue:adc" as UnitId;
     const foe = "red:top" as UnitId;
-    const rOk = simulate(
-      cfg({
-        unit_overrides: {
-          [pell]: { x: 10, y: 8, level: 7, champ: "pell", spawn_shield_until: 0, auto_next_start_t: 999 },
-          [foe]: { x: 14, y: 8, level: 7, champ: "brannoch", spawn_shield_until: 0, auto_next_start_t: 999, hp: 9000 },
-        },
-        scripted_casts: [{ tick: 2, source_id: pell, skill: "R", aim_x: 14, aim_y: 8, force_hit: true }],
-      }),
-    );
-    expect(rOk.events.filter((e) => e.type === "channel_volley").length).toBe(8);
+    const run = (cc?: { kind: "silence" | "slow" }) =>
+      simulate(
+        cfg({
+          unit_overrides: {
+            [pell]: { x: 10, y: 8, level: 7, champ: "pell", spawn_shield_until: 0, auto_next_start_t: 999 },
+            [foe]: { x: 14, y: 8, level: 7, champ: "brannoch", spawn_shield_until: 0, auto_next_start_t: 999, hp: 9000 },
+          },
+          scripted_casts: [{ tick: 2, source_id: pell, skill: "R", aim_x: 14, aim_y: 8, force_hit: true }],
+          scripted_cc: cc ? [{ tick: 12, target_id: pell, kind: cc.kind, duration: 1.0, source_id: foe }] : [],
+        }),
+      );
+    const rOk = run();
+    expect(rOk.events.filter((e) => e.type === "ricochet_gallery_shot").length).toBe(5);
+    expect(rOk.events.some((e) => e.type === "channel_start")).toBe(false);
+    expect(rOk.events.some((e) => e.type === "ricochet_gallery_end" && e.reason === "expire")).toBe(true);
 
-    const rSilence = simulate(
-      cfg({
-        unit_overrides: {
-          [pell]: { x: 10, y: 8, level: 7, champ: "pell", spawn_shield_until: 0, auto_next_start_t: 999 },
-          [foe]: { x: 14, y: 8, level: 7, champ: "brannoch", spawn_shield_until: 0, auto_next_start_t: 999, hp: 9000 },
-        },
-        scripted_casts: [{ tick: 2, source_id: pell, skill: "R", aim_x: 14, aim_y: 8, force_hit: true }],
-        scripted_cc: [{ tick: 12, target_id: pell, kind: "silence", duration: 1.0, source_id: foe }],
-      }),
-    );
-    expect(rSilence.events.filter((e) => e.type === "channel_volley").length).toBeLessThan(8);
-    expect(rSilence.events.some((e) => e.type === "channel_end" && e.reason === "silence")).toBe(true);
+    const rSilence = run({ kind: "silence" });
+    expect(rSilence.events.filter((e) => e.type === "ricochet_gallery_shot").length).toBe(5);
 
-    const rSlow = simulate(
-      cfg({
-        unit_overrides: {
-          [pell]: { x: 10, y: 8, level: 7, champ: "pell", spawn_shield_until: 0, auto_next_start_t: 999 },
-          [foe]: { x: 14, y: 8, level: 7, champ: "brannoch", spawn_shield_until: 0, auto_next_start_t: 999, hp: 9000 },
-        },
-        scripted_casts: [{ tick: 2, source_id: pell, skill: "R", aim_x: 14, aim_y: 8, force_hit: true }],
-        scripted_cc: [{ tick: 12, target_id: pell, kind: "slow", duration: 1.0, source_id: foe }],
-      }),
-    );
-    expect(rSlow.events.filter((e) => e.type === "channel_volley").length).toBe(8);
+    const rSlow = run({ kind: "slow" });
+    expect(rSlow.events.filter((e) => e.type === "ricochet_gallery_shot").length).toBe(5);
   });
 });
 

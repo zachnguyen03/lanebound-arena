@@ -1,0 +1,144 @@
+{
+  "effect": "Inner Peace (P)",
+  "champion": "Ysol",
+  "slug": "ysol-inner-peace",
+  "kind": "status",
+  "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+  "team_swap": {
+    "blue": {
+      "dk": "#245CB4",
+      "mid": "#4DA3FF",
+      "lt": "#A0CCFF"
+    },
+    "red": {
+      "dk": "#A8204A",
+      "mid": "#F5477A",
+      "lt": "#FF96B0"
+    }
+  },
+  "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+  "note": "Passive Inner Peace: seamless 1200 ms calm lotus blessing halo around healed ally's feet (10% DR for 2 s).",
+  "layers": {
+    "ground": {
+      "files": {
+        "blue": "ysol-inner-peace-ground-blue-1x.png",
+        "red": "ysol-inner-peace-ground-red-1x.png"
+      },
+      "cell": [
+        40,
+        30
+      ],
+      "anchor": [
+        20,
+        24
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "loop",
+          "rect": [
+            1,
+            1,
+            40,
+            30
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 1,
+          "phase": "loop",
+          "rect": [
+            42,
+            1,
+            40,
+            30
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 2,
+          "phase": "loop",
+          "rect": [
+            83,
+            1,
+            40,
+            30
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 3,
+          "phase": "loop",
+          "rect": [
+            124,
+            1,
+            40,
+            30
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 4,
+          "phase": "loop",
+          "rect": [
+            165,
+            1,
+            40,
+            30
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 5,
+          "phase": "loop",
+          "rect": [
+            206,
+            1,
+            40,
+            30
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 6,
+          "phase": "loop",
+          "rect": [
+            247,
+            1,
+            40,
+            30
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 7,
+          "phase": "loop",
+          "rect": [
+            288,
+            1,
+            40,
+            30
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        }
+      ],
+      "total_ms": 1200
+    }
+  }
+}

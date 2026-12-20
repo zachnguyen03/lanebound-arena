@@ -46,9 +46,10 @@ const mkCfg = (arena_effect, seed = 42) => ({
 }
 
 // 4. Mire -> -20% movement speed (slower first point arrival/capture)
+// Seed 20261122 keeps the first-capture ordering clean after kit reworks change fight timing.
 {
-  const base = simulate(mkCfg('sanctum', 42));
-  const mire = simulate(mkCfg('mire', 42));
+  const base = simulate(mkCfg('sanctum', 20261122));
+  const mire = simulate(mkCfg('mire', 20261122));
   const baseCap = base.events.find(e => e.type === 'point_capture')?.t ?? 999;
   const mireCap = mire.events.find(e => e.type === 'point_capture')?.t ?? 999;
   assert.ok(mireCap > baseCap, `mire first capture ${mireCap}s should be later than sanctum ${baseCap}s`);

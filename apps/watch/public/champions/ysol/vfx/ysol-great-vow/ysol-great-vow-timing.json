@@ -1,0 +1,348 @@
+{
+  "effect": "Great Vow (R)",
+  "champion": "Ysol",
+  "slug": "ysol-great-vow",
+  "kind": "self",
+  "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+  "team_swap": {
+    "blue": {
+      "dk": "#245CB4",
+      "mid": "#4DA3FF",
+      "lt": "#A0CCFF"
+    },
+    "red": {
+      "dk": "#A8204A",
+      "mid": "#F5477A",
+      "lt": "#FF96B0"
+    }
+  },
+  "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+  "note": "R Great Vow: global allied heal + strong dispel + 20% DR + 25% MS (3.5 s), lands at 500 ms (frame 5).",
+  "hit_ms": [
+    500
+  ],
+  "layers": {
+    "ground": {
+      "files": {
+        "blue": "ysol-great-vow-ground-blue-1x.png",
+        "red": "ysol-great-vow-ground-red-1x.png"
+      },
+      "cell": [
+        168,
+        120
+      ],
+      "anchor": [
+        84,
+        60
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            168,
+            120
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "windup",
+          "rect": [
+            170,
+            1,
+            168,
+            120
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 2,
+          "phase": "windup",
+          "rect": [
+            339,
+            1,
+            168,
+            120
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "windup",
+          "rect": [
+            508,
+            1,
+            168,
+            120
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 4,
+          "phase": "windup",
+          "rect": [
+            677,
+            1,
+            168,
+            120
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 5,
+          "phase": "bridge",
+          "rect": [
+            846,
+            1,
+            168,
+            120
+          ],
+          "ms": 100,
+          "hit": true
+        },
+        {
+          "i": 6,
+          "phase": "run",
+          "rect": [
+            1015,
+            1,
+            168,
+            120
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 7,
+          "phase": "run",
+          "rect": [
+            1184,
+            1,
+            168,
+            120
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 8,
+          "phase": "run",
+          "rect": [
+            1353,
+            1,
+            168,
+            120
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 9,
+          "phase": "run",
+          "rect": [
+            1522,
+            1,
+            168,
+            120
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 10,
+          "phase": "dissolve",
+          "rect": [
+            1691,
+            1,
+            168,
+            120
+          ],
+          "ms": 150,
+          "hit": false
+        },
+        {
+          "i": 11,
+          "phase": "dissolve",
+          "rect": [
+            1860,
+            1,
+            168,
+            120
+          ],
+          "ms": 150,
+          "hit": false
+        }
+      ],
+      "total_ms": 1200
+    },
+    "air": {
+      "files": {
+        "blue": "ysol-great-vow-air-blue-1x.png",
+        "red": "ysol-great-vow-air-red-1x.png"
+      },
+      "cell": [
+        26,
+        24
+      ],
+      "anchor": [
+        13,
+        20
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            26,
+            24
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "windup",
+          "rect": [
+            28,
+            1,
+            26,
+            24
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 2,
+          "phase": "windup",
+          "rect": [
+            55,
+            1,
+            26,
+            24
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "windup",
+          "rect": [
+            82,
+            1,
+            26,
+            24
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 4,
+          "phase": "windup",
+          "rect": [
+            109,
+            1,
+            26,
+            24
+          ],
+          "ms": 80,
+          "hit": false
+        },
+        {
+          "i": 5,
+          "phase": "bridge",
+          "rect": [
+            136,
+            1,
+            26,
+            24
+          ],
+          "ms": 100,
+          "hit": true
+        },
+        {
+          "i": 6,
+          "phase": "run",
+          "rect": [
+            163,
+            1,
+            26,
+            24
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 7,
+          "phase": "run",
+          "rect": [
+            190,
+            1,
+            26,
+            24
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 8,
+          "phase": "run",
+          "rect": [
+            217,
+            1,
+            26,
+            24
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 9,
+          "phase": "run",
+          "rect": [
+            244,
+            1,
+            26,
+            24
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 10,
+          "phase": "dissolve",
+          "rect": [
+            271,
+            1,
+            26,
+            24
+          ],
+          "ms": 150,
+          "hit": false
+        },
+        {
+          "i": 11,
+          "phase": "dissolve",
+          "rect": [
+            298,
+            1,
+            26,
+            24
+          ],
+          "ms": 150,
+          "hit": false
+        }
+      ],
+      "total_ms": 1200
+    }
+  }
+}

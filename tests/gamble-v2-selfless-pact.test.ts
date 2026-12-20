@@ -57,9 +57,10 @@ describe("Selfless Pact effects", () => {
     expect(total).toBeGreaterThan(0);
   });
 
-  it("each holder R cast_end gets one echo:true R 0.8 s later, aimed at the chosen ally (circle_point R)", () => {
-    const rName = KITS[run(1).state.units.find((u) => u.id === HOLDER)!.champ]!.R.name;
-    expect(KITS[run(1).state.units.find((u) => u.id === HOLDER)!.champ]!.R.shape).toBe("circle_point");
+  it("each holder R cast_end gets one echo:true R 0.8 s later, aimed at the chosen ally (self/global R)", () => {
+    const rAb = KITS[run(1).state.units.find((u) => u.id === HOLDER)!.champ]!.R;
+    const rName = rAb.name;
+    expect(["circle_point", "self"]).toContain(rAb.shape);
     let casts = 0,
       echoesTotal = 0;
     for (const seed of SEEDS) {

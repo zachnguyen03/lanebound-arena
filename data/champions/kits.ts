@@ -50,12 +50,49 @@ export interface AbilitySlow {
   school: School;
 }
 
+/** Ysol Karmic Debt: reduced outgoing damage (applies to basics and skills). */
+export interface AbilityWeaken {
+  pct: number;
+  duration_s: number;
+}
+
 export interface AbilityCc {
   kind: string;
   category: CcCategory;
   duration_s: number;
   school?: School;
   petrify?: boolean;
+}
+
+/** Pell Q ricochet scaling tier selected by active Rhythm stacks. */
+export interface AbilityRicochetTier {
+  min_stacks: number;
+  pcts: number[];
+}
+
+/** Pell Q Skip Shot: line ricochet chain (scales with Rhythm). */
+export interface AbilityRicochet {
+  range: number;
+  damage_pct: number;
+  stack_tiers?: AbilityRicochetTier[];
+  /** Hitting the current Rhythm target refreshes its decay timer (no stack change). */
+  refresh_rhythm_timer?: boolean;
+}
+
+/** Pell R Ricochet Gallery: Lock-Key line lock + automatic bounce fusillade. */
+export interface AbilityRicochetGallery {
+  lock_duration_s: number;
+  chain_radius: number;
+  extra_targets: number;
+  base_shots: number;
+  shots_per_stack: number;
+  max_stacks: number;
+  duration_s: number;
+  shot_damage: AbilityDamage;
+  slow_pct: number;
+  slow_at_stacks: number;
+  fallback_radius: number;
+  fallback_pct: number;
 }
 
 export interface AbilityDef {
@@ -75,6 +112,7 @@ export interface AbilityDef {
   land_delay_s?: number;
   cc?: AbilityCc[];
   slow?: AbilitySlow;
+  weaken?: AbilityWeaken;
   heal?: AbilityHeal;
   shield?: AbilityShield;
   dash_tiles?: number;
@@ -84,9 +122,11 @@ export interface AbilityDef {
   mark_dur_s?: number;
   mark_bonus?: number;
   /** Kind written/consumed by this ability (kit data — not champ-name literals). */
-  mark_kind?: "huntress" | "kerrig" | "fenwick_lit";
+  mark_kind?: "huntress" | "kerrig" | "fenwick_lit" | "pell_lock";
   needs_mark?: boolean;
   hits_allies?: boolean;
+  /** Global allied cast (Ysol R): heal/dispel/ally buffs apply to every living ally anywhere. */
+  global_ally?: boolean;
   /**
    * Ally-targeted skills that may centre on the caster.
    * Wave-1 Saelo W / Wenna W already self-cast; Ves W / Fenwick W opt in.
@@ -107,14 +147,28 @@ export interface AbilityDef {
   /** Wave 1: pulsing self aura (Vashti R). */
   pulse_count?: number;
   pulse_interval_s?: number;
-  /** Self damage reduction while effect active (Floodgate). */
+  /** Self damage reduction while effect active. */
   self_dr?: { pct: number; duration_s: number };
+  /** Vashti rework (Lady of the Tides): Q leaves a circular Tide Pool. */
+  tide_pool?: { radius: number; duration_s: number };
+  /** Vashti rework (W Surge): wavecrest path shove + Wake Tide zone. */
+  wave_wake?: { width: number; duration_s: number; knock_aside: number; ms_pct: number };
+  /** Vashti rework (R Tidal Wave): traveling wide wave + flooded current corridor. */
+  tidal_wave?: {
+    width: number;
+    speed: number;
+    corridor_duration_s: number;
+    corridor_enemy_slow_pct: number;
+    corridor_ally_ms_pct: number;
+  };
   /** Ally damage reduction on land (Bramble Sanctuary). */
   ally_dr?: { pct: number; duration_s: number };
   /** Grant Spellward for duration (Wenna W). */
   spellward_s?: number;
   /** Line ricochet after first enemy (Pell Q). */
-  ricochet?: { range: number; damage_pct: number };
+  ricochet?: AbilityRicochet;
+  /** Pell R Ricochet Gallery (Lock-Key line then auto-firing bounce shots). */
+  ricochet_gallery?: AbilityRicochetGallery;
   /** Multi-target chain bounce after primary hit (Mirren R Kiln Chorus). */
   chain?: { bounces: number; range: number; damage_pct?: number; apply_cc?: boolean };
   /** Position swap with target (Ivo R). An ally target is swapped too (ally_dr, no CC). */
@@ -144,7 +198,14 @@ export interface AbilityDef {
   /** Conditional root instead of slow when enemy near an ally (Wenna Q). */
   conditional_root?: { ally_range: number; duration_s: number; school: School };
   /** Attack-speed buff (Pell Brace). */
-  as_buff?: { pct: number; duration_s: number };
+  as_buff?: {
+    pct: number;
+    duration_s: number;
+    /** Brace: damage reduction while the stance is active. */
+    dr_pct?: number;
+    /** Brace: freeze Rhythm's decay timer while active. */
+    freeze_rhythm?: boolean;
+  };
   /** Enemy slow on ally-centred AoE that also heals (Wenna R). */
   enemy_slow?: AbilitySlow;
   /** Ends on Lock applied to caster (Floodgate). */
@@ -340,7 +401,9 @@ export interface PassiveDef {
   notes?: string;
   /** Vashti Undertow: heal fraction of post-mitigation skill damage. */
   undertow?: number;
-  undertow_pit?: number;
+  /** Vashti rework: stronger heal and DR while standing in her own Tide. */
+  undertow_tide?: number;
+  undertow_tide_dr?: number;
   /** Mott Isolation. */
   isolation_r?: number;
   isolation_amp?: number;
@@ -386,6 +449,9 @@ export interface PassiveDef {
   /** Wave 2: Ves Updraft ally MS aura. */
   updraft_r?: number;
   updraft_ms?: number;
+  /** Ysol Inner Peace: allies healed by Ysol gain this DR for the duration. */
+  inner_peace_dr?: number;
+  inner_peace_dur_s?: number;
   /** Wave 2: Fenwick Lantern-Lit. */
   lantern_lit_r?: number;
   lantern_lit_dur_s?: number;
@@ -1029,8 +1095,12 @@ export const KITS: Record<string, ChampKit> = {
 
   ysol: {
     passive: {
-      name: "none",
-      notes: "Enchanter growth, Support slot. Saelo is Support Mage — do not confuse classes.",
+      name: "Inner Peace",
+      unlock: "L1",
+      off_under_break: true,
+      inner_peace_dr: 0.1,
+      inner_peace_dur_s: 2.0,
+      notes: "Off under Break.",
     },
     Q: {
       name: "Kiln Bell",
@@ -1039,38 +1109,51 @@ export const KITS: Record<string, ChampKit> = {
       range: 7.2,
       angle_deg: 80,
       school: "magic",
-      damage: { base: 60, pow: 0.4 },
-      CD_s: 12.5,
+      damage: { base: 55, pow: 0.35 },
+      CD_s: 9.5,
       cast_s: 0.3,
       cc: [{ kind: "silence", category: "Handicap", duration_s: 1.0, school: "magic" }],
+      heal: { base: 45, pow: 0.3 },
+      special: [
+        "rings the bell in a cone: heals Ysol and every allied champion in the cone",
+        "healed allies also gain Inner Peace",
+        "silences enemies for 1.0 s",
+      ],
     },
     W: {
-      name: "Ember Mending",
+      name: "Karmic Debt",
       unlock: "L1",
-      shape: "circle_ally",
+      shape: "circle_point",
       range: 6.5,
-      radius: 1.2,
-      damage: "none",
-      CD_s: 13,
-      cast_s: 0.25,
-      heal: { base: 95, pow: 0.45 },
-      dispel: "strong",
+      radius: 2.4,
+      school: "magic",
+      damage: { base: 50, pow: 0.3 },
+      CD_s: 15,
+      cast_s: 0.3,
+      slow: { pct: 0.25, duration_s: 2.5, school: "magic" },
+      weaken: { pct: 0.2, duration_s: 3.5 },
       special: [
-        "heal 95 + 45% POW (skill-scaled, combat ×0.75)",
-        "strong dispel on each ally in radius (including chosen centre)",
+        "enemies in the circle are slowed 25% for 2.5 s",
+        "and deal 20% less damage (basics and skills) for 3.5 s",
       ],
     },
     R: {
-      name: "Vowbreak",
+      name: "Great Vow",
       unlock: "L5",
-      shape: "circle_point",
-      range: 6,
-      radius: 2.6,
-      school: "magic",
-      damage: { base: 105, pow: 0.7 },
-      CD_s: 70,
+      shape: "self",
+      range: 0,
+      global_ally: true,
+      damage: "none",
+      CD_s: 75,
       cast_s: 0.45,
-      cc: [{ kind: "knockup", category: "Lock", duration_s: 1.05, school: "magic" }],
+      heal: { base: 80, pow: 0.35 },
+      dispel: "strong",
+      ally_dr: { pct: 0.2, duration_s: 3.5 },
+      ally_ms_buff: { pct: 0.25, duration_s: 3.5, radius: 0 },
+      special: [
+        "global: heals, strong-dispels, and buffs every living allied champion anywhere on the map",
+        "allies gain 20% damage reduction and +25% move speed for 3.5 s",
+      ],
     },
   },
 
@@ -1141,7 +1224,8 @@ export const KITS: Record<string, ChampKit> = {
       unlock: "L1",
       off_under_break: true,
       undertow: 0.08,
-      undertow_pit: 0.14,
+      undertow_tide: 0.14,
+      undertow_tide_dr: 0.12,
       combat_heal_multiplier: 0.75,
       skill_scaled: false,
     },
@@ -1155,6 +1239,12 @@ export const KITS: Record<string, ChampKit> = {
       damage: { base: 113, atk: 0.6 },
       CD_s: 6,
       cast_s: 0.2,
+      pull: 0.5,
+      tide_pool: { radius: 2.0, duration_s: 2.5 },
+      special: [
+        "self-centred r2.0 whirlpool ring pulls enemies 0.5 tiles inward",
+        "leaves a Tide Pool for 2.5 s",
+      ],
     },
     W: {
       name: "Surge",
@@ -1165,27 +1255,37 @@ export const KITS: Record<string, ChampKit> = {
       damage: { base: 98, atk: 0.55 },
       CD_s: 10,
       cast_s: 0.15,
-      special: ["dash to target and strike"],
+      slow: { pct: 0.25, duration_s: 1.5, school: "physical" },
+      wave_wake: { width: 1.2, duration_s: 1.5, knock_aside: 0.4, ms_pct: 0.15 },
+      special: [
+        "rides a wavecrest up to 4 tiles to the target",
+        "other enemies along the path are shoved aside",
+        "leaves a Wake Tide for 1.5 s: Vashti gains +15% move speed",
+      ],
     },
     R: {
-      name: "Floodgate",
+      name: "Tidal Wave",
       unlock: "L5",
-      shape: "circle_self",
-      range: 0,
-      radius: 2.4,
+      shape: "line",
+      range: 9,
+      length: 9,
+      width: 3.4,
       school: "physical",
-      damage: { base: 45, atk: 0.25 },
-      CD_s: 55,
-      cast_s: 0.25,
-      pulse_count: 5,
-      pulse_interval_s: 0.5,
-      slow: { pct: 0.2, duration_s: 1, school: "physical" },
-      self_dr: { pct: 0.15, duration_s: 2.5 },
-      ends_on_lock: true,
+      damage: { base: 140, atk: 0.8 },
+      CD_s: 70,
+      cast_s: 0.4,
+      cc: [{ kind: "knockup", category: "Lock", duration_s: 0.65, school: "physical" }],
+      slow: { pct: 0.5, duration_s: 2.0, school: "physical" },
+      tidal_wave: {
+        width: 3.4,
+        speed: 8,
+        corridor_duration_s: 2.5,
+        corridor_enemy_slow_pct: 0.2,
+        corridor_ally_ms_pct: 0.15,
+      },
       special: [
-        "5 pulses every 0.5 s centred on Vashti",
-        "Motor stays on T for 2.5 s",
-        "not a channel; only a Lock ends it",
+        "9-tile x 3.4-tile Tidal Wave travels forward, knocking up and slowing enemies hit",
+        "leaves a Flooded Current for 2.5 s: enemies inside are slowed 20%, allies gain +15% move speed",
       ],
     },
   },
@@ -1306,8 +1406,20 @@ export const KITS: Record<string, ChampKit> = {
       damage: { base: 70, atk: 0.55 },
       CD_s: 7,
       cast_s: 0.3,
-      ricochet: { range: 3, damage_pct: 0.6 },
-      special: ["stops at first enemy then ricochets once"],
+      ricochet: {
+        range: 3,
+        damage_pct: 0.6,
+        stack_tiers: [
+          { min_stacks: 0, pcts: [0.6] },
+          { min_stacks: 3, pcts: [0.6, 0.4] },
+          { min_stacks: 5, pcts: [0.6, 0.45, 0.3] },
+        ],
+        refresh_rhythm_timer: true,
+      },
+      special: [
+        "stops at first enemy; ricochets scale with Rhythm: 0-2 stacks 1 bounce (60%), 3-4 stacks 2 (60%/40%), 5 stacks 3 (60%/45%/30%)",
+        "hitting her Rhythm target refreshes the 2.5 s decay timer without changing stacks",
+      ],
     },
     W: {
       name: "Brace",
@@ -1317,26 +1429,46 @@ export const KITS: Record<string, ChampKit> = {
       damage: "none",
       CD_s: 14,
       cast_s: 0.1,
-      as_buff: { pct: 0.3, duration_s: 4 },
-      special: ["casts only with an enemy in auto range"],
+      as_buff: { pct: 0.3, duration_s: 4, dr_pct: 0.15, freeze_rhythm: true },
+      special: [
+        "casts only with an enemy in auto range",
+        "gains 15% damage reduction while braced",
+        "Rhythm's decay timer is frozen while braced; the first auto after Brace refreshes it",
+      ],
     },
     R: {
-      name: "Lockstep Barrage",
+      name: "Ricochet Gallery",
       unlock: "L5",
-      shape: "cone",
-      range: 6.5,
-      angle_deg: 60,
+      shape: "line",
+      range: 10,
+      length: 10,
+      width: 0.8,
+      pierce: "first",
       school: "physical",
-      damage: { base: 15, atk: 0.15 },
+      damage: { base: 80, atk: 0.45 },
       CD_s: 60,
-      cast_s: 0.35,
-      channel_s: 2.4,
-      channel_interval_s: 0.3,
-      channel_volleys: 8,
+      cast_s: 0.4,
+      ricochet_gallery: {
+        lock_duration_s: 2.5,
+        chain_radius: 4,
+        extra_targets: 2,
+        base_shots: 5,
+        shots_per_stack: 1,
+        max_stacks: 5,
+        duration_s: 1.8,
+        shot_damage: { base: 14, atk: 0.12 },
+        slow_pct: 0.3,
+        slow_at_stacks: 5,
+        fallback_radius: 1.8,
+        fallback_pct: 0.7,
+      },
       special: [
-        "channel after windup; Lock/banish/silence ends it (R8-4)",
-        "facing fixed at end of windup",
-        "first volley at channel start",
+        "fires a 10-tile Lock-Key skillshot (0.8t wide) that stops at the first enemy champion",
+        "Lock-Key Locks the target and up to 2 nearby enemy champions within 4 tiles for 2.5 s",
+        "spends all Rhythm stacks: 5 gallery shots +1 per stack spent (5-10), each ricocheting through every Locked target",
+        "at 5 stacks spent, Locked enemies are also slowed 30% for the Gallery",
+        "Pell can move and basic-attack freely during the Gallery",
+        "if Lock-Key hits no champion, it bursts at max range (r 1.8) for 70% damage and does not spend Rhythm",
       ],
     },
   },

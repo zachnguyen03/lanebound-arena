@@ -86,15 +86,84 @@ export function pruneDrBuffs(u: UnitState, now: number): void {
   if (u.dr_buffs.length === 0) u.dr_buffs = undefined;
 }
 
+/** Active Rhythm stacks right now (0 when expired / Break / no Rhythm passive). */
+export function rhythmStacksActive(u: UnitState, now: number): number {
+  const p = kitPassive(u.champ);
+  if (!p || p.rhythm_as === undefined) return 0;
+  if (p.off_under_break && underBreak(u.status, now)) return 0;
+  const stacks = u.rhythm_stacks ?? 0;
+  if (stacks <= 0 || u.rhythm_last_t === undefined) return 0;
+  const reset = p.rhythm_reset_s ?? 2.5;
+  return now - u.rhythm_last_t <= reset + 1e-9 ? stacks : 0;
+}
+
+/**
+ * Start-of-tick Rhythm maintenance:
+ * - pause the decay timer while Brace is active (shift last-auto time by the
+ *   frozen interval so remaining time is preserved when Brace ends);
+ * - emit reset once when stacks expire or Break clears them.
+ */
+export function tickRhythmState(
+  state: MatchState,
+  c: Constants,
+  emit: (type: string, payload: Record<string, unknown>) => void,
+): void {
+  for (const u of state.units) {
+    if (!u.alive) continue;
+    const p = kitPassive(u.champ);
+    if (!p || p.rhythm_as === undefined) continue;
+    if (
+      u.rhythm_stacks &&
+      u.rhythm_last_t !== undefined &&
+      u.brace_started_at !== undefined &&
+      u.brace_until !== undefined
+    ) {
+      const from = state.t - c.DT;
+      const to = state.t;
+      const overlap = Math.max(
+        0,
+        Math.min(to, u.brace_until) - Math.max(from, u.brace_started_at),
+      );
+      if (overlap > 0 && u.rhythm_last_t !== undefined) {
+        u.rhythm_last_t += overlap;
+      }
+    }
+    const stacks = u.rhythm_stacks ?? 0;
+    if (stacks <= 0) {
+      if (u.rhythm_target) u.rhythm_target = null;
+      continue;
+    }
+    if (p.off_under_break && underBreak(u.status, state.t)) {
+      u.rhythm_stacks = 0;
+      u.rhythm_target = null;
+      u.rhythm_last_t = undefined;
+      emit("rhythm_reset", {
+        unit_id: u.id,
+        reason: "break",
+        stacks_before: stacks,
+      });
+      continue;
+    }
+    const reset = p.rhythm_reset_s ?? 2.5;
+    const braced = u.brace_until !== undefined && state.t < u.brace_until - 1e-12;
+    if (!braced && (u.rhythm_last_t === undefined || state.t - u.rhythm_last_t > reset + 1e-9)) {
+      u.rhythm_stacks = 0;
+      u.rhythm_target = null;
+      u.rhythm_last_t = undefined;
+      emit("rhythm_reset", {
+        unit_id: u.id,
+        reason: "expire",
+        stacks_before: stacks,
+      });
+    }
+  }
+}
+
 export function effectiveAs(u: UnitState, now: number): number {
   let bonus = 0;
   const p = kitPassive(u.champ);
-  if (p?.rhythm_as !== undefined && !(p.off_under_break && underBreak(u.status, now))) {
-    const stacks = u.rhythm_stacks ?? 0;
-    const reset = p.rhythm_reset_s ?? 2.5;
-    if (stacks > 0 && u.rhythm_last_t !== undefined && now - u.rhythm_last_t <= reset + 1e-9) {
-      bonus += stacks * p.rhythm_as;
-    }
+  if (p?.rhythm_as !== undefined) {
+    bonus += rhythmStacksActive(u, now) * p.rhythm_as;
   }
   if (u.brace_until !== undefined && now < u.brace_until - 1e-12) {
     // Pell Brace or Yarrow Harvest Moon (stores as_pct via harvest_moon / as_buff).
@@ -109,27 +178,42 @@ export function effectiveAs(u: UnitState, now: number): number {
   return applyRustToAs(u.stats.as, bonus, u, now);
 }
 
-export function noteRhythmAuto(u: UnitState, targetId: UnitId, now: number): void {
+export interface RhythmAutoResult {
+  stacks: number;
+  target_id: UnitId;
+  reset: boolean;
+}
+
+export function noteRhythmAuto(u: UnitState, targetId: UnitId, now: number): RhythmAutoResult | null {
   const p = kitPassive(u.champ);
-  if (!p || p.rhythm_as === undefined) return;
+  if (!p || p.rhythm_as === undefined) return null;
+  const beforeStacks = u.rhythm_stacks ?? 0;
   if (p.off_under_break && underBreak(u.status, now)) {
     u.rhythm_stacks = 0;
     u.rhythm_target = null;
-    return;
+    u.rhythm_last_t = undefined;
+    return { stacks: 0, target_id: targetId, reset: beforeStacks > 0 };
   }
   const reset = p.rhythm_reset_s ?? 2.5;
   const max = p.rhythm_max ?? 5;
+  let resetPlayed = false;
   if (
     u.rhythm_target === targetId &&
     u.rhythm_last_t !== undefined &&
     now - u.rhythm_last_t <= reset + 1e-9
   ) {
-    u.rhythm_stacks = Math.min(max, (u.rhythm_stacks ?? 0) + 1);
+    u.rhythm_stacks = Math.min(max, beforeStacks + 1);
   } else {
+    resetPlayed = beforeStacks > 0;
     u.rhythm_stacks = 1;
     u.rhythm_target = targetId;
   }
   u.rhythm_last_t = now;
+  return {
+    stacks: u.rhythm_stacks ?? 0,
+    target_id: targetId,
+    reset: resetPlayed,
+  };
 }
 
 export function isolationAmp(source: UnitState, target: UnitState, units: UnitState[], now: number): number {
@@ -150,12 +234,12 @@ export function undertowHeal(
   source: UnitState,
   mitigated: number,
   now: number,
-  zoneOccupied: boolean,
+  inOwnTide: boolean,
 ): number {
   const p = kitPassive(source.champ);
   if (!p || p.undertow === undefined) return 0;
   if (p.off_under_break && underBreak(source.status, now)) return 0;
-  const frac = zoneOccupied && p.undertow_pit !== undefined ? p.undertow_pit : p.undertow;
+  const frac = inOwnTide && p.undertow_tide !== undefined ? p.undertow_tide : p.undertow;
   return mitigated * frac;
 }
 
@@ -165,6 +249,15 @@ export function applyHedgegrowth(target: UnitState, caster: UnitState, now: numb
   if (p.off_under_break && underBreak(caster.status, now)) return;
   target.hedge_res_bonus = p.hedge_res;
   target.hedge_res_until = now + (p.hedge_dur_s ?? 3);
+}
+
+/** Ysol Inner Peace: healing an ally grants a short DR buff. Returns the applied pct (0 if none). */
+export function applyInnerPeace(target: UnitState, caster: UnitState, now: number): number {
+  const p = kitPassive(caster.champ);
+  if (!p?.inner_peace_dr) return 0;
+  if (p.off_under_break && underBreak(caster.status, now)) return 0;
+  pushDrBuff(target, p.inner_peace_dr, now + (p.inner_peace_dur_s ?? 2), "inner_peace");
+  return p.inner_peace_dr;
 }
 
 export function hedgeResistBonus(u: UnitState, now: number): number {

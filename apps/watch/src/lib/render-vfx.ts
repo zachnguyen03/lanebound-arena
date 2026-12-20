@@ -1520,6 +1520,8 @@ function blitWave1Layer(
     sourcePy?: number;
     clipFrac?: number;
     authoredLengthTiles?: number;
+    /** Explicit authored frame index (overrides elapsed-time lookup). */
+    frameIndex?: number;
     /** When wall-ground: true draws the rotated ground; false draws upright air. */
     wallRotate?: boolean;
   } = {},
@@ -1532,7 +1534,10 @@ function blitWave1Layer(
   const use2x = !!sheet2;
   const sheet = sheet2 ?? sheet1;
   if (!sheet) return;
-  const fi = wave1FrameAt(layer, elapsedMs);
+  const fi =
+    opts.frameIndex != null
+      ? Math.max(0, Math.min(layer.frames.length - 1, Math.floor(opts.frameIndex)))
+      : wave1FrameAt(layer, elapsedMs);
   const fr = layer.frames[fi]!;
   let [sx, sy, sw, sh] = fr.rect;
   let [ax, ay] = layer.anchor;
@@ -1690,6 +1695,7 @@ export function renderWave1StripPass(
     (s) =>
       s.startedAt <= state.t &&
       state.t < s.endsAt &&
+      (!s.layerOnly || s.layerOnly === layer) &&
       (!champFilter || s.champ === champFilter),
   );
   for (const s of strips) {
@@ -1702,9 +1708,30 @@ export function renderWave1StripPass(
     if (!L) continue;
     const { px, py } = stripFoot(state, s);
     const rawElapsed = (state.t - s.startedAt) * 1000;
-    const elapsedMs = stripElapsedMs(def, rawElapsed, s.windupScale);
+    const scaledElapsed = stripElapsedMs(def, rawElapsed, s.windupScale);
+    const elapsedMs =
+      L.loop && L.total_ms > 0 ? scaledElapsed % L.total_ms : scaledElapsed;
     const lifeMs = def.end_ms ?? def.total_ms;
-    if (elapsedMs > lifeMs && elapsedMs > L.total_ms) continue;
+    let frameIndex: number | undefined = s.frameOverride;
+    if (frameIndex == null && s.frameStart != null) {
+      let remaining = Math.max(0, scaledElapsed);
+      let fi = Math.max(0, Math.min(L.frames.length - 1, s.frameStart));
+      while (fi < L.frames.length - 1) {
+        const dur = L.frames[fi]!.ms;
+        if (remaining < dur) break;
+        remaining -= dur;
+        fi += 1;
+      }
+      frameIndex = fi;
+    }
+    if (
+      frameIndex == null &&
+      !L.loop &&
+      elapsedMs > lifeMs &&
+      elapsedMs > L.total_ms
+    ) {
+      continue;
+    }
 
     const aimX = s.aimX;
     const aimY = s.aimY;
@@ -1747,9 +1774,28 @@ export function renderWave1StripPass(
       sourcePy,
       clipFrac: s.clipFrac,
       authoredLengthTiles: s.authoredLengthTiles,
+      frameIndex,
       wallRotate: layer === "ground",
     });
   }
+}
+
+/** Pell authored ground strips (Rhythm pips, Skip Shot, Brace, Lock-Key, Lock Mark, Gallery) for HD mode. */
+export function renderPellGroundVfx(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+): void {
+  renderWave1StripPass(ctx, assets, state, "ground", "pell");
+}
+
+/** Pell authored air layers (Skip Shot, Brace, Lock-Key, Lock Mark, Gallery) for HD mode. */
+export function renderPellAirVfx(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+): void {
+  renderWave1StripPass(ctx, assets, state, "air", "pell");
 }
 
 /** Teodric Rust-Breaker authored ground strips (shatter, oath-thorns, corrode-wave) for HD mode. */
@@ -1770,6 +1816,42 @@ export function renderTeodricAirVfx(
   renderWave1StripPass(ctx, assets, state, "air", "teodric");
 }
 
+/** Ysol authored ground strips (Inner Peace, Kiln Bell, Karmic Debt, Great Vow) for HD mode. */
+export function renderYsolGroundVfx(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+): void {
+  renderWave1StripPass(ctx, assets, state, "ground", "ysol");
+}
+
+/** Ysol authored air badges (hit / heal / weaken / global buff marks) for HD mode. */
+export function renderYsolAirVfx(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+): void {
+  renderWave1StripPass(ctx, assets, state, "air", "ysol");
+}
+
+/** Vashti authored ground strips (Riptide Ring, Tide Pool, Wavecrest, Tidal Wave, Flooded Current) for HD mode. */
+export function renderVashtiGroundVfx(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+): void {
+  renderWave1StripPass(ctx, assets, state, "ground", "vashti");
+}
+
+/** Vashti authored air layers (Wavecrest spray, Tidal Wave crest, Undertow droplets) for HD mode. */
+export function renderVashtiAirVfx(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+): void {
+  renderWave1StripPass(ctx, assets, state, "air", "vashti");
+}
+
 /**
  * Draw all active VFX over the arena (telegraphs → projectiles → hits →
  * status plates → tags). Ult ring pulses are included; shake is separate.
@@ -1786,7 +1868,10 @@ export function renderVfx(
     // Option-B Signature Procedural Volumetric VFX air pass
     renderHdVfxAir(ctx, state, ARENA_INTRINSIC.w, opts.height);
     renderHelvarAirVfx(ctx, assets, state);
+    renderPellAirVfx(ctx, assets, state);
     renderTeodricAirVfx(ctx, assets, state);
+    renderYsolAirVfx(ctx, assets, state);
+    renderVashtiAirVfx(ctx, assets, state);
     drawHdStatusPills(ctx, state, active);
     drawSkillTags(ctx, state, active);
     drawDamageNums(ctx, state, active);

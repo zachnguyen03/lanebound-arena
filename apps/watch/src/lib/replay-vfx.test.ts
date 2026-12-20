@@ -288,6 +288,573 @@ describe("ReplayEngine skill VFX intervals", () => {
     expect(s.effects.skillStrips.find((x) => x.champ === "tavi")?.slug).toBe("tavi-brine-lash");
   });
 
+  it("Ysol Kiln Bell, Karmic Debt, and Great Vow use authored strips (no old ult)", () => {
+    let events = [
+      lineup,
+      ev({
+        type: "cast_start",
+        tick: 10,
+        seq: 1,
+        unit_id: "blue:support",
+        skill_id: "Kiln Bell",
+        cast_time: 0.3,
+        x: 14,
+        y: 8,
+      }),
+      ev({ type: "xp_gain", tick: 30, seq: 2, unit_id: "blue:support", amount: 1 }),
+    ];
+    let s = new ReplayEngine(events).stateAt(11);
+    const caster = s.units["blue:support"]!;
+    expect(s.effects.telegraphs[0]?.groundFx).toBe("ysol-kiln-bell");
+    let strip = s.effects.skillStrips.find((x) => x.champ === "ysol");
+    expect(strip?.slug).toBe("ysol-kiln-bell");
+    expect(strip?.orient).toBe("along-aim");
+    expect(strip?.followId).toBeNull();
+    expect(strip?.layerOnly).toBe("ground");
+    expect(strip?.x).toBeCloseTo(caster.x, 5);
+    expect(strip?.y).toBeCloseTo(caster.y, 5);
+
+    events = [
+      lineup,
+      ev({
+        type: "cast_start",
+        tick: 10,
+        seq: 1,
+        unit_id: "blue:support",
+        skill_id: "Karmic Debt",
+        cast_time: 0.3,
+        x: 15,
+        y: 9,
+      }),
+      ev({ type: "xp_gain", tick: 30, seq: 2, unit_id: "blue:support", amount: 1 }),
+    ];
+    s = new ReplayEngine(events).stateAt(11);
+    strip = s.effects.skillStrips.find((x) => x.champ === "ysol");
+    expect(strip?.slug).toBe("ysol-karmic-debt");
+    expect(strip?.followId).toBeNull();
+    expect(strip?.x).toBe(15);
+    expect(strip?.y).toBe(9);
+    expect(strip?.layerOnly).toBe("ground");
+
+    events = [
+      lineup,
+      ev({
+        type: "cast_start",
+        tick: 10,
+        seq: 1,
+        unit_id: "blue:support",
+        skill_id: "Great Vow",
+        cast_time: 0.45,
+        x: 0,
+        y: 0,
+      }),
+      ev({ type: "xp_gain", tick: 30, seq: 2, unit_id: "blue:support", amount: 1 }),
+    ];
+    s = new ReplayEngine(events).stateAt(11);
+    strip = s.effects.skillStrips.find((x) => x.champ === "ysol");
+    expect(strip?.slug).toBe("ysol-great-vow");
+    expect(strip?.followId).toBe("blue:support");
+    expect(strip?.layerOnly).toBe("ground");
+    expect(s.effects.ults.some((u) => u.champ === "ysol")).toBe(false);
+  });
+
+  it("Ysol Inner Peace halo loops on healed allies and air badges mark affected units", () => {
+    const events = [
+      lineup,
+      ev({
+        type: "dr_buff",
+        tick: 30,
+        seq: 1,
+        unit_id: "blue:adc",
+        source_id: "blue:support",
+        skill_id: "Inner Peace",
+        pct: 0.1,
+        duration_s: 2,
+      }),
+      ev({
+        type: "hit",
+        tick: 30,
+        seq: 2,
+        source_id: "blue:support",
+        target_id: "red:mid",
+        skill_id: "Kiln Bell",
+        hp_after: 900,
+      }),
+      ev({
+        type: "weaken_apply",
+        tick: 30,
+        seq: 3,
+        source_id: "blue:support",
+        target_id: "red:adc",
+        skill_id: "Karmic Debt",
+        pct: 0.2,
+        duration_s: 3.5,
+      }),
+      ev({
+        type: "global_buff",
+        tick: 30,
+        seq: 4,
+        source_id: "blue:support",
+        skill_id: "Great Vow",
+        targets: ["blue:support", "blue:adc"],
+      }),
+      ev({
+        type: "heal",
+        tick: 30,
+        seq: 5,
+        unit_id: "blue:adc",
+        target_id: "blue:adc",
+        source_id: "blue:support",
+        skill_id: "Kiln Bell",
+        applied: 10,
+      }),
+      ev({
+        type: "dr_buff",
+        tick: 40,
+        seq: 6,
+        unit_id: "blue:adc",
+        source_id: "blue:support",
+        skill_id: "Inner Peace",
+        pct: 0.1,
+        duration_s: 2,
+      }),
+      ev({ type: "xp_gain", tick: 60, seq: 7, unit_id: "blue:support", amount: 1 }),
+    ];
+    const eng = new ReplayEngine(events);
+    const at31 = eng.stateAt(31);
+    const active = activeEffectsAt(at31.effects, at31.t);
+    const halos = active.skillStrips.filter((s) => s.slug === "ysol-inner-peace");
+    expect(halos).toHaveLength(1);
+    expect(halos[0]).toMatchObject({
+      followId: "blue:adc",
+      startedAt: 3,
+      endsAt: 5,
+    });
+
+    const expectMark = (
+      slug: string,
+      followId: string,
+      startedAt: number,
+      endsAt: number,
+    ) => {
+      const s = active.skillStrips.find(
+        (x) => x.slug === slug && x.followId === followId && x.layerOnly === "air",
+      );
+      expect(s).toBeDefined();
+      expect(s!.startedAt).toBeCloseTo(startedAt, 5);
+      expect(s!.endsAt).toBeCloseTo(endsAt, 5);
+    };
+    expectMark("ysol-kiln-bell", "red:mid", 2.7, 3.4);
+    expectMark("ysol-kiln-bell", "blue:adc", 2.7, 3.4);
+    expectMark("ysol-karmic-debt", "red:adc", 2.7, 3.7);
+    expectMark("ysol-great-vow", "blue:support", 2.5, 3.7);
+    expectMark("ysol-great-vow", "blue:adc", 2.5, 3.7);
+
+    const at42 = eng.stateAt(42);
+    const active42 = activeEffectsAt(at42.effects, at42.t);
+    const refreshed = active42.skillStrips.filter(
+      (s) => s.slug === "ysol-inner-peace" && s.followId === "blue:adc",
+    );
+    expect(refreshed).toHaveLength(1);
+    expect(refreshed[0]).toMatchObject({ startedAt: 4, endsAt: 6 });
+    const oldHalo = at42.effects.skillStrips.find((s) => s.id === "strip:inner-peace:1");
+    expect(oldHalo?.endsAt).toBe(4);
+  });
+
+  it("Vashti Riptide Spin, Surge, and Tidal Wave use the reworked authored strips", () => {
+    const vashtiLineup = ev({
+      ...lineup,
+      blue_lineup: ["vashti", "sedge", "kerrig", "huntress", "ysol"],
+    });
+    let events = [
+      vashtiLineup,
+      ev({
+        type: "cast_start",
+        tick: 10,
+        seq: 1,
+        unit_id: "blue:top",
+        skill_id: "Riptide Spin",
+        cast_time: 0.2,
+        x: 12,
+        y: 8,
+      }),
+      ev({ type: "xp_gain", tick: 30, seq: 2, unit_id: "blue:top", amount: 1 }),
+    ];
+    let s = new ReplayEngine(events).stateAt(11);
+    expect(s.effects.telegraphs.find((t) => t.unitId === "blue:top")?.groundFx).toBe("vashti-riptide-ring");
+    let strip = s.effects.skillStrips.find((x) => x.champ === "vashti");
+    expect(strip?.slug).toBe("vashti-riptide-ring");
+    expect(strip?.followId).toBe("blue:top");
+
+    events = [
+      vashtiLineup,
+      ev({
+        type: "cast_start",
+        tick: 10,
+        seq: 1,
+        unit_id: "blue:top",
+        skill_id: "Surge",
+        cast_time: 0.15,
+        target_id: "red:mid",
+      }),
+      ev({ type: "xp_gain", tick: 30, seq: 2, unit_id: "blue:top", amount: 1 }),
+    ];
+    s = new ReplayEngine(events).stateAt(11);
+    const caster = s.units["blue:top"]!;
+    strip = s.effects.skillStrips.find((x) => x.champ === "vashti");
+    expect(strip?.slug).toBe("vashti-wavecrest");
+    expect(strip?.orient).toBe("along-aim");
+    expect(strip?.followId).toBeNull();
+    expect(strip?.layerOnly).toBeUndefined();
+    expect(strip?.x).toBeCloseTo(caster.x, 5);
+    expect(strip?.y).toBeCloseTo(caster.y, 5);
+
+    events = [
+      vashtiLineup,
+      ev({
+        type: "cast_start",
+        tick: 10,
+        seq: 1,
+        unit_id: "blue:top",
+        skill_id: "Tidal Wave",
+        cast_time: 0.4,
+        x: 18,
+        y: 8,
+      }),
+      ev({ type: "xp_gain", tick: 30, seq: 2, unit_id: "blue:top", amount: 1 }),
+    ];
+    s = new ReplayEngine(events).stateAt(11);
+    strip = s.effects.skillStrips.find((x) => x.champ === "vashti");
+    expect(strip?.slug).toBe("vashti-tidal-wave");
+    expect(strip?.orient).toBe("along-aim");
+    expect(strip?.followId).toBeNull();
+    expect(strip?.layerOnly).toBeUndefined();
+    expect(s.effects.ults.some((u) => u.champ === "vashti")).toBe(false);
+  });
+
+  it("Vashti tide zones persist across casts and Undertow heal pulses use the tide variant", () => {
+    const vashtiLineup = ev({
+      ...lineup,
+      blue_lineup: ["vashti", "sedge", "kerrig", "huntress", "ysol"],
+    });
+    const events = [
+      vashtiLineup,
+      ev({
+        type: "tide_zone_start",
+        tick: 20,
+        seq: 1,
+        unit_id: "blue:top",
+        skill_id: "Riptide Spin",
+        kind: "tide_pool",
+        x: 10,
+        y: 8,
+        radius: 2,
+        duration_s: 2.5,
+        until: 5,
+      }),
+      ev({
+        type: "tide_zone_start",
+        tick: 20,
+        seq: 2,
+        unit_id: "blue:top",
+        skill_id: "Tidal Wave",
+        kind: "tidal_wave",
+        x0: 10,
+        y0: 8,
+        x1: 19,
+        y1: 8,
+        half_width: 1.7,
+        width: 3.4,
+        duration_s: 2.5,
+        until: 5,
+      }),
+      ev({
+        type: "cast_start",
+        tick: 21,
+        seq: 3,
+        unit_id: "blue:top",
+        skill_id: "Riptide Spin",
+        cast_time: 0.2,
+        x: 10,
+        y: 8,
+      }),
+      ev({
+        type: "heal",
+        tick: 30,
+        seq: 4,
+        unit_id: "blue:top",
+        source_id: "blue:top",
+        target_id: "blue:top",
+        skill_id: "Undertow",
+        raw: 100,
+        applied: 100,
+        tide: false,
+      }),
+      ev({
+        type: "heal",
+        tick: 31,
+        seq: 5,
+        unit_id: "blue:top",
+        source_id: "blue:top",
+        target_id: "blue:top",
+        skill_id: "Undertow",
+        raw: 140,
+        applied: 140,
+        tide: true,
+      }),
+      ev({ type: "xp_gain", tick: 40, seq: 6, unit_id: "blue:top", amount: 1 }),
+    ];
+    const eng = new ReplayEngine(events);
+    const at25 = eng.stateAt(25);
+    const active = activeEffectsAt(at25.effects, at25.t);
+    const pool = active.skillStrips.find((x) => x.slug === "vashti-tide-pool");
+    expect(pool).toMatchObject({ layerOnly: "ground", persistent: true, followId: null });
+    expect(pool?.x).toBe(10);
+    expect(pool?.endsAt).toBeCloseTo(5, 5);
+    const corridor = active.skillStrips.find((x) => x.slug === "vashti-flooded-current");
+    expect(corridor).toMatchObject({
+      orient: "along-aim",
+      layerOnly: "ground",
+      persistent: true,
+      followId: null,
+      aimX: 19,
+      aimY: 8,
+    });
+    expect(corridor?.endsAt).toBeCloseTo(5, 5);
+
+    const at32 = eng.stateAt(32);
+    const healStrips = at32.effects.skillStrips.filter(
+      (x) => x.champ === "vashti" && x.slug.startsWith("vashti-undertow"),
+    );
+    expect(healStrips.map((x) => x.slug).sort()).toEqual([
+      "vashti-undertow",
+      "vashti-undertow-tide",
+    ]);
+  });
+
+  it("Pell rework: Brace loop, Rhythm stack frames/reset, and Skip Shot ricochet use authored strips", () => {
+    const pellLineup = ev({
+      ...lineup,
+      blue_lineup: ["brannoch", "sedge", "kerrig", "pell", "ysol"],
+    });
+    const events = [
+      pellLineup,
+      ev({
+        type: "cast_start",
+        tick: 25,
+        seq: 1,
+        unit_id: "blue:adc",
+        skill_id: "Brace",
+        cast_time: 0.1,
+        x: 13,
+        y: 8,
+      }),
+      ev({
+        type: "as_buff",
+        tick: 26,
+        seq: 2,
+        unit_id: "blue:adc",
+        skill_id: "Brace",
+        pct: 0.3,
+        duration_s: 4,
+      }),
+      ev({
+        type: "rhythm_stack",
+        tick: 29,
+        seq: 3,
+        unit_id: "blue:adc",
+        target_id: "red:mid",
+        stacks: 3,
+        reset: false,
+      }),
+      ev({
+        type: "cast_start",
+        tick: 31,
+        seq: 4,
+        unit_id: "blue:adc",
+        skill_id: "Skip Shot",
+        cast_time: 0.3,
+        x: 14,
+        y: 8,
+      }),
+      ev({
+        type: "rhythm_stack",
+        tick: 40,
+        seq: 5,
+        unit_id: "blue:adc",
+        target_id: "red:adc",
+        stacks: 1,
+        reset: true,
+      }),
+      ev({
+        type: "hit",
+        tick: 44,
+        seq: 6,
+        source_id: "blue:adc",
+        target_id: "red:mid",
+        skill_id: "Skip Shot",
+        hp_after: 900,
+      }),
+      ev({
+        type: "ricochet",
+        tick: 44,
+        seq: 7,
+        source_id: "blue:adc",
+        skill_id: "Skip Shot",
+        from_id: "red:mid",
+        to_id: "red:adc",
+        hop: 0,
+        damage_pct: 0.6,
+        hit: true,
+      }),
+      ev({ type: "xp_gain", tick: 60, seq: 8, unit_id: "blue:adc", amount: 1 }),
+    ];
+    const eng = new ReplayEngine(events);
+    const at32 = eng.stateAt(32);
+    const active32 = activeEffectsAt(at32.effects, at32.t);
+    const brace = active32.skillStrips.find((s) => s.slug === "pell-brace");
+    expect(brace).toMatchObject({ followId: "blue:adc", persistent: true, startedAt: 2.6 });
+    expect(brace?.endsAt).toBeCloseTo(6.6, 5);
+    const rhythm = active32.skillStrips.find(
+      (s) => s.slug === "pell-rhythm" && s.frameStart === undefined,
+    );
+    expect(rhythm).toMatchObject({ followId: "blue:adc", frameOverride: 2, persistent: true });
+    // cast_start Skip Shot did not kill persistent Brace / Rhythm loops.
+    expect(at32.effects.skillStrips.find((s) => s.slug === "pell-brace")).toBeDefined();
+    expect(at32.effects.skillStrips.find((s) => s.slug === "pell-rhythm")?.frameOverride).toBe(2);
+    const skip = at32.effects.skillStrips.find((s) => s.slug === "pell-skip-shot");
+    expect(skip).toMatchObject({
+      orient: "along-aim",
+      followId: null,
+      authoredLengthTiles: 7,
+    });
+
+    const at41 = eng.stateAt(41);
+    const active41 = activeEffectsAt(at41.effects, at41.t);
+    const base41 = active41.skillStrips.find(
+      (s) => s.slug === "pell-rhythm" && s.frameStart === undefined,
+    );
+    expect(base41?.frameOverride).toBe(0);
+    const reset41 = active41.skillStrips.find((s) => s.slug === "pell-rhythm" && s.frameStart === 5);
+    expect(reset41).toBeDefined();
+    expect(reset41?.endsAt).toBeCloseTo(4.2, 5);
+    const oldBase = at41.effects.skillStrips.find((s) => s.slug === "pell-rhythm" && s.startedAt === 2.9);
+    expect(oldBase?.endsAt).toBe(4);
+
+    const at45 = eng.stateAt(45);
+    const active45 = activeEffectsAt(at45.effects, at45.t);
+    const skip45 = at45.effects.skillStrips.find((s) => s.slug === "pell-skip-shot");
+    expect(skip45?.aimX).toBe(at45.units["red:mid"]!.x);
+    expect(skip45?.aimY).toBe(at45.units["red:mid"]!.y);
+    const bounce = active45.skillStrips.find((s) => s.slug === "pell-skip-shot-ricochet");
+    expect(bounce).toMatchObject({
+      orient: "along-aim",
+      authoredLengthTiles: 3,
+      persistent: true,
+      x: at45.units["red:mid"]!.x,
+      aimX: at45.units["red:adc"]!.x,
+    });
+  });
+
+  it("Pell rework: R Lock-Key locks targets and gallery shots bounce between Locked units (no old cone ult)", () => {
+    const pellLineup = ev({
+      ...lineup,
+      blue_lineup: ["brannoch", "sedge", "kerrig", "pell", "ysol"],
+    });
+    const events = [
+      pellLineup,
+      ev({
+        type: "cast_start",
+        tick: 10,
+        seq: 1,
+        unit_id: "blue:adc",
+        skill_id: "Ricochet Gallery",
+        cast_time: 0.4,
+        x: 14,
+        y: 8,
+      }),
+      ev({
+        type: "cast_end",
+        tick: 14,
+        seq: 2,
+        unit_id: "blue:adc",
+        skill_id: "Ricochet Gallery",
+        skill: "R",
+      }),
+      ev({
+        type: "rhythm_spend",
+        tick: 14,
+        seq: 3,
+        unit_id: "blue:adc",
+        target_id: "red:mid",
+        stacks_spent: 5,
+      }),
+      ev({
+        type: "ricochet_gallery_start",
+        tick: 14,
+        seq: 4,
+        unit_id: "blue:adc",
+        skill_id: "Ricochet Gallery",
+        target_ids: ["red:mid", "red:adc", "red:support"],
+        primary_id: "red:mid",
+        lock_until: 3.9,
+        lock_duration_s: 2.5,
+        end_t: 3.2,
+        duration_s: 1.8,
+        shots: 10,
+        stacks_spent: 5,
+        slow_pct: 0.3,
+      }),
+      ev({
+        type: "ricochet_gallery_shot",
+        tick: 16,
+        seq: 5,
+        unit_id: "blue:adc",
+        skill_id: "Ricochet Gallery",
+        shot: 1,
+        total: 10,
+        target_ids: ["red:mid", "red:adc", "red:support"],
+        primary_id: "red:mid",
+      }),
+      ev({ type: "xp_gain", tick: 40, seq: 6, unit_id: "blue:adc", amount: 1 }),
+    ];
+    const eng = new ReplayEngine(events);
+    const at11 = eng.stateAt(11);
+    expect(at11.effects.telegraphs.find((t) => t.unitId === "blue:adc")?.groundFx).toBe(
+      "pell-lock-key",
+    );
+    expect(at11.effects.skillStrips.find((s) => s.slug === "pell-lock-key")).toMatchObject({
+      orient: "along-aim",
+      followId: null,
+    });
+    expect(at11.effects.ults.some((u) => u.champ === "pell")).toBe(false);
+
+    const at15 = eng.stateAt(15);
+    const locks = at15.effects.skillStrips.filter((s) => s.slug === "pell-lock-mark");
+    expect(locks).toHaveLength(3);
+    for (const id of ["red:mid", "red:adc", "red:support"]) {
+      const lock = locks.find((s) => s.followId === id);
+      expect(lock).toBeDefined();
+      expect(lock?.persistent).toBe(true);
+      expect(lock?.endsAt).toBeCloseTo(3.9, 5);
+    }
+    const active17 = activeEffectsAt(eng.stateAt(17).effects, 1.7);
+    const bounces = active17.skillStrips.filter((s) => s.slug === "pell-ricochet-gallery");
+    expect(bounces).toHaveLength(2);
+    const targets = eng.stateAt(17).units;
+    expect(bounces[0]).toMatchObject({
+      orient: "along-aim",
+      persistent: true,
+      x: targets["red:mid"]!.x,
+      aimX: targets["red:adc"]!.x,
+    });
+    expect(bounces[1]).toMatchObject({
+      orient: "along-aim",
+      x: targets["red:adc"]!.x,
+      aimX: targets["red:support"]!.x,
+    });
+  });
+
   it("skill hit creates a flash distinct from autos", () => {
     const events = [
       lineup,

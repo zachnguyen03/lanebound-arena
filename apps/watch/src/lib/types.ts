@@ -153,6 +153,17 @@ export interface SkillStripFx {
   sourceId?: string | null;
   /** Optional air layer override (Rust stacks / Grapple-Sure pips). */
   airLayer?: SkillStripAirLayer;
+  /** Fixed authored frame index (Pell Rhythm stack count, 0-based). */
+  frameOverride?: number;
+  /** First authored frame index to play through elapsed time (Pell Rhythm reset). */
+  frameStart?: number;
+  /**
+   * Render only one authored layer. Used for Ysol air badges spawned over each
+   * affected unit while the ground strip plays on the cast anchor.
+   */
+  layerOnly?: "ground" | "air";
+  /** Persistent zone/status strip: does not end on the caster's next cast_start. */
+  persistent?: boolean;
   /**
    * Clip drawn length along +X as a fraction of the authored cell width
    * (Tarq Hook Bolt stop-at-first-hit). 1 = full strip.
