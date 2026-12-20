@@ -1972,7 +1972,7 @@ function applyHitFx(state: MatchViewState, ev: SimEvent): void {
 
   // Teodric Rust: stack air-s1 / air-s2 / air over the target on autos (+1), Q (+1), and R (+2).
   if (source?.champ === "teodric" && !ev.miss) {
-    const addStacks = isAuto ? 1 : skill === "Corrode" ? 2 : skill === "Rust Bite" ? 1 : 0;
+    const addStacks = isAuto ? 1 : skillId === "Corrode" ? 2 : skillId === "Rust Bite" ? 1 : 0;
     if (addStacks > 0) {
       let stacks = addStacks;
       for (const s of state.effects.skillStrips) {
