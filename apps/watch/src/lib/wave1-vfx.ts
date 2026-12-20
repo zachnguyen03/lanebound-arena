@@ -313,11 +313,14 @@ export const WAVE1_STRIP_KEYS: Record<string, string[]> = {
   ],
   teodric: [
     "teodric-corrode",
+    "teodric-corrode-wave",
     "teodric-disarm",
     "teodric-oath-shell",
+    "teodric-oath-thorns",
     "teodric-oathguard",
     "teodric-rust",
     "teodric-rust-bite",
+    "teodric-rust-shatter",
   ],
   tavi: [
     "tavi-auto",

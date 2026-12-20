@@ -228,8 +228,8 @@ const RECIPES: Record<string, Partial<Record<SkillKey, SkillVfxRecipe>>> = {
   },
   teodric: {
     Q: { telegraph: "line", groundFx: "teodric-rust-bite" },
-    W: { telegraph: "self", groundFx: "teodric-oathguard" },
-    R: { telegraph: "cone", groundFx: "teodric-corrode", ultEmphasis: true },
+    W: { telegraph: "self", groundFx: "teodric-oath-thorns" },
+    R: { telegraph: "cone", groundFx: "teodric-corrode-wave", ultEmphasis: true },
   },
   tavi: {
     Q: { telegraph: "cone", groundFx: "tavi-brine-lash" },

@@ -730,6 +730,29 @@ function applyEvent(
       }
       break;
     }
+    case "rust_shatter": {
+      const src = getUnit(state, ev.source_id);
+      const tgt = getUnit(state, ev.target_id);
+      if (!src || !tgt) break;
+      for (const s of state.effects.skillStrips) {
+        if (s.slug === "teodric-rust" && s.followId === tgt.id && s.endsAt > ev.t) {
+          s.endsAt = ev.t;
+        }
+      }
+      state.effects.skillStrips.push({
+        id: `strip:rust-shatter:${ev.seq}`,
+        champ: "teodric",
+        slug: "teodric-rust-shatter",
+        team: src.team,
+        unitId: src.id,
+        followId: tgt.id,
+        x: tgt.x,
+        y: tgt.y,
+        startedAt: ev.t,
+        endsAt: ev.t + 0.72,
+      });
+      break;
+    }
     case "decoy_spawn": {
       const decoyId = typeof ev.decoy_id === "string" ? ev.decoy_id : "";
       const owner = getUnit(state, ev.owner_id);
@@ -1947,10 +1970,11 @@ function applyHitFx(state: MatchViewState, ev: SimEvent): void {
     }
   }
 
-  if (isAuto) {
-    // Teodric Rust: stack air-s1 / air-s2 / air over the target.
-    if (source?.champ === "teodric") {
-      let stacks = 1;
+  // Teodric Rust: stack air-s1 / air-s2 / air over the target on autos (+1), Q (+1), and R (+2).
+  if (source?.champ === "teodric" && !ev.miss) {
+    const addStacks = isAuto ? 1 : skill === "Corrode" ? 2 : skill === "Rust Bite" ? 1 : 0;
+    if (addStacks > 0) {
+      let stacks = addStacks;
       for (const s of state.effects.skillStrips) {
         if (
           s.slug === "teodric-rust" &&
@@ -1960,13 +1984,12 @@ function applyHitFx(state: MatchViewState, ev: SimEvent): void {
         ) {
           stacks = Math.min(
             3,
-            (s.airLayer === "air" ? 3 : s.airLayer === "airS2" ? 2 : 1) + 1,
+            (s.airLayer === "air" ? 3 : s.airLayer === "airS2" ? 2 : 1) + addStacks,
           );
           s.endsAt = ev.t;
         }
       }
-      const airLayer =
-        stacks >= 3 ? "air" : stacks === 2 ? "airS2" : "airS1";
+      const airLayer = stacks >= 3 ? "air" : stacks === 2 ? "airS2" : "airS1";
       state.effects.skillStrips.push({
         id: `strip:rust:${ev.seq}`,
         champ: "teodric",
@@ -1977,10 +2000,13 @@ function applyHitFx(state: MatchViewState, ev: SimEvent): void {
         x: target.x,
         y: target.y,
         startedAt: ev.t,
-        endsAt: ev.t + 3,
+        endsAt: ev.t + 4,
         airLayer,
       });
     }
+  }
+
+  if (isAuto) {
     // Tarq Grapple-Sure: air (2) → airOne (1) → spent.
     if (source?.champ === "tarq") {
       for (const s of state.effects.skillStrips) {
