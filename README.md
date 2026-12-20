@@ -232,16 +232,16 @@ apps/manager/data/esports-names.json
 
 This file is gitignored and loaded automatically when present (both in dev and production builds). Two formats are supported:
 
-1. **Categorized pools (with built-in priority weights):**
+1. **Categorized pools (with built-in priority weights and optional nationalities):**
    ```json
    {
-     "valorant": ["TenZ", "aspas", "Derke"],
-     "lol_retired": ["Uzi", "Smeb", "MadLife"],
-     "cs2": ["s1mple", "ZywOo", "NiKo"],
-     "dota2": ["Yatoro", "Miracle-", "N0tail"]
+     "valorant": [["TenZ", "Canada"], ["aspas", "Brazil"], ["Derke", "Finland"]],
+     "lol_retired": [["Uzi", "China"], ["Smeb", "South Korea"], ["MadLife", "South Korea"]],
+     "cs2": [["s1mple", "Ukraine"], ["ZywOo", "France"], ["NiKo", "Bosnia and Herzegovina"]],
+     "dota2": [["Yatoro", "Ukraine"], ["Miracle-", "Jordan"], ["N0tail", "Denmark"]]
    }
    ```
-   Default sampling weights prioritize `valorant` (`40%`), `lol_retired` (`30%`), `cs2` (`18%`), and `dota2` (`12%`). Any additional custom pool keys are also picked up automatically (`15%` relative weight).
+   Entries can be either `["IGN", "Nationality"]` tuples (matched to the appropriate region and assigned their real nationality/flag) or plain `"IGN"` strings. Default sampling weights prioritize `valorant` (`40%`), `lol_retired` (`30%`), `cs2` (`18%`), and `dota2` (`12%`). Any additional custom pool keys are also picked up automatically (`15%` relative weight).
 
 2. **Flat list of IGNs:**
    ```json

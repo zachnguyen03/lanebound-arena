@@ -141,52 +141,77 @@ export function attrsFromRating(rating, role, ign) {
 
 // ---------------- Names ----------------
 // Optional custom player IGN bank (apps/manager/data/esports-names.json).
-// Supports either a flat array of strings or a weighted object ({ valorant, lol_retired, cs2, dota2, ... }).
+// Entries may be "IGN" or ["IGN", "Nationality"]. Supports a flat array or weighted object ({ valorant, lol_retired, cs2, dota2, ... }).
 const DEFAULT_POOL_WEIGHTS = { valorant: 0.40, lol_retired: 0.30, cs2: 0.18, dota2: 0.12 };
+const normalizeNameEntry = item => {
+  if (typeof item === 'string') return { name: item, nat: null, region: null };
+  if (Array.isArray(item) && typeof item[0] === 'string') {
+    const nat = typeof item[1] === 'string' ? item[1] : null;
+    return { name: item[0], nat, region: nat ? regionOfNationality(nat, null) : null };
+  }
+  return null;
+};
 const NAME_POOLS = (() => {
   if (!ESPORTS_NAMES) return [];
-  if (Array.isArray(ESPORTS_NAMES)) return [{ list: ESPORTS_NAMES, w: 1 }];
-  const entries = Object.entries(ESPORTS_NAMES).filter(([, v]) => Array.isArray(v) && v.length);
-  if (!entries.length) return [];
-  const raw = entries.map(([k, list]) => ({ list, w: DEFAULT_POOL_WEIGHTS[k] ?? 0.15 }));
-  const total = raw.reduce((s, x) => s + x.w, 0) || 1;
-  return raw.map(x => ({ list: x.list, w: x.w / total }));
+  const rawEntries = Array.isArray(ESPORTS_NAMES)
+    ? [['custom', ESPORTS_NAMES]]
+    : Object.entries(ESPORTS_NAMES).filter(([, v]) => Array.isArray(v) && v.length);
+  if (!rawEntries.length) return [];
+  const built = rawEntries.map(([k, arr]) => {
+    const all = arr.map(normalizeNameEntry).filter(Boolean);
+    const byRegion = {};
+    for (const e of all) {
+      if (!e.region) continue;
+      (byRegion[e.region] ??= []).push(e);
+    }
+    return { all, byRegion, w: DEFAULT_POOL_WEIGHTS[k] ?? 0.15 };
+  }).filter(p => p.all.length);
+  const total = built.reduce((s, x) => s + x.w, 0) || 1;
+  return built.map(x => ({ ...x, w: x.w / total }));
 })();
 
-function pickFromPool(W, list) {
-  if (!list.length) return null;
+function pickFromEntryList(W, list) {
+  if (!list?.length) return null;
   for (let i = 0; i < 24; i++) {
-    const n = list[Math.floor(Math.random() * list.length)];
-    if (!W.names[n]) { W.names[n] = 1; return n; }
+    const e = list[Math.floor(Math.random() * list.length)];
+    if (!W.names[e.name]) { W.names[e.name] = 1; return e; }
   }
   const start = Math.floor(Math.random() * list.length);
   for (let i = 0; i < list.length; i++) {
-    const n = list[(start + i) % list.length];
-    if (!W.names[n]) { W.names[n] = 1; return n; }
+    const e = list[(start + i) % list.length];
+    if (!W.names[e.name]) { W.names[e.name] = 1; return e; }
   }
   return null;
 }
 
-function newName(W) {
+function newNameEntry(W, region = null) {
   if (NAME_POOLS.length) {
     let r = Math.random();
     let chosen = NAME_POOLS[0];
     for (const p of NAME_POOLS) {
       if ((r -= p.w) <= 0) { chosen = p; break; }
     }
-    const hit = pickFromPool(W, chosen.list);
-    if (hit) return hit;
-    for (const p of NAME_POOLS) {
-      if (p === chosen) continue;
-      const fb = pickFromPool(W, p.list);
-      if (fb) return fb;
+    const order = [chosen, ...NAME_POOLS.filter(p => p !== chosen)];
+    if (region) {
+      for (const p of order) {
+        const hit = pickFromEntryList(W, p.byRegion[region]);
+        if (hit) return hit;
+      }
+    }
+    for (const p of order) {
+      const hit = pickFromEntryList(W, p.all);
+      if (hit) return hit;
     }
   }
   for (let i = 0; i < 300; i++) {
     const n = pick(NAME_A) + pick(NAME_B) + (Math.random() < 0.3 ? pick(NAME_B) : '');
-    if (!W.names[n]) { W.names[n] = 1; return n; }
+    if (!W.names[n]) { W.names[n] = 1; return { name: n, nat: null, region: null }; }
   }
-  return `Player${W.nextPid}`;
+  return { name: `Player${W.nextPid}`, nat: null, region: null };
+}
+
+function newName(W, region = null) {
+  return newNameEntry(W, region).name;
 }
 
 // ---------------- Players ----------------
@@ -228,6 +253,7 @@ export const COUNTRY_CODE = {
   'India': 'IN', 'Latvia': 'LV', 'Montenegro': 'ME', 'Mongolia': 'MN', 'Cambodia': 'KH',
   'Morocco': 'MA', 'Mauritius': 'MU', 'Thailand': 'TH', 'Brazil': 'BR', 'Mexico': 'MX',
   'United Kingdom': 'GB', 'Belgium': 'BE', 'Norway': 'NO', 'Philippines': 'PH', 'Malaysia': 'MY', 'Singapore': 'SG',
+  'Russia': 'RU', 'Finland': 'FI', 'Estonia': 'EE', 'Romania': 'RO', 'Indonesia': 'ID', 'Peru': 'PE', 'Chile': 'CL',
 };
 export function flagOf(nationality) {
   const cc = COUNTRY_CODE[nationality];
@@ -243,9 +269,10 @@ export function nationalityOf(p) {
 }
 
 export function makePlayer(W, level, role, age = randInt(17, 27), region = pick(REGIONS)) {
-  const nationality = pick(REGION_NATIONALITIES[region] ?? REGION_NATIONALITIES['Eastern Crown']);
+  const picked = newNameEntry(W, region);
+  const nationality = picked.nat ?? pick(REGION_NATIONALITIES[region] ?? REGION_NATIONALITIES['Eastern Crown']);
   const p = {
-    id: `p${W.nextPid++}`, name: newName(W), region, nationality, age, role,
+    id: `p${W.nextPid++}`, name: picked.name, region, nationality, age, role,
     teamId: null, squad: null, morale: 70, condition: 90, form: [], focus: null, prof: {}, traits: [],
     professionalism: randInt(5, 20), adaptability: rollAdaptability(), listed: false,
   };
