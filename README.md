@@ -221,3 +221,32 @@ npm run manager:build
 npm test
 npm run manager:test
 ```
+
+### Custom Player Names (Optional)
+
+Non-official players and newgens fall back to a built-in syllable name generator by default. To use your own custom IGN bank (for example, crawled names from other esports), place a local JSON file at:
+
+```text
+apps/manager/data/esports-names.json
+```
+
+This file is gitignored and loaded automatically when present (both in dev and production builds). Two formats are supported:
+
+1. **Categorized pools (with built-in priority weights):**
+   ```json
+   {
+     "valorant": ["TenZ", "aspas", "Derke"],
+     "lol_retired": ["Uzi", "Smeb", "MadLife"],
+     "cs2": ["s1mple", "ZywOo", "NiKo"],
+     "dota2": ["Yatoro", "Miracle-", "N0tail"]
+   }
+   ```
+   Default sampling weights prioritize `valorant` (`40%`), `lol_retired` (`30%`), `cs2` (`18%`), and `dota2` (`12%`). Any additional custom pool keys are also picked up automatically (`15%` relative weight).
+
+2. **Flat list of IGNs:**
+   ```json
+   ["PlayerOne", "Nova", "Kestrel", "Vesper"]
+   ```
+
+Every generated name is guaranteed unique within a save; if the custom bank is absent or exhausted, the game seamlessly falls back to the built-in generator.
+

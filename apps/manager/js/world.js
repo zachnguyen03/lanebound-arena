@@ -8,6 +8,23 @@ import TEAMS_DATA from '../data/lol-2026/teams.json';
 import PLAYERS_DATA from '../data/lol-2026/players.json';
 import COACHES_DATA from '../data/lol-2026/coaches.json';
 
+function loadCustomNames() {
+  if (typeof import.meta.glob === 'function') {
+    const m = import.meta.glob('../data/esports-names.json', { eager: true });
+    const mod = Object.values(m)[0];
+    return mod?.default ?? mod ?? null;
+  }
+  try {
+    const fs = typeof process !== 'undefined' && process.getBuiltinModule?.('node:fs');
+    if (fs) {
+      const url = new URL('../data/esports-names.json', import.meta.url);
+      if (fs.existsSync(url)) return JSON.parse(fs.readFileSync(url, 'utf8'));
+    }
+  } catch {}
+  return null;
+}
+const ESPORTS_NAMES = loadCustomNames();
+
 export const SAVE_VERSION = 13; // v13: champion mastery (adaptability, conf, peak, lastPlayed; prof capped at ceiling); v12: players have one preferred role (role2 dropped); v11: gamble v2 cards replace 5 ids; v10: agent relationships (P9); v9: finance overhaul (budgets, fanbase, revenue/operating streams, loans, cash crisis); v8: head coaches have a style and AI plans follow it; v7: gamble cards replace 8 card ids; v6: real LoL 2026 clubs and players
 export const START_YEAR = 2027;
 export const FIRST_TEAM_MAX = 10, ACADEMY_MAX = 10, ROSTER_MIN = 5;
@@ -123,7 +140,48 @@ export function attrsFromRating(rating, role, ign) {
 }
 
 // ---------------- Names ----------------
+// Optional custom player IGN bank (apps/manager/data/esports-names.json).
+// Supports either a flat array of strings or a weighted object ({ valorant, lol_retired, cs2, dota2, ... }).
+const DEFAULT_POOL_WEIGHTS = { valorant: 0.40, lol_retired: 0.30, cs2: 0.18, dota2: 0.12 };
+const NAME_POOLS = (() => {
+  if (!ESPORTS_NAMES) return [];
+  if (Array.isArray(ESPORTS_NAMES)) return [{ list: ESPORTS_NAMES, w: 1 }];
+  const entries = Object.entries(ESPORTS_NAMES).filter(([, v]) => Array.isArray(v) && v.length);
+  if (!entries.length) return [];
+  const raw = entries.map(([k, list]) => ({ list, w: DEFAULT_POOL_WEIGHTS[k] ?? 0.15 }));
+  const total = raw.reduce((s, x) => s + x.w, 0) || 1;
+  return raw.map(x => ({ list: x.list, w: x.w / total }));
+})();
+
+function pickFromPool(W, list) {
+  if (!list.length) return null;
+  for (let i = 0; i < 24; i++) {
+    const n = list[Math.floor(Math.random() * list.length)];
+    if (!W.names[n]) { W.names[n] = 1; return n; }
+  }
+  const start = Math.floor(Math.random() * list.length);
+  for (let i = 0; i < list.length; i++) {
+    const n = list[(start + i) % list.length];
+    if (!W.names[n]) { W.names[n] = 1; return n; }
+  }
+  return null;
+}
+
 function newName(W) {
+  if (NAME_POOLS.length) {
+    let r = Math.random();
+    let chosen = NAME_POOLS[0];
+    for (const p of NAME_POOLS) {
+      if ((r -= p.w) <= 0) { chosen = p; break; }
+    }
+    const hit = pickFromPool(W, chosen.list);
+    if (hit) return hit;
+    for (const p of NAME_POOLS) {
+      if (p === chosen) continue;
+      const fb = pickFromPool(W, p.list);
+      if (fb) return fb;
+    }
+  }
   for (let i = 0; i < 300; i++) {
     const n = pick(NAME_A) + pick(NAME_B) + (Math.random() < 0.3 ? pick(NAME_B) : '');
     if (!W.names[n]) { W.names[n] = 1; return n; }
