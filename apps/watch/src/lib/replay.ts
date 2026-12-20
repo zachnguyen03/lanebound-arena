@@ -1478,6 +1478,15 @@ function wave2StripSpawn(
     aimY: base.aimY,
   };
 
+  // Teodric Corrode Rupture: 70-deg cone rotates along aim from Teodric's feet.
+  if (slug === "teodric-corrode-wave") {
+    strip.orient = "along-aim";
+    strip.followId = null;
+    strip.x = u.x;
+    strip.y = u.y;
+    strip.radius = 0;
+  }
+
   // Tarq Hook Bolt: strip drawn at max range 6.0; clip to first-hit distance.
   if (slug === "tarq-hook-bolt") {
     strip.orient = "along-aim";

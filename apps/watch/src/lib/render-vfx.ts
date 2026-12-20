@@ -1684,9 +1684,13 @@ export function renderWave1StripPass(
   assets: WatchAssets,
   state: MatchViewState,
   layer: "ground" | "air",
+  champFilter?: string,
 ): void {
   const strips = state.effects.skillStrips.filter(
-    (s) => s.startedAt <= state.t && state.t < s.endsAt,
+    (s) =>
+      s.startedAt <= state.t &&
+      state.t < s.endsAt &&
+      (!champFilter || s.champ === champFilter),
   );
   for (const s of strips) {
     const def = assets.wave1Strips[s.champ]?.[s.slug];
@@ -1748,6 +1752,24 @@ export function renderWave1StripPass(
   }
 }
 
+/** Teodric Rust-Breaker authored ground strips (shatter, oath-thorns, corrode-wave) for HD mode. */
+export function renderTeodricGroundVfx(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+): void {
+  renderWave1StripPass(ctx, assets, state, "ground", "teodric");
+}
+
+/** Teodric Rust-Breaker authored air strips (Rust stack pips, disarm) for HD mode. */
+export function renderTeodricAirVfx(
+  ctx: CanvasRenderingContext2D,
+  assets: WatchAssets,
+  state: MatchViewState,
+): void {
+  renderWave1StripPass(ctx, assets, state, "air", "teodric");
+}
+
 /**
  * Draw all active VFX over the arena (telegraphs → projectiles → hits →
  * status plates → tags). Ult ring pulses are included; shake is separate.
@@ -1764,6 +1786,7 @@ export function renderVfx(
     // Option-B Signature Procedural Volumetric VFX air pass
     renderHdVfxAir(ctx, state, ARENA_INTRINSIC.w, opts.height);
     renderHelvarAirVfx(ctx, assets, state);
+    renderTeodricAirVfx(ctx, assets, state);
     drawHdStatusPills(ctx, state, active);
     drawSkillTags(ctx, state, active);
     drawDamageNums(ctx, state, active);

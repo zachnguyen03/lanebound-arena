@@ -1035,7 +1035,7 @@ function drawHdWalls(ctx: CanvasRenderingContext2D, state: MatchViewState, strip
 
 export function drawHdUltsGround(ctx: CanvasRenderingContext2D, state: MatchViewState, ults: UltFx[]): void {
   for (const u of ults) {
-    if (u.champ === "helvar") continue; // authored r-cliff ridge replaces procedural Cliffwake
+    if (u.champ === "helvar" || u.champ === "teodric") continue; // authored strips replace procedural ult cone/ridge
     const dur = Math.max(0.4, u.endsAt - u.startedAt);
     const p = clamp01((state.t - u.startedAt) / dur);
     const fade = p < 0.78 ? 1 : 1 - (p - 0.78) / 0.22;
@@ -2187,7 +2187,7 @@ export function drawHdUltsAir(
   }
 
   for (const u of ults) {
-    if (u.champ === "helvar") continue; // authored r-cliff ridge replaces procedural Cliffwake
+    if (u.champ === "helvar" || u.champ === "teodric") continue; // authored strips replace procedural ult cone/ridge
     const dur = Math.max(0.4, u.endsAt - u.startedAt);
     const p = clamp01((state.t - u.startedAt) / dur);
     const fade = p < 0.78 ? 1 : 1 - (p - 0.78) / 0.22;
