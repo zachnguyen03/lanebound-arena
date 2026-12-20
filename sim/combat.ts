@@ -40,6 +40,7 @@ import {
   consumeEmpowerBonus,
   curtainFacePoint,
   isPhased,
+  rustPresShred,
   smokeBlocks,
   tryApplyFenwickLit,
 } from "./wave2.js";
@@ -519,6 +520,10 @@ export function resolvePendingDamage(
         }
       }
     }
+    if (p.physical) {
+      const rustShred = rustPresShred(target, state.t);
+      if (rustShred > 0) shredFrac = Math.min(0.85, shredFrac + rustShred);
+    }
     if (shredFrac > 0) resist *= Math.max(0.1, 1 - Math.min(0.85, shredFrac));
     let amp = 1;
     let mitigated: number;
@@ -619,6 +624,18 @@ export function resolvePendingDamage(
     const abs = absorbDamage(target.status, mitigated, state.t, {
       pierceSpawnShield: scriptedPierce,
     });
+    // Teodric W Oathguard Thorns: enemies auto-attacking his active shield gain 1 stack of Rust.
+    if (
+      isAuto &&
+      !p.mirror &&
+      target.team !== source.team &&
+      !isDecoyUnit(source) &&
+      target.oath_thorns_until !== undefined &&
+      state.t < target.oath_thorns_until - 1e-12 &&
+      (abs.shieldAbsorbed > 0 || target.status.shield_pool > 1e-9)
+    ) {
+      applyRustStack(source, target, state.t, 1);
+    }
     const exactHp = target.hp - abs.hpLoss;
     target.hp = exactHp;
     if (abs.hpLoss > 0) {

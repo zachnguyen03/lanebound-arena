@@ -1,0 +1,139 @@
+{
+  "effect": "Oathguard Thorns & Surge (W)",
+  "champion": "Teodric",
+  "slug": "teodric-oath-thorns",
+  "kind": "self",
+  "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+  "team_swap": {
+    "blue": {
+      "dk": "#245CB4",
+      "mid": "#4DA3FF",
+      "lt": "#A0CCFF"
+    },
+    "red": {
+      "dk": "#A8204A",
+      "mid": "#F5477A",
+      "lt": "#FF96B0"
+    }
+  },
+  "clock": "frame i starts at sum(ms) of earlier frames in its layer",
+  "note": "Reworked W Oathguard: riveted salt-steel thorn shield ring with +25% MS surge chevrons; attackers autoing the shield gain 1 stack of Rust.",
+  "hit_ms": [
+    100
+  ],
+  "layers": {
+    "ground": {
+      "files": {
+        "blue": "teodric-oath-thorns-ground-blue-1x.png",
+        "red": "teodric-oath-thorns-ground-red-1x.png"
+      },
+      "cell": [
+        56,
+        40
+      ],
+      "anchor": [
+        28,
+        20
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            56,
+            40
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "impact",
+          "rect": [
+            58,
+            1,
+            56,
+            40
+          ],
+          "ms": 90,
+          "hit": true
+        },
+        {
+          "i": 2,
+          "phase": "impact",
+          "rect": [
+            115,
+            1,
+            56,
+            40
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "loop",
+          "rect": [
+            172,
+            1,
+            56,
+            40
+          ],
+          "ms": 140,
+          "hit": false
+        },
+        {
+          "i": 4,
+          "phase": "loop",
+          "rect": [
+            229,
+            1,
+            56,
+            40
+          ],
+          "ms": 140,
+          "hit": false
+        },
+        {
+          "i": 5,
+          "phase": "linger",
+          "rect": [
+            286,
+            1,
+            56,
+            40
+          ],
+          "ms": 110,
+          "hit": false
+        },
+        {
+          "i": 6,
+          "phase": "dissolve",
+          "rect": [
+            343,
+            1,
+            56,
+            40
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 7,
+          "phase": "dissolve",
+          "rect": [
+            400,
+            1,
+            56,
+            40
+          ],
+          "ms": 100,
+          "hit": false
+        }
+      ],
+      "total_ms": 880
+    }
+  }
+}

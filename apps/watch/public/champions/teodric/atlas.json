@@ -150,25 +150,25 @@
  "skills": {
   "p": {
    "name": "Rust",
-   "shape": "each auto stacks Rust on its target: -6% AS per stack, max 3, 3.0 s (autos only; Q and R add no stacks)",
+   "shape": "autos and Q/R stack Rust: -6% AS and -5% PRes per stack, max 3 (-18% AS / -15% PRes), 4.0 s",
    "file": "icons/p-rust.png"
   },
   "q": {
    "anim": "bite",
    "name": "Rust Bite",
-   "shape": "unit strike range 2.0, tick 2; disarm 1.0 s",
+   "shape": "unit strike range 2.4, tick 2; disarm 1.2 s + 1 Rust; vs 3 stacks shatters for bonus damage + 30% slow 1.5 s",
    "file": "icons/q-rust-bite.png"
   },
   "w": {
    "anim": "oath",
    "name": "Oathguard",
-   "shape": "self shield 3.0 s, tick 1; removes slows",
+   "shape": "self shield 3.0 s + slow strip + 25% MS 2.0 s; enemies autoing the shield gain 1 Rust",
    "file": "icons/w-oathguard.png"
   },
   "r": {
    "anim": "ult",
    "name": "Corrode",
-   "shape": "cone 4.0 / 70 deg, tick 4; disarm 2.4 s",
+   "shape": "cone 4.0 / 70 deg, tick 4; disarm 2.4 s + 2 Rust; vs 3 stacks +25% damage & 50% shield break",
    "file": "icons/r-corrode.png"
   }
  },

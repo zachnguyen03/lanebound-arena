@@ -313,7 +313,11 @@ function passiveDesc(p) {
   if (p.links_amp) parts.push(`Chained enemies take +${Math.round(p.links_amp * 100)}% bonus skill damage for ${p.links_dur_s}s.`);
   if (p.fold_count) parts.push(`Empowers next ${p.fold_count} basic attack(s) after casting any ability.`);
   if (p.gleaning_amp) parts.push(`Deals +${Math.round(p.gleaning_amp * 100)}% bonus damage against taunted or bound targets.`);
-  if (p.rust_as) parts.push(`Basic attacks shred enemy attack speed by ${Math.round(p.rust_as * 100)}% per stack (max ${p.rust_max}).`);
+  if (p.rust_as) {
+    const presTxt = p.rust_pres ? ` and PRes by ${Math.round(p.rust_pres * 100)}%` : '';
+    const durTxt = p.rust_dur_s ? ` for ${p.rust_dur_s}s` : '';
+    parts.push(`Basic attacks and Q/R apply Rust, reducing enemy attack speed by ${Math.round(p.rust_as * 100)}%${presTxt} per stack (max ${p.rust_max}${durTxt}).`);
+  }
   if (p.salt_circle_dr) parts.push(`Gains ${Math.round(p.salt_circle_dr * 100)}% damage reduction while standing near her salt field.`);
   if (p.updraft_ms) parts.push(`Nearby allies within ${p.updraft_r} tiles gain +${Math.round(p.updraft_ms * 100)}% move speed.`);
   if (p.trophy_atk) parts.push(`Each champion kill (last hit) permanently grants +${+(p.trophy_atk * 100).toFixed(1)}% ATK (max ${p.trophy_max} stacks, kept through death).`);
@@ -390,6 +394,14 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     fissure: loadImg('./champions/helvar/vfx/w-faultline.png'),
     cliff: loadImg('./champions/helvar/vfx/r-cliffwake.png'),
     fracture: loadImg('./champions/helvar/vfx/fracture-mark.png'),
+  } : null;
+
+  // Teodric — Rust-Breaker authored VFX strips (served from Watch public assets).
+  const teodricRec = slug === 'teodric' ? {
+    rust: loadImg('./champions/teodric/vfx/teodric-rust/teodric-rust-air-blue-1x.png'),
+    shatter: loadImg('./champions/teodric/vfx/teodric-rust-shatter/teodric-rust-shatter-ground-blue-1x.png'),
+    thorns: loadImg('./champions/teodric/vfx/teodric-oath-thorns/teodric-oath-thorns-ground-blue-1x.png'),
+    corrode: loadImg('./champions/teodric/vfx/teodric-corrode-wave/teodric-corrode-wave-ground-blue-1x.png'),
   } : null;
 
   // Exact Watch world(x, y) mapping: px = x * 44, py = y * 32 so drawHdUltsGround/Air align 1:1!
@@ -601,6 +613,84 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
       const frame = hitT < 0.1 ? 0 : hitT < 0.2 ? 1 : hitT < 0.3 ? 2 : 3;
       drawHelvarStrip(helvarRec.fracture, 16, 16, 4, 8, 8, frame, tx, ty - 28, { alpha: fadeOut });
     }
+  }
+
+  function drawTeodricStrip(rec, cellW, cellH, frames, ax, ay, frame, x, y, opts = {}) {
+    if (!rec?.ready) return;
+    const fi = Math.max(0, Math.min(frames - 1, Math.floor(frame)));
+    const scale = opts.scale ?? 2;
+    ctx.save();
+    ctx.globalAlpha *= opts.alpha ?? 1;
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(x), Math.round(y));
+    if (opts.rot) ctx.rotate(opts.rot);
+    ctx.drawImage(
+      rec.img,
+      1 + fi * (cellW + 1), 1, cellW, cellH,
+      Math.round(-ax * scale), Math.round(-ay * scale), cellW * scale, cellH * scale,
+    );
+    ctx.restore();
+  }
+
+  function teodricFrameAt(msArr, elapsedMs) {
+    let acc = 0;
+    for (let i = 0; i < msArr.length; i++) {
+      acc += msArr[i];
+      if (elapsedMs < acc) return i;
+    }
+    return msArr.length - 1;
+  }
+
+  function drawTeodricGroundFx(t, cx, cy) {
+    if (!teodricRec) return;
+    const ox = world(cx, cy).px;
+    const oy = world(cx, cy).py;
+    const tx = world(primary.x, primary.y).px;
+    const ty = world(primary.y ? primary.x : 8.6, primary.y).py;
+    const hitT = t - castS;
+    const fadeOut = Math.max(0, Math.min(1, (loopDur - t) / 0.25));
+
+    if (slotKey === 'Q') {
+      // Rust Shatter burst at target's feet on Q hit (when target is Rusted).
+      const shatterMs = [60, 80, 90, 90, 90, 100, 100, 110];
+      const elapsedMs = (t - Math.max(0, castS - 0.06)) * 1000;
+      if (elapsedMs >= 0 && elapsedMs < 720) {
+        const fi = teodricFrameAt(shatterMs, elapsedMs);
+        drawTeodricStrip(teodricRec.shatter, 64, 46, 8, 32, 23, fi, tx, ty, { scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'W') {
+      // Oathguard riveted salt-steel thorn ring + haste chevrons around Teodric.
+      const thornsMs = [100, 90, 100, 140, 140, 110, 100, 100];
+      const elapsedMs = t * 1000;
+      if (elapsedMs >= 0 && elapsedMs < 880) {
+        const fi = teodricFrameAt(thornsMs, elapsedMs);
+        drawTeodricStrip(teodricRec.thorns, 56, 40, 8, 28, 20, fi, ox, oy, { scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'R') {
+      // Corrode Rupture 70-deg rolling rust-shrapnel cone wave from Teodric's feet.
+      const corrodeMs = [200, 200, 90, 90, 100, 120, 120, 120];
+      const elapsedMs = t * 1000;
+      if (elapsedMs >= 0 && elapsedMs < 1040) {
+        const fi = teodricFrameAt(corrodeMs, elapsedMs);
+        const rot = Math.atan2(ty - oy, tx - ox);
+        drawTeodricStrip(teodricRec.corrode, 100, 94, 8, 4, 47, fi, ox, oy, { rot, scale: 2, alpha: fadeOut });
+      }
+    }
+    void hitT;
+  }
+
+  function drawTeodricAirFx(t, cx, cy) {
+    if (!teodricRec) return;
+    const tx = world(primary.x, primary.y).px;
+    const ty = world(primary.y ? primary.x : 8.6, primary.y).py;
+    const fadeOut = Math.max(0, Math.min(1, (loopDur - t) / 0.25));
+    // Show 3-stack Rust pips over target dummy on Passive, Q windup (before shatter), and R after hit.
+    if (slotKey === 'P' || (slotKey === 'Q' && t < castS + 0.08) || (slotKey === 'R' && t >= castS)) {
+      const loopFrame = 3 + (Math.floor((t * 1000) / 150) % 4);
+      drawTeodricStrip(teodricRec.rust, 22, 40, 10, 11, 38, loopFrame, tx, ty - 6, { scale: 2, alpha: fadeOut });
+    }
+    void cx;
+    void cy;
   }
 
   function drawTelegraphAndSkillFx(t, cx, cy) {
@@ -995,13 +1085,18 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     }] : [];
 
     // Ground pass
-    if (slotKey === 'R' && slug !== 'helvar') {
+    if (slotKey === 'R' && slug !== 'helvar' && slug !== 'teodric') {
       drawHdUltsGround(ctx, fakeState, fakeUlts);
     }
     if (slug === 'helvar' && slotKey === 'W') {
       drawHelvarGroundFx(elapsed, cx, cy);
     }
-    drawTelegraphAndSkillFx(elapsed, cx, cy);
+    if (slug === 'teodric') {
+      drawTeodricGroundFx(elapsed, cx, cy);
+    }
+    if (!(slug === 'teodric' && (slotKey === 'W' || slotKey === 'R'))) {
+      drawTelegraphAndSkillFx(elapsed, cx, cy);
+    }
 
     // Passive aura shimmer when viewing Passive
     if (slotKey === 'P') {
@@ -1061,9 +1156,11 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     // Draw Champion 2.5D Sprite
     drawChampSprite(cx, cy, poseIdx, bobY);
 
-    // Air pass: Helvar authored strips, AA slash/projectile, or Watch HD Ult centerpiece.
+    // Air pass: Helvar / Teodric authored strips, AA slash/projectile, or Watch HD Ult centerpiece.
     if (slug === 'helvar') {
       drawHelvarAirFx(elapsed, cx, cy);
+    } else if (slug === 'teodric' && slotKey !== 'AA') {
+      drawTeodricAirFx(elapsed, cx, cy);
     } else if (slotKey === 'AA' && hitT > 0 && hitT < 0.48) {
       const cpos = world(cx, cy);
       const tpos = world(primary.x, primary.y);
@@ -1285,11 +1382,17 @@ export function championsView(el, args, sub) {
       ab.pull ? `<span class="pill cs-cc">Pull ${ab.pull}t</span>` : '',
       ...(ab.cc ?? []).map(x => `<span class="pill cs-cc">${esc(x.kind.toUpperCase())} ${x.duration_s}s</span>`),
       ab.slow ? `<span class="pill cs-cc">Slow ${Math.round(ab.slow.pct * 100)}% (${ab.slow.duration_s}s)</span>` : '',
+      ab.self_ms_buff ? `<span class="pill">+${Math.round(ab.self_ms_buff.pct * 100)}% MS (${ab.self_ms_buff.duration_s}s)</span>` : '',
+      ab.rust_stacks ? `<span class="pill">+${ab.rust_stacks} Rust</span>` : '',
+      ab.rust_thorns ? `<span class="pill">Rust Thorns (${ab.rust_thorns.duration_s}s)</span>` : '',
+      ab.rust_shatter ? `<span class="pill cs-ult-pill">Rust Shatter (${ab.rust_shatter.min_stacks} stacks)</span>` : '',
+      ab.rust_rupture ? `<span class="pill cs-ult-pill">Rupture +${Math.round(ab.rust_rupture.bonus_mult * 100)}% & ${Math.round((ab.rust_rupture.shield_break_frac ?? 0) * 100)}% Shield Break</span>` : '',
       ab.chain ? `<span class="pill cs-ult-pill">Chains ×${ab.chain.bounces + 1} (${ab.chain.range}t)</span>` : '',
     ].filter(Boolean).join('');
 
     const formulas = [
       ab.damage && ab.damage !== 'none' ? fmtFormula(ab.damage, st, ui.level, `Damage (L${ui.level})`) : '',
+      ab.rust_shatter?.bonus_dmg ? fmtFormula(ab.rust_shatter.bonus_dmg, st, ui.level, `Rust Shatter Bonus (L${ui.level})`) : '',
       ab.heal ? fmtFormula(ab.heal, st, ui.level, `Heal (L${ui.level})`) : '',
       ab.shield ? fmtFormula(ab.shield, st, ui.level, `Shield (${ab.shield.duration_s}s)`) : '',
     ].filter(Boolean).join('');

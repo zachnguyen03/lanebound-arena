@@ -88,6 +88,7 @@ import {
   applyKnockAsideFromPath,
   applyLinksMark,
   applyPairChain,
+  applyRustStack,
   applySeawallPullIn,
   applySeawallPushOut,
   castReach,
@@ -102,6 +103,7 @@ import {
   registerReedCurtain,
   registerSeawall,
   registerSmoke,
+  rustStacks,
   shieldAmount,
   smokeBlocks,
   startHarvestMoon,
@@ -877,13 +879,26 @@ function resolveOnTargets(
     plantDecoy(state, source, ab, land_x, land_y, c, emit);
   }
 
-  // Teodric W: strip slows only.
+  // Teodric W: strip slows only, self MS surge, and Oathguard rust thorns.
   if (ab.slow_strip_only) {
     const removed = stripSlowsOnly(source);
     if (removed.length) {
       emit("dispel", { source_id: source.id, target_id: source.id, strength: "slow_only", removed });
       for (const kind of removed) emit("status_expire", { target_id: source.id, kind });
     }
+  }
+  if (ab.self_ms_buff) {
+    grantMsBuff(source, ab.self_ms_buff.pct, ab.self_ms_buff.duration_s, state.t);
+    emit("ms_buff", {
+      unit_id: source.id,
+      source_id: source.id,
+      skill_id,
+      pct: ab.self_ms_buff.pct,
+      duration_s: ab.self_ms_buff.duration_s,
+    });
+  }
+  if (ab.rust_thorns) {
+    source.oath_thorns_until = state.t + ab.rust_thorns.duration_s;
   }
 
   // Yarrow Harvest Moon.
@@ -1075,8 +1090,49 @@ function resolveOnTargets(
           }
         }
       }
-      queueDamage(state, source, v, skill_id, base, physical, fin, c);
+      let dmgBase = base;
+      let shattered = false;
+      if (ab.rust_shatter && v.team !== source.team && rustStacks(v, state.t) >= ab.rust_shatter.min_stacks) {
+        shattered = true;
+        const bd = ab.rust_shatter.bonus_dmg;
+        dmgBase += bd.base + (bd.atk ?? 0) * source.stats.atk + (bd.pow ?? 0) * source.stats.pow;
+        if (ab.rust_shatter.slow) {
+          state.pending_status.push({
+            seq: state.event_seq,
+            source_id: source.id,
+            target_id: v.id,
+            kind: "slow",
+            category: "handicap",
+            raw_duration: ab.rust_shatter.slow.duration_s,
+            school: ab.rust_shatter.slow.school,
+            slow: ab.rust_shatter.slow.pct,
+            skill_id,
+          });
+        }
+        if (ab.rust_shatter.consume) {
+          v.rust_stacks = 0;
+          v.rust_until = undefined;
+        }
+        emit("rust_shatter", { source_id: source.id, target_id: v.id, skill_id });
+      }
+      if (ab.rust_rupture && v.team !== source.team && rustStacks(v, state.t) >= ab.rust_rupture.min_stacks) {
+        fin *= 1 + ab.rust_rupture.bonus_mult;
+        if (ab.rust_rupture.shield_break_frac && v.status.shield_pool > 0) {
+          const stripped = v.status.shield_pool * Math.min(1, ab.rust_rupture.shield_break_frac);
+          v.status.shield_pool -= stripped;
+          if (v.status.shield_pool <= 1e-9) {
+            v.status.shield_pool = 0;
+            v.status.shield_remaining = 0;
+          }
+          emit("shield_break", { source_id: source.id, target_id: v.id, stripped, skill_id });
+        }
+        emit("rust_rupture", { source_id: source.id, target_id: v.id, skill_id });
+      }
+      queueDamage(state, source, v, skill_id, dmgBase, physical, fin, c);
       applyLinksMark(v, source, state.t);
+      if (ab.rust_stacks && v.team !== source.team && !shattered) {
+        applyRustStack(v, source, state.t, ab.rust_stacks);
+      }
     }
 
     // Marks (apply, do not consume) — from kit mark_dur_s + mark_kind

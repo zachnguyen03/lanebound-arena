@@ -1,0 +1,139 @@
+{
+  "effect": "Corrode Rupture (R)",
+  "champion": "Teodric",
+  "slug": "teodric-corrode-wave",
+  "kind": "cone",
+  "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+  "team_swap": {
+    "blue": {
+      "dk": "#245CB4",
+      "mid": "#4DA3FF",
+      "lt": "#A0CCFF"
+    },
+    "red": {
+      "dk": "#A8204A",
+      "mid": "#F5477A",
+      "lt": "#FF96B0"
+    }
+  },
+  "clock": "frame i starts at sum(ms) of earlier frames in its layer",
+  "note": "Reworked R Corrode: 4.0-tile 70-deg rolling rust-shrapnel cone wave applying 2.2-2.4s disarm + 2 Rust stacks + bonus rupture vs Rusted targets.",
+  "hit_ms": [
+    200
+  ],
+  "layers": {
+    "ground": {
+      "files": {
+        "blue": "teodric-corrode-wave-ground-blue-1x.png",
+        "red": "teodric-corrode-wave-ground-red-1x.png"
+      },
+      "cell": [
+        100,
+        94
+      ],
+      "anchor": [
+        4,
+        47
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "windup",
+          "rect": [
+            1,
+            1,
+            100,
+            94
+          ],
+          "ms": 200,
+          "hit": false
+        },
+        {
+          "i": 1,
+          "phase": "impact",
+          "rect": [
+            102,
+            1,
+            100,
+            94
+          ],
+          "ms": 200,
+          "hit": true
+        },
+        {
+          "i": 2,
+          "phase": "impact",
+          "rect": [
+            203,
+            1,
+            100,
+            94
+          ],
+          "ms": 90,
+          "hit": false
+        },
+        {
+          "i": 3,
+          "phase": "impact",
+          "rect": [
+            304,
+            1,
+            100,
+            94
+          ],
+          "ms": 90,
+          "hit": false
+        },
+        {
+          "i": 4,
+          "phase": "impact",
+          "rect": [
+            405,
+            1,
+            100,
+            94
+          ],
+          "ms": 100,
+          "hit": false
+        },
+        {
+          "i": 5,
+          "phase": "linger",
+          "rect": [
+            506,
+            1,
+            100,
+            94
+          ],
+          "ms": 120,
+          "hit": false
+        },
+        {
+          "i": 6,
+          "phase": "dissolve",
+          "rect": [
+            607,
+            1,
+            100,
+            94
+          ],
+          "ms": 120,
+          "hit": false
+        },
+        {
+          "i": 7,
+          "phase": "dissolve",
+          "rect": [
+            708,
+            1,
+            100,
+            94
+          ],
+          "ms": 120,
+          "hit": false
+        }
+      ],
+      "total_ms": 1040
+    }
+  }
+}

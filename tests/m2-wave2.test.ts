@@ -132,16 +132,17 @@ describe("Wave-2 damage formulas + CC/CD at L7", () => {
     expect(KITS.yarrow!.W.CD_s).toBe(13);
   });
 
-  it("Teodric kit numbers (Corrode disarm 4.8 s)", () => {
+  it("Teodric kit numbers (Rust-Breaker rework)", () => {
     const s = statsAtLevel("teodric", 7);
-    expect(kitBase("teodric", "Q", s.atk, s.pow)).toBeCloseTo(180 + 0.95 * s.atk, 10);
-    expect(kitBase("teodric", "R", s.atk, s.pow)).toBeCloseTo(285 + 1.05 * s.atk, 10);
+    expect(kitBase("teodric", "Q", s.atk, s.pow)).toBeCloseTo(165 + 0.9 * s.atk, 10);
+    expect(kitBase("teodric", "R", s.atk, s.pow)).toBeCloseTo(260 + 1.05 * s.atk, 10);
     expect(KITS.teodric!.R.cc![0]!.kind).toBe("disarm");
-    expect(KITS.teodric!.R.cc![0]!.duration_s).toBe(4.8);
+    expect(KITS.teodric!.R.cc![0]!.duration_s).toBe(2.4);
     expect(KITS.teodric!.Q.cc![0]!.kind).toBe("disarm");
-    expect(KITS.teodric!.Q.cc![0]!.duration_s).toBe(1.5);
+    expect(KITS.teodric!.Q.cc![0]!.duration_s).toBe(1.2);
     expect(KITS.teodric!.R.CD_s).toBe(55);
     expect(KITS.teodric!.W.slow_strip_only).toBe(true);
+    expect(KITS.teodric!.W.self_ms_buff?.pct).toBe(0.25);
   });
 
   it("Tavi kit numbers (cage 2.4 s / Salt Ring pulses)", () => {
@@ -570,7 +571,7 @@ describe("Ult CC durations in sim (v1.3)", () => {
     expect(slow?.raw_duration).toBeCloseTo(6.0, 5);
   });
 
-  it("Teodric R disarm 4.8 s", () => {
+  it("Teodric R disarm 2.4 s", () => {
     const teo = "blue:top" as UnitId;
     const foe = "red:adc" as UnitId;
     const r = simulate(
@@ -584,7 +585,7 @@ describe("Ult CC durations in sim (v1.3)", () => {
       }),
     );
     const disarm = r.events.find((e) => e.type === "status_apply" && e.kind === "disarm");
-    expect(disarm?.raw_duration).toBeCloseTo(4.8, 5);
+    expect(disarm?.raw_duration).toBeCloseTo(2.4, 5);
   });
 
   it("Tavi R cage 2.4 s", () => {

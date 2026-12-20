@@ -2884,27 +2884,51 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
   }
 
   if (champ === "teodric") {
+    const qRange = KITS.teodric!.Q.range;
+    const rRange = KITS.teodric!.R.range;
     if (skill === "Q") {
-      if (tier === "P1b" && pair && inRange(ctx.u, pair.diver, 2.0)) return prop("Q", "P1b", pair.diver.id);
+      if (tier === "P1b" && pair && inRange(ctx.u, pair.diver, qRange)) return prop("Q", "P1b", pair.diver.id);
       if (tier === "P2") {
-        const x = followX(ctx, 2.0);
+        const x = followX(ctx, qRange);
         if (x) return prop("Q", "P2", x.id);
       }
-      if (tier === "P4" && T && inRange(ctx.u, T, 2.0)) return prop("Q", "P4", T.id);
+      if (tier === "P4") {
+        // Prefer a 3-stack Rusted enemy in Q range for Rust Shatter payoff, else primary target T.
+        const rusted = ctx.perceived.find(
+          (e) =>
+            inRange(ctx.u, e, qRange) &&
+            (e.rust_stacks ?? 0) >= 3 &&
+            e.rust_until !== undefined &&
+            ctx.state.t < e.rust_until - 1e-12,
+        );
+        if (rusted) return prop("Q", "P4", rusted.id);
+        if (T && inRange(ctx.u, T, qRange)) return prop("Q", "P4", T.id);
+      }
     }
     if (skill === "W") {
-      if (tier === "P1d" && (ctx.u.hp / ctx.u.max_hp <= 0.5 + 1e-9 || ctx.perceived.some((e) => d(ctx.u, e) <= 2))) {
+      const slowed = ctx.u.status.effects.some((e) => e.kind === "slow" && e.remaining > 0);
+      if (tier === "P1d" && (slowed || ctx.u.hp / ctx.u.max_hp <= 0.55 + 1e-9 || ctx.perceived.some((e) => d(ctx.u, e) <= 2.4))) {
         return prop("W", "P1d", null);
       }
-      if (tier === "P4" && T && inRange(ctx.u, T, 2.0)) return prop("W", "P4", null);
+      // Use W proactively to surge into melee (MS buff + shield thorns) when closing on T.
+      if (tier === "P4" && T && inRange(ctx.u, T, 4.8)) return prop("W", "P4", null);
     }
     if (skill === "R") {
       if (holdRBlocks(ctx, T ?? ctx.u)) return null;
       if (tier === "P2") {
-        const x = followX(ctx, 3.5);
+        const x = followX(ctx, rRange);
         if (x) return prop("R", "P2", x.id, { x: x.x, y: x.y });
       }
-      if (tier === "P4" && T && inRange(ctx.u, T, 3.5)) return prop("R", "P4", T.id, { x: T.x, y: T.y });
+      if (tier === "P4") {
+        // Prefer enemy ADC/marksman or Rusted target in R cone range, else T.
+        const prio = ctx.perceived.find(
+          (e) =>
+            inRange(ctx.u, e, rRange) &&
+            (e.slot === "adc" || ((e.rust_stacks ?? 0) >= 3 && e.rust_until !== undefined && ctx.state.t < e.rust_until - 1e-12)),
+        );
+        const pick = prio ?? (T && inRange(ctx.u, T, rRange) ? T : null);
+        if (pick) return prop("R", "P4", pick.id, { x: pick.x, y: pick.y });
+      }
     }
   }
 

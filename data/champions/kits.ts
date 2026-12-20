@@ -179,6 +179,25 @@ export interface AbilityDef {
   motor_drift?: { speed: number; duration_s: number };
   /** Wave 2: Teodric W strips slows only (not a basic dispel). */
   slow_strip_only?: boolean;
+  /** Teodric rework (Rust-Breaker): self MS buff on cast. */
+  self_ms_buff?: { pct: number; duration_s: number };
+  /** Teodric rework (Rust-Breaker): enemies auto-attacking the caster's shield gain 1 stack of Rust. */
+  rust_thorns?: { duration_s: number };
+  /** Teodric rework (Rust-Breaker): apply N Rust stacks on enemy hit. */
+  rust_stacks?: number;
+  /** Teodric rework (Rust-Breaker): Q payoff vs Rusted (max-stack) targets. */
+  rust_shatter?: {
+    min_stacks: number;
+    bonus_dmg: AbilityDamage;
+    slow?: AbilitySlow;
+    consume?: boolean;
+  };
+  /** Teodric rework (Rust-Breaker): R payoff vs Rusted (max-stack) targets. */
+  rust_rupture?: {
+    min_stacks: number;
+    bonus_mult: number;
+    shield_break_frac?: number;
+  };
   /** Wave 2: Yarrow Harvest Moon. */
   harvest_moon?: {
     as_pct: number;
@@ -356,8 +375,9 @@ export interface PassiveDef {
   fold_bonus?: AbilityDamage;
   /** Wave 2: Yarrow Gleaning amp vs taunted/Bound. */
   gleaning_amp?: number;
-  /** Wave 2: Teodric Rust (autos only). */
+  /** Wave 2: Teodric Rust (AS + PRes shred per stack). */
   rust_as?: number;
+  rust_pres?: number;
   rust_max?: number;
   rust_dur_s?: number;
   /** Wave 2: Tavi Salt Circle. */
@@ -1756,19 +1776,31 @@ export const KITS: Record<string, ChampKit> = {
       unlock: "L1",
       off_under_break: true,
       rust_as: 0.06,
+      rust_pres: 0.05,
       rust_max: 3,
-      rust_dur_s: 3.0,
+      rust_dur_s: 4.0,
     },
     Q: {
       name: "Rust Bite",
       unlock: "L1",
       shape: "target",
-      range: 2.0,
+      range: 2.4,
       school: "physical",
-      damage: { base: 180, atk: 0.95 },
-      CD_s: 9,
+      damage: { base: 165, atk: 0.9 },
+      CD_s: 8.5,
       cast_s: 0.2,
-      cc: [{ kind: "disarm", category: "Handicap", duration_s: 1.5, school: "physical" }],
+      cc: [{ kind: "disarm", category: "Handicap", duration_s: 1.2, school: "physical" }],
+      rust_stacks: 1,
+      rust_shatter: {
+        min_stacks: 3,
+        bonus_dmg: { base: 75, atk: 0.45 },
+        slow: { pct: 0.3, duration_s: 1.5, school: "physical" },
+        consume: true,
+      },
+      special: [
+        "applies 1 stack of Rust",
+        "vs Rusted (3 stacks): Rust Shatter deals bonus damage + 30% slow 1.5 s and consumes stacks",
+      ],
     },
     W: {
       name: "Oathguard",
@@ -1780,7 +1812,13 @@ export const KITS: Record<string, ChampKit> = {
       cast_s: 0.1,
       shield: { base: 45, pow: 0, duration_s: 3.0, max_hp: 0.1 },
       slow_strip_only: true,
-      special: ["removes slows only; not a basic dispel"],
+      self_ms_buff: { pct: 0.25, duration_s: 2.0 },
+      rust_thorns: { duration_s: 3.0 },
+      special: [
+        "removes slows only; not a basic dispel",
+        "+25% MS for 2.0 s",
+        "enemies auto-attacking the shield gain 1 stack of Rust",
+      ],
     },
     R: {
       name: "Corrode",
@@ -1789,11 +1827,21 @@ export const KITS: Record<string, ChampKit> = {
       range: 4.0,
       angle_deg: 70,
       school: "physical",
-      damage: { base: 285, atk: 1.05 },
+      damage: { base: 260, atk: 1.05 },
       CD_s: 55,
       cast_s: 0.4,
-      cc: [{ kind: "disarm", category: "Handicap", duration_s: 4.8, school: "physical" }],
-      special: ["Aim per target"],
+      cc: [{ kind: "disarm", category: "Handicap", duration_s: 2.4, school: "physical" }],
+      rust_stacks: 2,
+      rust_rupture: {
+        min_stacks: 3,
+        bonus_mult: 0.25,
+        shield_break_frac: 0.5,
+      },
+      special: [
+        "Aim per target",
+        "applies 2 stacks of Rust",
+        "vs Rusted (3 stacks): +25% damage and strips 50% of active shields",
+      ],
     },
   },
 

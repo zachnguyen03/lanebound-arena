@@ -589,10 +589,11 @@ export interface UnitState {
     pow: number;
     target_max_hp?: number;
   };
-  /** Wave 2: Teodric Rust stacks. */
+  /** Wave 2: Teodric Rust stacks + Oathguard thorns window. */
   rust_stacks?: number;
   rust_until?: number;
   rust_from?: UnitId;
+  oath_thorns_until?: number;
   /** Wave 2: Yarrow Harvest Moon splash. */
   harvest_moon_until?: number;
   harvest_moon_splash?: { base: number; atk: number; pow: number; r: number };

@@ -412,27 +412,37 @@ export function consumeEmpowerBonus(u: UnitState, now: number, targetMaxHp = 0):
   return bonus;
 }
 
-export function applyRustStack(target: UnitState, source: UnitState, now: number): void {
+export function applyRustStack(target: UnitState, source: UnitState, now: number, count = 1): void {
   const p = kitPassive(source.champ);
   if (!p?.rust_as || p.rust_max === undefined || p.rust_dur_s === undefined) return;
   if (p.off_under_break && underBreak(source.status, now)) return;
-  const stacks = Math.min(p.rust_max, (target.rust_stacks ?? 0) + 1);
+  const current = rustStacks(target, now);
+  const stacks = Math.min(p.rust_max, current + Math.max(1, count));
   target.rust_stacks = stacks;
   target.rust_until = now + p.rust_dur_s;
   target.rust_from = source.id;
 }
 
-export function rustAsPenalty(u: UnitState, now: number): number {
+export function rustStacks(u: UnitState, now: number): number {
   if (u.rust_until === undefined || now >= u.rust_until - 1e-12) {
     u.rust_stacks = 0;
     return 0;
   }
-  const from = u.rust_from ? null : null;
-  void from;
-  // Find rust_as from any teodric who could have applied — use kit of rust_from champ if present.
-  // Stacks store count; rate from Teodric kit default 0.06.
-  const rate = 0.06;
-  return (u.rust_stacks ?? 0) * rate;
+  return u.rust_stacks ?? 0;
+}
+
+export function rustAsPenalty(u: UnitState, now: number): number {
+  const stacks = rustStacks(u, now);
+  if (stacks <= 0) return 0;
+  const rate = KITS.teodric?.passive.rust_as ?? 0.06;
+  return stacks * rate;
+}
+
+export function rustPresShred(u: UnitState, now: number): number {
+  const stacks = rustStacks(u, now);
+  if (stacks <= 0) return 0;
+  const rate = KITS.teodric?.passive.rust_pres ?? 0.05;
+  return stacks * rate;
 }
 
 /** Effective AS including Rhythm/Brace (caller) minus Rust, floor 0.5 × stat AS. */
