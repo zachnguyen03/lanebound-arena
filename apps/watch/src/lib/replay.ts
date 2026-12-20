@@ -610,6 +610,304 @@ function applyEvent(
       applyShieldFx(state, ev);
       break;
     }
+    case "heal": {
+      const src = getUnit(state, ev.source_id);
+      const tid = typeof ev.target_id === "string" ? ev.target_id : "";
+      if (src?.champ === "ysol" && ev.skill_id === "Kiln Bell" && tid) {
+        spawnYsolAirMark(state, ev, "ysol-kiln-bell", tid, src.id);
+      }
+      if (src?.champ === "vashti" && ev.skill_id === "Undertow" && tid) {
+        const slug = ev.tide === true ? "vashti-undertow-tide" : "vashti-undertow";
+        const already = state.effects.skillStrips.some(
+          (s) =>
+            s.champ === "vashti" &&
+            s.slug === slug &&
+            s.followId === src.id &&
+            s.endsAt > ev.t &&
+            ev.t - s.startedAt < 0.05,
+        );
+        if (!already) {
+          state.effects.skillStrips.push({
+            id: `strip:undertow:${ev.seq}`,
+            champ: "vashti",
+            slug,
+            team: src.team,
+            unitId: src.id,
+            followId: src.id,
+            x: src.x,
+            y: src.y,
+            startedAt: ev.t,
+            endsAt: ev.t + 0.4,
+            radius: 0,
+            persistent: true,
+          });
+        }
+      }
+      break;
+    }
+    case "rhythm_stack": {
+      const src = getUnit(state, ev.unit_id);
+      if (!src || src.champ !== "pell") break;
+      const stacks = typeof ev.stacks === "number" ? ev.stacks : 0;
+      if (ev.reset === true) playPellRhythmReset(state, src, ev.t, ev.seq);
+      if (stacks > 0) upsertPellRhythmBase(state, src, stacks, ev.t, ev.seq);
+      else endPellRhythmBase(state, src.id, ev.t);
+      break;
+    }
+    case "rhythm_reset": {
+      const src = getUnit(state, ev.unit_id);
+      if (!src || src.champ !== "pell") break;
+      playPellRhythmReset(state, src, ev.t, ev.seq);
+      break;
+    }
+    case "rhythm_spend": {
+      const src = getUnit(state, ev.unit_id);
+      if (!src || src.champ !== "pell") break;
+      playPellRhythmReset(state, src, ev.t, ev.seq);
+      break;
+    }
+    case "as_buff": {
+      const src = getUnit(state, ev.unit_id);
+      if (!src || src.champ !== "pell" || ev.skill_id !== "Brace") break;
+      const dur = typeof ev.duration_s === "number" ? ev.duration_s : 4;
+      for (const s of state.effects.skillStrips) {
+        if (
+          s.champ === "pell" &&
+          s.slug === "pell-brace" &&
+          s.followId === src.id &&
+          s.endsAt > ev.t
+        ) {
+          s.endsAt = ev.t;
+        }
+      }
+      state.effects.skillStrips.push({
+        id: `strip:pell-brace:${ev.seq}`,
+        champ: "pell",
+        slug: "pell-brace",
+        team: src.team,
+        unitId: src.id,
+        followId: src.id,
+        x: src.x,
+        y: src.y,
+        startedAt: ev.t,
+        endsAt: ev.t + dur,
+        radius: 0,
+        persistent: true,
+      });
+      break;
+    }
+    case "ricochet": {
+      const src = getUnit(state, ev.source_id);
+      if (!src || src.champ !== "pell" || ev.skill_id !== "Skip Shot") break;
+      const from = getUnit(state, ev.from_id);
+      const to = getUnit(state, ev.to_id);
+      if (!from || !to) break;
+      state.effects.skillStrips.push({
+        id: `strip:pell-ricochet:${ev.seq}`,
+        champ: "pell",
+        slug: "pell-skip-shot-ricochet",
+        team: src.team,
+        unitId: src.id,
+        followId: null,
+        x: from.x,
+        y: from.y,
+        aimX: to.x,
+        aimY: to.y,
+        orient: "along-aim",
+        authoredLengthTiles: 3,
+        radius: 0,
+        startedAt: ev.t,
+        endsAt: ev.t + 0.3,
+        persistent: true,
+      });
+      break;
+    }
+    case "ricochet_gallery_start": {
+      const src = getUnit(state, ev.unit_id);
+      if (!src || src.champ !== "pell") break;
+      const lockUntil =
+        typeof ev.lock_until === "number"
+          ? ev.lock_until
+          : ev.t +
+            (typeof ev.lock_duration_s === "number" ? ev.lock_duration_s : 2.5);
+      const ids = Array.isArray(ev.target_ids) ? ev.target_ids : [];
+      for (const tid of ids) {
+        if (typeof tid !== "string") continue;
+        const tgt = getUnit(state, tid);
+        if (!tgt) continue;
+        for (const s of state.effects.skillStrips) {
+          if (
+            s.champ === "pell" &&
+            s.slug === "pell-lock-mark" &&
+            s.followId === tgt.id &&
+            s.endsAt > ev.t
+          ) {
+            s.endsAt = ev.t;
+          }
+        }
+        state.effects.skillStrips.push({
+          id: `strip:pell-lock:${ev.seq}:${tgt.id}`,
+          champ: "pell",
+          slug: "pell-lock-mark",
+          team: src.team,
+          unitId: src.id,
+          followId: tgt.id,
+          x: tgt.x,
+          y: tgt.y,
+          startedAt: ev.t,
+          endsAt: lockUntil,
+          radius: 0,
+          persistent: true,
+        });
+      }
+      break;
+    }
+    case "ricochet_gallery_shot": {
+      const src = getUnit(state, ev.unit_id);
+      if (!src || src.champ !== "pell") break;
+      const ids = Array.isArray(ev.target_ids) ? ev.target_ids : [];
+      const targets: UnitView[] = [];
+      for (const id of ids) {
+        if (typeof id !== "string") continue;
+        const t = getUnit(state, id);
+        if (t) targets.push(t);
+      }
+      if (!targets.length) break;
+      const pairs: Array<[UnitView, UnitView]> = [];
+      if (targets.length >= 2) {
+        for (let i = 1; i < targets.length; i++) {
+          pairs.push([targets[i - 1]!, targets[i]!]);
+        }
+      } else {
+        pairs.push([src, targets[0]!]);
+      }
+      pairs.forEach(([from, to], i) => {
+        state.effects.skillStrips.push({
+          id: `strip:pell-gallery:${ev.seq}:${i}`,
+          champ: "pell",
+          slug: "pell-ricochet-gallery",
+          team: src.team,
+          unitId: src.id,
+          followId: null,
+          x: from.x,
+          y: from.y,
+          aimX: to.x,
+          aimY: to.y,
+          orient: "along-aim",
+          authoredLengthTiles: 3,
+          radius: 0,
+          startedAt: ev.t,
+          endsAt: ev.t + 0.24,
+          persistent: true,
+        });
+      });
+      break;
+    }
+    case "tide_zone_start": {
+      const src = getUnit(state, ev.unit_id);
+      if (!src || src.champ !== "vashti") break;
+      const kind = typeof ev.kind === "string" ? ev.kind : "";
+      const until =
+        typeof ev.until === "number"
+          ? ev.until
+          : ev.t + (typeof ev.duration_s === "number" ? ev.duration_s : 2.5);
+      if (kind === "tide_pool") {
+        if (typeof ev.x !== "number" || typeof ev.y !== "number") break;
+        state.effects.skillStrips.push({
+          id: `strip:tide-pool:${ev.seq}`,
+          champ: "vashti",
+          slug: "vashti-tide-pool",
+          team: src.team,
+          unitId: src.id,
+          followId: null,
+          x: ev.x,
+          y: ev.y,
+          startedAt: ev.t,
+          endsAt: until,
+          radius: 0,
+          layerOnly: "ground",
+          persistent: true,
+        });
+      } else if (kind === "tidal_wave") {
+        if (
+          typeof ev.x0 !== "number" ||
+          typeof ev.y0 !== "number" ||
+          typeof ev.x1 !== "number" ||
+          typeof ev.y1 !== "number"
+        ) {
+          break;
+        }
+        state.effects.skillStrips.push({
+          id: `strip:flooded-current:${ev.seq}`,
+          champ: "vashti",
+          slug: "vashti-flooded-current",
+          team: src.team,
+          unitId: src.id,
+          followId: null,
+          x: ev.x0,
+          y: ev.y0,
+          aimX: ev.x1,
+          aimY: ev.y1,
+          orient: "along-aim",
+          startedAt: ev.t,
+          endsAt: until,
+          radius: 0,
+          layerOnly: "ground",
+          persistent: true,
+        });
+      }
+      break;
+    }
+    case "dr_buff": {
+      if (ev.skill_id !== "Inner Peace") break;
+      const src = getUnit(state, ev.source_id);
+      const tgt = getUnit(state, ev.unit_id);
+      if (!src || src.champ !== "ysol" || !tgt) break;
+      const dur = typeof ev.duration_s === "number" ? ev.duration_s : 2;
+      for (const s of state.effects.skillStrips) {
+        if (
+          s.champ === "ysol" &&
+          s.slug === "ysol-inner-peace" &&
+          s.followId === tgt.id &&
+          s.endsAt > ev.t
+        ) {
+          s.endsAt = ev.t;
+        }
+      }
+      state.effects.skillStrips.push({
+        id: `strip:inner-peace:${ev.seq}`,
+        champ: "ysol",
+        slug: "ysol-inner-peace",
+        team: src.team,
+        unitId: src.id,
+        followId: tgt.id,
+        x: tgt.x,
+        y: tgt.y,
+        startedAt: ev.t,
+        endsAt: ev.t + Math.max(0.1, dur),
+        radius: 0,
+      });
+      break;
+    }
+    case "weaken_apply": {
+      const src = getUnit(state, ev.source_id);
+      const tid = typeof ev.target_id === "string" ? ev.target_id : "";
+      if (src?.champ === "ysol" && tid) {
+        spawnYsolAirMark(state, ev, "ysol-karmic-debt", tid, src.id);
+      }
+      break;
+    }
+    case "global_buff": {
+      const src = getUnit(state, ev.source_id);
+      if (src?.champ !== "ysol" || ev.skill_id !== "Great Vow") break;
+      const targets = Array.isArray(ev.targets) ? ev.targets : [];
+      for (const tid of targets) {
+        if (typeof tid === "string") {
+          spawnYsolAirMark(state, ev, "ysol-great-vow", tid, src.id);
+        }
+      }
+      break;
+    }
     case "twofaces_start": {
       const uid = typeof ev.unit_id === "string" ? ev.unit_id : "";
       const dur = typeof ev.duration_s === "number" ? ev.duration_s : 3;
@@ -819,6 +1117,17 @@ function applyEvent(
       u.hitStartedAt = null;
       endStatusesOnUnit(state, u.id, ev.t);
       applyCastCancelFx(state, u.id, ev.t);
+      // Unit-following status strips stop on death even when persistent; Pell
+      // lock marks stay on surviving enemies until lock_until.
+      for (const s of state.effects.skillStrips) {
+        if (
+          s.endsAt > ev.t &&
+          (s.followId === u.id ||
+            (s.champ === "pell" && s.unitId === u.id && s.slug !== "pell-lock-mark"))
+        ) {
+          s.endsAt = ev.t;
+        }
+      }
       cancelPendingUlt(state, u.id, ev.t);
       applyKillBurst(state, u, ev);
       break;
@@ -1444,6 +1753,123 @@ function applyCastStartFx(
   }
 }
 
+/** Authored Ysol strip clock offsets (air badge hit time + full strip length). */
+const YSOL_AIR_MARKS: Record<string, { hitS: number; totalS: number }> = {
+  "ysol-kiln-bell": { hitS: 0.3, totalS: 0.7 },
+  "ysol-karmic-debt": { hitS: 0.3, totalS: 1.0 },
+  "ysol-great-vow": { hitS: 0.5, totalS: 1.2 },
+};
+
+/** Spawn an air-only Ysol badge over a unit at the authored hit frame. */
+function spawnYsolAirMark(
+  state: MatchViewState,
+  ev: SimEvent,
+  slug: string,
+  targetId: string,
+  sourceId?: unknown,
+): void {
+  const target = getUnit(state, targetId);
+  const timing = YSOL_AIR_MARKS[slug];
+  if (!target || !timing) return;
+  const src = getUnit(state, sourceId ?? ev.source_id);
+  if (!src || src.champ !== "ysol") return;
+  // Start the clock `hitS` before the event so replaying the strip at the
+  // event tick shows the authored hit frame, then runs through dissolve.
+  const startedAt = ev.t - timing.hitS;
+  state.effects.skillStrips.push({
+    id: `strip:${slug}-air:${ev.seq}:${targetId}`,
+    champ: "ysol",
+    slug,
+    team: src.team,
+    unitId: src.id,
+    followId: target.id,
+    x: target.x,
+    y: target.y,
+    startedAt,
+    endsAt: startedAt + timing.totalS,
+    layerOnly: "air",
+    radius: 0,
+  });
+}
+
+/** End the persistent Pell Rhythm stack counter (before reset / spend / death). */
+function endPellRhythmBase(state: MatchViewState, unitId: string, t: number): void {
+  for (const s of state.effects.skillStrips) {
+    if (
+      s.champ === "pell" &&
+      s.slug === "pell-rhythm" &&
+      s.followId === unitId &&
+      s.frameStart === undefined &&
+      s.endsAt > t
+    ) {
+      s.endsAt = t;
+    }
+  }
+}
+
+/** Play the authored 3-frame Rhythm reset burst (frames 5-7, 200 ms). */
+function playPellRhythmReset(
+  state: MatchViewState,
+  src: UnitView,
+  t: number,
+  seq: number,
+): void {
+  endPellRhythmBase(state, src.id, t);
+  state.effects.skillStrips.push({
+    id: `strip:pell-rhythm-reset:${seq}`,
+    champ: "pell",
+    slug: "pell-rhythm",
+    team: src.team,
+    unitId: src.id,
+    followId: src.id,
+    x: src.x,
+    y: src.y,
+    startedAt: t,
+    endsAt: t + 0.2,
+    radius: 0,
+    frameStart: 5,
+    persistent: true,
+  });
+}
+
+/** Hold the Pell Rhythm stack counter on its authored frame for `stacks` (1-5). */
+function upsertPellRhythmBase(
+  state: MatchViewState,
+  src: UnitView,
+  stacks: number,
+  t: number,
+  seq: number,
+): void {
+  const frame = Math.max(0, Math.min(4, stacks - 1));
+  for (const s of state.effects.skillStrips) {
+    if (
+      s.champ === "pell" &&
+      s.slug === "pell-rhythm" &&
+      s.followId === src.id &&
+      s.frameStart === undefined &&
+      s.endsAt > t
+    ) {
+      s.frameOverride = frame;
+      return;
+    }
+  }
+  state.effects.skillStrips.push({
+    id: `strip:pell-rhythm:${src.id}:${seq}`,
+    champ: "pell",
+    slug: "pell-rhythm",
+    team: src.team,
+    unitId: src.id,
+    followId: src.id,
+    x: src.x,
+    y: src.y,
+    startedAt: t,
+    endsAt: 1e9,
+    radius: 0,
+    frameOverride: frame,
+    persistent: true,
+  });
+}
+
 /** Wave-2 strip orientation / lifetime helpers at cast_start. */
 function wave2StripSpawn(
   u: UnitView,
@@ -1487,6 +1913,24 @@ function wave2StripSpawn(
     strip.radius = 0;
   }
 
+  // Ysol authored kit: ground layer plays on the cast anchor; air badges are
+  // spawned over each affected unit when hit / heal / weaken / global buff lands.
+  if (slug === "ysol-kiln-bell") {
+    strip.orient = "along-aim";
+    strip.followId = null;
+    strip.x = u.x;
+    strip.y = u.y;
+    strip.radius = 0;
+    strip.layerOnly = "ground";
+  } else if (slug === "ysol-karmic-debt") {
+    strip.followId = null;
+    strip.x = base.aimX;
+    strip.y = base.aimY;
+    strip.layerOnly = "ground";
+  } else if (slug === "ysol-great-vow") {
+    strip.layerOnly = "ground";
+  }
+
   // Tarq Hook Bolt: strip drawn at max range 6.0; clip to first-hit distance.
   if (slug === "tarq-hook-bolt") {
     strip.orient = "along-aim";
@@ -1495,6 +1939,40 @@ function wave2StripSpawn(
     strip.y = u.y;
     const maxRange = 6;
     strip.clipFrac = Math.min(1, Math.max(0.08, base.dist / maxRange));
+  }
+
+  // Vashti authored rework: W Wavecrest is a short dash corridor along aim
+  // anchored at the cast origin; R Tidal Wave is a 9-tile traveling corridor
+  // anchored at the caster and rotated along aim.
+  if (slug === "vashti-wavecrest") {
+    strip.orient = "along-aim";
+    strip.followId = null;
+    strip.x = u.x;
+    strip.y = u.y;
+    strip.radius = 0;
+  } else if (slug === "vashti-tidal-wave") {
+    strip.orient = "along-aim";
+    strip.followId = null;
+    strip.x = u.x;
+    strip.y = u.y;
+    strip.radius = 0;
+  }
+
+  // Pell authored rework: Q Skip Shot is a 7-tile line from her foot (cropped
+  // at the hit target); R Lock-Key is a 10-tile line from her foot.
+  if (slug === "pell-skip-shot") {
+    strip.orient = "along-aim";
+    strip.followId = null;
+    strip.x = u.x;
+    strip.y = u.y;
+    strip.radius = 0;
+    strip.authoredLengthTiles = 7;
+  } else if (slug === "pell-lock-key") {
+    strip.orient = "along-aim";
+    strip.followId = null;
+    strip.x = u.x;
+    strip.y = u.y;
+    strip.radius = 0;
   }
 
   // Free Fall / Gallows: shorten windup so impact lands on real arrival.
@@ -1594,10 +2072,8 @@ function wave2StripSpawn(
 const HD_ULT_ANCHOR: Record<string, "aim" | "target" | "caster"> = {
   ostra: "caster",
   hobb: "caster",
-  vashti: "caster",
   quill: "caster",
   yarrow: "caster",
-  pell: "caster",
   teodric: "caster",
   ivo: "target",
   corvan: "target",
@@ -1733,8 +2209,9 @@ function applyCastCancelFx(
     }
   }
   // Interrupted Turncoat (and any Wave-1 strip): stop with no break FX.
+  // Persistent tide zones / status halos outlive the caster's next cast.
   for (const s of state.effects.skillStrips) {
-    if (s.unitId === unitId && s.endsAt > t && s.startedAt <= t) {
+    if (!s.persistent && s.unitId === unitId && s.endsAt > t && s.startedAt <= t) {
       s.endsAt = t;
     }
   }
@@ -1977,6 +2454,22 @@ function applyHitFx(state: MatchViewState, ev: SimEvent): void {
         }
       }
     }
+  }
+
+  // Pell Skip Shot: crop the authored 7-tile line at the first enemy hit.
+  if (source?.champ === "pell" && skillId === "Skip Shot" && !ev.miss) {
+    for (const s of state.effects.skillStrips) {
+      if (s.champ === "pell" && s.slug === "pell-skip-shot" && s.unitId === source.id && s.endsAt > ev.t) {
+        s.aimX = target.x;
+        s.aimY = target.y;
+        s.authoredLengthTiles = 7;
+      }
+    }
+  }
+
+  // Ysol Kiln Bell: airborne bell badge over each enemy caught in the cone.
+  if (source?.champ === "ysol" && skillId === "Kiln Bell" && !ev.miss) {
+    spawnYsolAirMark(state, ev, "ysol-kiln-bell", target.id, source.id);
   }
 
   // Teodric Rust: stack air-s1 / air-s2 / air over the target on autos (+1), Q (+1), and R (+2).

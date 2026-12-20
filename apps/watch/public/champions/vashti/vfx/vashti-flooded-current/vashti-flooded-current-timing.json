@@ -1,0 +1,144 @@
+{
+  "effect": "Flooded Current (R Corridor Loop)",
+  "champion": "Vashti",
+  "slug": "vashti-flooded-current",
+  "kind": "field",
+  "authoring": "1x (1 tile = 22x16 px); draw at 2x in play by integer nearest-neighbour",
+  "team_swap": {
+    "blue": {
+      "dk": "#245CB4",
+      "mid": "#4DA3FF",
+      "lt": "#A0CCFF"
+    },
+    "red": {
+      "dk": "#A8204A",
+      "mid": "#F5477A",
+      "lt": "#FF96B0"
+    }
+  },
+  "clock": "ground and air share one clock; frame i starts at sum(ms) of earlier frames in its layer",
+  "note": "Persistent 9x3.4-tile flooded current corridor loop (1200 ms seamless) after Tidal Wave passes.",
+  "layers": {
+    "ground": {
+      "files": {
+        "blue": "vashti-flooded-current-ground-blue-1x.png",
+        "red": "vashti-flooded-current-ground-red-1x.png"
+      },
+      "cell": [
+        208,
+        80
+      ],
+      "anchor": [
+        8,
+        40
+      ],
+      "frames": [
+        {
+          "i": 0,
+          "phase": "loop",
+          "rect": [
+            1,
+            1,
+            208,
+            80
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 1,
+          "phase": "loop",
+          "rect": [
+            210,
+            1,
+            208,
+            80
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 2,
+          "phase": "loop",
+          "rect": [
+            419,
+            1,
+            208,
+            80
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 3,
+          "phase": "loop",
+          "rect": [
+            628,
+            1,
+            208,
+            80
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 4,
+          "phase": "loop",
+          "rect": [
+            837,
+            1,
+            208,
+            80
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 5,
+          "phase": "loop",
+          "rect": [
+            1046,
+            1,
+            208,
+            80
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 6,
+          "phase": "loop",
+          "rect": [
+            1255,
+            1,
+            208,
+            80
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        },
+        {
+          "i": 7,
+          "phase": "loop",
+          "rect": [
+            1464,
+            1,
+            208,
+            80
+          ],
+          "ms": 150,
+          "hit": false,
+          "loop": true
+        }
+      ],
+      "total_ms": 1200
+    }
+  }
+}

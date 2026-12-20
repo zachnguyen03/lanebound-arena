@@ -32,11 +32,13 @@ import {
   tickDecoys,
   tickFuses,
   tickPulseAuras,
+  tickRicochetGallery,
   tickThrows,
+  tickTidalWaves,
   landLeapBoost,
   type PendingSkillLand,
 } from "./cast.js";
-import { fireConeVolley, isDecoyUnit, pushDrBuff } from "./wave1.js";
+import { fireConeVolley, isDecoyUnit, pushDrBuff, tickRhythmState } from "./wave1.js";
 import { rollSkillshotHit } from "./cast.js";
 import { effAim } from "./stats.js";
 import { isSkillshotDisabled } from "./status.js";
@@ -844,6 +846,7 @@ function simulateInner(config: MatchConfig): SimulateResult {
     state.tick = tick;
     state.t = tOf(tick);
     scoredThisTick = false;
+    tickRhythmState(state, c, emit);
     snapshotLevels(state.units, arena);
     for (const u of state.units) {
       // Tailwind leap boost lapses after its window.
@@ -904,6 +907,12 @@ function simulateInner(config: MatchConfig): SimulateResult {
       u.attack_reset_pending = false;
       u.abandon_scripted_motor = false;
       // §9.6 L1164: leave sanctuary within 1.5 s of respawn.
+      u.brace_until = undefined;
+      u.brace_started_at = undefined;
+      u.rhythm_stacks = 0;
+      u.rhythm_target = null;
+      u.rhythm_last_t = undefined;
+      u.ricochet_gallery = undefined;
       u.walk_from_pad_until = state.t + 1.5;
       u.ai_at_planner_wp = false;
       u.ai_no_trickle_until = 0;
@@ -1061,8 +1070,10 @@ function simulateInner(config: MatchConfig): SimulateResult {
 
     // 4. Cast — advance in-flight casts first, then start new scripted casts
     // (so cast_s is full duration; begin tick does not also consume DT).
+    tickTidalWaves(state, c, emit);
     tickCasts(state, pendingLands, c, rng, emit);
     processScriptedCasts(state, config.scripted_casts, c, emit);
+    tickRicochetGallery(state, c, emit);
     pendingLands = landPendingSkills(state, pendingLands, c, rng, emit);
 
     // Wild Cards 2.0: Echo Chamber — detect R cast_end and fire a 60%-power 2nd cast 0.8s later!
@@ -1122,8 +1133,9 @@ function simulateInner(config: MatchConfig): SimulateResult {
             ec.targetId = null;
           }
           // Self / ally-centred R effects with the ally as recipient or centre.
-          const recips =
-            ab.shape === "circle_ally"
+          const recips = ab.global_ally
+            ? state.units.filter((x) => x.alive && x.team === u.team && !isDecoyUnit(x))
+            : ab.shape === "circle_ally"
               ? state.units.filter((x) => x.alive && x.team === u.team && !isDecoyUnit(x) && dist(x.x, x.y, ally!.x, ally!.y) <= (ab.radius ?? 0) + c.BODY_RADIUS + 1e-9)
               : [ally];
           for (const v of recips) {

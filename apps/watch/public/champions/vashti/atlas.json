@@ -1,5 +1,5 @@
 {
- "champion": "Vashti, Canal-Breaker",
+ "champion": "Vashti, Lady of the Tides",
  "slug": "vashti",
  "role": "Top",
  "class": "Fighter",
@@ -15,7 +15,7 @@
  ],
  "outline": "#0E1018",
  "sheet": "sheets/vashti.png",
- "note": "Blue faces right, red faces left. Blit at (round(sx)-9, round(sy)-23). Team tint only on the throat clasp. Boathook = spike + one side hook + brass lock (reads as a canal tool, not a crook). Pole may overhang the 14 px body.",
+ "note": "Blue faces right, red faces left. Blit at (round(sx)-9, round(sy)-23). Team tint only on the throat clasp. Sea-sovereign tidecaller of Glasswater; boathook/tide-staff with wave, whirlpool and seafoam trim. Pole may overhang the 14 px body.",
  "animations_order": [
   "idle",
   "walk",
@@ -120,7 +120,7 @@
     4,
     7
    ],
-   "note": "R Floodgate: 0.25 s cast -> tick 3 (300 ms) = f3 = pulse 1; pulses 2-5 at 800/1300/1800/2300 ms; loop f4-f7 for the rest of the 2.5 s (body may walk: swap legs to walk frames while looping); f8-f9 end. Pulses 2-5 are sim events every 0.5 s; the body loop is free-running but the VFX pulse strip starts on each event. On a Lock: cut straight to hit/stun state; no further pulse VFX play, only the collapse strip."
+   "note": "R Tidal Wave: 0.4 s cast; wave travels 9 tiles along aim over ~1.1 s, knocking up and slowing enemies hit; leaves a flooded current corridor for 2.5 s."
   },
   "hit": {
    "n": 3,
@@ -140,25 +140,25 @@
  "skills": {
   "p": {
    "name": "Undertow",
-   "shape": "heal pull on skill hit (8%, 14% in the pit)",
+   "shape": "heal from skill damage (8%; 14% + 12% DR inside her Tide)",
    "file": "icons/p-undertow.png"
   },
   "q": {
    "anim": "spin",
    "name": "Riptide Spin",
-   "shape": "circle self r2.0, one-shot arc",
+   "shape": "self-centred r2.0 whirlpool ring pull 0.5t + Tide Pool 2.5 s",
    "file": "icons/q-riptide-spin.png"
   },
   "w": {
    "anim": "surge",
    "name": "Surge",
-   "shape": "streak 4",
+   "shape": "streak 4 wavecrest path shove + Wake Tide 1.5 s",
    "file": "icons/w-surge.png"
   },
   "r": {
    "anim": "ult",
-   "name": "Floodgate",
-   "shape": "ring self r2.4, follows 2.5 s, pulse every 0.5 s; any Lock ends it",
+   "name": "Tidal Wave",
+   "shape": "9x3.4 traveling wave, knockup + slow, flooded corridor 2.5 s",
    "file": "icons/r-floodgate.png"
   }
  },

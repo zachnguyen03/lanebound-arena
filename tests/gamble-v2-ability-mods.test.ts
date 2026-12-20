@@ -24,7 +24,10 @@ const arena = (seed: number): MatchConfig => ({
 // Re-recorded: champion-counterplay round 2 tuning (Isra/Tarq ADC range & stats, Mott/Quill/Kerrig assassin buffs, Wenna buffs).
 // Re-recorded: champion-counterplay round 3 micro-tuning (Isra, Tarq, Huntress) & Wenna AI cast policy.
 // Re-recorded: Wenna R rework (Bramble Sanctuary anti-dive peel: shield + radial knockback + root + magic dmg, CD 45s).
-const BASELINE_DIGEST_SEED7 = "26ec0794931bc2e30cd151fb07b37ecb4d8afd98b3766042fef68af2035e4311";
+// Re-recorded: Ysol rework (Kiln Bell cone heal + Inner Peace DR, Karmic Debt weaken, global Great Vow buff).
+// Re-recorded: Vashti rework (Riptide pull + Tide Pool, Wavecrest wake, traveling Tidal Wave + flooded corridor, tide Undertow).
+// Re-recorded: Pell rework (Rhythm-linked Skip Shot ricochets, Brace DR/Rhythm freeze, Ricochet Gallery).
+const BASELINE_DIGEST_SEED7 = "0dc4340bff6867c14f7fe86da762e25abbd57ef659346515750aa24f00015aa7";
 
 const unitOf = (champ: string) => ({ champ, card: undefined }) as unknown as UnitState;
 
@@ -40,9 +43,9 @@ describe("abilityFor", () => {
     });
     expect(abilityFor(unitOf("tolle"), "Q").radius).not.toBe(1.9);
   });
-  it("rShapeHitsMultipleEnemies flags exactly the 5 ineligible champions", () => {
+  it("rShapeHitsMultipleEnemies flags exactly the 6 ineligible champions", () => {
     const no = Object.keys(KITS).filter((c) => !rShapeHitsMultipleEnemies(c)).sort();
-    expect(no).toEqual(["corvan", "ivo", "mirren", "wenna", "yarrow"]);
+    expect(no).toEqual(["corvan", "ivo", "mirren", "wenna", "yarrow", "ysol"]);
   });
   it("same seed, same digest after the refactor", () => {
     expect(digestEvents(simulate(arena(7)).events)).toBe(BASELINE_DIGEST_SEED7);

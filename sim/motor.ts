@@ -62,6 +62,61 @@ function localUpdraftMs(u: UnitState, state: MatchState, now: number): number {
   return bonus;
 }
 
+/** Distance from a point to a Vashti Tide segment (inline to avoid motor↔wave2 cycle). */
+function distToTideSegmentLocal(
+  f: { x0?: number; y0?: number; x1?: number; y1?: number; x: number; y: number },
+  x: number,
+  y: number,
+): number {
+  const x0 = f.x0 ?? f.x;
+  const y0 = f.y0 ?? f.y;
+  const x1 = f.x1 ?? f.x;
+  const y1 = f.y1 ?? f.y;
+  const vx = x1 - x0;
+  const vy = y1 - y0;
+  const len2 = vx * vx + vy * vy;
+  let t = len2 > 1e-18 ? ((x - x0) * vx + (y - y0) * vy) / len2 : 0;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  return dist(x, y, x0 + vx * t, y0 + vy * t);
+}
+
+function localTideMs(u: UnitState, state: MatchState, now: number): number {
+  let bonus = 0;
+  for (const f of state.ground_fields ?? []) {
+    if (f.kind !== "tide_pool" && f.kind !== "wave_wake" && f.kind !== "tidal_wave") continue;
+    if (!f.tide_ms_pct || now >= f.end_t - 1e-12) continue;
+    if (u.team !== f.team) continue;
+    if (f.tide_ms_owner_only && u.id !== f.owner_id) continue;
+    const inside =
+      f.kind === "tide_pool"
+        ? dist(u.x, u.y, f.x, f.y) <= f.radius + 1e-9
+        : distToTideSegmentLocal(f, u.x, u.y) <= (f.half_width ?? f.radius) + 1e-9;
+    if (inside) bonus = Math.max(bonus, f.tide_ms_pct);
+  }
+  return bonus;
+}
+
+function localTideSlow(u: UnitState, state: MatchState, now: number): number {
+  let slow = 0;
+  for (const f of state.ground_fields ?? []) {
+    if (f.kind !== "tidal_wave") continue;
+    if (!f.tide_enemy_slow_pct || now >= f.end_t - 1e-12) continue;
+    if (u.team === f.team) continue;
+    if (distToTideSegmentLocal(f, u.x, u.y) <= (f.half_width ?? f.radius) + 1e-9) {
+      slow = Math.max(slow, f.tide_enemy_slow_pct);
+    }
+  }
+  return slow;
+}
+
+function combinedSlow(u: UnitState, state: MatchState, now: number): number {
+  const statusSlow = strongestSlow(u.status);
+  const tideSlow = localTideSlow(u, state, now);
+  if (tideSlow <= 0) return statusSlow;
+  return 1 - (1 - statusSlow) * (1 - tideSlow);
+}
+
 /** Pose snapshot at the start of the motor phase (L1899). */
 export interface PhasePose {
   id: UnitId;
@@ -135,7 +190,8 @@ export function desiredVelocity(
   state?: MatchState,
 ): Vec2 {
   const updraft = state ? localUpdraftMs(unit, state, now) : 0;
-  const ms = unit.stats.ms * flankMsMult(unit, now, c, state) * (1 + updraft);
+  const tideMs = state ? localTideMs(unit, state, now) : 0;
+  const ms = unit.stats.ms * flankMsMult(unit, now, c, state) * (1 + updraft + tideMs);
   let dx = 0;
   let dy = 0;
   if (unit.waypoint) {
@@ -148,7 +204,7 @@ export function desiredVelocity(
   const drift = state ? localGaleDrift(unit, state, now) : { x: 0, y: 0 };
   dx += drift.x;
   dy += drift.y;
-  const slow = strongestSlow(unit.status);
+  const slow = state ? combinedSlow(unit, state, now) : strongestSlow(unit.status);
   const driftMag = hypot(drift.x, drift.y);
   const maxMs = ms * (1 - slow) + driftMag;
   const speed = hypot(dx, dy);
@@ -423,7 +479,10 @@ export function integrateSteering(
     const dest = hexSteerTarget(unit, poses, c);
     const n = normalize(dest.x - unit.x, dest.y - unit.y);
     const ms =
-      unit.stats.ms * flankMsMult(unit, state.t, c, state) * (1 - strongestSlow(unit.status));
+      unit.stats.ms *
+      flankMsMult(unit, state.t, c, state) *
+      (1 + localUpdraftMs(unit, state, state.t) + localTideMs(unit, state, state.t)) *
+      (1 - combinedSlow(unit, state, state.t));
     const dx = n.x * ms * c.DT;
     const dy = n.y * ms * c.DT;
     unit.vx = n.x * ms;
@@ -456,8 +515,8 @@ export function integrateSteering(
     ? desiredVelocity(unit, c, sep, state.t, state)
     : idleSepOn
       ? (() => {
-          const slow = strongestSlow(unit.status);
-          const updraft = localUpdraftMs(unit, state, state.t);
+          const slow = combinedSlow(unit, state, state.t);
+          const updraft = localUpdraftMs(unit, state, state.t) + localTideMs(unit, state, state.t);
           const maxMs =
             unit.stats.ms * flankMsMult(unit, state.t, c, state) * (1 + updraft) * (1 - slow);
           let dx = sep.x + drift.x;

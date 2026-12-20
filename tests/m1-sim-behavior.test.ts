@@ -193,7 +193,7 @@ describe("M1-10 Sedge sleep + dispels (sim)", () => {
       },
       scripted_casts: [
         { tick: 2, source_id: sedge, skill: "R", aim_x: 12.5, aim_y: 8, force_hit: true },
-        { tick: 12, source_id: ysol, skill: "W", target_id: ally, force_hit: true },
+        { tick: 12, source_id: ysol, skill: "R", target_id: ally, force_hit: true },
       ],
     });
     const rs = simulate(cfgStrong);

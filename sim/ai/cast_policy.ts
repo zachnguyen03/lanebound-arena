@@ -12,6 +12,7 @@ import { KITS, type AbilityDef } from "../../data/champions/kits.js";
 import { canCastSkill, isDashAbilityForUnit } from "../cast.js";
 import { rMinLevel } from "../teamfight.js";
 import { castReach, garrowBallastActive, insideOwnSaltField, isPhased, smokeBlocks } from "../wave2.js";
+import { rhythmStacksActive } from "../wave1.js";
 import type { Constants } from "../constants.js";
 import { abilityBaseRaw } from "../formula.js";
 import {
@@ -150,8 +151,8 @@ export const CAST_POLICIES: Readonly<Record<string, readonly PolicySkill[]>> = O
   ],
   ysol: [
     { skill: "Q", tiers: ["P1a", "P1b", "P4", "P4s"] },
-    { skill: "W", tiers: ["P1c"] },
-    { skill: "R", tiers: ["P1a", "P1b", "P2c", "P3", "P4"] },
+    { skill: "W", tiers: ["P1b", "P2", "P3", "P4"] },
+    { skill: "R", tiers: ["P1c", "P2", "P3", "P4"] },
   ],
   saelo: [
     { skill: "Q", tiers: ["P1b", "P2", "P4"] },
@@ -2228,77 +2229,66 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
     }
   }
 
-  if (champ === "ysol" && skill === "W" && tier === "P1c") {
-    const strongLeft = (a: UnitState) => {
-      let m = 0;
-      for (const e of a.status.effects) {
-        const k = e.kind as CcKind;
-        const listed =
-          k === "stun" ||
-          k === "sleep" ||
-          k === "hex" ||
-          k === "fear" ||
-          k === "root" ||
-          k === "leash" ||
-          k === "silence" ||
-          k === "taunt" ||
-          (k === "slow" && (e.slow ?? 0) >= 0.3 - 1e-9);
-        if (listed && e.remaining > m) m = e.remaining;
-      }
-      return m;
-    };
-    const inF = (a: UnitState) => unitInFightNow(a, ctx.state, ctx.c, ctx.fightIds, ctx.seenAt, ctx.ignorePerception);
-    const dispellable = ctx.allies.filter((a) => inRange(ctx.u, a, 6.5) && inF(a) && strongLeft(a) >= 0.5 - 1e-9);
-    dispellable.sort((a, b) => {
-      const ac = isCarry(a) ? 0 : 1;
-      const bc = isCarry(b) ? 0 : 1;
-      if (ac !== bc) return ac - bc;
-      const ad = doomed(a, ctx.state.t) ? 0 : 1;
-      const bd = doomed(b, ctx.state.t) ? 0 : 1;
-      if (ad !== bd) return ad - bd;
-      return a.index - b.index;
-    });
-    if (dispellable[0]) return prop("W", "P1c", dispellable[0].id, { x: dispellable[0].x, y: dispellable[0].y });
-    const doom = ctx.allies
-      .filter((a) => doomed(a, ctx.state.t) && inRange(ctx.u, a, 6.5))
-      .sort((a, b) => a.hp / a.max_hp - b.hp / b.max_hp || a.index - b.index)[0];
-    if (doom) return prop("W", "P1c", doom.id, { x: doom.x, y: doom.y });
-    const heal = ctx.allies.filter((a) => {
-      if (!inRange(ctx.u, a, 6.5)) return false;
-      if (a.hp / a.max_hp > 0.6 + 1e-9) return false;
-      return a.max_hp - a.hp + 1e-9 >= 0.75 * healAmt(ctx.u, ab);
-    });
-    if (heal.length === 0) return null;
-    heal.sort((a, b) => {
-      const na = ctx.allies.filter((o) => d(o, a) <= 1.2 + 1e-9).length;
-      const nb = ctx.allies.filter((o) => d(o, b) <= 1.2 + 1e-9).length;
-      if (na !== nb) return nb - na;
-      return a.index - b.index;
-    });
-    return prop("W", "P1c", heal[0]!.id, { x: heal[0]!.x, y: heal[0]!.y });
+  if (champ === "ysol" && skill === "W") {
+    const wRange = ab.range;
+    const wRadius = ab.radius ?? 2.4;
+    if (tier === "P1b" && pair && inRange(ctx.u, pair.diver, wRange)) {
+      return prop("W", "P1b", pair.diver.id, { x: pair.diver.x, y: pair.diver.y });
+    }
+    if (tier === "P2") {
+      const x = followX(ctx, wRange);
+      if (x) return prop("W", "P2", x.id, { x: x.x, y: x.y });
+    }
+    if (tier === "P3") {
+      if (!engageOk(ctx, false)) return null;
+      const pick = bestCircle(ctx, wRange, wRadius);
+      if (pick && pick.n >= 1) return prop("W", "P3", pick.who?.id ?? null, { x: pick.x, y: pick.y });
+    }
+    if (tier === "P4") {
+      const pick = bestCircle(ctx, wRange, wRadius);
+      if (pick && pick.n >= 1) return prop("W", "P4", pick.who?.id ?? ctx.T?.id ?? null, { x: pick.x, y: pick.y });
+    }
   }
 
   if (champ === "ysol" && skill === "R") {
-    if (tier === "P1a") {
-      const e = interruptOf(ctx, "R", 6);
-      if (e) return prop("R", "P1a", e.id, { x: e.x, y: e.y });
+    if (tier === "P1c") {
+      const heal = healAmt(ctx.u, ab);
+      const inDanger = ctx.allies.some((a) => {
+        if (doomed(a, ctx.state.t)) return true;
+        const cc = a.status.effects.some((e) => {
+          if (e.remaining < 0.5 - 1e-9) return false;
+          const k = e.kind as CcKind;
+          return (
+            k === "stun" ||
+            k === "sleep" ||
+            k === "hex" ||
+            k === "fear" ||
+            k === "root" ||
+            k === "leash" ||
+            k === "silence" ||
+            k === "taunt"
+          );
+        });
+        return cc && (a.hp / a.max_hp <= 0.75 + 1e-9 || a.id === ctx.u.id || isCarry(a));
+      });
+      const hurt = ctx.allies.some(
+        (a) => a.hp / a.max_hp <= 0.6 + 1e-9 && a.max_hp - a.hp + 1e-9 >= 0.75 * heal,
+      );
+      if (inDanger || hurt) return prop("R", "P1c", ctx.u.id);
+      return null;
     }
-    if (tier === "P1b" && pair && inRange(ctx.u, pair.diver, 6)) {
-      return prop("R", "P1b", pair.diver.id, { x: pair.diver.x, y: pair.diver.y });
-    }
-    if (tier === "P2c") {
-      const x = ctx.perceived.find((e) => inRange(ctx.u, e, 6) && inChainWindow(ctx, e, "R") && ccOk(ctx, e, "R", tier));
-      if (x) return prop("R", "P2c", x.id, { x: x.x, y: x.y });
-    }
-    if (tier === "P3" || tier === "P4") {
-      if (tier === "P3" && !engageOk(ctx, false)) return null;
-      const pick = bestCircle(ctx, 6, 2.6);
-      if (!pick) return null;
-      const anchor = pick.who ?? ctx.F ?? ctx.T;
-      if (anchor && !ccOk(ctx, anchor, "R", tier)) return null;
-      if (lockEligibleHits(ctx, pick.hits, "R").length >= 2) {
-        return prop("R", tier, pick.who?.id ?? null, { x: pick.x, y: pick.y });
-      }
+    if (tier === "P2" || tier === "P3" || tier === "P4") {
+      const engaged = ctx.allies.filter(
+        (a) => !a.is_decoy && ctx.perceived.some((e) => d(a, e) <= 6 + 1e-9),
+      );
+      if (engaged.length < 2) return null;
+      const anyHurt = engaged.some(
+        (a) => a.hp / a.max_hp <= 0.85 + 1e-9 || a.status.effects.some((e) => e.remaining > 1e-9),
+      );
+      if (tier === "P2" && !anyHurt) return null;
+      if (tier === "P3" && !engageOk(ctx, false) && !anyHurt) return null;
+      if (tier === "P4" && !anyHurt) return null;
+      return prop("R", tier, ctx.u.id);
     }
   }
 
@@ -2418,9 +2408,10 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
     }
     if (skill === "R") {
       if (holdRBlocks(ctx, T ?? ctx.u)) return null;
-      const nE = circleAt(ctx, ctx.u.x, ctx.u.y, 2.4, "enemy").length;
-      if (tier === "P2" && nE >= 2 && followX(ctx, 2.4)) return prop("R", "P2", T?.id ?? null);
-      if ((tier === "P3" || tier === "P4") && nE >= 2) return prop("R", tier, T?.id ?? null);
+      const pick = bestLine(ctx, "R", T ?? null);
+      if (!pick) return null;
+      if (tier === "P2" && pick.n >= 2) return prop("R", "P2", pick.who?.id ?? null, { x: pick.x, y: pick.y });
+      if ((tier === "P3" || tier === "P4") && pick.n >= 2) return prop("R", tier, pick.who?.id ?? null, { x: pick.x, y: pick.y });
     }
   }
 
@@ -2518,20 +2509,20 @@ function trySkill(ctx: Ctx, tier: CastTier, skill: SkillKey): CastProposal | nul
       const foe =
         tier === "P2" ? followX(ctx, ctx.u.stats.range) : T && inRange(ctx.u, T, ctx.u.stats.range) ? T : null;
       if (!foe) return null;
-      if (tier === "P4" && (ctx.u.rhythm_stacks ?? 0) < 2) return null;
+      if (tier === "P4" && rhythmStacksActive(ctx.u, ctx.state.t) < 2) return null;
       return prop("W", tier === "P2" ? "P2" : "P4", null);
     }
     if (skill === "R") {
       if (holdRBlocks(ctx, T ?? ctx.u)) return null;
-      const pick = bestCone(ctx, "R");
-      if (!pick || pick.n < 2) return null;
       if (tier === "P2") {
-        const hasX = pick.hits.some((h) => isX(ctx, h) && disableRemaining(h) >= 1.0 - 1e-9);
-        if (hasX || pick.n >= 3) return prop("R", "P2", pick.who?.id ?? null, { x: pick.x, y: pick.y });
+        const x = followX(ctx, 10);
+        if (!x) return null;
+        const pick = bestLine(ctx, "R", x);
+        if (pick) return prop("R", "P2", x.id, { x: pick.x, y: pick.y });
       }
-      if (tier === "P4") {
-        const meleeNear = ctx.perceived.some((e) => e.stats.range <= 2 + 1e-9 && d(ctx.u, e) <= 2.5 + 1e-9);
-        if (!meleeNear) return prop("R", "P4", pick.who?.id ?? null, { x: pick.x, y: pick.y });
+      if (tier === "P4" && T && inRange(ctx.u, T, 10)) {
+        const pick = bestLine(ctx, "R", T);
+        if (pick) return prop("R", "P4", T.id, { x: pick.x, y: pick.y });
       }
     }
   }

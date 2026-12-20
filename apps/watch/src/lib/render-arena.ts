@@ -9,9 +9,12 @@ import { sortDrawItems } from "./draw-order";
 import { ARENA_INTRINSIC } from "./hud-layout";
 import {
   renderHelvarGroundVfx,
+  renderPellGroundVfx,
   renderTeodricGroundVfx,
+  renderVashtiGroundVfx,
   renderVfx,
   renderWave1StripPass,
+  renderYsolGroundVfx,
   ultShakeAt,
 } from "./render-vfx";
 import { drawHdUnitAttackVfx, hdTraumaShakeAt, renderHdVfxGround, vfxProfile } from "./vfx-hd";
@@ -650,7 +653,10 @@ export function renderArena(
     if (isHd) {
       renderHdVfxGround(ctx, state, assets);
       renderHelvarGroundVfx(ctx, assets, state);
+      renderPellGroundVfx(ctx, assets, state);
       renderTeodricGroundVfx(ctx, assets, state);
+      renderVashtiGroundVfx(ctx, assets, state);
+      renderYsolGroundVfx(ctx, assets, state);
     } else {
       renderUltPass(ctx, assets.ults, state, "ground", sanctuaries);
       // Wave-1 skill ground strips under bodies.

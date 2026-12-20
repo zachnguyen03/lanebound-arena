@@ -255,7 +255,7 @@ export function cardValue(c, plan, style) {
   return risk === 'safe' && g < 0.03 ? -Infinity : g + nudge + (risk === 'gambler' ? 0.01 : 0);
 }
 /** Champs whose Ultimate can't hit several enemies; Overload never fires on them. Mirrors sim rShapeHitsMultipleEnemies (tested). The AI skips them when a pool entry knows its holder's `champ`. */
-export const OVERLOAD_INELIGIBLE = ['mirren', 'ivo', 'corvan', 'yarrow', 'wenna'];
+export const OVERLOAD_INELIGIBLE = ['mirren', 'ivo', 'corvan', 'yarrow', 'wenna', 'ysol'];
 /** Best legal loadout from a pool (every 1-3 card combination). */
 export function bestLoadout(pool, used = [], plan, style) {
   const free = pool.filter(c => !used.includes(c.key) && !(c.id === 'overload' && OVERLOAD_INELIGIBLE.includes(c.champ)));

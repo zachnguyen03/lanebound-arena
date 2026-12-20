@@ -95,6 +95,7 @@ function combatIdentity(slug) {
   for (const a of abs) {
     if (a?.shield && (a.shape === 'self' || a.shape === 'circle_self' || a.shape === 'streak' || a.shield_caster_too)) defBonus += 12;
     if (a?.self_dr || a?.outside_circle_dr) defBonus += 14;
+    if (a?.as_buff?.dr_pct) defBonus += 10;
     if (a?.heal && a.shape === 'self') defBonus += 10;
   }
   if (kit.passive?.bedrock_res || kit.passive?.straw_dr || kit.passive?.twofaces_dr || kit.passive?.breakwater_dr || kit.passive?.salt_circle_dr) defBonus += 10;
@@ -105,6 +106,7 @@ function combatIdentity(slug) {
   for (const a of abs) {
     for (const c of a?.cc ?? []) ccRaw += c.duration_s * (c.category === 'Lock' ? 28 : 20);
     if (a?.slow) ccRaw += a.slow.duration_s * a.slow.pct * 22;
+    if (a?.ricochet_gallery?.slow_pct) ccRaw += 9;
     if (a?.knockback || a?.pull || a?.knock_aside || a?.push_out_r || a?.pull_in_r || a?.throw_ally) ccRaw += 18;
     if (a?.cage_leash || a?.pair_chain || a?.motor_drift || a?.wall_segment || a?.decoy) ccRaw += 22;
     if (a?.chain && a?.cc?.length) ccRaw += 16;
@@ -182,6 +184,12 @@ function rosterRanks(L) {
 
 function shapeLabel(ab) {
   if (!ab) return '';
+  if (ab.global_ally) return 'Global Team Buff';
+  if (ab.tidal_wave) return `Tidal Wave (${ab.range}×${ab.tidal_wave.width}t)`;
+  if (ab.wave_wake) return 'Wavecrest Dash';
+  if (ab.tide_pool) return 'Whirlpool + Tide Pool';
+  if (ab.ricochet_gallery) return 'Lock-Key + Ricochet Gallery';
+  if (ab.as_buff?.dr_pct && ab.shape === 'self') return 'Brace Stance';
   if (ab.chain) return `Chain Bounce (${ab.chain.bounces + 1} targets)`;
   if (ab.wall_segment) return `Terrain Wall (${ab.wall_segment.length}t)`;
   if (ab.dash_to_point) return 'Dash + Impact AoE';
@@ -219,7 +227,15 @@ function abilityDesc(slug, slot, ab, st, L) {
 
   // Sentence 1: Delivery & core action
   let s1 = '';
-  if (ab.chain) {
+  if (ab.global_ally) {
+    const heal = ab.heal ? Math.round((ab.heal.base + ab.heal.pow * st.pow) * sc) : 0;
+    const buffs = [];
+    if (heal) buffs.push(`heals every living allied champion for ${heal}`);
+    if (ab.dispel === 'strong') buffs.push('applies a strong dispel');
+    if (ab.ally_dr) buffs.push(`grants ${Math.round(ab.ally_dr.pct * 100)}% damage reduction for ${ab.ally_dr.duration_s}s`);
+    if (ab.ally_ms_buff) buffs.push(`grants +${Math.round(ab.ally_ms_buff.pct * 100)}% move speed for ${ab.ally_ms_buff.duration_s}s`);
+    s1 = `${cName} invokes ${ab.name} globally, ${buffs.join(', ')}.`;
+  } else if (ab.chain) {
     s1 = `${cName} hurls a bouncing strike at an enemy within ${ab.range} tiles for ${dmg} ${sch} damage, chaining up to ${ab.chain.bounces} additional nearby enemies within ${ab.chain.range} tiles for ${Math.round((ab.chain.damage_pct ?? 0.85) * 100)}% damage.`;
   } else if (ab.wall_segment) {
     s1 = `${cName} raises a ${ab.wall_segment.length}-tile impassable barrier at the target location (up to ${ab.range} tiles away) lasting ${ab.wall_segment.duration_s}s to zone enemies and split teamfights.`;
@@ -233,6 +249,14 @@ function abilityDesc(slug, slot, ab, st, L) {
     s1 = `${cName} charges up to ${ab.range} tiles to the aimed point${ab.knock_aside ? ', knocking enemies aside along the path' : ''}${dmg ? ` and slamming down for ${dmg} ${sch} damage` : ''}.`;
   } else if (ab.channel_s) {
     s1 = `${cName} channels for ${ab.channel_s}s, unleashing ${ab.channel_volleys ?? 'continuous'} sweeping ${ab.angle_deg ?? 60}° volleys up to ${ab.range} tiles away for ${dmg} ${sch} damage per volley.`;
+  } else if (ab.tidal_wave) {
+    const tw = ab.tidal_wave;
+    s1 = `${cName} sends a ${ab.range}-tile traveling Tidal Wave ${tw.width} tiles wide, dealing ${dmg} ${sch} damage to enemies in its path and knocking them up. The path becomes a flooded current for ${tw.corridor_duration_s}s: enemies inside are slowed ${Math.round(tw.corridor_enemy_slow_pct * 100)}% and allies gain +${Math.round(tw.corridor_ally_ms_pct * 100)}% move speed.`;
+  } else if (ab.ricochet_gallery) {
+    const g = ab.ricochet_gallery;
+    const shotDmg = Math.round(((g.shot_damage.base ?? 0) + (g.shot_damage.atk ?? 0) * st.atk + (g.shot_damage.pow ?? 0) * st.pow) * sc);
+    const maxShots = g.base_shots + g.shots_per_stack * g.max_stacks;
+    s1 = `${cName} fires a ${ab.length ?? ab.range}-tile Lock-Key skillshot (${ab.width ?? 0.8}t wide) for ${dmg} ${sch} damage, Locking the first enemy champion and up to ${g.extra_targets} nearby champions within ${g.chain_radius} tiles for ${g.lock_duration_s}s. Pell enters Ricochet Gallery for ${g.duration_s}s: she fires ${g.base_shots} +1 shot per Rhythm stack spent (up to ${maxShots}) at the Locked targets for ${shotDmg} ${sch} damage per hit, ricocheting through every Locked target while free to move and basic-attack. At ${g.slow_at_stacks} stacks spent the Locked enemies are also slowed ${Math.round(g.slow_pct * 100)}% for the Gallery. If Lock-Key hits no champion, it bursts at max range (${g.fallback_radius}t radius) for ${Math.round(g.fallback_pct * 100)}% damage and does not spend Rhythm.`;
   } else if (ab.shape === 'line') {
     s1 = `${cName} fires a ${ab.pierce === 'all' ? 'piercing ' : ''}${ab.length ?? ab.range}-tile linear skillshot (${ab.width ?? 0.6}t wide) dealing ${dmg} ${sch} damage${ab.pierce === 'all' ? ' to every enemy in its path' : ' to the first enemy struck'}.`;
   } else if (ab.shape === 'cone' || ab.shape === 'cone_target') {
@@ -240,7 +264,9 @@ function abilityDesc(slug, slot, ab, st, L) {
   } else if (ab.throw_ally) {
     s1 = `${cName} hurls an allied champion within ${ab.throw_ally.ally_range} tiles to an enemy up to ${ab.throw_ally.range} tiles away; after ${ab.throw_ally.flight_s}s in the air the ally crashes down, dealing ${dmg} ${sch} damage to enemies within ${ab.throw_ally.land_radius} tiles. With no ally close enough, ${cName} lunges ${ab.range} tiles onto the target instead.`;
   } else if (ab.shape === 'streak') {
-    s1 = `${cName} lunges ${ab.dash_tiles ?? ab.range} tiles straight onto an enemy target, striking them for ${dmg} ${sch} damage on impact.`;
+    s1 = ab.wave_wake
+      ? `${cName} rides a wavecrest up to ${ab.dash_tiles ?? ab.range} tiles onto an enemy target, striking them for ${dmg} ${sch} damage and shoving other enemies along the path aside. She leaves a Wake Tide for ${ab.wave_wake.duration_s}s, gaining +${Math.round(ab.wave_wake.ms_pct * 100)}% move speed while inside it.`
+      : `${cName} lunges ${ab.dash_tiles ?? ab.range} tiles straight onto an enemy target, striking them for ${dmg} ${sch} damage on impact.`;
   } else if (ab.shape === 'self_dash') {
     s1 = `${cName} dashes ${ab.dash_tiles ?? 2} tiles to reposition rapidly${ab.shield ? ' while generating a protective shield' : ''}${ab.as_buff ? `, gaining +${Math.round(ab.as_buff.pct * 100)}% Attack Speed for ${ab.as_buff.duration_s}s` : ''}${dmg ? ` and dealing ${dmg} ${sch} damage` : ''}.`;
   } else if (ab.shape === 'circle_point' || ab.shape === 'circle_target') {
@@ -262,11 +288,25 @@ function abilityDesc(slug, slot, ab, st, L) {
     extras.push(`Applies ${ab.cc.map(x => `${x.kind} (${x.duration_s}s)`).join(' + ')}`);
   }
   if (ab.slow) extras.push(`slows targets by ${Math.round(ab.slow.pct * 100)}% for ${ab.slow.duration_s}s`);
+  if (ab.weaken) extras.push(`reduces their damage dealt by ${Math.round(ab.weaken.pct * 100)}% for ${ab.weaken.duration_s}s`);
+  if (ab.heal && ['cone', 'cone_target', 'line'].includes(ab.shape)) {
+    const heal = Math.round((ab.heal.base + ab.heal.pow * st.pow) * sc);
+    extras.push(`heals allied champions in the cone for ${heal}`);
+  }
   if (ab.knockback) extras.push(`knocks targets back ${ab.knockback} tiles`);
   if (ab.pull) extras.push(`pulls targets inward ${ab.pull} tiles`);
+  if (ab.tide_pool) extras.push(`leaves a Tide Pool at her feet for ${ab.tide_pool.duration_s}s`);
+  if (ab.as_buff?.dr_pct) extras.push(`gains ${Math.round(ab.as_buff.dr_pct * 100)}% damage reduction while braced`);
+  if (ab.as_buff?.freeze_rhythm) extras.push(`freezes Rhythm's decay timer while braced, and the first auto after Brace refreshes it`);
   if (ab.finisher) extras.push(`deals up to +${Math.round(ab.finisher * 100)}% bonus finisher damage based on missing HP`);
   if (ab.mark_bonus) extras.push(`consumes marks for +${Math.round((ab.mark_bonus - 1) * 100)}% bonus damage`);
-  if (ab.ricochet) extras.push(`ricochets to a nearby foe within ${ab.ricochet.range}t for ${Math.round(ab.ricochet.damage_pct * 100)}% damage`);
+  if (ab.ricochet?.stack_tiers) {
+    const tiers = ab.ricochet.stack_tiers
+      .map(t => `${t.min_stacks}+ stacks: ${t.pcts.map(p => `${Math.round(p * 100)}%`).join('/')}`)
+      .join('; ');
+    extras.push(`ricochets up to a nearby foe within ${ab.ricochet.range}t using Rhythm tier (${tiers})`);
+    if (ab.ricochet.refresh_rhythm_timer) extras.push(`hitting her Rhythm target refreshes its decay timer without changing stacks`);
+  } else if (ab.ricochet) extras.push(`ricochets to a nearby foe within ${ab.ricochet.range}t for ${Math.round(ab.ricochet.damage_pct * 100)}% damage`);
   if (ab.pair_chain) extras.push(`tethers two nearby enemies for ${ab.pair_chain.duration_s}s, mirroring ${Math.round(ab.pair_chain.mirror_pct * 100)}% damage`);
   if (ab.cage_leash) extras.push(`cages enemies inside a ${ab.cage_leash.radius}t ring for ${ab.cage_leash.duration_s}s`);
   if (ab.motor_drift) extras.push(`drags enemies toward the vortex center for ${ab.motor_drift.duration_s}s`);
@@ -301,9 +341,14 @@ function passiveDesc(p) {
   if (p.bedrock_hp && p.bedrock_res) parts.push(`Below ${Math.round(p.bedrock_hp * 100)}% HP, gains +${p.bedrock_res} PRes & MRes.`);
   if (p.kiln_amp) parts.push(`Enemies Hexed by Mirren take +${Math.round(p.kiln_amp * 100)}% damage from all sources.`);
   if (p.rewind_hp && p.rewind_shield) parts.push(`Dropping below ${Math.round(p.rewind_hp * 100)}% HP grants a ${Math.round(p.rewind_shield * 100)}% max-HP shield for ${p.rewind_dur_s}s.`);
-  if (p.undertow) parts.push(`Heals for ${Math.round(p.undertow * 100)}% of post-mitigation skill damage dealt.`);
+  if (p.undertow) {
+    const tideTxt = p.undertow_tide
+      ? ` While standing in her own Tide, healing rises to ${Math.round(p.undertow_tide * 100)}% and she gains ${Math.round((p.undertow_tide_dr ?? 0) * 100)}% damage reduction.`
+      : '';
+    parts.push(`Heals for ${Math.round(p.undertow * 100)}% of post-mitigation skill damage dealt.${tideTxt}`);
+  }
   if (p.isolation_amp) parts.push(`+${Math.round(p.isolation_amp * 100)}% damage against isolated targets (no allies within ${p.isolation_r} tiles).`);
-  if (p.rhythm_as) parts.push(`Consecutive attacks stack +${Math.round(p.rhythm_as * 100)}% Attack Speed (up to ${p.rhythm_max} stacks).`);
+  if (p.rhythm_as) parts.push(`Consecutive attacks on the same target stack +${Math.round(p.rhythm_as * 100)}% Attack Speed each (up to ${p.rhythm_max} stacks, +${Math.round(p.rhythm_as * (p.rhythm_max ?? 5) * 100)}%). Switching targets or going ${p.rhythm_reset_s ?? 2.5}s without an auto resets the stacks; off under Break.`);
   if (p.straw_dr) parts.push(`Takes ${Math.round(p.straw_dr * 100)}% reduced damage from enemy basic attacks.`);
   if (p.twofaces_dr) parts.push(`Gains ${Math.round(p.twofaces_dr * 100)}% damage reduction for ${p.twofaces_dur_s}s after casting.`);
   if (p.hedge_res) parts.push(`Healed or shielded allies gain +${p.hedge_res} resists for ${p.hedge_dur_s}s.`);
@@ -320,6 +365,7 @@ function passiveDesc(p) {
   }
   if (p.salt_circle_dr) parts.push(`Gains ${Math.round(p.salt_circle_dr * 100)}% damage reduction while standing near her salt field.`);
   if (p.updraft_ms) parts.push(`Nearby allies within ${p.updraft_r} tiles gain +${Math.round(p.updraft_ms * 100)}% move speed.`);
+  if (p.inner_peace_dr) parts.push(`Allies healed by Ysol gain ${Math.round(p.inner_peace_dr * 100)}% damage reduction for ${p.inner_peace_dur_s ?? 2}s.`);
   if (p.trophy_atk) parts.push(`Each champion kill (last hit) permanently grants +${+(p.trophy_atk * 100).toFixed(1)}% ATK (max ${p.trophy_max} stacks, kept through death).`);
   if (p.prism_q_cd_s) parts.push(`Every basic attack takes ${p.prism_q_cd_s}s off Q's remaining cooldown.`);
   if (p.lantern_lit_amp) parts.push(`Illuminated enemies take +${Math.round(p.lantern_lit_amp * 100)}% bonus damage for ${p.lantern_lit_dur_s}s${p.lit_reveals_smoke ? ' and are revealed inside smoke' : ''}.`);
@@ -402,6 +448,47 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     shatter: loadImg('./champions/teodric/vfx/teodric-rust-shatter/teodric-rust-shatter-ground-blue-1x.png'),
     thorns: loadImg('./champions/teodric/vfx/teodric-oath-thorns/teodric-oath-thorns-ground-blue-1x.png'),
     corrode: loadImg('./champions/teodric/vfx/teodric-corrode-wave/teodric-corrode-wave-ground-blue-1x.png'),
+  } : null;
+
+  // Ysol — Kilnhold healer authored VFX strips (served from Watch public assets).
+  const ysolRec = slug === 'ysol' ? {
+    peace: loadImg('./champions/ysol/vfx/ysol-inner-peace/ysol-inner-peace-ground-blue-1x.png'),
+    kilnGround: loadImg('./champions/ysol/vfx/ysol-kiln-bell/ysol-kiln-bell-ground-blue-1x.png'),
+    kilnAir: loadImg('./champions/ysol/vfx/ysol-kiln-bell/ysol-kiln-bell-air-blue-1x.png'),
+    karmicGround: loadImg('./champions/ysol/vfx/ysol-karmic-debt/ysol-karmic-debt-ground-blue-1x.png'),
+    karmicAir: loadImg('./champions/ysol/vfx/ysol-karmic-debt/ysol-karmic-debt-air-blue-1x.png'),
+    vowGround: loadImg('./champions/ysol/vfx/ysol-great-vow/ysol-great-vow-ground-blue-1x.png'),
+    vowAir: loadImg('./champions/ysol/vfx/ysol-great-vow/ysol-great-vow-air-blue-1x.png'),
+  } : null;
+
+  // Vashti — Lady of the Tides authored VFX strips (served from Watch public assets).
+  const vashtiRec = slug === 'vashti' ? {
+    riptide: loadImg('./champions/vashti/vfx/vashti-riptide-ring/vashti-riptide-ring-ground-blue-1x.png'),
+    tidePool: loadImg('./champions/vashti/vfx/vashti-tide-pool/vashti-tide-pool-ground-blue-1x.png'),
+    wavecrestGround: loadImg('./champions/vashti/vfx/vashti-wavecrest/vashti-wavecrest-ground-blue-1x.png'),
+    wavecrestAir: loadImg('./champions/vashti/vfx/vashti-wavecrest/vashti-wavecrest-air-blue-1x.png'),
+    tidalGround: loadImg('./champions/vashti/vfx/vashti-tidal-wave/vashti-tidal-wave-ground-blue-1x.png'),
+    tidalAir: loadImg('./champions/vashti/vfx/vashti-tidal-wave/vashti-tidal-wave-air-blue-1x.png'),
+    flooded: loadImg('./champions/vashti/vfx/vashti-flooded-current/vashti-flooded-current-ground-blue-1x.png'),
+    undertow: loadImg('./champions/vashti/vfx/vashti-undertow/vashti-undertow-ground-blue-1x.png'),
+    undertowTide: loadImg('./champions/vashti/vfx/vashti-undertow-tide/vashti-undertow-tide-ground-blue-1x.png'),
+  } : null;
+
+  // Pell — Lock-Keeper Gunner authored VFX strips (served from Watch public assets).
+  const pellRec = slug === 'pell' ? {
+    rhythm: loadImg('./champions/pell/vfx/pell-rhythm/pell-rhythm-ground-blue-1x.png'),
+    skipGround: loadImg('./champions/pell/vfx/pell-skip-shot/pell-skip-shot-ground-blue-1x.png'),
+    skipAir: loadImg('./champions/pell/vfx/pell-skip-shot/pell-skip-shot-air-blue-1x.png'),
+    skipRicochetGround: loadImg('./champions/pell/vfx/pell-skip-shot-ricochet/pell-skip-shot-ricochet-ground-blue-1x.png'),
+    skipRicochetAir: loadImg('./champions/pell/vfx/pell-skip-shot-ricochet/pell-skip-shot-ricochet-air-blue-1x.png'),
+    braceGround: loadImg('./champions/pell/vfx/pell-brace/pell-brace-ground-blue-1x.png'),
+    braceAir: loadImg('./champions/pell/vfx/pell-brace/pell-brace-air-blue-1x.png'),
+    lockKeyGround: loadImg('./champions/pell/vfx/pell-lock-key/pell-lock-key-ground-blue-1x.png'),
+    lockKeyAir: loadImg('./champions/pell/vfx/pell-lock-key/pell-lock-key-air-blue-1x.png'),
+    lockMarkGround: loadImg('./champions/pell/vfx/pell-lock-mark/pell-lock-mark-ground-blue-1x.png'),
+    lockMarkAir: loadImg('./champions/pell/vfx/pell-lock-mark/pell-lock-mark-air-blue-1x.png'),
+    galleryGround: loadImg('./champions/pell/vfx/pell-ricochet-gallery/pell-ricochet-gallery-ground-blue-1x.png'),
+    galleryAir: loadImg('./champions/pell/vfx/pell-ricochet-gallery/pell-ricochet-gallery-air-blue-1x.png'),
   } : null;
 
   // Exact Watch world(x, y) mapping: px = x * 44, py = y * 32 so drawHdUltsGround/Air align 1:1!
@@ -691,6 +778,346 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     }
     void cx;
     void cy;
+  }
+
+  // Authored Ysol frame timings (ms per frame, matching ysol-*-timing.json).
+  const YSOL_MS = {
+    peace: [150, 150, 150, 150, 150, 150, 150, 150],
+    kiln: [48, 48, 48, 48, 48, 60, 100, 100, 100, 100],
+    karmic: [48, 48, 48, 48, 48, 60, 100, 100, 100, 100, 150, 150],
+    vow: [80, 80, 80, 80, 80, 100, 100, 100, 100, 100, 150, 150],
+  };
+
+  function ysolFrameAt(msArr, elapsedMs) {
+    let acc = 0;
+    for (let i = 0; i < msArr.length; i++) {
+      acc += msArr[i];
+      if (elapsedMs < acc) return i;
+    }
+    return msArr.length - 1;
+  }
+
+  function drawYsolStrip(rec, cellW, cellH, frames, ax, ay, frame, x, y, opts = {}) {
+    if (!rec?.ready) return;
+    const fi = Math.max(0, Math.min(frames - 1, Math.floor(frame)));
+    const scale = opts.scale ?? 2;
+    ctx.save();
+    ctx.globalAlpha *= opts.alpha ?? 1;
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(x), Math.round(y));
+    if (opts.rot) ctx.rotate(opts.rot);
+    ctx.drawImage(
+      rec.img,
+      1 + fi * (cellW + 1), 1, cellW, cellH,
+      Math.round(-ax * scale), Math.round(-ay * scale), cellW * scale, cellH * scale,
+    );
+    ctx.restore();
+  }
+
+  function drawYsolGroundFx(t, cx, cy) {
+    if (!ysolRec) return;
+    const ox = world(cx, cy).px;
+    const oy = world(cx, cy).py;
+    const tx = world(primary.x, primary.y).px;
+    const ty = world(primary.x, primary.y).py;
+    const fadeOut = Math.max(0, Math.min(1, (loopDur - t) / 0.25));
+    const elapsedMs = t * 1000;
+
+    if (slotKey === 'P') {
+      // Inner Peace: seamless 1200 ms lotus blessing halo around the healed ally.
+      const loopMs = (t * 1000) % 1200;
+      const fi = ysolFrameAt(YSOL_MS.peace, loopMs);
+      drawYsolStrip(ysolRec.peace, 40, 30, 8, 20, 24, fi, ox, oy, { scale: 2, alpha: fadeOut });
+    } else if (slotKey === 'Q') {
+      // Kiln Bell: 80-deg healing/silencing cone rotated along aim from Ysol.
+      if (elapsedMs < 700) {
+        const fi = ysolFrameAt(YSOL_MS.kiln, elapsedMs);
+        const rot = Math.atan2(ty - oy, tx - ox);
+        drawYsolStrip(ysolRec.kilnGround, 168, 156, 10, 4, 78, fi, ox, oy, { rot, scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'W') {
+      // Karmic Debt: karmic seal field at the aimed tile (slow + weaken).
+      if (elapsedMs < 1000) {
+        const fi = ysolFrameAt(YSOL_MS.karmic, elapsedMs);
+        drawYsolStrip(ysolRec.karmicGround, 120, 92, 12, 60, 46, fi, tx, ty, { scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'R') {
+      // Great Vow: self bell resonance around Ysol (global ally heal / buff).
+      if (elapsedMs < 1200) {
+        const fi = ysolFrameAt(YSOL_MS.vow, elapsedMs);
+        drawYsolStrip(ysolRec.vowGround, 168, 120, 12, 84, 60, fi, ox, oy, { scale: 2, alpha: fadeOut });
+      }
+    }
+  }
+
+  function drawYsolAirFx(t, cx, cy) {
+    if (!ysolRec) return;
+    const ox = world(cx, cy).px;
+    const oy = world(cx, cy).py;
+    const tx = world(primary.x, primary.y).px;
+    const ty = world(primary.x, primary.y).py;
+    const ax = world(allyDummy.x, allyDummy.y).px;
+    const ay = world(allyDummy.x, allyDummy.y).py;
+    const fadeOut = Math.max(0, Math.min(1, (loopDur - t) / 0.25));
+    const elapsedMs = t * 1000;
+
+    if (slotKey === 'Q') {
+      // Bell badge pops over enemies caught in the cone from the authored hit frame.
+      if (elapsedMs >= 300 && elapsedMs < 700) {
+        const fi = ysolFrameAt(YSOL_MS.kiln, elapsedMs);
+        drawYsolStrip(ysolRec.kilnAir, 26, 24, 10, 13, 20, fi, tx, ty, { scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'W') {
+      // Karmic mark over weakened enemies.
+      if (elapsedMs >= 300 && elapsedMs < 1000) {
+        const fi = ysolFrameAt(YSOL_MS.karmic, elapsedMs);
+        drawYsolStrip(ysolRec.karmicAir, 26, 24, 12, 13, 20, fi, tx, ty, { scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'R') {
+      // Vow emblem over every allied champion (Ysol + ally dummy).
+      if (elapsedMs >= 500 && elapsedMs < 1200) {
+        const fi = ysolFrameAt(YSOL_MS.vow, elapsedMs);
+        drawYsolStrip(ysolRec.vowAir, 26, 24, 12, 13, 20, fi, ox, oy, { scale: 2, alpha: fadeOut });
+        drawYsolStrip(ysolRec.vowAir, 26, 24, 12, 13, 20, fi, ax, ay, { scale: 2, alpha: fadeOut });
+      }
+    }
+  }
+
+  // Authored Vashti frame timings (ms per frame, matching vashti-*-timing.json).
+  const VASHTI_MS = {
+    riptide: [100, 100, 60, 60, 60, 60, 90, 100, 150, 150],
+    tidePool: [150, 150, 150, 150, 150, 150, 150, 150],
+    wavecrest: [50, 50, 50, 50, 90, 90, 90, 90],
+    tidal: [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100],
+    undertow: [30, 30, 40, 80, 80, 100],
+  };
+
+  function drawVashtiStrip(rec, cellW, cellH, frames, ax, ay, frame, x, y, opts = {}) {
+    drawYsolStrip(rec, cellW, cellH, frames, ax, ay, frame, x, y, opts);
+  }
+
+  function drawVashtiGroundFx(t, cx, cy) {
+    if (!vashtiRec) return;
+    const ox = world(cx, cy).px;
+    const oy = world(cx, cy).py;
+    const tx = world(primary.x, primary.y).px;
+    const ty = world(primary.x, primary.y).py;
+    const ang = Math.atan2(ty - oy, tx - ox);
+    const fadeOut = Math.max(0, Math.min(1, (loopDur - t) / 0.25));
+    const elapsedMs = t * 1000;
+
+    if (slotKey === 'P') {
+      // Undertow: tide pool loop + 14% tide heal pulse.
+      const poolMs = elapsedMs % 1200;
+      drawVashtiStrip(vashtiRec.tidePool, 104, 80, 8, 52, 40, ysolFrameAt(VASHTI_MS.tidePool, poolMs), ox, oy, { scale: 2, alpha: fadeOut });
+      const pulseMs = elapsedMs % 1000;
+      if (pulseMs < 360) {
+        drawVashtiStrip(vashtiRec.undertowTide, 48, 24, 6, 24, 12, ysolFrameAt(VASHTI_MS.undertow, pulseMs), ox, oy, { scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'Q') {
+      if (elapsedMs < 930) {
+        drawVashtiStrip(vashtiRec.riptide, 104, 80, 10, 52, 40, ysolFrameAt(VASHTI_MS.riptide, elapsedMs), ox, oy, { scale: 2, alpha: fadeOut });
+      }
+      if (t >= castS) {
+        const poolMs = ((t - castS) * 1000) % 1200;
+        drawVashtiStrip(vashtiRec.tidePool, 104, 80, 8, 52, 40, ysolFrameAt(VASHTI_MS.tidePool, poolMs), ox, oy, { scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'W') {
+      if (elapsedMs < 560) {
+        drawVashtiStrip(vashtiRec.wavecrestGround, 116, 24, 8, 12, 12, ysolFrameAt(VASHTI_MS.wavecrest, elapsedMs), ox, oy, { rot: ang, scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'R') {
+      if (elapsedMs < 1600) {
+        drawVashtiStrip(vashtiRec.tidalGround, 208, 80, 16, 8, 40, ysolFrameAt(VASHTI_MS.tidal, elapsedMs), ox, oy, { rot: ang, scale: 2, alpha: fadeOut });
+      }
+      if (t >= 1.5) {
+        const floodMs = ((t - 1.5) * 1000) % 1200;
+        drawVashtiStrip(vashtiRec.flooded, 208, 80, 8, 8, 40, ysolFrameAt(VASHTI_MS.tidePool, floodMs), ox, oy, { rot: ang, scale: 2, alpha: fadeOut });
+      }
+    }
+  }
+
+  function drawVashtiAirFx(t, cx, cy) {
+    if (!vashtiRec) return;
+    const ox = world(cx, cy).px;
+    const oy = world(cx, cy).py;
+    const tx = world(primary.x, primary.y).px;
+    const ty = world(primary.x, primary.y).py;
+    const ang = Math.atan2(ty - oy, tx - ox);
+    const fadeOut = Math.max(0, Math.min(1, (loopDur - t) / 0.25));
+    const elapsedMs = t * 1000;
+
+    if (slotKey === 'W') {
+      if (elapsedMs < 560) {
+        drawVashtiStrip(vashtiRec.wavecrestAir, 116, 48, 8, 12, 40, ysolFrameAt(VASHTI_MS.wavecrest, elapsedMs), ox, oy, { rot: ang, scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'R') {
+      if (elapsedMs < 1600) {
+        drawVashtiStrip(vashtiRec.tidalAir, 208, 112, 16, 8, 100, ysolFrameAt(VASHTI_MS.tidal, elapsedMs), ox, oy, { rot: ang, scale: 2, alpha: fadeOut });
+      }
+    }
+  }
+
+  // Authored Pell frame timings (ms per frame, matching pell-*-timing.json).
+  const PELL_MS = {
+    rhythm: [100, 100, 100, 100, 100, 60, 60, 80],
+    skip: [100, 100, 100, 90, 90, 120],
+    skipRicochet: [90, 90, 120],
+    brace: [150, 150, 150, 150, 150, 150, 150, 150],
+    lockKey: [100, 100, 100, 100, 100, 150, 150, 200],
+    lockMark: [150, 150, 150, 150, 150, 150, 150, 150],
+    gallery: [50, 50, 60, 80],
+  };
+
+  function drawPellStrip(rec, cellW, cellH, frames, ax, ay, frame, x, y, opts = {}) {
+    drawYsolStrip(rec, cellW, cellH, frames, ax, ay, frame, x, y, opts);
+  }
+
+  function pellLoopRhythmFrame(elapsedMs) {
+    const m = ((elapsedMs % 1200) + 1200) % 1200;
+    if (m < 1000) return Math.floor(m / 200);
+    const r = m - 1000;
+    if (r < 60) return 5;
+    if (r < 120) return 6;
+    return 7;
+  }
+
+  function drawPellBetween(rec, cellW, cellH, ax, ay, frame, a, b, opts = {}) {
+    const ang = Math.atan2(b.py - a.py, b.px - a.px);
+    drawPellStrip(rec, cellW, cellH, 4, ax, ay, frame, a.px, a.py, { ...opts, rot: ang });
+  }
+
+  function drawPellGroundFx(t, cx, cy) {
+    if (!pellRec) return;
+    const ox = world(cx, cy).px;
+    const oy = world(cx, cy).py;
+    const pPos = world(primary.x, primary.y);
+    const d2 = world(dummies[1].x, dummies[1].y);
+    const d3 = world(dummies[2].x, dummies[2].y);
+    const ang = Math.atan2(pPos.py - oy, pPos.px - ox);
+    const fadeOut = Math.max(0, Math.min(1, (loopDur - t) / 0.25));
+    const elapsedMs = t * 1000;
+
+    if (slotKey === 'P') {
+      const fi = pellLoopRhythmFrame(elapsedMs);
+      drawPellStrip(pellRec.rhythm, 34, 14, 8, 17, 7, fi, ox, oy, { scale: 2, alpha: fadeOut });
+    } else if (slotKey === 'Q') {
+      // Rhythm stack counter (3 stacks -> 2 ricochets) at her feet.
+      drawPellStrip(pellRec.rhythm, 34, 14, 8, 17, 7, 2, ox, oy, { scale: 2, alpha: fadeOut });
+      if (elapsedMs < 600) {
+        const fi = ysolFrameAt(PELL_MS.skip, elapsedMs);
+        drawPellStrip(pellRec.skipGround, 178, 22, 6, 8, 11, fi, ox, oy, { rot: ang, scale: 2, alpha: fadeOut });
+      }
+      if (t >= castS) {
+        const local = (t - castS) * 1000;
+        if (local < 300) {
+          const fi = ysolFrameAt(PELL_MS.skipRicochet, local);
+          drawPellBetween(pellRec.skipRicochetGround, 90, 22, 8, 11, fi, pPos, d2, { scale: 2, alpha: fadeOut });
+        }
+        const local2 = local - 120;
+        if (local2 >= 0 && local2 < 300) {
+          const fi = ysolFrameAt(PELL_MS.skipRicochet, local2);
+          drawPellBetween(pellRec.skipRicochetGround, 90, 22, 8, 11, fi, d2, d3, { scale: 2, alpha: fadeOut });
+        }
+      }
+    } else if (slotKey === 'W') {
+      if (t >= castS) {
+        const braceMs = ((t - castS) * 1000) % 1200;
+        const fi = ysolFrameAt(PELL_MS.brace, braceMs);
+        drawPellStrip(pellRec.braceGround, 30, 12, 8, 15, 6, fi, ox, oy, { scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'R') {
+      // Pre-cast Rhythm counter holds 5 stacks; on lock it spends and plays reset.
+      if (t < castS) {
+        drawPellStrip(pellRec.rhythm, 34, 14, 8, 17, 7, 4, ox, oy, { scale: 2, alpha: fadeOut });
+      } else {
+        const spentMs = (t - castS) * 1000;
+        if (spentMs < 200) {
+          const fi = spentMs < 60 ? 5 : spentMs < 120 ? 6 : 7;
+          drawPellStrip(pellRec.rhythm, 34, 14, 8, 17, 7, fi, ox, oy, { scale: 2, alpha: fadeOut });
+        }
+      }
+      if (elapsedMs < 1000) {
+        const fi = ysolFrameAt(PELL_MS.lockKey, elapsedMs);
+        drawPellStrip(pellRec.lockKeyGround, 244, 26, 8, 8, 13, fi, ox, oy, { rot: ang, scale: 2, alpha: fadeOut });
+      }
+      if (t >= castS) {
+        const lockMs = ((t - castS) * 1000) % 1200;
+        const lockFi = ysolFrameAt(PELL_MS.lockMark, lockMs);
+        for (const d of dummies) {
+          const dp = world(d.x, d.y);
+          drawPellStrip(pellRec.lockMarkGround, 36, 24, 8, 18, 12, lockFi, dp.px, dp.py, { scale: 2, alpha: fadeOut });
+        }
+        const shotMs = ((t - castS) * 1000) % 240;
+        const shotIndex = Math.floor(((t - castS) * 1000) / 240) % 3;
+        const pairs = [
+          [pPos, d2],
+          [d2, d3],
+          [d3, pPos],
+        ];
+        const [a, b] = pairs[shotIndex];
+        drawPellBetween(pellRec.galleryGround, 90, 22, 8, 11, ysolFrameAt(PELL_MS.gallery, shotMs), a, b, { scale: 2, alpha: fadeOut });
+      }
+    }
+  }
+
+  function drawPellAirFx(t, cx, cy) {
+    if (!pellRec) return;
+    const ox = world(cx, cy).px;
+    const oy = world(cx, cy).py;
+    const pPos = world(primary.x, primary.y);
+    const d2 = world(dummies[1].x, dummies[1].y);
+    const d3 = world(dummies[2].x, dummies[2].y);
+    const ang = Math.atan2(pPos.py - oy, pPos.px - ox);
+    const fadeOut = Math.max(0, Math.min(1, (loopDur - t) / 0.25));
+    const elapsedMs = t * 1000;
+
+    if (slotKey === 'Q') {
+      if (elapsedMs < 600) {
+        const fi = ysolFrameAt(PELL_MS.skip, elapsedMs);
+        drawPellStrip(pellRec.skipAir, 178, 30, 6, 8, 29, fi, ox, oy, { rot: ang, scale: 2, alpha: fadeOut });
+      }
+      if (t >= castS) {
+        const local = (t - castS) * 1000;
+        if (local < 300) {
+          const fi = ysolFrameAt(PELL_MS.skipRicochet, local);
+          drawPellBetween(pellRec.skipRicochetAir, 90, 30, 8, 29, fi, pPos, d2, { scale: 2, alpha: fadeOut });
+        }
+        const local2 = local - 120;
+        if (local2 >= 0 && local2 < 300) {
+          const fi = ysolFrameAt(PELL_MS.skipRicochet, local2);
+          drawPellBetween(pellRec.skipRicochetAir, 90, 30, 8, 29, fi, d2, d3, { scale: 2, alpha: fadeOut });
+        }
+      }
+    } else if (slotKey === 'W') {
+      if (t >= castS) {
+        const braceMs = ((t - castS) * 1000) % 1200;
+        const fi = ysolFrameAt(PELL_MS.brace, braceMs);
+        drawPellStrip(pellRec.braceAir, 26, 30, 8, 13, 29, fi, ox, oy, { scale: 2, alpha: fadeOut });
+      }
+    } else if (slotKey === 'R') {
+      if (elapsedMs < 1000) {
+        const fi = ysolFrameAt(PELL_MS.lockKey, elapsedMs);
+        drawPellStrip(pellRec.lockKeyAir, 244, 34, 8, 8, 33, fi, ox, oy, { rot: ang, scale: 2, alpha: fadeOut });
+      }
+      if (t >= castS) {
+        const lockMs = ((t - castS) * 1000) % 1200;
+        const lockFi = ysolFrameAt(PELL_MS.lockMark, lockMs);
+        for (const d of dummies) {
+          const dp = world(d.x, d.y);
+          drawPellStrip(pellRec.lockMarkAir, 26, 28, 8, 13, 24, lockFi, dp.px, dp.py, { scale: 2, alpha: fadeOut });
+        }
+        const shotMs = ((t - castS) * 1000) % 240;
+        const shotIndex = Math.floor(((t - castS) * 1000) / 240) % 3;
+        const pairs = [
+          [pPos, d2],
+          [d2, d3],
+          [d3, pPos],
+        ];
+        const [a, b] = pairs[shotIndex];
+        drawPellBetween(pellRec.galleryAir, 90, 30, 8, 29, ysolFrameAt(PELL_MS.gallery, shotMs), a, b, { scale: 2, alpha: fadeOut });
+      }
+    }
   }
 
   function drawTelegraphAndSkillFx(t, cx, cy) {
@@ -1085,7 +1512,7 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     }] : [];
 
     // Ground pass
-    if (slotKey === 'R' && slug !== 'helvar' && slug !== 'teodric') {
+    if (slotKey === 'R' && slug !== 'helvar' && slug !== 'teodric' && slug !== 'ysol' && slug !== 'vashti' && slug !== 'pell') {
       drawHdUltsGround(ctx, fakeState, fakeUlts);
     }
     if (slug === 'helvar' && slotKey === 'W') {
@@ -1094,7 +1521,21 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     if (slug === 'teodric') {
       drawTeodricGroundFx(elapsed, cx, cy);
     }
-    if (!(slug === 'teodric' && (slotKey === 'W' || slotKey === 'R'))) {
+    if (slug === 'ysol') {
+      drawYsolGroundFx(elapsed, cx, cy);
+    }
+    if (slug === 'vashti') {
+      drawVashtiGroundFx(elapsed, cx, cy);
+    }
+    if (slug === 'pell') {
+      drawPellGroundFx(elapsed, cx, cy);
+    }
+    if (
+      !(slug === 'teodric' && (slotKey === 'W' || slotKey === 'R')) &&
+      !(slug === 'ysol' && slotKey !== 'AA') &&
+      !(slug === 'vashti' && slotKey !== 'AA') &&
+      !(slug === 'pell' && slotKey !== 'AA')
+    ) {
       drawTelegraphAndSkillFx(elapsed, cx, cy);
     }
 
@@ -1112,8 +1553,8 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
       ctx.restore();
     }
 
-    // Draw Ally dummy for ally-targeted, Cairn Toss throw, Updraft leap boost, or Lock-Tide ally carry!
-    if (ab && (ab.shape === 'ally_target' || ab.shape === 'circle_ally' || ab.throw_ally || ab.carry_allies)) {
+    // Draw Ally dummy for ally-targeted, Cairn Toss throw, Updraft leap boost, Lock-Tide ally carry, or global ally buffs!
+    if (ab && (ab.shape === 'ally_target' || ab.shape === 'circle_ally' || ab.throw_ally || ab.carry_allies || ab.global_ally)) {
       let ax = allyDummy.x, ay = allyDummy.y;
       if (ab.throw_ally) {
         ax = casterHomeX + 1.1; ay = casterY + 0.45;
@@ -1156,11 +1597,17 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
     // Draw Champion 2.5D Sprite
     drawChampSprite(cx, cy, poseIdx, bobY);
 
-    // Air pass: Helvar / Teodric authored strips, AA slash/projectile, or Watch HD Ult centerpiece.
+    // Air pass: Helvar / Teodric / Ysol / Vashti / Pell authored strips, AA slash/projectile, or Watch HD Ult centerpiece.
     if (slug === 'helvar') {
       drawHelvarAirFx(elapsed, cx, cy);
     } else if (slug === 'teodric' && slotKey !== 'AA') {
       drawTeodricAirFx(elapsed, cx, cy);
+    } else if (slug === 'ysol' && slotKey !== 'AA') {
+      drawYsolAirFx(elapsed, cx, cy);
+    } else if (slug === 'vashti' && slotKey !== 'AA') {
+      drawVashtiAirFx(elapsed, cx, cy);
+    } else if (slug === 'pell' && slotKey !== 'AA') {
+      drawPellAirFx(elapsed, cx, cy);
     } else if (slotKey === 'AA' && hitT > 0 && hitT < 0.48) {
       const cpos = world(cx, cy);
       const tpos = world(primary.x, primary.y);
@@ -1383,11 +1830,21 @@ export function championsView(el, args, sub) {
       ...(ab.cc ?? []).map(x => `<span class="pill cs-cc">${esc(x.kind.toUpperCase())} ${x.duration_s}s</span>`),
       ab.slow ? `<span class="pill cs-cc">Slow ${Math.round(ab.slow.pct * 100)}% (${ab.slow.duration_s}s)</span>` : '',
       ab.self_ms_buff ? `<span class="pill">+${Math.round(ab.self_ms_buff.pct * 100)}% MS (${ab.self_ms_buff.duration_s}s)</span>` : '',
+      ab.global_ally ? `<span class="pill cs-ult-pill">Global</span>` : '',
+      ab.weaken ? `<span class="pill cs-cc">Weaken ${Math.round(ab.weaken.pct * 100)}% (${ab.weaken.duration_s}s)</span>` : '',
       ab.rust_stacks ? `<span class="pill">+${ab.rust_stacks} Rust</span>` : '',
       ab.rust_thorns ? `<span class="pill">Rust Thorns (${ab.rust_thorns.duration_s}s)</span>` : '',
       ab.rust_shatter ? `<span class="pill cs-ult-pill">Rust Shatter (${ab.rust_shatter.min_stacks} stacks)</span>` : '',
       ab.rust_rupture ? `<span class="pill cs-ult-pill">Rupture +${Math.round(ab.rust_rupture.bonus_mult * 100)}% & ${Math.round((ab.rust_rupture.shield_break_frac ?? 0) * 100)}% Shield Break</span>` : '',
       ab.chain ? `<span class="pill cs-ult-pill">Chains ×${ab.chain.bounces + 1} (${ab.chain.range}t)</span>` : '',
+      ab.tide_pool ? `<span class="pill">Tide Pool ${ab.tide_pool.duration_s}s</span>` : '',
+      ab.wave_wake ? `<span class="pill">Wake Tide ${ab.wave_wake.duration_s}s</span>` : '',
+      ab.tidal_wave ? `<span class="pill cs-ult-pill">Wave ${ab.range}×${ab.tidal_wave.width}t</span>` : '',
+      ab.as_buff ? `<span class="pill">+${Math.round(ab.as_buff.pct * 100)}% AS (${ab.as_buff.duration_s}s)</span>` : '',
+      ab.as_buff?.dr_pct ? `<span class="pill cs-cc">Brace DR ${Math.round(ab.as_buff.dr_pct * 100)}%</span>` : '',
+      ab.ricochet?.stack_tiers ? `<span class="pill cs-ult-pill">Ricochet scales with Rhythm</span>` : '',
+      ab.ricochet_gallery ? `<span class="pill cs-ult-pill">Gallery ${ab.ricochet_gallery.base_shots}-${ab.ricochet_gallery.base_shots + ab.ricochet_gallery.shots_per_stack * ab.ricochet_gallery.max_stacks} shots</span>` : '',
+      ab.ricochet_gallery ? `<span class="pill">Lock ${ab.ricochet_gallery.lock_duration_s}s (up to ${ab.ricochet_gallery.extra_targets + 1})</span>` : '',
     ].filter(Boolean).join('');
 
     const formulas = [

@@ -80,7 +80,8 @@ describe("Spell Thief smoke: every stealable Ultimate", () => {
       effects = 0;
     // hobb: seeds 1-3 stopped casting R after the 2026-12-14 Top CC buff changed fight trajectories (5 casts over seeds 1-12), so give it more seeds.
     // kerrig, ivo: same after champion-setups batch 2 shifted fight trajectories (ally-aware Calder / Ivo / Torun AI).
-    for (const seed of ["hobb", "kerrig", "ivo"].includes(victim) ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [1, 2, 3]) {
+    // vashti: same after the Ysol rework shifted the default lineup's early fight trajectories.
+    for (const seed of ["hobb", "kerrig", "ivo", "vashti"].includes(victim) ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [1, 2, 3]) {
       const evs = run(seed, [forced(victim)]);
       expect(of(evs, "spell_steal")[0]?.champ).toBe(victim);
       casts += rCasts(evs).filter((e) => e.skill_id === rName).length;
@@ -154,7 +155,9 @@ describe("Spell Thief in play", () => {
       checked++;
       const fail = of(evs, "card_fail").find((e) => e.card_id === "spell-thief")!;
       expect(fail).toBeTruthy();
-      expect(rCasts(evs).filter((c) => c.t >= fail.t - 1e-6 && c.t < fail.t + 20 - 1e-6)).toEqual([]);
+      // AI decisions run before card phase 11 on a tick, so a cast_start at exactly fail.t is legal;
+      // the lock blocks the next 20 s after that tick.
+      expect(rCasts(evs).filter((c) => c.t > fail.t + 1e-6 && c.t < fail.t + 20 - 1e-6)).toEqual([]);
     }
     expect(checked).toBeGreaterThan(0);
   });

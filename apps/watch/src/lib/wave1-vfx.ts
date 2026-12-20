@@ -17,6 +17,8 @@ export interface Wave1Layer {
   anchor: [number, number];
   frames: Wave1LayerFrame[];
   total_ms: number;
+  /** Seamless loop layer (every authored frame is flagged `loop: true`). */
+  loop?: boolean;
 }
 
 export type Wave1AirVariant = "air" | "airOne" | "airS1" | "airS2";
@@ -88,6 +90,8 @@ function parseLayer(raw: unknown, dir: string): Wave1Layer | undefined {
     typeof o.total_ms === "number"
       ? o.total_ms
       : frames.reduce((s, f) => s + f.ms, 0);
+  const loop =
+    framesRaw.length > 0 && framesRaw.every((fr) => asRec(fr)?.loop === true);
   return {
     files: {
       blue: `${dir}/${blue}`,
@@ -97,6 +101,7 @@ function parseLayer(raw: unknown, dir: string): Wave1Layer | undefined {
     anchor,
     frames,
     total_ms: total,
+    ...(loop ? { loop: true } : {}),
   };
 }
 
@@ -221,12 +226,18 @@ export function wave1StripImagePaths(def: Wave1StripDef): string[] {
 export const WAVE1_STRIP_KEYS: Record<string, string[]> = {
   sedge: ["sedge-lantern-sweep"],
   vashti: [
-    "vashti-riptide-spin",
-    "vashti-surge",
+    "vashti-flooded-current",
     "vashti-floodgate",
     "vashti-floodgate-collapse",
+    "vashti-riptide-ring",
+    "vashti-riptide-spin",
+    "vashti-surge",
+    "vashti-tidal-wave",
+    "vashti-tide-pool",
     "vashti-undertow",
     "vashti-undertow-pit",
+    "vashti-undertow-tide",
+    "vashti-wavecrest",
   ],
   ivo: [
     "ivo-double-cut",
@@ -239,7 +250,17 @@ export const WAVE1_STRIP_KEYS: Record<string, string[]> = {
     "ivo-two-faces",
   ],
   mott: ["mott-pounce", "mott-rake", "mott-lights-out"],
-  pell: ["pell-skip-shot", "pell-brace", "pell-lockstep-barrage"],
+  pell: [
+    "pell-barrage-break",
+    "pell-brace",
+    "pell-lock-key",
+    "pell-lock-mark",
+    "pell-lockstep-barrage",
+    "pell-ricochet-gallery",
+    "pell-rhythm",
+    "pell-skip-shot",
+    "pell-skip-shot-ricochet",
+  ],
   hobb: ["hobb-pitchfork-toss", "hobb-straw-double", "hobb-reaping-ring"],
   wenna: [
     "wenna-thornlash",
@@ -248,6 +269,12 @@ export const WAVE1_STRIP_KEYS: Record<string, string[]> = {
     "wenna-hedge-ward",
     "wenna-bramble-sanctuary",
     "wenna-hedgegrowth",
+  ],
+  ysol: [
+    "ysol-great-vow",
+    "ysol-inner-peace",
+    "ysol-karmic-debt",
+    "ysol-kiln-bell",
   ],
   // Wave 2
   ostra: [

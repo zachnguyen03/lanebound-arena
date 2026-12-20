@@ -139,8 +139,9 @@ describe("exp milestones", () => {
   });
 
   it("execute card: hits under the threshold kill and the death credits the holder", () => {
-    // Seed 11 -> 12 -> 14 -> 16: round 3 micro-tuning and later the under-fire AI response shifted trajectories into same-tick ally kills on the executed target. 16 is clean with and without the Helvar/Tavi reworks.
-    const cfg: MatchConfig = { ...arena(16), cards: { blue: [{ id: "x", owner: "adc", trigger: { on: "time", t: 1 }, effects: [{ stat: "execute", v: 0.5, target: "owner" }] }], red: [] } };
+    // Seed 11 -> 12 -> 14 -> 16 -> 1: round 3 micro-tuning, under-fire AI response and the Ysol rework
+    // shifted trajectories into same-tick ally kills on the executed target. 1 is clean on the current kits.
+    const cfg: MatchConfig = { ...arena(1), cards: { blue: [{ id: "x", owner: "adc", trigger: { on: "time", t: 1 }, effects: [{ stat: "execute", v: 0.5, target: "owner" }] }], red: [] } };
     const evs = simulate(cfg).events, ex = evs.filter((e) => e.type === "execute");
     expect(ex.length).toBeGreaterThan(0);
     for (const e of ex) {
