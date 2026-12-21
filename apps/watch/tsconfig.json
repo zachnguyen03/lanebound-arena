@@ -16,8 +16,7 @@
     "baseUrl": ".",
     "paths": {
       "@sim/*": ["../../sim/*"],
-      "@watch/*": ["src/*"],
-      "@lab/*": ["../lab/lib/*"]
+      "@watch/*": ["src/*"]
     },
     "types": ["vite/client"]
   },

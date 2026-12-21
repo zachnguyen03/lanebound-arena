@@ -9,7 +9,7 @@ const SEED = 20261122;
 function digestFromChildProcess(seed: number): { digest: string; constants_hash: string } {
   const r = spawnSync(
     process.execPath,
-    ["--import", "tsx", path.join(root, "apps/lab/digest.ts"), "--seed", String(seed)],
+    ["--import", "tsx", path.join(root, "tests/helpers/digest-child.ts"), "--seed", String(seed)],
     { encoding: "utf8", cwd: root, env: process.env },
   );
   if (r.status !== 0) {

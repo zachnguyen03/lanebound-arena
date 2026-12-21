@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { sha256Hex } from "@lanebound/match-contract";
 import type { SeriesResult } from "@lanebound/match-contract";
@@ -289,20 +288,4 @@ describe("C2 glicko, points, awards, contracts", () => {
     expect(sha256Hex(json)).toBe(sha256Hex(saveJson(runSeason({ careerSeed: 20261123, playerClubId: "juniper-rush" }))));
   });
 
-  it("is byte-identical across two processes", () => {
-    const tsx = process.execPath;
-    const tsxCli = "node_modules/tsx/dist/cli.mjs";
-    const run = () => {
-      const result = spawnSync(tsx, [tsxCli, "apps/lab/career-season.ts", "--seed", "20261123", "--club", "juniper-rush"], {
-        encoding: "utf8",
-      });
-      expect(result.status).toBe(0);
-      return result.stdout;
-    };
-    const a = run();
-    const b = run();
-    expect(a).toBe(b);
-    expect(a.length).toBeGreaterThan(1000);
-    expect(sha256Hex(a)).toBe(sha256Hex(saveJson(runSeason({ careerSeed: 20261123, playerClubId: "juniper-rush" }))));
-  });
 });

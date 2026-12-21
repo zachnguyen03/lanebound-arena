@@ -135,7 +135,6 @@ test.describe("Watch layout guards (desktop)", () => {
       "btn-start-live",
       "btn-start-live-seed2",
       "btn-start-clock-ai",
-      "btn-open-lab",
       "btn-load-sample",
     ] as const;
 

@@ -1099,7 +1099,7 @@ function applyEvent(
       const u = getUnit(state, ev.unit_id);
       if (!u) break;
       u.kda.d += 1;
-      // Same counting as the lab summary (apps/lab/lib/summary.ts).
+      // Same counting as the batch dashboard summary.
       const killer = getUnit(state, ev.killer_id);
       if (killer) killer.kda.k += 1;
       if (Array.isArray(ev.assists)) {

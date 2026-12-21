@@ -71,18 +71,7 @@ function useViewport() {
   return size;
 }
 
-interface WatchShellProps {
-  /** Staged §15 overrides from the Lab tuning panel — applied on next run only. */
-  stagedConstants?: Record<string, unknown>;
-  onOpenLab?: () => void;
-  dirty?: boolean;
-}
-
-export function WatchShell({
-  stagedConstants = {},
-  onOpenLab,
-  dirty = false,
-}: WatchShellProps = {}) {
+export function WatchShell() {
   const vp = useViewport();
   const mode: HudMode = pickHudMode(vp.w);
   const belowMin = vp.w < MIN_VIEWPORT.w || vp.h < MIN_VIEWPORT.h;
@@ -167,12 +156,12 @@ export function WatchShell({
       try {
         const { config, result, digest } =
           preset === "clock_ai"
-            ? runClockAiMatch(seed, stagedConstants)
+            ? runClockAiMatch(seed)
             : preset === "cadence"
-              ? runCadenceMatch(seed, stagedConstants)
+              ? runCadenceMatch(seed)
               : preset === "points"
-                ? runPointsMatch(seed, stagedConstants)
-              : runWatchMatch(seed, stagedConstants);
+                ? runPointsMatch(seed)
+              : runWatchMatch(seed);
         const eng = new ReplayEngine(result.events, artReady(assets));
         setEngine(eng);
         setLiveDigest(digest);
@@ -199,7 +188,7 @@ export function WatchShell({
         setPhase("empty");
       }
     },
-    [assets, stagedConstants],
+    [assets],
   );
 
   const importConfig = useCallback((text: string) => {
@@ -502,8 +491,6 @@ export function WatchShell({
                 onStartCadence={(seed) => startLive(seed, "cadence")}
                 onStartPoints={(seed) => startLive(seed, "points")}
                 onImportText={importConfig}
-                onOpenLab={onOpenLab}
-                dirty={dirty}
               />
               {configError ? (
                 <p
@@ -664,8 +651,6 @@ export function WatchShell({
                 }}
                 onImportText={importConfig}
                 canExport={!!liveConfig}
-                onOpenLab={onOpenLab}
-                dirty={dirty}
               />
               {exportedJson ? (
                 <pre

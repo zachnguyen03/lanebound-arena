@@ -36,7 +36,7 @@ describe("Digest still stable with AI on (M2-24 L1737, G10 L1891)", () => {
     const run = () => {
       const r = spawnSync(
         process.execPath,
-        ["--import", "tsx", path.join(root, "apps/lab/digest.ts"), "--seed", String(SEED)],
+        ["--import", "tsx", path.join(root, "tests/helpers/digest-child.ts"), "--seed", String(SEED)],
         { encoding: "utf8", cwd: root, env: process.env },
       );
       if (r.status !== 0) throw new Error(`digest.ts failed: ${r.stderr || r.stdout}`);
