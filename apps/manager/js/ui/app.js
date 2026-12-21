@@ -457,7 +457,7 @@ async function mainMenu() {
     const r = await readSave(b.dataset.load);
     if (r.error) return modal(`<div class="ch"><h3>Can't load this save</h3></div><div class="mbody">${esc(r.error)}</div><div class="mfoot"><button class="btn btn-ghost" data-close>Close</button><a class="btn btn-primary" href="#/new" data-close>New career</a></div>`);
     state.W = r.W; state.slot = b.dataset.load === 'auto' ? 'slot1' : b.dataset.load;
-    void ensureEsportsNames();
+    await ensureEsportsNames();
     if (r.fromBackup) toast('The main save was unreadable; loaded its backup.');
     go('#/home');
   });
@@ -467,7 +467,7 @@ async function mainMenu() {
     const f = e.target.files[0]; if (!f) return;
     const r = importSave(await f.text());
     if (r.error) return toast(r.error, true);
-    state.W = r.W; state.slot = 'slot1'; void ensureEsportsNames(); toast('Save imported. Save it to a slot to keep it.'); go('#/home');
+    state.W = r.W; state.slot = 'slot1'; await ensureEsportsNames(); toast('Save imported. Save it to a slot to keep it.'); go('#/home');
   };
 }
 
@@ -476,8 +476,7 @@ let pending = null; // world generated for the new-career flow
 async function newCareer(region, mySeq) {
   if (!pending) {
     app.innerHTML = `<main class="focus"><div class="focus-head"><span class="caps">New career</span><h1 class="disp">Loading leagues…</h1><p class="dim">Fetching regional clubs, rosters, and coaches.</p></div></main>`;
-    void ensureEsportsNames();
-    await ensureWorldData();
+    await Promise.all([ensureWorldData(), ensureEsportsNames()]);
     if (mySeq != null && mySeq !== routeSeq) return;
     if (!pending) { pending = createWorld(); newSeason(pending); }
   }

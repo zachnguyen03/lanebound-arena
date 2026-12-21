@@ -58,14 +58,8 @@ export async function ensureEsportsNames() {
   if (!_namesPromise) {
     _namesPromise = (async () => {
       try {
-        if (typeof import.meta.glob === 'function') {
-          const loaders = import.meta.glob('../data/esports-names.json');
-          const load = Object.values(loaders)[0];
-          if (load) {
-            const mod = await load();
-            _esportsNames = mod?.default ?? mod ?? null;
-          }
-        }
+        const mod = await import('../data/esports-names.json');
+        _esportsNames = mod?.default ?? mod ?? null;
       } catch {
         _esportsNames = null;
       }
