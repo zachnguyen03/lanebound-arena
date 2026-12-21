@@ -45,7 +45,7 @@ const CASTER_FLASH_DUR = 0.22;
  */
 export class ReplayEngine {
   readonly events: readonly SimEvent[];
-  readonly digest: string;
+  private _digest: string | null = null;
   readonly maxTick: number;
   readonly eventsByTick: ReadonlyMap<number, readonly SimEvent[]>;
   readonly indexBySeq: ReadonlyMap<number, number>;
@@ -58,7 +58,6 @@ export class ReplayEngine {
   constructor(events: SimEvent[], knownArt: ReadonlySet<string> = CHAMP_ART) {
     this.knownArt = knownArt;
     this.events = Object.freeze(events.slice());
-    this.digest = digestEvents(this.events as CoreSimEvent[]);
     // Known from tick 0 so the top bar never shows the default first.
     const init = this.events.find((e) => e.type === "objectives_init");
     if (typeof init?.score_to_win === "number") this.scoreToWin = init.score_to_win;
@@ -78,26 +77,40 @@ export class ReplayEngine {
     this.indexBySeq = bySeq;
   }
 
+  /** Lazily compute and cache the SHA-256 event digest on first access. */
+  get digest(): string {
+    if (this._digest === null) {
+      this._digest = digestEvents(this.events as CoreSimEvent[]);
+    }
+    return this._digest;
+  }
+
   /** Recompute digest from a fresh parse of the same events — must match. */
   verifyDigestUnchanged(): { before: string; after: string; ok: boolean } {
     const after = digestEvents(this.events as CoreSimEvent[]);
     return { before: this.digest, after, ok: this.digest === after };
   }
 
-  /** Cache for forward playback; invalidated on backward scrub. */
-  private cache: { tick: number; state: MatchViewState; cursor: number } | null =
-    null;
+  /** 2-slot forward cache to avoid thrashing when querying t and t+1 (e.g. interpolation). */
+  private caches: Array<{ tick: number; state: MatchViewState; cursor: number }> = [];
 
   stateAt(tick: number): MatchViewState {
     const t = Math.max(0, Math.min(tick, this.maxTick));
-    if (this.cache && this.cache.tick === t) {
-      return cloneState(this.cache.state);
+    const exact = this.caches.find((c) => c.tick === t);
+    if (exact) {
+      return cloneState(exact.state);
+    }
+    let best: { tick: number; state: MatchViewState; cursor: number } | null = null;
+    for (const c of this.caches) {
+      if (c.tick < t && (!best || c.tick > best.tick)) {
+        best = c;
+      }
     }
     let state: MatchViewState;
     let cursor: number;
-    if (this.cache && this.cache.tick < t) {
-      state = cloneState(this.cache.state);
-      cursor = this.cache.cursor;
+    if (best) {
+      state = cloneState(best.state);
+      cursor = best.cursor;
     } else {
       state = emptyState();
       state.scoreToWin = this.scoreToWin;
@@ -111,7 +124,10 @@ export class ReplayEngine {
     }
     state.tick = t;
     state.t = t / 10;
-    this.cache = { tick: t, state: cloneState(state), cursor };
+    this.caches.push({ tick: t, state: cloneState(state), cursor });
+    if (this.caches.length > 2) {
+      this.caches.shift();
+    }
     // Apply non-cached view-only anticipation lookahead (next 160ms) so wind-ups peak on exact release/hit!
     const view = cloneState(state);
     applyAnticipationLookahead(view, this.events, cursor, t);

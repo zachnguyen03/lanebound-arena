@@ -4,26 +4,12 @@ import { absDay, capProf, rollAdaptability } from './mastery.js';
 import { coachStyle } from './coach.js';
 import { assignAgents } from './agents.js';
 import { resetSeasonBudgets } from './finance.js';
-import TEAMS_DATA from '../data/lol-2026/teams.json';
-import PLAYERS_DATA from '../data/lol-2026/players.json';
-import COACHES_DATA from '../data/lol-2026/coaches.json';
+import { ensureWorldData, ensureEsportsNames, getTeamsData, getPlayersData, getCoachesData, getEsportsNames } from './world-data.js';
 
-function loadCustomNames() {
-  if (typeof import.meta.glob === 'function') {
-    const m = import.meta.glob('../data/esports-names.json', { eager: true });
-    const mod = Object.values(m)[0];
-    return mod?.default ?? mod ?? null;
-  }
-  try {
-    const fs = typeof process !== 'undefined' && process.getBuiltinModule?.('node:fs');
-    if (fs) {
-      const url = new URL('../data/esports-names.json', import.meta.url);
-      if (fs.existsSync(url)) return JSON.parse(fs.readFileSync(url, 'utf8'));
-    }
-  } catch {}
-  return null;
-}
-const ESPORTS_NAMES = loadCustomNames();
+export { ensureWorldData, ensureEsportsNames };
+const TEAMS_DATA = getTeamsData();
+const PLAYERS_DATA = getPlayersData();
+const COACHES_DATA = getCoachesData();
 
 export const SAVE_VERSION = 13; // v13: champion mastery (adaptability, conf, peak, lastPlayed; prof capped at ceiling); v12: players have one preferred role (role2 dropped); v11: gamble v2 cards replace 5 ids; v10: agent relationships (P9); v9: finance overhaul (budgets, fanbase, revenue/operating streams, loans, cash crisis); v8: head coaches have a style and AI plans follow it; v7: gamble cards replace 8 card ids; v6: real LoL 2026 clubs and players
 export const START_YEAR = 2027;
@@ -151,12 +137,17 @@ const normalizeNameEntry = item => {
   }
   return null;
 };
-const NAME_POOLS = (() => {
-  if (!ESPORTS_NAMES) return [];
-  const rawEntries = Array.isArray(ESPORTS_NAMES)
-    ? [['custom', ESPORTS_NAMES]]
-    : Object.entries(ESPORTS_NAMES).filter(([, v]) => Array.isArray(v) && v.length);
-  if (!rawEntries.length) return [];
+let _namePoolsSrc = null;
+let _namePoolsCache = [];
+function getNamePools() {
+  const src = getEsportsNames();
+  if (src === _namePoolsSrc) return _namePoolsCache;
+  _namePoolsSrc = src;
+  if (!src) { _namePoolsCache = []; return _namePoolsCache; }
+  const rawEntries = Array.isArray(src)
+    ? [['custom', src]]
+    : Object.entries(src).filter(([, v]) => Array.isArray(v) && v.length);
+  if (!rawEntries.length) { _namePoolsCache = []; return _namePoolsCache; }
   const built = rawEntries.map(([k, arr]) => {
     const all = arr.map(normalizeNameEntry).filter(Boolean);
     const byRegion = {};
@@ -167,8 +158,9 @@ const NAME_POOLS = (() => {
     return { all, byRegion, w: DEFAULT_POOL_WEIGHTS[k] ?? 0.15 };
   }).filter(p => p.all.length);
   const total = built.reduce((s, x) => s + x.w, 0) || 1;
-  return built.map(x => ({ ...x, w: x.w / total }));
-})();
+  _namePoolsCache = built.map(x => ({ ...x, w: x.w / total }));
+  return _namePoolsCache;
+}
 
 function pickFromEntryList(W, list) {
   if (!list?.length) return null;
@@ -185,6 +177,7 @@ function pickFromEntryList(W, list) {
 }
 
 function newNameEntry(W, region = null) {
+  const NAME_POOLS = getNamePools();
   if (NAME_POOLS.length) {
     let r = Math.random();
     let chosen = NAME_POOLS[0];
@@ -539,16 +532,19 @@ export const sponsorBase = t => Math.round(t.rep * 185 * REGION_INFO[t.region].s
 
 // ---------------- World ----------------
 export function createWorld() {
+  const teamsData = getTeamsData() ?? [];
+  const playersData = getPlayersData() ?? [];
+  const coachesData = getCoachesData() ?? [];
   const W = {
     v: SAVE_VERSION, year: START_YEAR, day: 0, userTeamId: null, intlFormat: 'swiss', players: {}, coaches: {}, teams: [], freeAgents: [], names: {},
     nextPid: 1, comps: {}, series: {}, fixtures: {}, brackets: [], inbox: [], offers: [], scouting: {}, shortlist: [], negotiations: {}, agents: {},
     champions: [], games: [], reports: {}, nextGame: 1, nextMsg: 1, pendingUserSeries: null, rollover: null, news: [],
   };
-  for (const row of PLAYERS_DATA) W.names[row.ign] = 1;
-  for (const row of COACHES_DATA) W.names[row.name] = 1;
+  for (const row of playersData) W.names[row.ign] = 1;
+  for (const row of coachesData) W.names[row.name] = 1;
 
   const byTeam = new Map();
-  for (const row of PLAYERS_DATA) {
+  for (const row of playersData) {
     if (!byTeam.has(row.team)) byTeam.set(row.team, []);
     byTeam.get(row.team).push(row);
   }
@@ -556,7 +552,7 @@ export function createWorld() {
   let fillerN = 0;
   for (const region of REGIONS) {
     const used = new Set(W.teams.map(t => t.name));
-    const real = TEAMS_DATA.filter(t => t.region === region && t.name && !isAcademySquad(t));
+    const real = teamsData.filter(t => t.region === region && t.name && !isAcademySquad(t));
     const realTopReps = real.filter(t => t.tier === 0).map(t => t.reputation);
     const minRealTopRep = realTopReps.length ? Math.min(...realTopReps) : 20;
     const hasRoster = new Set(real.filter(t => byTeam.get(t.id)?.length).map(t => t.id));
@@ -572,7 +568,7 @@ export function createWorld() {
       }
     }
     // Deal academy-squad players to lower-tier clubs, preferring clubs without a real roster.
-    for (const sq of TEAMS_DATA.filter(t => t.region === region && isAcademySquad(t))) {
+    for (const sq of teamsData.filter(t => t.region === region && isAcademySquad(t))) {
       for (const row of byTeam.get(sq.id) || []) {
         const ok = c => c.tier === sq.tier && rowsOf.get(c.id).length < FIRST_TEAM_MAX;
         const cand = clubs.filter(c => ok(c) && !hasRoster.has(c.id));
@@ -594,7 +590,7 @@ export function createWorld() {
   W.leagueFormat = LEAGUE_FORMAT;
   // Seed real Tier-0 Head Coaches and real/cross-sport free agents from coaches.json into W.coaches.
   const teamMap = new Map(W.teams.map(t => [t.id, t]));
-  for (const row of COACHES_DATA) {
+  for (const row of coachesData) {
     const pref = row.preferredRole ?? 'head';
     const assignedRole = row.teamId ? 'head' : null;
     const rating = roleRating({ attrs: row.attrs }, assignedRole ?? pref);
@@ -634,9 +630,21 @@ export function createWorld() {
   return W;
 }
 
+const _teamCache = new WeakMap();
 export const team = (W, id) => {
-  const club = W.teams.find(t => t.id === id);
-  if (club) return club;
+  if (!W || id == null) return undefined;
+  const teams = W.teams;
+  if (teams) {
+    let entry = _teamCache.get(W);
+    if (!entry || entry.len !== teams.length || entry.teams !== teams) {
+      const map = new Map();
+      for (let i = 0; i < teams.length; i++) map.set(teams[i].id, teams[i]);
+      entry = { len: teams.length, teams, map };
+      _teamCache.set(W, entry);
+    }
+    const club = entry.map.get(id);
+    if (club) return club;
+  }
   if (typeof id === 'string' && id.startsWith('wc-') && W.worldcup?.editions) {
     for (const ed of Object.values(W.worldcup.editions)) {
       for (const n of Object.values(ed.nations ?? {})) {

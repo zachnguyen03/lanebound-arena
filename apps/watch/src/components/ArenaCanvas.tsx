@@ -46,38 +46,82 @@ export function ArenaCanvas({
 }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const size = arenaDisplaySize(mode);
+  const isPlaying = Boolean(subTick);
+  const hasState = Boolean(state);
+
+  const latestRef = useRef({
+    state,
+    next,
+    subTick,
+    playerNames,
+    showNames,
+    focusedId,
+    overlays,
+    vfx,
+    height: size.h,
+  });
+  latestRef.current = {
+    state,
+    next,
+    subTick,
+    playerNames,
+    showNames,
+    focusedId,
+    overlays,
+    vfx,
+    height: size.h,
+  };
 
   useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas || !assets || !hasState || !isPlaying) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    let raf = 0;
+    let prev = 0;
+    let prevState: MatchViewState | null = null;
+    const draw = () => {
+      const cur = latestRef.current;
+      if (cur.state && cur.subTick) {
+        if (cur.state !== prevState) {
+          prevState = cur.state;
+          prev = 0;
+        }
+        // The playback loop wraps the fraction before React hands us the next
+        // tick's state; hold at the tick's end instead of jumping back.
+        let frac = Math.min(0.999, Math.max(0, cur.subTick()));
+        if (frac < prev) frac = 0.999;
+        prev = frac;
+        renderArena(ctx, assets, blendStates(cur.state, cur.next ?? null, frac), {
+          height: cur.height,
+          overlays: !!cur.overlays,
+          vfx: cur.vfx !== false,
+          playerNames: cur.playerNames,
+          showNames: cur.showNames,
+          focusedId: cur.focusedId,
+        });
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => cancelAnimationFrame(raf);
+  }, [assets, hasState, isPlaying]);
+
+  useEffect(() => {
+    if (isPlaying) return;
     const canvas = ref.current;
     if (!canvas || !assets || !state) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const opts = {
+    renderArena(ctx, assets, state, {
       height: size.h,
       overlays: !!overlays,
       vfx: vfx !== false,
       playerNames,
       showNames,
       focusedId,
-    };
-    if (!subTick) {
-      renderArena(ctx, assets, state, opts);
-      return;
-    }
-    let raf = 0;
-    let prev = 0;
-    const draw = () => {
-      // The playback loop wraps the fraction before React hands us the next
-      // tick's state; hold at the tick's end instead of jumping back.
-      let frac = Math.min(0.999, Math.max(0, subTick()));
-      if (frac < prev) frac = 0.999;
-      prev = frac;
-      renderArena(ctx, assets, blendStates(state, next ?? null, frac), opts);
-      raf = requestAnimationFrame(draw);
-    };
-    draw();
-    return () => cancelAnimationFrame(raf);
-  }, [assets, state, next, size.h, overlays, vfx, subTick, playerNames, showNames, focusedId]);
+    });
+  }, [assets, state, isPlaying, size.h, overlays, vfx, playerNames, showNames, focusedId]);
 
   const isHd = !!assets?.hdTerrain;
   return (

@@ -102,9 +102,25 @@ export function conditionForecast(W, t, p, days) {
 }
 
 const rawOverall = p => ATTRS.reduce((n, k) => n + p[k] * ROLE_WEIGHTS[p.role][k], 0);
+function devTeamCtx(W, t) {
+  const plan = t ? trainingPlan(t, W) : [];
+  const drillCount = {};
+  let champSessions = 0;
+  for (const d of plan) {
+    if (d === 'champion') champSessions++;
+    for (const a of DRILLS[d].attrs) drillCount[a] = (drillCount[a] ?? 0) + 1;
+  }
+  const hasMentor = t ? t.players.some(id => { const x = W.players[id]; return x && has(x, 'mentor'); }) : false;
+  const devCoach = t?.staff?.development;
+  const macroCoachEligible = !!(t && devCoach &&
+    (coachAttr(devCoach, 'development') >= 13 || devCoach.traits?.includes('Youth Whisperer')));
+  return { drillCount, champSessions, hasMentor, macroCoachEligible };
+}
+
 // Weekly growth: age, potential gap, professionalism, staff, facilities, playing time, the week's drills and focus.
-export function develop(W, p) {
+export function develop(W, p, _ctx = null) {
   const t = p.teamId && team(W, p.teamId), starter = t && t.starters.includes(p.id), academy = p.squad === 'academy';
+  const ctx = _ctx ?? devTeamCtx(W, t);
   const ovr0 = overall(p), below = ovr0 < p.potential, gap = Math.max(0, p.potential - ovr0) / 20;
   let devF = 1;
   const raw0 = rawOverall(p);
@@ -116,16 +132,12 @@ export function develop(W, p) {
     rate *= 0.8 + p.professionalism / 50;
     if (p.traits.includes('Professional')) rate *= 1.15;
     if (has(p, 'lazy')) rate *= 0.85;
-    if (academy && teamPlayers(W, t).some(x => has(x, 'mentor'))) rate *= 1.15;
+    if (academy && ctx.hasMentor) rate *= 1.15;
     if (p.loan) rate *= 1.25; // loan stage time boosts prospect development
   }
-  const plan = t ? trainingPlan(t, W) : [];
-  const drillCount = {};
-  for (const d of plan) for (const a of DRILLS[d].attrs) drillCount[a] = (drillCount[a] ?? 0) + 1;
-  const devCoach = t?.staff?.development;
-  const macroCoachBoost = !!(t && rate > 0 && age <= 20 && devCoach &&
-    (coachAttr(devCoach, 'development') >= 13 || devCoach.traits?.includes('Youth Whisperer')) &&
-    ((p.aim + p.execution) / 2 > (p.decision + p.teamwork) / 2 + 12));
+  const { drillCount, champSessions, macroCoachEligible } = ctx;
+  const macroCoachBoost = macroCoachEligible && rate > 0 && age <= 20 &&
+    ((p.aim + p.execution) / 2 > (p.decision + p.teamwork) / 2 + 12);
   for (const k of ATTRS) {
     let d = rate * rand(0.3, 1.7) * (starter ? 1.2 : academy ? 1 : 0.8);
     if (rate > 0 && below) d += (drillCount[k] ?? 0) * 0.06 * Math.min(1, gap + 0.3);
@@ -135,8 +147,7 @@ export function develop(W, p) {
   }
   const delta = +(rawOverall(p) - raw0).toFixed(2);
   p.growth = [...(p.growth ?? []), { week: Math.floor(W.day / 7), delta, dev: delta > 0 && devF > 1 ? +(delta * (devF - 1) / devF).toFixed(2) : 0 }].slice(-4);
-  const champPractice = plan.filter(d => d === 'champion').length;
-  p.champSessions = champPractice;
+  p.champSessions = champSessions;
   weeklyMastery(p, absDay(W));
   if (t && !starter && p.squad === 'first' && t.id === W.userTeamId) p.morale = clamp(p.morale - 0.5, 20, 100);
 }
@@ -425,7 +436,10 @@ export function aiBids(W, chance = 0.25, rng = Math.random) {
     }
     const buyer = weighted.length
       ? weighted[Math.floor(rng() * weighted.length)]
-      : (p.listed ? (W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > minValue && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX))[Math.floor(rng() * Math.max(1, W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > minValue && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX).length))] : null);
+      : (p.listed ? (() => {
+          const fallback = W.teams.filter(t => t.id !== u.id && t.tier <= u.tier && t.cash > minValue && capRoom(W, t) > p.wage && t.players.length < FIRST_TEAM_MAX);
+          return fallback.length ? fallback[Math.floor(rng() * fallback.length)] : null;
+        })() : null);
     if (!buyer) continue;
     const lo = p.listed ? 0.8 : 1, hi = p.listed ? 1.1 : 1.35;
     const premium = protectedP ? 1.35 : 1; // protected players only leave for a premium offer
@@ -667,7 +681,19 @@ export function weekly(W) {
   ensureTransferState(W);
   weeklyFinance(W, money);
   for (const t of W.teams) buildTick(W, t);
-  for (const p of Object.values(W.players)) if (!p.retired) { if (p.teamId) develop(W, p); else weeklyMastery(p, absDay(W)); } // teamless (amateurs/free agents) skip develop() but still decay
+  const ctxByTeam = new Map();
+  const day = absDay(W);
+  for (const pid in W.players) {
+    const p = W.players[pid];
+    if (!p || p.retired) continue;
+    if (p.teamId) {
+      let ctx = ctxByTeam.get(p.teamId);
+      if (!ctx) { ctx = devTeamCtx(W, team(W, p.teamId)); ctxByTeam.set(p.teamId, ctx); }
+      develop(W, p, ctx);
+    } else {
+      weeklyMastery(p, day); // teamless (amateurs/free agents) skip develop() but still decay
+    }
+  }
   for (const t of W.teams) if (t.id !== W.userTeamId) autoStarters(W, t);
   const u = userTeam(W);
   if (u) {

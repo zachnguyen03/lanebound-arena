@@ -1,38 +1,106 @@
 // Shared UI state: the world, settings, the worker pool, saving and navigation.
 import { userTeam, CFG } from '../career.js';
-import { runPayload } from '../fastsim.js';
+import { fastMatch } from '../fastsim-core.js';
 import { loadSettings, saveSettings, writeSave } from './store.js';
 import { modal, download, toast } from './dom.js';
 
-export const state = { W: null, slot: 'slot1', settings: loadSettings(), busy: false, stop: false, rerender: () => {} };
+export const state = { W: null, slot: 'slot1', settings: loadSettings(), busy: false, stop: false, rerender: () => {}, cleanupView: null };
 export const applySettings = () => { CFG.simDetail = state.settings.simDetail; saveSettings(state.settings); };
 applySettings();
 
 export const go = hash => { if (location.hash === hash) state.rerender(); else location.hash = hash; };
 
-// ---------- Worker pool ----------
+// ---------- Worker pool (least-loaded dispatch) ----------
 const workers = [];
 let seq = 0;
-const waiting = new Map();
+const waiting = new Map(); // id -> { resolve, reject, entry }
+
+function settle(id, data, err) {
+  const rec = waiting.get(id);
+  if (!rec) return;
+  waiting.delete(id);
+  rec.entry.inFlight = Math.max(0, rec.entry.inFlight - 1);
+  if (err) rec.reject(err instanceof Error ? err : new Error(String(err)));
+  else rec.resolve(data);
+}
+
 function pool() {
   if (workers.length || typeof Worker === 'undefined') return workers;
   const n = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
   for (let i = 0; i < n; i++) {
     try {
       const w = new Worker(new URL('../worker.js', import.meta.url), { type: 'module' });
-      w.onmessage = ({ data }) => { waiting.get(data.id)?.(data.summary); waiting.delete(data.id); };
-      workers.push(w);
+      const entry = { worker: w, inFlight: 0 };
+      w.onmessage = ({ data }) => {
+        if (!data || data.id == null) return;
+        if (data.error) settle(data.id, null, data.error);
+        else settle(data.id, data, null);
+      };
+      w.onerror = e => {
+        const msg = e?.message || 'Worker error';
+        for (const [id, rec] of [...waiting.entries()]) {
+          if (rec.entry === entry) settle(id, null, new Error(msg));
+        }
+      };
+      workers.push(entry);
     } catch { break; }
   }
   return workers;
 }
-// Fast-engine jobs are cheap: run them inline. Full-engine jobs go to the workers.
+
+function pickWorker(ws) {
+  let best = ws[0];
+  for (let i = 1; i < ws.length; i++) {
+    if (ws[i].inFlight < best.inFlight) best = ws[i];
+  }
+  return best;
+}
+
+function dispatch(msg) {
+  const ws = pool();
+  if (!ws.length) return null;
+  const entry = pickWorker(ws);
+  const id = ++seq;
+  entry.inFlight++;
+  return new Promise((resolve, reject) => {
+    waiting.set(id, { resolve, reject, entry });
+    try {
+      entry.worker.postMessage({ ...msg, id });
+    } catch (e) {
+      settle(id, null, e);
+    }
+  });
+}
+
+// Fast-engine jobs are cheap: run them inline. Full-engine jobs go to the least-loaded worker.
 export function run(payloads) {
   const ws = pool();
-  return Promise.all(payloads.map((p, i) => {
-    if (p.fast || !ws.length) return Promise.resolve(runPayload(p));
-    return new Promise(res => { const id = ++seq; waiting.set(id, res); ws[i % ws.length].postMessage({ id, payload: p }); });
+  return Promise.all(payloads.map(p => {
+    if (p.fast) return Promise.resolve(fastMatch(p.teamA, p.teamB, p.seed, p.opts));
+    if (ws.length) return dispatch({ kind: 'match', payload: p }).then(d => d.summary);
+    return import('../fastsim.js').then(m => m.runPayload(p));
   }));
+}
+
+// Re-simulate a saved or live MatchConfig with unit positions off the main thread.
+export function runReplay(config, patchMods = null) {
+  const p = dispatch({ kind: 'replay', config, patchMods });
+  if (p) return p.then(d => d.events);
+  return Promise.all([import('@sim/simulate'), import('../engine-math.ts')]).then(([{ simulate }, { kitPatch }]) => {
+    const cfg = config?.kit_patch ? config : { ...config, kit_patch: kitPatch(patchMods ?? {}) };
+    return simulate({ ...cfg, debug_pos: true }).events;
+  });
+}
+
+// Single-pass re-simulation after live coaching pivots: returns both summary and debug_pos events.
+export function runResummarize(config, teamA, teamB, patchMods = null) {
+  const p = dispatch({ kind: 'resummarize', config, teamA, teamB, patchMods });
+  if (p) return p.then(d => ({ summary: d.summary, events: d.events }));
+  return Promise.all([import('@sim/simulate'), import('../engine.ts')]).then(([{ simulate }, { kitPatch, summarizeSim }]) => {
+    const cfg = config?.kit_patch ? config : { ...config, kit_patch: kitPatch(patchMods ?? {}) };
+    const r = simulate({ ...cfg, debug_pos: true });
+    return { summary: summarizeSim(r, teamA, teamB, cfg), events: r.events };
+  });
 }
 
 // ---------- Saving ----------

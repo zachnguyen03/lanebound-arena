@@ -158,3 +158,35 @@ export function fmtNewsBody(body) {
     return `<p class="${isReaction ? 'inb-callout' : 'inb-p'}">${lines.map(esc).join('<br>')}</p>`;
   }).join('');
 }
+
+// Score lead over time (blue up, red down). upto cuts the line at a time; marker draws a gold cursor.
+let scoreGraphId = 0;
+export const scoreGraph = (tl, w = 340, h = 110, marker = null, upto = Infinity) => {
+  const pts0 = tl.filter(x => x.t <= upto);
+  if (pts0.length < 2) return `<svg width="100%" viewBox="0 0 ${w} ${h + 14}"></svg>`;
+  const diffs = pts0.map(x => x.s[0] - x.s[1]), m = Math.max(5, ...tl.map(x => Math.abs(x.s[0] - x.s[1]))), T = Math.max(240, tl.at(-1).t);
+  const X = t => (t / T) * w, Y = v => h / 2 - (v / m) * (h / 2 - 7);
+  const pts = pts0.map((x, i) => `${X(x.t).toFixed(1)},${Y(diffs[i]).toFixed(1)}`).join(' '), end = X(pts0.at(-1).t);
+  const lastY = Y(diffs.at(-1)), lastV = diffs.at(-1);
+  const id = ++scoreGraphId;
+  const strokeC = lastV > 0 ? 'var(--c-blue)' : lastV < 0 ? 'var(--c-red)' : 'var(--c-text)';
+  return `<svg width="100%" viewBox="0 0 ${w} ${h + 14}" preserveAspectRatio="none" class="gold-graph" role="img" aria-label="Score lead over time">
+    <defs>
+      <linearGradient id="gbf${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--c-blue)" stop-opacity=".42"/><stop offset="100%" stop-color="var(--c-blue)" stop-opacity=".04"/></linearGradient>
+      <linearGradient id="grf${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--c-red)" stop-opacity=".04"/><stop offset="100%" stop-color="var(--c-red)" stop-opacity=".42"/></linearGradient>
+      <clipPath id="gtop${id}"><rect x="0" y="0" width="${w}" height="${h / 2}"/></clipPath>
+      <clipPath id="gbot${id}"><rect x="0" y="${h / 2}" width="${w}" height="${h / 2}"/></clipPath>
+    </defs>
+    <line x1="0" x2="${w}" y1="${h * 0.25}" y2="${h * 0.25}" stroke="var(--c-line)" stroke-dasharray="3 3" stroke-width="0.7"/>
+    <line x1="0" x2="${w}" y1="${h * 0.75}" y2="${h * 0.75}" stroke="var(--c-line)" stroke-dasharray="3 3" stroke-width="0.7"/>
+    <line x1="0" x2="${w}" y1="${h / 2}" y2="${h / 2}" stroke="var(--c-line-2)" stroke-width="1"/>
+    <polygon points="0,${h / 2} ${pts} ${end},${h / 2}" fill="url(#gbf${id})" clip-path="url(#gtop${id})"/>
+    <polygon points="0,${h / 2} ${pts} ${end},${h / 2}" fill="url(#grf${id})" clip-path="url(#gbot${id})"/>
+    <polyline points="${pts}" fill="none" stroke="var(--c-text)" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${end.toFixed(1)}" cy="${lastY.toFixed(1)}" r="2.8" fill="${strokeC}" stroke="var(--c-field)" stroke-width="1"/>
+    ${marker != null ? `<line x1="${X(marker)}" x2="${X(marker)}" y1="0" y2="${h}" stroke="var(--c-action)" stroke-width="1.6"/>` : ''}
+    <text x="3" y="10" fill="var(--c-blue)" font-size="9" font-family="var(--f-mono)" opacity=".85">+${m}</text>
+    <text x="3" y="${h - 2}" fill="var(--c-red)" font-size="9" font-family="var(--f-mono)" opacity=".85">−${m}</text>
+    ${[0, 1, 2, 3, 4].filter(t => t * 60 <= T).map(t => `<text x="${Math.min(w - 14, Math.max(2, X(t * 60)))}" y="${h + 11}" fill="var(--c-faint)" font-size="9" font-family="var(--f-mono)">${t}m</text>`).join('')}
+  </svg>`;
+};

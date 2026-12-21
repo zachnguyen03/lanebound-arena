@@ -4,7 +4,7 @@ import { ROLES, ATTRS, CHAMPS, CHAMP_IDS, REGIONS, REGION_INFO, overall, clamp, 
 import { makePlayer, team, userTeam, mail, TRAITS, rand, randInt, coachAttr } from './world.js';
 import { absDay, capProf, grind, styleFits } from './mastery.js';
 import { isUnavailable, healthAttrPenalty } from './health.js';
-import { fastMatch } from './fastsim.js';
+import { fastMatch } from './fastsim-core.js';
 import { story } from './news.js';
 import { isAcademyPlayer } from './transfers.js';
 
@@ -110,7 +110,7 @@ function homeRegionOf(W, p, teamMap) {
 }
 
 /** Lazily initialize W.soloq, 5 regional ladders, and ~30 uncontracted amateurs per region. */
-export function ensureSoloQ(W) {
+export function ensureSoloQ(W, _bootcamp = null) {
   const sq = (W.soloq ??= {
     ladders: {},
     matches: {},
@@ -165,11 +165,11 @@ export function ensureSoloQ(W) {
   }
 
   // Ensure every active player has an entry in their home region ladder (and prune stale old-region entries when not bootcamping).
-  const teamMap = new Map((W.teams ?? []).map(t => [t.id, t]));
-  const bootcamp = activeBootcamp(W, sq);
-  for (const p of Object.values(W.players ?? {})) {
+  const bootcamp = _bootcamp ?? activeBootcamp(W, sq);
+  for (const pid in W.players) {
+    const p = W.players[pid];
     if (!p || p.retired) continue;
-    const r = homeRegionOf(W, p, teamMap);
+    const r = homeRegionOf(W, p);
     if (!sq.ladders[r][p.id]) {
       sq.ladders[r][p.id] = makeEntry(p, initialLpFor(p));
     }
@@ -302,22 +302,23 @@ function activeBootcamp(W, sq) {
  * - Unavailable players skip queuing, EXCEPT visa_delay players who CAN still grind SoloQ.
  */
 export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random) {
-  const sq = ensureSoloQ(W);
+  const bootcamp = W.soloq ? activeBootcamp(W, W.soloq) : null;
+  const sq = ensureSoloQ(W, bootcamp);
   const playing = playingTodayTeamIds instanceof Set ? playingTodayTeamIds : new Set(playingTodayTeamIds ?? []);
-  const teamMap = new Map((W.teams ?? []).map(t => [t.id, t]));
   const policy = SOLOQ_POLICIES[sq.policy] ?? SOLOQ_POLICIES.standard;
-  const bootcamp = activeBootcamp(W, sq);
+  const activeBc = bootcamp ?? activeBootcamp(W, sq);
   const patchMods = W.patch?.mods ?? null;
 
   // Build per-region queues grouped by role.
   const queues = Object.fromEntries(REGIONS.map(r => [r, Object.fromEntries(ROLES.map(role => [role, []]))]));
 
-  for (const p of Object.values(W.players ?? {})) {
+  for (const pid in W.players) {
+    const p = W.players[pid];
     if (!p || p.retired) continue;
     // Skip unavailable players EXCEPT visa_delay.
     if (isUnavailable(p) && p.health?.id !== 'visa_delay') continue;
 
-    const t = p.teamId ? teamMap.get(p.teamId) : null;
+    const t = p.teamId ? team(W, p.teamId) : null;
     const isPro = !!(t && t.tier <= 1 && p.squad !== 'academy' && !p.loan?.academy);
     const isYouthOrAmateur = !!(p.amateur || isAcademyPlayer(p) || (p.age ?? 22) <= 20);
     const isPlayingToday = !!(p.teamId && playing.has(p.teamId));
@@ -343,9 +344,9 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
 
     if (games <= 0) continue;
 
-    const qRegion = (bootcamp && p.teamId && bootcamp.teams.has(p.teamId))
-      ? bootcamp.region
-      : homeRegionOf(W, p, teamMap);
+    const qRegion = (activeBc && p.teamId && activeBc.teams.has(p.teamId))
+      ? activeBc.region
+      : homeRegionOf(W, p);
     const ladder = sq.ladders[qRegion];
     const entry = (ladder[p.id] ??= makeEntry(p, initialLpFor(p, rng)));
     const role = ROLES.includes(p.role) ? p.role : ROLES[0];
@@ -371,8 +372,14 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
 
     // Run matchmaking round by round (max 9 rounds covers grind policy 4+2=6 and amateurs 7).
     for (let round = 0; round < 9; round++) {
-      const activeByRole = ROLES.map(role => rQueue[role].filter(x => x.gamesLeft > 0));
-      const totalActive = activeByRole.reduce((n, l) => n + l.length, 0);
+      let totalActive = 0;
+      const activeByRole = new Array(5);
+      for (let ri = 0; ri < 5; ri++) {
+        const filtered = rQueue[ROLES[ri]].filter(x => x.gamesLeft > 0);
+        rQueue[ROLES[ri]] = filtered;
+        activeByRole[ri] = filtered.slice();
+        totalActive += filtered.length;
+      }
       if (totalActive < 10) break;
 
       // Balance surplus roles into shorter roles before computing minPairs so 0-LP newcomers in surplus roles are never starved.
@@ -557,7 +564,7 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
       if (p && (isUser || overall(p) >= 70)) {
         topEntry.rank1Notified = true;
         p.morale = clamp((p.morale ?? 60) + 2, 20, 100);
-        const clubName = p.teamId ? teamMap.get(p.teamId)?.name : 'Unsigned';
+        const clubName = p.teamId ? team(W, p.teamId)?.name : 'Unsigned';
         story(
           W, 'soloq', isUser ? 48 : 34,
           `${p.name} hits Rank 1 on the ${REGION_INFO[region].league} ladder`,
@@ -570,7 +577,7 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
 
   // Occasional scout tip inbox mail for top rising amateur in user's region.
   // Analyst with analytics >= 14 or SoloQ Scout trait lowers cooldown & widens prodigy detection.
-  const uTeam = W.userTeamId ? teamMap.get(W.userTeamId) : null;
+  const uTeam = W.userTeamId ? team(W, W.userTeamId) : null;
   const uAnalyst = uTeam?.staff?.analyst;
   const analystVal = uAnalyst ? coachAttr(uAnalyst, 'analytics') : 0;
   const hasSoloqScout = !!(uAnalyst?.traits?.includes('SoloQ Scout') || uTeam?.staff?.head?.traits?.includes('SoloQ Scout'));

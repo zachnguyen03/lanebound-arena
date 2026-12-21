@@ -2,6 +2,7 @@
 // main menu, new career, settings, season rollover and inbox.
 import {
   createWorld, newSeason, setUserTeam, userTeam, team, unread, fmtDate, playDay, endDay, simTo, userSeriesToday, nextUserSeries, currentSplit,
+  ensureWorldData, ensureEsportsNames,
   REGIONS, REGION_INFO, TIERS, WAGE_CAP, leagueTeams, strength, D, overall, teamPlayers, tierName, acceptOffer, rejectOffer, acceptSponsor, ordinal, money as addMoney,
   QUOTA_SWISS, intlFormatOf,
   takeJob, confLabel, applyChoice, gameSummary,
@@ -9,13 +10,16 @@ import {
 } from '../career.js';
 import { state, go, run, save, autosave, applySettings } from './state.js';
 import { listSaves, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
-import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody } from './dom.js';
+import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody, scoreGraph } from './dom.js';
 import * as S from './screens.js';
-import * as C from './comps.js';
-import * as M from './matchday.js';
-import { championsView } from './champions.js';
-import { devCards } from './cards.js';
 import { CHAMPS, roleLabel } from '../data.js';
+
+// Cached lazy loaders for heavy views so the initial bundle stays small.
+let compsP, matchdayP, championsP, cardsP;
+const loadComps = () => (compsP ??= import('./comps.js'));
+const loadMatchday = () => (matchdayP ??= import('./matchday.js'));
+const loadChampions = () => (championsP ??= import('./champions.js'));
+const loadCards = () => (cardsP ??= import('./cards.js'));
 
 const app = document.getElementById('app');
 const TABS = [
@@ -32,23 +36,41 @@ const SUBS = {
 };
 const VIEWS = {
   home: S.home, squad: S.squad, training: S.training, tactics: S.tactics, transfers: S.transfers, soloq: S.soloqScreen, club: S.club, player: S.player, team: S.teamView, coach: S.coachView, negotiate: S.negotiate,
-  competitions: C.competitions, champions: championsView, stats: C.stats, inbox, settings,
+  inbox, settings,
 };
 
 // ---------- Router ----------
-function route() {
+let routeSeq = 0;
+async function route() {
+  const mySeq = ++routeSeq;
+  if (state.cleanupView) {
+    try { state.cleanupView(); } catch (e) { console.warn('cleanupView failed', e); }
+    state.cleanupView = null;
+  }
   const [name = 'menu', ...args] = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const W = state.W;
-  if (name === 'dev' && args[0] === 'cards') return devCards(app); // dev-only card gallery, works without a save
+  if (name === 'dev' && args[0] === 'cards') {
+    const { devCards } = await loadCards();
+    if (mySeq !== routeSeq) return;
+    return devCards(app); // dev-only card gallery, works without a save
+  }
   if (name === 'menu' || (!W && !['new', 'settings'].includes(name))) return mainMenu();
-  if (name === 'new') return newCareer(args[0]);
+  if (name === 'new') return newCareer(args[0], mySeq);
   if (W && !W.userTeamId) return name === 'jobs' ? jobs() : go('#/jobs');
   if (!W?.userTeamId) return go('#/menu');
-  if (name === 'match') return M.match(app, args[0]);
-  if (name === 'report') return M.report(app, args[0], +args[1] || null);
+  if (name === 'match') {
+    const M = await loadMatchday();
+    if (mySeq !== routeSeq) return;
+    return M.match(app, args[0]);
+  }
+  if (name === 'report') {
+    const M = await loadMatchday();
+    if (mySeq !== routeSeq) return;
+    return M.report(app, args[0], +args[1] || null);
+  }
   if (name === 'rollover') return rollover();
   if (name === 'competitions' && args[0] === 'meta') return go('#/champions/meta');
-  const view = VIEWS[name] ?? S.home;
+
   const tab = TABS.find(t => t[0] === name) ? name : null;
   const subMatch = !!SUBS[name] && !!args[0] && SUBS[name].some(s => s[0] === args[0]);
   const sub = SUBS[name] ? (subMatch ? args[0] : SUBS[name][0][0]) : null;
@@ -56,7 +78,23 @@ function route() {
   app.innerHTML = `${topBar(tab ?? (name === 'inbox' || name === 'settings' ? name : ''))}${sub ? `<nav class="subtabs" aria-label="Sections">${SUBS[name].map(([k, l]) => `<a href="#/${name}/${k}" class="${k === sub ? 'on' : ''}"><span class="${k === sub ? 'on' : ''}">${l}</span></a>`).join('')}</nav>` : ''}<main id="view" class="view"></main>`;
   wireTop();
   const el = $('#view', app);
-  try { (name === 'stats' && sub === 'replays' ? M.replays : view)(el, viewArgs, sub); } catch (e) { console.error(e); el.innerHTML = errorState(e); }
+  try {
+    let view = VIEWS[name];
+    if (name === 'stats' && sub === 'replays') {
+      const M = await loadMatchday();
+      if (mySeq !== routeSeq) return;
+      view = M.replays;
+    } else if (name === 'competitions' || name === 'stats') {
+      const C = await loadComps();
+      if (mySeq !== routeSeq) return;
+      view = name === 'competitions' ? C.competitions : C.stats;
+    } else if (name === 'champions') {
+      const { championsView } = await loadChampions();
+      if (mySeq !== routeSeq) return;
+      view = championsView;
+    }
+    (view ?? S.home)(el, viewArgs, sub);
+  } catch (e) { console.error(e); el.innerHTML = errorState(e); }
 }
 state.rerender = route;
 window.addEventListener('hashchange', route);
@@ -211,65 +249,96 @@ function simMenu() {
 
 // ---------- FM-style Live Processing Overlay ----------
 let simOverlayEl = null;
+let simOverlayRefs = null;
 function ensureSimOverlay() {
-  if (simOverlayEl) return simOverlayEl;
+  if (simOverlayEl && simOverlayRefs) return simOverlayRefs;
   simOverlayEl = document.createElement('div');
   simOverlayEl.className = 'sim-ov-bg';
+  simOverlayEl.innerHTML = `<div class="sim-ov-card card">
+    <div class="sim-ov-head">
+      <div>
+        <span class="caps gold sim-ov-kicker"></span>
+        <h2 class="disp xl sim-ov-date"></h2>
+      </div>
+      <div class="row" style="gap:10px;align-items:center">
+        <span class="num small dim sim-ov-day"></span>
+        ${seg('ovspd', [['normal', 'Normal'], ['fast', 'Fast']], state.settings.simSpeed ?? 'normal')}
+      </div>
+    </div>
+    <div class="sim-strip"></div>
+    <div class="sim-prog"><i></i></div>
+    <div class="sim-ticker">
+      <div class="sim-tcol">
+        <h4 class="caps dim">Live results</h4>
+        <div class="sim-tlist sim-tlist-res"></div>
+      </div>
+      <div class="sim-tcol">
+        <h4 class="caps dim">Club &amp; world activity</h4>
+        <div class="sim-tlist sim-tlist-ev"></div>
+      </div>
+    </div>
+    <div class="sim-ov-foot">
+      <span class="small dim sim-ov-hint"></span>
+      <button class="btn btn-secondary" id="ovStop"></button>
+    </div>
+  </div>`;
   document.body.append(simOverlayEl);
-  return simOverlayEl;
+  simOverlayRefs = {
+    kicker: simOverlayEl.querySelector('.sim-ov-kicker'),
+    date: simOverlayEl.querySelector('.sim-ov-date'),
+    day: simOverlayEl.querySelector('.sim-ov-day'),
+    spdBtns: [...simOverlayEl.querySelectorAll('[data-ovspd]')],
+    strip: simOverlayEl.querySelector('.sim-strip'),
+    prog: simOverlayEl.querySelector('.sim-prog i'),
+    res: simOverlayEl.querySelector('.sim-tlist-res'),
+    ev: simOverlayEl.querySelector('.sim-tlist-ev'),
+    hint: simOverlayEl.querySelector('.sim-ov-hint'),
+    stop: simOverlayEl.querySelector('#ovStop'),
+    lastCtx: null,
+    lastW: null,
+  };
+  simOverlayRefs.stop.onclick = () => {
+    state.stop = true;
+    if (simOverlayRefs.lastW && simOverlayRefs.lastCtx) renderSimOverlay(simOverlayRefs.lastW, simOverlayRefs.lastCtx);
+  };
+  on(simOverlayEl, '[data-ovspd]', 'click', b => {
+    state.settings.simSpeed = b.dataset.ovspd;
+    applySettings();
+    if (simOverlayRefs.lastW && simOverlayRefs.lastCtx) renderSimOverlay(simOverlayRefs.lastW, simOverlayRefs.lastCtx);
+  });
+  return simOverlayRefs;
 }
 function hideSimOverlay() {
   simOverlayEl?.remove();
   simOverlayEl = null;
+  simOverlayRefs = null;
 }
 function renderSimOverlay(W, ctx) {
-  const ov = ensureSimOverlay();
+  const r = ensureSimOverlay();
+  r.lastW = W;
+  r.lastCtx = ctx;
   const strip = calendarStripDays(W, 1, 5);
   const pct = ctx.totalDays > 0 ? Math.min(100, Math.round((ctx.daysDone / ctx.totalDays) * 100)) : null;
   const spd = state.settings.simSpeed ?? 'normal';
-  ov.innerHTML = `<div class="sim-ov-card card">
-    <div class="sim-ov-head">
-      <div>
-        <span class="caps gold">${ctx.autoUser ? 'On Holiday' : 'Processing'} · ${esc(ctx.label)}</span>
-        <h2 class="disp xl">${dateLabel(W)}</h2>
-      </div>
-      <div class="row" style="gap:10px;align-items:center">
-        <span class="num small dim">Day ${ctx.daysDone}${ctx.totalDays > 0 ? ` / ${ctx.totalDays}` : ''}</span>
-        ${seg('ovspd', [['normal', 'Normal'], ['fast', 'Fast']], spd)}
-      </div>
-    </div>
-
-    <div class="sim-strip">${strip.map(d => `<div class="sim-day ${d.isToday ? 'today' : ''} ${d.isPast ? 'past' : ''} ${d.userMatch ? 'has-match' : ''}">
-      <span class="caps">${d.dow}</span>
-      <b class="small">${esc(d.dateShort)}</b>
-      ${d.userMatch ? `<span class="tag hi">vs ${esc(d.userMatch.oppTag)}</span>` : d.event ? `<span class="tag sim-ev-tag" title="${esc(d.event.label)}">${esc(d.event.label.slice(0, 12))}</span>` : d.seriesCount ? `<span class="dim small">${d.seriesCount} ser</span>` : '<span class="dim small">·</span>'}
-    </div>`).join('')}</div>
-
-    <div class="sim-prog"><i class="${pct == null ? 'indet' : ''}" style="width:${pct ?? 35}%"></i></div>
-
-    <div class="sim-ticker">
-      <div class="sim-tcol">
-        <h4 class="caps dim">Live results</h4>
-        <div class="sim-tlist">${ctx.results.length ? ctx.results.slice(0, 10).map(r => `<div class="sim-trow ${r.mine ? 'me' : ''}"><span class="small ${r.winner === 0 ? 'good' : ''}"><b>${esc(r.aTag)}</b></span><b class="num small">${esc(r.score)}</b><span class="small ${r.winner === 1 ? 'good' : ''}"><b>${esc(r.bTag)}</b></span><span class="dim small sim-tcomp">${esc(r.comp)}</span></div>`).join('') : '<span class="dim small">No matches completed yet…</span>'}</div>
-      </div>
-      <div class="sim-tcol">
-        <h4 class="caps dim">Club &amp; world activity</h4>
-        <div class="sim-tlist">${ctx.events.length ? ctx.events.slice(0, 10).map(ev => `<div class="sim-erow"><span class="tag">${esc(ev.cat)}</span><span class="small">${esc(ev.title)}</span></div>`).join('') : '<span class="dim small">Listening for headlines, transfers, and reports…</span>'}</div>
-      </div>
-    </div>
-
-    <div class="sim-ov-foot">
-      <span class="small dim">${state.stop ? 'Stopping after today…' : 'Press Space or Esc to pause'}</span>
-      <button class="btn btn-secondary" id="ovStop">${state.stop ? 'Stopping…' : 'Pause / Stop'}</button>
-    </div>
-  </div>`;
-
-  $('#ovStop', ov).onclick = () => { state.stop = true; renderSimOverlay(W, ctx); };
-  on(ov, '[data-ovspd]', 'click', b => {
-    state.settings.simSpeed = b.dataset.ovspd;
-    applySettings();
-    renderSimOverlay(W, ctx);
-  });
+  r.kicker.textContent = `${ctx.autoUser ? 'On Holiday' : 'Processing'} · ${ctx.label}`;
+  r.date.innerHTML = dateLabel(W);
+  r.day.textContent = `Day ${ctx.daysDone}${ctx.totalDays > 0 ? ` / ${ctx.totalDays}` : ''}`;
+  for (const btn of r.spdBtns) btn.classList.toggle('on', btn.dataset.ovspd === spd);
+  r.strip.innerHTML = strip.map(d => `<div class="sim-day ${d.isToday ? 'today' : ''} ${d.isPast ? 'past' : ''} ${d.userMatch ? 'has-match' : ''}">
+    <span class="caps">${d.dow}</span>
+    <b class="small">${esc(d.dateShort)}</b>
+    ${d.userMatch ? `<span class="tag hi">vs ${esc(d.userMatch.oppTag)}</span>` : d.event ? `<span class="tag sim-ev-tag" title="${esc(d.event.label)}">${esc(d.event.label.slice(0, 12))}</span>` : d.seriesCount ? `<span class="dim small">${d.seriesCount} ser</span>` : '<span class="dim small">·</span>'}
+  </div>`).join('');
+  r.prog.className = pct == null ? 'indet' : '';
+  r.prog.style.width = `${pct ?? 35}%`;
+  r.res.innerHTML = ctx.results.length
+    ? ctx.results.slice(0, 10).map(x => `<div class="sim-trow ${x.mine ? 'me' : ''}"><span class="small ${x.winner === 0 ? 'good' : ''}"><b>${esc(x.aTag)}</b></span><b class="num small">${esc(x.score)}</b><span class="small ${x.winner === 1 ? 'good' : ''}"><b>${esc(x.bTag)}</b></span><span class="dim small sim-tcomp">${esc(x.comp)}</span></div>`).join('')
+    : '<span class="dim small">No matches completed yet…</span>';
+  r.ev.innerHTML = ctx.events.length
+    ? ctx.events.slice(0, 10).map(ev => `<div class="sim-erow"><span class="tag">${esc(ev.cat)}</span><span class="small">${esc(ev.title)}</span></div>`).join('')
+    : '<span class="dim small">Listening for headlines, transfers, and reports…</span>';
+  r.hint.textContent = state.stop ? 'Stopping after today…' : 'Press Space or Esc to pause';
+  r.stop.textContent = state.stop ? 'Stopping…' : 'Pause / Stop';
 }
 
 // Continue / sim. mode: 'day' | 'continue' | 'match' | 'season' | { year, day }
@@ -388,6 +457,7 @@ async function mainMenu() {
     const r = await readSave(b.dataset.load);
     if (r.error) return modal(`<div class="ch"><h3>Can't load this save</h3></div><div class="mbody">${esc(r.error)}</div><div class="mfoot"><button class="btn btn-ghost" data-close>Close</button><a class="btn btn-primary" href="#/new" data-close>New career</a></div>`);
     state.W = r.W; state.slot = b.dataset.load === 'auto' ? 'slot1' : b.dataset.load;
+    void ensureEsportsNames();
     if (r.fromBackup) toast('The main save was unreadable; loaded its backup.');
     go('#/home');
   });
@@ -397,14 +467,20 @@ async function mainMenu() {
     const f = e.target.files[0]; if (!f) return;
     const r = importSave(await f.text());
     if (r.error) return toast(r.error, true);
-    state.W = r.W; state.slot = 'slot1'; toast('Save imported. Save it to a slot to keep it.'); go('#/home');
+    state.W = r.W; state.slot = 'slot1'; void ensureEsportsNames(); toast('Save imported. Save it to a slot to keep it.'); go('#/home');
   };
 }
 
 // ---------- New career (16, 16b) ----------
 let pending = null; // world generated for the new-career flow
-function newCareer(region) {
-  if (!pending) { pending = createWorld(); newSeason(pending); }
+async function newCareer(region, mySeq) {
+  if (!pending) {
+    app.innerHTML = `<main class="focus"><div class="focus-head"><span class="caps">New career</span><h1 class="disp">Loading leagues…</h1><p class="dim">Fetching regional clubs, rosters, and coaches.</p></div></main>`;
+    void ensureEsportsNames();
+    await ensureWorldData();
+    if (mySeq != null && mySeq !== routeSeq) return;
+    if (!pending) { pending = createWorld(); newSeason(pending); }
+  }
   const W = pending;
   if (!region) {
     app.innerHTML = `<main class="focus"><div class="focus-head"><span class="caps">New career · step 1 of 2</span><h1 class="disp">Choose a league</h1><p class="dim">Each region has a top league plus Challengers and Academy tiers. Finish high to qualify for the Vernal Invitational (May) and the Grand Convergence (October).</p></div>
@@ -627,7 +703,25 @@ function inbox(el) {
     inboxSel = null; route();
   };
   const searchEl = $('#inbSearch', el);
-  searchEl.oninput = e => { inboxQuery = e.target.value; inboxSel = null; route(); const s = $('#inbSearch', el); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } };
+  searchEl.oninput = e => {
+    inboxQuery = e.target.value;
+    inboxSel = null;
+    const qNext = inboxQuery.trim().toLowerCase();
+    const filtered = W.inbox.filter(x => {
+      if (!!x.archived !== showArchived) return false;
+      if (inboxCat !== 'all' && x.cat !== inboxCat) return false;
+      if (inboxActionOnly && !msgNeedsAction(W, x)) return false;
+      if (qNext && !`${x.title} ${x.body}`.toLowerCase().includes(qNext)) return false;
+      return true;
+    });
+    const listEl = el.querySelector('.inb-list');
+    if (listEl) {
+      listEl.innerHTML = filtered.length
+        ? filtered.map(rowHtml).join('')
+        : empty(showArchived ? 'No archived messages' : inboxActionOnly ? 'No actions needed' : 'Inbox zero', showArchived ? 'Archived messages show up here.' : inboxActionOnly ? 'All offers and decisions are handled.' : 'Offers, scouting reports and news land here as the season moves.');
+      on(listEl, '[data-msg]', 'click', b => { inboxSel = +b.dataset.msg; route(); });
+    }
+  };
   $('#toggleArch', el)?.addEventListener('click', () => {
     const idx = list.indexOf(m);
     m.archived = !m.archived;
@@ -668,7 +762,7 @@ function offerBox(W, o) {
 // Result mails: one recap and a small score-lead graph per game (blue side up).
 const seriesRecap = (W, sid) => {
   const s = W.series[sid]; if (!s) return '';
-  return `<div class="recaps">${s.games.map((g, i) => { const r = W.reports[g], sum = gameSummary(W, g); return `<div class="recap"><div class="row between"><span class="caps">Game ${i + 1}${r ? ` · <span class="blue">${esc(team(W, r.blue)?.tag ?? '')}</span> v <span class="red">${esc(team(W, r.red)?.tag ?? '')}</span>` : ''}</span><a class="btn btn-ghost" href="#/report/${g}">Report ▸</a></div>${sum ? `<p class="small">${esc(sum)}</p>` : ''}${r?.timeline?.length > 1 ? `<div class="recap-graph">${M.scoreGraph(r.timeline, 340, 46)}</div>` : ''}</div>`; }).join('')}</div>`;
+  return `<div class="recaps">${s.games.map((g, i) => { const r = W.reports[g], sum = gameSummary(W, g); return `<div class="recap"><div class="row between"><span class="caps">Game ${i + 1}${r ? ` · <span class="blue">${esc(team(W, r.blue)?.tag ?? '')}</span> v <span class="red">${esc(team(W, r.red)?.tag ?? '')}</span>` : ''}</span><a class="btn btn-ghost" href="#/report/${g}">Report ▸</a></div>${sum ? `<p class="small">${esc(sum)}</p>` : ''}${r?.timeline?.length > 1 ? `<div class="recap-graph">${scoreGraph(r.timeline, 340, 46)}</div>` : ''}</div>`; }).join('')}</div>`;
 };
 // Weekly highlights (17b): rank, champion, one-line title, who · champion · match · minute, Watch.
 const topFive = plays => `<p class="dim small">Picked by the highlight engine: multi-kills, solo outplays, game-turning ultimates, aces and comebacks. Each opens the replay just before the moment.</p>

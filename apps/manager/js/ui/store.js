@@ -42,8 +42,9 @@ function db() {
 const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('saves', mode), st = t.objectStore('saves'), out = fn(st); t.oncomplete = () => res(out.result); t.onerror = () => rej(t.error); }); };
 
 // gzip when the browser supports it (saves are ~5 MB of JSON, ~1 MB compressed).
+// Strip transient AI marketPlan scratch state on serialize without mutating live W.
 async function pack(W) {
-  const json = JSON.stringify(W);
+  const json = JSON.stringify(W, (k, v) => (k === 'marketPlan' ? undefined : v));
   if (typeof CompressionStream === 'undefined') return json;
   return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
 }
@@ -54,16 +55,30 @@ async function unpack(data) {
 const metaOf = (W, club) => ({ v: W.v, club: club?.name ?? '—', color: club?.color, year: W.year, day: W.day, savedAt: Date.now() });
 
 export async function writeSave(slot, W, club) {
-  const rec = { meta: metaOf(W, club), data: await pack(W) };
+  const meta = metaOf(W, club);
+  const rec = { meta, data: await pack(W) };
   try {
     const old = await tx('readonly', st => st.get(slot));
-    await tx('readwrite', st => { if (old) st.put(old, `${slot}.bak`); return st.put(rec, slot); });
+    await tx('readwrite', st => {
+      if (old) st.put(old, `${slot}.bak`);
+      st.put(meta, `meta:${slot}`);
+      return st.put(rec, slot);
+    });
   } catch (e) { throw new Error(`Could not write the save (${e.message}). Storage may be full or blocked.`); }
 }
 export async function listSaves() {
   const out = {};
   for (const slot of SLOTS) {
-    try { const r = await tx('readonly', st => st.get(slot)); if (r) out[slot] = r.meta; } catch { /* none */ }
+    try {
+      const meta = await tx('readonly', st => st.get(`meta:${slot}`));
+      if (meta) { out[slot] = meta; continue; }
+      // Legacy save written before separate meta keys: read once and opportunistically backfill.
+      const r = await tx('readonly', st => st.get(slot));
+      if (r?.meta) {
+        out[slot] = r.meta;
+        tx('readwrite', st => st.put(r.meta, `meta:${slot}`)).catch(() => {});
+      }
+    } catch { /* none */ }
   }
   return out;
 }
@@ -82,7 +97,13 @@ export async function readSave(slot) {
   return { error: 'Save not found or unreadable.' };
 }
 export async function deleteSave(slot) {
-  try { await tx('readwrite', st => { st.delete(`${slot}.bak`); return st.delete(slot); }); } catch { /* ignore */ }
+  try {
+    await tx('readwrite', st => {
+      st.delete(`${slot}.bak`);
+      st.delete(`meta:${slot}`);
+      return st.delete(slot);
+    });
+  } catch { /* ignore */ }
 }
 // Schema migrations: add `[from]: W => W'` steps as the save format changes.
 // v5 and older (pre-real LoL rosters / pre-Lanebound) can't be converted — start a new career.

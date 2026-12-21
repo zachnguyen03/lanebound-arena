@@ -735,7 +735,17 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
   W.games.push(g);
   s.games.push(g.id); s.wins[winner]++;
   if (involvesUser(W, s) || s.match === 'GF' || s.match === 'F' || (c.kind === 'worldcup' && s.match)) {
-    W.reports[g.id] = { ...sum, blue, red, comp: s.comp, picks: draft.picks, bans: draft.bans };
+    let reportSum = sum;
+    if (sum.config?.kit_patch) {
+      const { kit_patch: _kp, ...restConfig } = sum.config;
+      reportSum = { ...sum, config: restConfig };
+    }
+    W.reports[g.id] = {
+      ...reportSum,
+      blue, red, comp: s.comp, picks: draft.picks, bans: draft.bans,
+      pt: W.patch?.id ?? null,
+      patchMods: W.patch?.mods ?? null,
+    };
     const ids = Object.keys(W.reports).map(Number).sort((a, b) => a - b);
     for (const id of ids.slice(0, Math.max(0, ids.length - REPORT_KEEP))) delete W.reports[id];
   }
