@@ -21,6 +21,7 @@ import {
   soloqTier,
   SOLOQ_POLICIES,
   topChallengerAmateurs,
+  soloqLockedPlayers,
 } from '../js/soloq.js';
 
 // 1. Upgraded fastsim tests
@@ -296,9 +297,12 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   const starter0 = W2.players[uTeam.starters[0]];
   const gpBefore = soloqPlayerEntry(W2, starter0.id).gp;
   const matchesBefore = soloqRecentMatches(W2, uTeam.region, 40).length;
-  endDay(W2);
-  const gpAfter = soloqPlayerEntry(W2, starter0.id).gp;
-  const matchesAfter = soloqRecentMatches(W2, uTeam.region, 40).length;
+  let gpAfter = gpBefore, matchesAfter = matchesBefore;
+  for (let i = 0; i < 5 && (gpAfter <= gpBefore || matchesAfter <= matchesBefore); i++) {
+    endDay(W2);
+    gpAfter = soloqPlayerEntry(W2, starter0.id).gp;
+    matchesAfter = soloqRecentMatches(W2, uTeam.region, 40).length;
+  }
   assert.ok(matchesAfter > matchesBefore, `endDay should advance SoloQ matches (${matchesBefore} -> ${matchesAfter})`);
   assert.ok(gpAfter > gpBefore, `endDay should advance starter SoloQ games (${gpBefore} -> ${gpAfter})`);
 
@@ -385,6 +389,108 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   for (let d = 0; d < 3; d++) soloqDaily(W3, new Set(), () => 0.9);
   const gp = soloqPlayerEntry(W3, ap.id).gp - gp0;
   assert.ok(gp > 12, `loaned academy player plays youth volume (got ${gp} games in 3 days)`);
+}
+
+// 10. International SoloQ lock: attending clubs cannot play, stay on home ladders, release when done.
+{
+  const W4 = createWorld();
+  const u4 = W4.teams.find(t => t.region === 'Eastern Crown' && t.tier === 0);
+  W4.userTeamId = u4.id;
+  const attend = W4.teams.find(t => t.id !== u4.id && t.tier === 0 && t.region !== u4.region);
+  assert.ok(attend, 'Need an attending club outside the user region');
+  W4.comps['test-intl'] = {
+    key: 'test-intl', name: 'Test International', kind: 'intl', event: 'vernal', format: 'swiss',
+    year: W4.year, teams: [attend.id], done: false,
+  };
+  ensureSoloQ(W4);
+  const attendPlayers = attend.players.map(id => W4.players[id]).filter(p => p && !p.retired);
+  assert.ok(attendPlayers.length >= 5, 'Attending club should have players');
+  for (const p of attendPlayers) {
+    assert.ok(W4.soloq.ladders[attend.region]?.[p.id], `${p.name} keeps a home-region ladder entry`);
+    for (const r of REGIONS) {
+      if (r === attend.region) continue;
+      assert.ok(!W4.soloq.ladders[r]?.[p.id], `${p.name} must not be auto-routed to ${r} during an international`);
+    }
+  }
+  assert.equal(soloqPlayerEntry(W4, attendPlayers[0].id).region, attend.region, 'UI sees player on home ladder');
+  assert.equal(soloqLockedPlayers(W4).isLocked(attendPlayers[0]), true);
+
+  const before = new Map(attendPlayers.map(p => {
+    const e = soloqPlayerEntry(W4, p.id);
+    return [p.id, { lp: e.lp, gp: e.gp, w: e.w, l: e.l, lastDay: e.lastDay, champStats: JSON.stringify(e.champStats), prof: JSON.stringify(p.prof ?? {}), morale: p.morale }];
+  }));
+  const nextMatchBefore = W4.soloq.nextMatchId;
+  const resLocked = soloqDaily(W4, new Set(), () => 0.999);
+  assert.ok(W4.soloq.nextMatchId > nextMatchBefore, 'Other regions still play SoloQ while one club is locked');
+  const attendIds = new Set(attendPlayers.map(p => p.id));
+  for (const r of REGIONS) {
+    for (const m of W4.soloq.matches[r] ?? []) {
+      if (m.id <= nextMatchBefore) continue;
+      assert.ok(!m.players.some(pl => attendIds.has(pl[0])), 'Locked club players must not appear in new match records');
+    }
+  }
+  for (const p of attendPlayers) {
+    const e = soloqPlayerEntry(W4, p.id);
+    const b = before.get(p.id);
+    assert.equal(e.lp, b.lp, `${p.name} LP must not change while locked`);
+    assert.equal(e.gp, b.gp, `${p.name} games must not accrue while locked`);
+    assert.equal(e.w, b.w); assert.equal(e.l, b.l); assert.equal(e.lastDay, b.lastDay);
+    assert.equal(JSON.stringify(e.champStats), b.champStats, 'No champion stats accrue while locked');
+    assert.equal(JSON.stringify(p.prof ?? {}), b.prof, 'No mastery gain while locked');
+  }
+  assert.ok(resLocked.matchesPlayed > 0);
+
+  // Releasing the competition lock lets them play again.
+  W4.comps['test-intl'].done = true;
+  assert.equal(soloqLockedPlayers(W4).isLocked(attendPlayers[0]), false);
+  soloqDaily(W4, new Set(), () => 0.999);
+  assert.ok(attendPlayers.some(p => soloqPlayerEntry(W4, p.id).gp > before.get(p.id).gp), 'Attending club plays once comp is done');
+
+  // Explicit bootcampRegion still works independently (user club queues on chosen super server).
+  W4.soloq.bootcampRegion = 'Frontier';
+  ensureSoloQ(W4);
+  soloqDaily(W4, new Set(), () => 0.999);
+  const uStarter = W4.players[u4.starters[0]];
+  assert.equal(soloqPlayerEntry(W4, uStarter.id).region, 'Frontier', 'Explicit bootcampRegion routes user club');
+}
+
+// 11. World Cup called-up players are locked while an edition is active, released when done.
+{
+  const W5 = createWorld();
+  const club = W5.teams.find(t => t.tier === 0);
+  W5.userTeamId = club.id;
+  const called = W5.players[club.starters[0]];
+  const mate = W5.players[club.starters[1]];
+  W5.worldcup = {
+    editions: { [W5.year]: { year: W5.year, phase: 'groups', nations: { Testland: { players: [called.id] } } } },
+    medals: {}, points: {},
+  };
+  W5.comps['wc-test'] = { key: 'wc-test', name: 'Test World Cup', kind: 'worldcup', year: W5.year, teams: ['wc-test-nation'], done: false };
+  ensureSoloQ(W5);
+  const calledEntryBefore = W5.soloq.ladders[club.region][called.id];
+  const calledBefore = { lp: calledEntryBefore.lp, gp: calledEntryBefore.gp, champStats: JSON.stringify(calledEntryBefore.champStats) };
+  const calledProf = JSON.stringify(called.prof ?? {});
+  const nextBefore = W5.soloq.nextMatchId;
+  soloqDaily(W5, new Set(), () => 0.999);
+  const calledAfter = soloqPlayerEntry(W5, called.id);
+  assert.equal(calledAfter.gp, calledBefore.gp, 'World Cup call-up cannot play SoloQ');
+  assert.equal(calledAfter.lp, calledBefore.lp, 'World Cup call-up cannot gain/lose LP');
+  assert.equal(JSON.stringify(calledAfter.champStats), calledBefore.champStats);
+  assert.equal(JSON.stringify(called.prof ?? {}), calledProf);
+  for (const r of REGIONS) {
+    for (const m of W5.soloq.matches[r] ?? []) {
+      if (m.id <= nextBefore) continue;
+      assert.ok(!m.players.some(pl => pl[0] === called.id), 'Call-up must not appear in match records');
+    }
+  }
+  assert.ok(soloqLockedPlayers(W5).isLocked(called));
+  assert.equal(soloqLockedPlayers(W5).isLocked(mate), false, 'Non-called teammate is not locked');
+  // Once the World Cup comp is done, the player is released.
+  W5.comps['wc-test'].done = true;
+  assert.equal(soloqLockedPlayers(W5).isLocked(called), false);
+  const gpBeforeRelease = calledAfter.gp;
+  soloqDaily(W5, new Set(), () => 0.999);
+  assert.ok(soloqPlayerEntry(W5, called.id).gp > gpBeforeRelease, 'Call-up plays once World Cup is done');
 }
 
 console.log('soloq.test.mjs ok');

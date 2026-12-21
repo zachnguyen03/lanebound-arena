@@ -11,7 +11,8 @@ import type { Doctrine, RoleDuty, SideStrategy, StrategyRule, TeamfightBlueprint
 import { compFitScore, counterRelation, doctrineToPreset } from "@sim/strategy";
 import { extractFightDiagnostics } from "@sim/diagnostics";
 import { RULE_BY_ID, defaultAiRules, doctrineOfPlan } from "./strategy.js";
-import { rateMatchPlayer, type RatingRoleMeans } from "../../../packages/match-contract/src/rating.js";
+import { rateMatchPlayer, type RatingProfile, type RatingRoleMeans } from "../../../packages/match-contract/src/rating.js";
+export { DEFAULT_RATING_SHRINK_K, RATING_CENTER, shrinkRating, shrinkRatingSum } from "../../../packages/match-contract/src/rating.js";
 
 const ROLES = ["Top", "Jungle", "Mid", "Carry", "Support"];
 const SLOTS = ["top", "jungle", "mid", "adc", "support"] as const;
@@ -333,22 +334,46 @@ export interface ClassMean {
   anc: number; sd: number; share: number; tshare: number; kp: number; scale: number;
 }
 
-// Measured on the full engine, career config with milestones (300 games at gaps 0/4/8, 2026-12-05):
-// per-role/class per-minute means + team shares + variance scale so every role and champion class
-// (e.g. Support/Tank vs Support/Enchanter) is judged against its own kit and has balanced spread.
+// Measured on the full engine, career config (600 games across gaps 0/4/8/16, 2026-12-21, test/rating-fit.mjs):
+// per-role/class per-minute means + team shares so every role and champion class (e.g. Support/Tank vs
+// Support/Enchanter) is benchmarked against its own kit. `scale` is the calibrated rating output scale.
 export const CLASS_MEANS: Record<string, ClassMean> = {
-  "Carry/Marksman":    { k: 1.701, d: 0.769, a: 3.120, dmg: 2398.9, taken: 1248.5, heal: 0.0,   obj: 13.2, anc: 0.02, sd: 0.116, share: 0.229, tshare: 0.121, kp: 0.771, scale: 1.04 },
-  "Jungle/Assassin":   { k: 2.258, d: 2.173, a: 2.190, dmg: 3191.2, taken: 2483.5, heal: 0.0,   obj: 13.5, anc: 0.00, sd: 0.187, share: 0.284, tshare: 0.250, kp: 0.663, scale: 1.18 },
-  "Jungle/Fighter":    { k: 1.060, d: 1.726, a: 2.401, dmg: 1848.3, taken: 2887.2, heal: 0.0,   obj: 17.6, anc: 0.00, sd: 0.066, share: 0.179, tshare: 0.271, kp: 0.567, scale: 1.21 },
-  "Jungle/Mage":       { k: 1.159, d: 1.519, a: 3.153, dmg: 2257.4, taken: 2127.1, heal: 0.0,   obj: 16.5, anc: 0.02, sd: 0.072, share: 0.214, tshare: 0.208, kp: 0.683, scale: 1.02 },
-  "Jungle/Tank":       { k: 0.766, d: 1.163, a: 2.625, dmg: 1529.9, taken: 2777.9, heal: 163.0, obj: 22.3, anc: 0.04, sd: 0.041, share: 0.151, tshare: 0.268, kp: 0.561, scale: 1.29 },
-  "Mid/Assassin":      { k: 1.993, d: 1.877, a: 2.179, dmg: 3020.7, taken: 2480.1, heal: 0.0,   obj: 17.2, anc: 0.05, sd: 0.140, share: 0.276, tshare: 0.241, kp: 0.638, scale: 0.97 },
-  "Mid/Mage":          { k: 1.232, d: 1.171, a: 3.012, dmg: 2314.2, taken: 1802.4, heal: 39.8,  obj: 14.9, anc: 0.02, sd: 0.090, share: 0.226, tshare: 0.175, kp: 0.693, scale: 1.00 },
-  "Support/Enchanter": { k: 0.909, d: 1.043, a: 3.104, dmg: 1567.9, taken: 1528.3, heal: 761.0, obj: 5.6,  anc: 0.60, sd: 0.050, share: 0.153, tshare: 0.145, kp: 0.662, scale: 0.86 },
-  "Support/Mage":      { k: 1.348, d: 0.921, a: 3.007, dmg: 2363.8, taken: 1587.5, heal: 294.0, obj: 6.2,  anc: 0.46, sd: 0.102, share: 0.212, tshare: 0.160, kp: 0.650, scale: 1.04 },
-  "Support/Tank":      { k: 0.978, d: 1.113, a: 2.463, dmg: 1556.3, taken: 2366.3, heal: 0.0,   obj: 9.5,  anc: 0.53, sd: 0.056, share: 0.151, tshare: 0.231, kp: 0.555, scale: 1.41 },
-  "Top/Fighter":       { k: 0.939, d: 1.614, a: 2.242, dmg: 1851.8, taken: 2621.7, heal: 18.9,  obj: 10.0, anc: 0.26, sd: 0.068, share: 0.176, tshare: 0.254, kp: 0.509, scale: 1.38 },
-  "Top/Tank":          { k: 0.694, d: 1.191, a: 2.518, dmg: 1469.4, taken: 2781.9, heal: 0.0,   obj: 11.9, anc: 0.37, sd: 0.046, share: 0.143, tshare: 0.269, kp: 0.522, scale: 1.55 },
+  "Carry/Marksman":    { k: 2.581, d: 0.855, a: 3.429, dmg: 3214.0, taken: 1351.6, heal: 0.0,   obj: 9.4,  anc: 0.02, sd: 0.116, share: 0.271, tshare: 0.114, kp: 0.820, scale: 1.638 },
+  "Jungle/Assassin":   { k: 1.744, d: 2.731, a: 2.346, dmg: 2830.0, taken: 3354.7, heal: 0.0,   obj: 9.4,  anc: 0.00, sd: 0.187, share: 0.240, tshare: 0.279, kp: 0.579, scale: 1.495 },
+  "Jungle/Fighter":    { k: 1.119, d: 2.373, a: 2.591, dmg: 2108.6, taken: 3549.7, heal: 1.2,   obj: 11.8, anc: 0.00, sd: 0.066, share: 0.178, tshare: 0.298, kp: 0.508, scale: 1.465 },
+  "Jungle/Mage":       { k: 1.191, d: 1.386, a: 4.244, dmg: 2398.7, taken: 2024.4, heal: 11.5,  obj: 12.8, anc: 0.02, sd: 0.072, share: 0.201, tshare: 0.179, kp: 0.737, scale: 1.479 },
+  "Jungle/Tank":       { k: 0.915, d: 1.856, a: 2.850, dmg: 1798.3, taken: 3675.3, heal: 120.8, obj: 15.4, anc: 0.04, sd: 0.041, share: 0.154, tshare: 0.314, kp: 0.515, scale: 1.706 },
+  "Mid/Assassin":      { k: 1.481, d: 2.118, a: 2.286, dmg: 2493.4, taken: 2858.3, heal: 0.0,   obj: 13.3, anc: 0.05, sd: 0.140, share: 0.218, tshare: 0.230, kp: 0.558, scale: 1.465 },
+  "Mid/Mage":          { k: 1.492, d: 0.918, a: 4.364, dmg: 2786.6, taken: 1576.8, heal: 61.3,  obj: 14.4, anc: 0.02, sd: 0.090, share: 0.228, tshare: 0.138, kp: 0.769, scale: 1.357 },
+  "Support/Enchanter": { k: 1.319, d: 1.107, a: 4.322, dmg: 1896.0, taken: 1750.0, heal: 997.8, obj: 10.4, anc: 0.60, sd: 0.050, share: 0.156, tshare: 0.153, kp: 0.734, scale: 1.752 },
+  "Support/Mage":      { k: 1.468, d: 1.260, a: 3.523, dmg: 2224.7, taken: 1984.5, heal: 236.6, obj: 11.0, anc: 0.46, sd: 0.102, share: 0.192, tshare: 0.159, kp: 0.707, scale: 1.637 },
+  "Support/Tank":      { k: 0.845, d: 1.338, a: 2.310, dmg: 1362.8, taken: 2613.6, heal: 2.9,   obj: 17.8, anc: 0.53, sd: 0.056, share: 0.120, tshare: 0.221, kp: 0.459, scale: 1.594 },
+  "Top/Fighter":       { k: 0.996, d: 2.184, a: 2.396, dmg: 2068.4, taken: 3231.3, heal: 32.2,  obj: 9.2,  anc: 0.26, sd: 0.068, share: 0.174, tshare: 0.281, kp: 0.466, scale: 1.605 },
+  "Top/Tank":          { k: 0.721, d: 1.790, a: 2.937, dmg: 1698.5, taken: 3613.4, heal: 0.0,   obj: 12.3, anc: 0.37, sd: 0.046, share: 0.146, tshare: 0.307, kp: 0.502, scale: 1.546 },
+};
+
+// Calibrated role/class rating baselines from apps/manager/test/rating-fit.mjs: transformed-facet centres/spreads,
+// equal-weight combination, and per-class output scale/offset calibrated so each class is centred at 6.0
+// with SD ~1.0 in the calibration corpus. Healing is active only for classes averaging >= 100 heal/min
+// (Jungle/Tank, Support/Enchanter, Support/Mage); role keys are fallbacks for rare off-class picks.
+export const CLASS_RATING_PROFILES: Record<string, RatingProfile> = {
+  "Carry/Marksman": { facets: { combat: { center: 1.9207, spread: 0.2344 }, survival: { center: -0.5727, spread: 0.3046 }, damage_share: { center: -1.0056, spread: 0.261 }, objective: { center: 2.2129, spread: 0.5481 } }, output_scale: 1.638, offset: -0.013 },
+  "Jungle/Assassin": { facets: { combat: { center: 1.5944, spread: 0.2644 }, survival: { center: -1.3113, spread: 0.1041 }, damage_share: { center: -1.1651, spread: 0.2256 }, objective: { center: 2.2969, spread: 0.2931 } }, output_scale: 1.495, offset: -0.006 },
+  "Jungle/Fighter": { facets: { combat: { center: 1.513, spread: 0.2734 }, survival: { center: -1.2104, spread: 0.105 }, damage_share: { center: -1.5503, spread: 0.2416 }, objective: { center: 2.5124, spread: 0.2852 } }, output_scale: 1.465, offset: -0.006 },
+  "Jungle/Mage": { facets: { combat: { center: 1.8296, spread: 0.2533 }, survival: { center: -0.8486, spread: 0.212 }, damage_share: { center: -1.3954, spread: 0.2321 }, objective: { center: 2.5255, spread: 0.4687 } }, output_scale: 1.479, offset: 0.006 },
+  "Jungle/Tank": { facets: { combat: { center: 1.5263, spread: 0.2682 }, survival: { center: -1.0433, spread: 0.1134 }, damage_share: { center: -1.7252, spread: 0.2596 }, objective: { center: 2.7599, spread: 0.2722 }, healing: { center: 2.6628, spread: 2.7478 } }, output_scale: 1.706, offset: -0.003 },
+  "Mid/Assassin": { facets: { combat: { center: 1.5246, spread: 0.2754 }, survival: { center: -1.1276, spread: 0.1382 }, damage_share: { center: -1.3054, spread: 0.32 }, objective: { center: 2.6002, spread: 0.3539 } }, output_scale: 1.465, offset: -0.005 },
+  "Mid/Mage": { facets: { combat: { center: 1.8874, spread: 0.2794 }, survival: { center: -0.6162, spread: 0.2709 }, damage_share: { center: -1.2467, spread: 0.3281 }, objective: { center: 2.6311, spread: 0.4781 } }, output_scale: 1.357, offset: -0.005 },
+  "Support/Enchanter": { facets: { combat: { center: 1.8624, spread: 0.2535 }, survival: { center: -0.7069, spread: 0.2823 }, damage_share: { center: -1.7156, spread: 0.2847 }, objective: { center: 2.3083, spread: 0.5337 }, healing: { center: 6.7247, spread: 0.6408 } }, output_scale: 1.752, offset: -0.012 },
+  "Support/Mage": { facets: { combat: { center: 1.7548, spread: 0.2664 }, survival: { center: -0.7897, spread: 0.233 }, damage_share: { center: -1.4618, spread: 0.2688 }, objective: { center: 2.3252, spread: 0.6393 }, healing: { center: 4.8853, spread: 1.8527 } }, output_scale: 1.637, offset: -0.009 },
+  "Support/Tank": { facets: { combat: { center: 1.391, spread: 0.2639 }, survival: { center: -0.8341, spread: 0.1775 }, damage_share: { center: -2.0197, spread: 0.2783 }, objective: { center: 2.8448, spread: 0.4449 } }, output_scale: 1.594, offset: -0.012 },
+  "Top/Fighter": { facets: { combat: { center: 1.4389, spread: 0.2905 }, survival: { center: -1.1521, spread: 0.1109 }, damage_share: { center: -1.5783, spread: 0.2668 }, objective: { center: 2.2491, spread: 0.3958 } }, output_scale: 1.605, offset: -0.006 },
+  "Top/Tank": { facets: { combat: { center: 1.5009, spread: 0.2792 }, survival: { center: -1.0198, spread: 0.1138 }, damage_share: { center: -1.7866, spread: 0.2355 }, objective: { center: 2.5316, spread: 0.3475 } }, output_scale: 1.546, offset: -0.005 },
+  "Carry": { facets: { combat: { center: 1.9112, spread: 0.2418 }, survival: { center: -0.5765, spread: 0.3067 }, damage_share: { center: -1.0127, spread: 0.2644 }, objective: { center: 2.231, spread: 0.553 } }, output_scale: 1.638, offset: -0.014 },
+  "Jungle": { facets: { combat: { center: 1.6446, spread: 0.2991 }, survival: { center: -1.0414, spread: 0.2308 }, damage_share: { center: -1.492, spread: 0.3097 }, objective: { center: 2.5622, spread: 0.3926 } }, output_scale: 1.609, offset: 0 },
+  "Mid": { facets: { combat: { center: 1.7697, spread: 0.3268 }, survival: { center: -0.7787, spread: 0.3344 }, damage_share: { center: -1.2746, spread: 0.3326 }, objective: { center: 2.6215, spread: 0.4455 } }, output_scale: 1.388, offset: -0.006 },
+  "Support": { facets: { combat: { center: 1.6878, spread: 0.3341 }, survival: { center: -0.7664, spread: 0.2514 }, damage_share: { center: -1.7651, spread: 0.3433 }, objective: { center: 2.4856, spread: 0.5834 }, healing: { center: 4.1884, spread: 3.1276 } }, output_scale: 1.686, offset: -0.004 },
+  "Top": { facets: { combat: { center: 1.4744, spread: 0.2963 }, survival: { center: -1.0948, spread: 0.1534 }, damage_share: { center: -1.6299, spread: 0.2817 }, objective: { center: 2.3335, spread: 0.4222 } }, output_scale: 1.638, offset: 0 },
 };
 
 const DMG_SUM = Object.values(ROLE_MEANS).reduce((n, m) => n + m.dmg, 0);
@@ -363,29 +388,33 @@ export function classMeans(role: string, champ?: string): ClassMean {
   return { ...m, anc: 0.1, sd: 0.08, share: m.dmg / DMG_SUM, tshare: m.taken / TAKEN_SUM, kp: 0.62, scale: 1.1 };
 }
 
-/** Centres each role's mean rating on 6 (re-centred after the milestones refit, 2026-12-03; check with test/fit.mjs run 0 ... ratings by slot). */
-const ROLE_ADJ: Record<string, number> = { Top: 0, Jungle: 0.01, Mid: 0.04, Carry: -0.01, Support: -0.02 };
+/** Rating baseline for a role + champion class, falling back to the role profile (then Mid). */
+export function classRatingProfile(role: string, champ?: string): RatingProfile {
+  const cls = champ ? CHAMPIONS[champ as keyof typeof CHAMPIONS]?.class : undefined;
+  const hit = (cls ? CLASS_RATING_PROFILES[`${role}/${cls}`] : undefined) ?? CLASS_RATING_PROFILES[role] ?? CLASS_RATING_PROFILES.Mid;
+  if (!hit) throw new Error(`rating profile missing: ${role}${cls ? `/${cls}` : ""}`);
+  return hit;
+}
 
-/** 1-10 unified rating via match-contract's rateMatchPlayer against ROLE_MEANS, so every role can be player of the game. */
-export function rate(players: Line[], winner: number, duration: number) {
+/** 1-10 unified rating via match-contract's role/class profile, so every class can be player of the game. */
+export function rate(players: Line[], winner: number, duration: number, profiles: Record<string, RatingProfile> = CLASS_RATING_PROFILES) {
   const mins = Math.max(1, duration / 60);
+  const teamDmg = [0, 1].map((side) => players.filter((y) => y.side === side).reduce((n, y) => n + y.dmg, 0));
   for (const x of players) {
-    const team = players.filter((y) => y.side === x.side).reduce((n, y) => n + y.dmg, 0);
     const rated = rateMatchPlayer(
       {
         role: x.role,
+        champion_class: CHAMPIONS[x.champ as keyof typeof CHAMPIONS]?.class,
         k: x.k,
         d: x.d,
         a: x.a,
         dmg: x.dmg,
         heal: x.heal,
         obj: x.obj,
-        won: x.side === winner,
-        team_damage_total: team,
+        team_damage_total: teamDmg[x.side] ?? 1,
       },
       {
-        role_means: ROLE_MEANS,
-        role_adjustments: ROLE_ADJ,
+        profiles,
         duration_minutes: mins,
       },
     );

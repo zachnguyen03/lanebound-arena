@@ -1,5 +1,5 @@
 import type { SeriesResult } from "@lanebound/match-contract";
-import { meanMapRating, seriesMvp } from "./series.js";
+import { meanMapRating, seriesMvp, shrunkMapRating } from "./series.js";
 
 export type AwardKind = "split_mvp" | "deadeye" | "shepherd" | "zonekeeper" | "finals_mvp";
 
@@ -85,8 +85,8 @@ function idCmp(a: string, b: string): number {
 export function splitMvpWinner(series: readonly SeriesResult[]): Totals | null {
   const rows = eligible(regularTotals(series));
   rows.sort((a, b) => {
-    const ar = meanMapRating(a.rating, a.maps);
-    const br = meanMapRating(b.rating, b.maps);
+    const ar = shrunkMapRating(a.rating, a.maps);
+    const br = shrunkMapRating(b.rating, b.maps);
     if (ar !== br) return br - ar;
     if (a.maps !== b.maps) return b.maps - a.maps;
     const az = meanMapRating(a.z, a.maps);
@@ -101,8 +101,8 @@ export function deadeyeWinner(series: readonly SeriesResult[]): Totals | null {
   const rows = eligible(regularTotals(series));
   rows.sort((a, b) => {
     if (a.dmg !== b.dmg) return b.dmg - a.dmg;
-    const ar = meanMapRating(a.rating, a.maps);
-    const br = meanMapRating(b.rating, b.maps);
+    const ar = shrunkMapRating(a.rating, a.maps);
+    const br = shrunkMapRating(b.rating, b.maps);
     if (ar !== br) return br - ar;
     if (a.maps !== b.maps) return b.maps - a.maps;
     return idCmp(a.player_id, b.player_id);
@@ -114,8 +114,8 @@ export function shepherdWinner(series: readonly SeriesResult[]): Totals | null {
   const rows = eligible(regularTotals(series));
   rows.sort((a, b) => {
     if (a.peels !== b.peels) return b.peels - a.peels;
-    const ar = meanMapRating(a.rating, a.maps);
-    const br = meanMapRating(b.rating, b.maps);
+    const ar = shrunkMapRating(a.rating, a.maps);
+    const br = shrunkMapRating(b.rating, b.maps);
     if (ar !== br) return br - ar;
     if (a.maps !== b.maps) return b.maps - a.maps;
     return idCmp(a.player_id, b.player_id);
@@ -130,8 +130,8 @@ export function zonekeeperWinner(series: readonly SeriesResult[]): Totals | null
     const bs = zonekeeperScore(b.zone_seconds, b.claim_denies);
     if (as !== bs) return bs - as;
     if (a.claim_denies !== b.claim_denies) return b.claim_denies - a.claim_denies;
-    const ar = meanMapRating(a.rating, a.maps);
-    const br = meanMapRating(b.rating, b.maps);
+    const ar = shrunkMapRating(a.rating, a.maps);
+    const br = shrunkMapRating(b.rating, b.maps);
     if (ar !== br) return br - ar;
     return idCmp(a.player_id, b.player_id);
   });
@@ -170,7 +170,7 @@ export function seasonAwards(series: readonly SeriesResult[], seasonId: string):
       kind: "split_mvp",
       season_id: seasonId,
       player_id: split.player_id,
-      statistic: meanMapRating(split.rating, split.maps),
+      statistic: shrunkMapRating(split.rating, split.maps),
       signature: "pillar-of-the-split",
     },
     {
@@ -200,7 +200,7 @@ export function seasonAwards(series: readonly SeriesResult[], seasonId: string):
       player_id: finalsId,
       statistic: (() => {
         const lines = finalSeries.games.flatMap((game) => game.players).filter((player) => player.player_id === finalsId);
-        return meanMapRating(
+        return shrunkMapRating(
           lines.reduce((sum, player) => sum + player.rating, 0),
           lines.length,
         );

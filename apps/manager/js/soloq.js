@@ -277,22 +277,63 @@ function sideComms(sideItems) {
 }
 
 /**
- * Determine active bootcamp region and set of team IDs temporarily queuing there.
- * Triggered by W.soloq.bootcampRegion or an active international competition in W.comps.
+ * Explicit user bootcamp region (W.soloq.bootcampRegion). International competitions no longer
+ * auto-route attending clubs into a host region: those clubs stay on their home ladders and are
+ * locked out of SoloQ while the event is active.
  */
 function activeBootcamp(W, sq) {
+  if (!sq.bootcampRegion || !REGIONS.includes(sq.bootcampRegion)) return null;
   const teams = new Set();
-  let region = sq.bootcampRegion && REGIONS.includes(sq.bootcampRegion) ? sq.bootcampRegion : null;
+  if (W.userTeamId) teams.add(W.userTeamId);
+  return teams.size > 0 ? { region: sq.bootcampRegion, teams } : null;
+}
+
+/** Club team IDs currently attending an active international competition. */
+function activeIntlTeamIds(W) {
+  const ids = new Set();
   for (const c of Object.values(W.comps ?? {})) {
     if (c && c.kind === 'intl' && !c.done) {
-      if (!region) region = (c.region && REGIONS.includes(c.region)) ? c.region : 'Eastern Crown';
-      for (const tid of c.teams ?? []) teams.add(tid);
+      for (const tid of c.teams ?? []) ids.add(tid);
     }
   }
-  if (sq.bootcampRegion && REGIONS.includes(sq.bootcampRegion) && W.userTeamId) {
-    teams.add(W.userTeamId);
+  return ids;
+}
+
+/** Player IDs called up to any nation in an active World Cup edition. */
+function activeWorldCupPlayerIds(W) {
+  const ids = new Set();
+  const editions = W.worldcup?.editions ?? {};
+  const wcComps = Object.values(W.comps ?? {}).filter(c => c && (c.kind === 'worldcup' || c.kind === 'wc-playin'));
+  const active = wcComps.filter(c => !c.done);
+  const editionsToLock = [];
+  if (wcComps.length) {
+    if (!active.length) return ids; // every World Cup comp is done -> release all call-ups
+    for (const c of active) {
+      const ed = editions[c.year] ?? editions[W.year] ?? Object.values(editions).find(e => e && e.year === c.year);
+      if (ed) editionsToLock.push(ed);
+    }
+  } else {
+    // Saves/tests without explicit comp records: lock the current active edition while it is in progress.
+    const ed = editions[W.year];
+    if (ed?.nations && Object.keys(ed.nations).length && !['done', 'coaches'].includes(ed.phase)) editionsToLock.push(ed);
   }
-  return region && teams.size > 0 ? { region, teams } : null;
+  for (const ed of editionsToLock) {
+    for (const n of Object.values(ed.nations ?? {})) {
+      for (const pid of n?.players ?? []) ids.add(pid);
+    }
+  }
+  return ids;
+}
+
+/** SoloQ lock status: attending international clubs and called-up World Cup players cannot play. */
+export function soloqLockedPlayers(W) {
+  const teamIds = activeIntlTeamIds(W);
+  const playerIds = activeWorldCupPlayerIds(W);
+  return {
+    teamIds,
+    playerIds,
+    isLocked: p => !!(p && ((p.teamId && teamIds.has(p.teamId)) || playerIds.has(p.id))),
+  };
 }
 
 /**
@@ -307,6 +348,7 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
   const teamMap = new Map((W.teams ?? []).map(t => [t.id, t]));
   const policy = SOLOQ_POLICIES[sq.policy] ?? SOLOQ_POLICIES.standard;
   const bootcamp = activeBootcamp(W, sq);
+  const locked = soloqLockedPlayers(W);
   const patchMods = W.patch?.mods ?? null;
 
   // Build per-region queues grouped by role.
@@ -314,6 +356,8 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
 
   for (const p of Object.values(W.players ?? {})) {
     if (!p || p.retired) continue;
+    // Attending international clubs and World Cup call-ups are locked out of SoloQ for the event.
+    if (locked.isLocked(p)) continue;
     // Skip unavailable players EXCEPT visa_delay.
     if (isUnavailable(p) && p.health?.id !== 'visa_delay') continue;
 
@@ -530,7 +574,7 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
     let topEntry = null;
     for (const entry of Object.values(ladder)) {
       const p = W.players[entry.pid];
-      if (!p || p.retired) continue;
+      if (!p || p.retired || locked.isLocked(p)) continue;
       if (entry.gp > 0 && (!topEntry || entry.lp > topEntry.lp)) topEntry = entry;
 
       // 5-win streak signal for user players or top pros

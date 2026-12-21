@@ -7,7 +7,7 @@ import { ROLES, ROLE_WEIGHTS, CHAMPS, clamp } from './data.js';
 import { CARD_STATS, winGain } from './cards.js';
 import { PASSIVE_STATS } from './coach.js';
 import { compFit, counterState, doctrineOfPlan } from './strategy.js';
-import { runFull, rngFrom, formRoll, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM, classMeans } from './engine.ts';
+import { runFull, rngFrom, formRoll, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM, classMeans, CLASS_RATING_PROFILES } from './engine.ts';
 import { modPower } from './meta.js';
 
 const KPM = Object.values(RM).reduce((n, m) => n + m.k, 0); // team kills per minute
@@ -19,6 +19,32 @@ const FIT = { c: -0.1110, k: 0.0752, kp: 2.1824 };
 const LOSER = { mean: 18.6, sd: 5.5 }, P_CLOCK = 0.000, CLOCK_S = 240, PTS_PER_S = 0.3552, KILL_SHARE = [0.687, 0.784], CAPS_PER_MIN = 5.839, CAP_WIN_SHARE = 0.544;
 const SWEEP_SHARE = [0.194, 0.152]; // sweeps per objective point (winner, loser); shutdowns per game 2.25
 const ANC_PM = { Top: 0.38, Jungle: 0.01, Mid: 0.04, Carry: 0.02, Support: 0.45 }; // anchor seconds per minute
+// Fastsim output calibration: same role/class facet baselines as the full engine, with per-class output
+// scale/offset fitted to the fast engine's stat distribution by
+// `npx tsx apps/manager/test/rating-fit.mjs fast` (600 fast games across gaps 0/4/8/16; every class lands
+// at mean 6.0, sd 1.0).
+const FAST_RATING_OUTPUT = {
+  Carry: { output_scale: 1.925, offset: -0.193 },
+  "Carry/Marksman": { output_scale: 1.909, offset: -0.158 },
+  Jungle: { output_scale: 1.623, offset: -0.192 },
+  "Jungle/Assassin": { output_scale: 1.374, offset: -0.055 },
+  "Jungle/Fighter": { output_scale: 1.356, offset: -0.247 },
+  "Jungle/Mage": { output_scale: 1.703, offset: -0.169 },
+  "Jungle/Tank": { output_scale: 1.723, offset: -0.55 },
+  Mid: { output_scale: 1.72, offset: -0.203 },
+  "Mid/Assassin": { output_scale: 1.462, offset: -0.139 },
+  "Mid/Mage": { output_scale: 1.942, offset: -0.239 },
+  Support: { output_scale: 2.018, offset: -0.206 },
+  "Support/Enchanter": { output_scale: 2.255, offset: -0.353 },
+  "Support/Mage": { output_scale: 2.362, offset: -0.034 },
+  "Support/Tank": { output_scale: 1.643, offset: -0.243 },
+  Top: { output_scale: 1.642, offset: -0.015 },
+  "Top/Fighter": { output_scale: 1.522, offset: -0.107 },
+  "Top/Tank": { output_scale: 1.444, offset: -0.035 },
+};
+const FAST_RATING_PROFILES = Object.fromEntries(
+  Object.entries(CLASS_RATING_PROFILES).map(([key, profile]) => [key, { ...profile, ...(FAST_RATING_OUTPUT[key] ?? {}) }]),
+);
 
 /** Net balance-patch buff of a lineup's champions (weighted sum of all active stat & kit levers). */
 export const patchValue = (lineup, patch) => lineup.reduce((n, p) => n + modPower(patch?.[p.champ]), 0);
@@ -252,7 +278,7 @@ export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
     x.anc = Math.round(Math.max(0, m.anc * mins * won * macroF * (1 + gauss() * 0.25)));
     delete x._w;
   }
-  const mvp = rate(players, winner, duration), at60 = timeline.filter(x => x.t <= 60).at(-1).s;
+  const mvp = rate(players, winner, duration, FAST_RATING_PROFILES), at60 = timeline.filter(x => x.t <= 60).at(-1).s;
   const dA = doctrineOfPlan(teamA.plan), dB = doctrineOfPlan(teamB.plan);
   const strategy = {
     start: [dA, dB],

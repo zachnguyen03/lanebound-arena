@@ -7,7 +7,7 @@ import {
   takeJob, confLabel, applyChoice, gameSummary,
   primaryContinueState, nextMilestones, calendarStripDays, simBaseline, simStopCheck, collectDayTicker,
 } from '../career.js';
-import { state, go, run, save, autosave, applySettings } from './state.js';
+import { state, go, run, save, autosave, applySettings, applyInboxTarget } from './state.js';
 import { listSaves, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
 import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody } from './dom.js';
 import * as S from './screens.js';
@@ -506,14 +506,15 @@ function msgStoryInfo(W, m) {
 function inbox(el) {
   const W = state.W, u = userTeam(W);
   if (state.inboxTarget != null) {
-    inboxCat = 'all'; showArchived = false; inboxActionOnly = false; inboxQuery = '';
-    inboxSel = state.inboxTarget;
+    const filters = { cat: inboxCat, archived: showArchived, actionOnly: inboxActionOnly, query: inboxQuery, sel: inboxSel };
+    applyInboxTarget(state.inboxTarget, filters, W.inbox);
+    inboxCat = filters.cat; showArchived = filters.archived; inboxActionOnly = filters.actionOnly; inboxQuery = filters.query; inboxSel = filters.sel;
     state.inboxTarget = null;
   }
   const cats = [['all', 'All'], ['offer', 'Offers'], ['scouting', 'Scouting'], ['news', 'News'], ['squad', 'Squad'], ['highlights', 'Highlights'], ['board', 'Board']];
   const q = inboxQuery.trim().toLowerCase();
   const list = W.inbox.filter(m => {
-    if (!!m.archived !== showArchived) return false;
+    if (m.id !== inboxSel && !!m.archived !== showArchived) return false;
     if (inboxCat !== 'all' && m.cat !== inboxCat) return false;
     if (inboxActionOnly && !msgNeedsAction(W, m)) return false;
     if (q && !`${m.title} ${m.body}`.toLowerCase().includes(q)) return false;

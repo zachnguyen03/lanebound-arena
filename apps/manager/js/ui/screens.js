@@ -12,9 +12,9 @@ import {
   termsLikelihood, playerAsk, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
   staffMarket, employedCoaches, hireStaff, poachCoach, poachWillingness, renewCoach, fireStaff, buyoutOf, upgradeFacility, FACILITIES, STAFF_ROLES, COACH_ATTRS, COACH_ATTR_LABEL, COACH_TRAITS, COACH_ROLE_WEIGHTS, coachAttr, roleRating, ensureCoach, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
   conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, metaValue, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
-  financeSummary, shiftBudget, transferRoom, effectiveWageBudget, takeLoan, repayLoan, maxLoanAmount, executeForcedSale, LOAN_APR, LOAN_WEEKS,
+  financeSummary, capStatus, CAP_SANCTIONS, shiftBudget, transferRoom, effectiveWageBudget, takeLoan, repayLoan, maxLoanAmount, executeForcedSale, LOAN_APR, LOAN_WEEKS,
   moraleFormNudge, moraleLabel, moraleColor, moraleRules,
-  transferWindow, marketValue, counterIncomingOffer, loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, canPreContract, offerPreContract, interestedClubs, isRivalry, dynamicsData,
+  transferWindow, marketValue, counterIncomingOffer, loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, loanRecallInfo, canPreContract, offerPreContract, interestedClubs, isRivalry, dynamicsData,
   DEV_PROGRAMS, DEV_PROGRAM_IDS, DEV_LAB_MAX_AGE, DEV_LAB_MAX_ACTIVE, activeLabPlayers, eligibleLabPlayers, enrollDevLab, cancelDevLab,
   openSponsorEvents, answerSponsorEvent,
   SENTIMENT_NEUTRAL, sentimentLabel, sentimentColor, sentimentRevMult, fmtViewers,
@@ -26,7 +26,8 @@ import {
   iso3Of,
 } from '../career.js';
 import { ceiling } from '../mastery.js';
-import { state, go } from './state.js';
+import { shrinkRating } from '../engine.ts';
+import { state, go, sponsorOfferReviewTarget } from './state.js';
 import { playerCards, cardView, sigLevel } from '../cards.js';
 import { cardMini, cardHTML } from './cards.js';
 import { renderTacticsBoard } from './tactics_board.js';
@@ -72,18 +73,22 @@ export function home(el) {
 
   // Needs your call
   const calls = [];
-  if (W.board && W.board.conf < 40) calls.push([`The board is ${confLabel(W.board.conf).toLowerCase()}`, `Confidence ${Math.round(W.board.conf)}. Under 15 at a split's end means dismissal.`, 'Board', '#/club']);
-  for (const o of (W.manager?.offers ?? []).filter(o => o.kind === 'approach')) calls.push([`${esc(team(W, o.teamId).name)} want you as manager`, `Reputation ${team(W, o.teamId).rep}`, 'Review', '#/club']);
+  if (W.board && W.board.conf < 40) calls.push([`The board is ${confLabel(W.board.conf).toLowerCase()}`, `Confidence ${Math.round(W.board.conf)}. Under 15 at a split's end means dismissal.`, 'Board', '#/club/board']);
+  for (const o of (W.manager?.offers ?? []).filter(o => o.kind === 'approach')) calls.push([`${esc(team(W, o.teamId).name)} want you as manager`, `Reputation ${team(W, o.teamId).rep}`, 'Review', '#/club/board']);
   for (const o of W.offers.filter(o => o.status === 'open')) {
     const days = o.expires - W.day;
-    if (o.kind === 'sponsor') calls.push([`Sponsor offer: ${esc(o.name)}`, `${money(o.weekly)} a week · <span class="warn">${days} days</span>`, 'Review', '#/inbox']);
-    else calls.push([`${esc(team(W, o.from).name)} bid for ${esc(W.players[o.pid].name)}`, `${money(o.fee)} · <span class="warn">${days} days</span>`, 'Review', '#/transfers/offers']);
+    if (o.kind === 'sponsor') {
+      const target = sponsorOfferReviewTarget(W, o.id);
+      calls.push([`Sponsor offer: ${esc(o.name)}`, `${money(o.weekly)} a week · <span class="warn">${days} days</span>`, 'Review', target.href, target.targetId == null ? '' : ` data-inbox-target="${esc(target.targetId)}"`]);
+    } else calls.push([`${esc(team(W, o.from).name)} bid for ${esc(W.players[o.pid].name)}`, `${money(o.fee)} · <span class="warn">${days} days</span>`, 'Review', '#/transfers/offers']);
   }
   for (const p of allPlayers(W, u).filter(p => p.contractEnd <= W.year)) calls.push([`${esc(p.name)}'s contract ends this year`, `Asking ${money(playerAsk(p, u))} a year`, 'Negotiate', `#/squad/contracts/${p.id}`]);
   for (const p of u.starters.map(id => W.players[id]).filter(p => p.condition < 60)) calls.push([`${esc(p.name)} is fatigued`, `Condition ${Math.round(p.condition)}%. Lighter training or a rest day helps.`, 'Training', '#/training']);
-  if (payroll(W, u) > effectiveWageBudget(u)) calls.push(['Over the wage budget', `Payroll ${money(payroll(W, u))} of ${money(effectiveWageBudget(u))} (league cap ${money(wageCap(u))}). Signings are blocked.`, 'Contracts', '#/squad/contracts']);
+  const capSt = capStatus(W, u);
+  if (capSt.breached) calls.push(['League wage cap breach', `Payroll ${money(capSt.pay)} vs ${money(capSt.cap)} cap (${money(capSt.over)} over). ${capSt.embargo ? 'Transfer/renewal embargo active. ' : ''}${capSt.stage >= 2 ? 'Forced sales and league win deduction applied.' : `Forced sales + win deduction in ${capSt.weeksLeft} week${capSt.weeksLeft === 1 ? '' : 's'}.`}`, 'Finance', '#/club/finance']);
+  else if (payroll(W, u) > effectiveWageBudget(u)) calls.push(['Over the wage budget', `Payroll ${money(payroll(W, u))} of ${money(effectiveWageBudget(u))} (league cap ${money(wageCap(u))}). Signings are blocked.`, 'Contracts', '#/squad/contracts']);
   if (u.cash < 0) calls.push(['Cash is negative', `${money(u.cash)}. Sell or release players.`, 'Club', '#/club']);
-  const callsHtml = calls.length ? calls.slice(0, 5).map(([t, d, b, href]) => `<div class="call"><div><b>${t}</b><div class="dim small">${d}</div></div><a class="btn btn-secondary" href="${href}">${b}</a></div>`).join('') : `<div class="pad-s">${empty('All clear', 'Nothing needs a decision right now.')}</div>`;
+  const callsHtml = calls.length ? calls.slice(0, 5).map(([t, d, b, href, attrs = '']) => `<div class="call"><div><b>${t}</b><div class="dim small">${d}</div></div><a class="btn btn-secondary" href="${href}"${attrs}>${b}</a></div>`).join('') : `<div class="pad-s">${empty('All clear', 'Nothing needs a decision right now.')}</div>`;
 
   // This week
   const plan = trainingPlan(u);
@@ -102,6 +107,11 @@ export function home(el) {
       <section class="card home-card"><div class="ch"><h3>Squad readiness</h3><span class="meta">${s ? `${fmtDate(W.year, s.day, { weekday: 'short' })} lineup` : 'Starting five'}</span></div><div class="home-scroll"><table class="home-tbl"><thead><tr><th>Role</th><th>Player</th><th>Condition</th><th>Form</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id]; return `<tr><td class="dim">${ROLE_SHORT[ROLES[i]]}</td><td><span class="tm">${sprite(p.id, u.color, 26)} ${pLink(p)}</span></td><td><span class="tm">${bar(p.condition, condColor(p.condition), '70px')} <span class="num">${Math.round(p.condition)}</span></span></td><td><span class="tm">${spark(p.form)} <span class="num">${p.form.length ? p.form.at(-1).toFixed(1) : ''}</span></span></td></tr>`; }).join('')}</tbody></table></div></section>
       <section class="card home-card"><div class="ch"><h3>${esc(lg?.name ?? 'League')}</h3><span class="meta">${isV2(W) ? (u.tier === 0 ? 'Top 8 to playoffs' : 'Top 8 to playoffs · champion promoted') : u.tier === 0 ? 'Top 6 to playoffs' : 'Top 2 promotion'}</span></div><div class="home-scroll">${rows.length ? `<table class="home-tbl home-tbl-tight"><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Diff</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.id === u.id ? 'me' : ''} ${(isV2(W) ? i === 7 : u.tier === 0 && i === 5) ? 'cut' : ''}"><td>${i + 1}</td><td>${tLink(team(W, r.id))}</td><td class="n">${r.w}-${r.l}</td><td class="n">${r.k - r.d >= 0 ? '+' : ''}${r.k - r.d}</td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No table yet')}</div>`}</div></section>
     </div>${newsFeed(W, u)}</div>`;
+  on(el, '[data-inbox-target]', 'click', (a, e) => {
+    e.preventDefault();
+    state.inboxTarget = +a.dataset.inboxTarget;
+    go('#/inbox');
+  });
   on(el, '[data-nscope]', 'click', b => { homeNewsScope = b.dataset.nscope; rr(); });
   on(el, '[data-nopen]', 'click', (b, e) => { if (e.target.closest('a')) return; openHomeStory(W, u, +b.dataset.nopen); });
 }
@@ -197,9 +207,48 @@ export function squad(el, args, sub) {
   ({ players: squadPlayers, lineup, contracts, academy })[sub](el, args);
 }
 let selPlayer = null;
+const capFirst = s => String(s ?? '').charAt(0).toUpperCase() + String(s ?? '').slice(1);
+function loanEndText(W, p) {
+  const loan = p.loan;
+  if (!loan) return '';
+  if (loan.academy || loan.origSquad === 'academy') return `Returns after ${capFirst(loan.untilSplit ?? loan.startSplit ?? 'spring')} split (${W.year})`;
+  return `Returns end of ${loan.untilYear ?? W.year} season`;
+}
+function loanedOutTable(W, u, loaned = loanedOutPlayers(W, u), compact = false) {
+  if (!loaned.length) return '';
+  if (compact) {
+    return `<table><tbody>${loaned.map(p => {
+      const info = loanRecallInfo(W, p);
+      const academy = !!(p.loan?.academy || p.loan?.origSquad === 'academy');
+      const share = Math.round((p.loan?.wageShare ?? 0.7) * 100);
+      const tip = info?.eligible ? `Recall ${p.name} back to your club.` : (info?.reason ?? 'Recall is not available yet.');
+      return `<tr>
+        <td>${pLink(p)} <span class="dim">${roleLabel(p.role)}${academy ? ' · Academy' : ''}</span><div class="dim small">${share}% wages covered</div></td>
+        <td>${tLink(team(W, p.teamId))}<div class="dim small">${esc(loanEndText(W, p))}</div></td>
+        <td><button class="btn btn-ghost btn-xs" data-recall="${p.id}" ${info?.eligible ? '' : 'disabled'} title="${esc(tip)}" aria-label="${esc(tip)}">Recall</button></td>
+      </tr>`;
+    }).join('')}</tbody></table>`;
+  }
+  return `<table><thead><tr><th>Player</th><th>Role</th><th>Destination</th><th>Wage coverage</th><th>Returns</th><th></th></tr></thead><tbody>${loaned.map(p => {
+    const info = loanRecallInfo(W, p);
+    const academy = !!(p.loan?.academy || p.loan?.origSquad === 'academy');
+    const share = Math.round((p.loan?.wageShare ?? 0.7) * 100);
+    const tip = info?.eligible ? `Recall ${p.name} back to your club.` : (info?.reason ?? 'Recall is not available yet.');
+    return `<tr>
+      <td>${pLink(p)} <span class="pill">${academy ? 'Academy' : 'First team'}</span></td>
+      <td class="dim">${roleLabel(p.role)}</td>
+      <td>${tLink(team(W, p.teamId))}</td>
+      <td class="small">${share}% covered <span class="dim">(${money(p.wage)}/yr)</span></td>
+      <td class="small dim">${esc(loanEndText(W, p))}</td>
+      <td><button class="btn btn-ghost btn-xs" data-recall="${p.id}" ${info?.eligible ? '' : 'disabled'} title="${esc(tip)}" aria-label="${esc(tip)}">Recall</button></td>
+    </tr>`;
+  }).join('')}</tbody></table>`;
+}
 function squadPlayers(el) {
   const W = state.W, u = userTeam(W);
   const first = teamPlayers(W, u), starters = u.starters.map(id => W.players[id]), subs = first.filter(p => !u.starters.includes(p.id));
+  const loaned = loanedOutPlayers(W, u);
+  const loanedHtml = loanedOutTable(W, u, loaned);
   const p = W.players[selPlayer] && W.players[selPlayer].teamId === u.id ? W.players[selPlayer] : starters[2];
   const mr = moraleRules(u), head = headOf(u);
   const avgMorale = Math.round(starters.reduce((n, q) => n + (q.morale ?? 60), 0) / Math.max(1, starters.length));
@@ -240,6 +289,10 @@ function squadPlayers(el) {
           <div class="sq-scroll"><table class="sq-tbl"><thead><tr><th>Role</th><th>Player</th><th class="n">Age</th><th class="n">OVR</th><th>Condition</th><th>Form</th><th>Morale / Wk</th><th>End</th><th class="n">Wage / yr</th></tr></thead>
             <tbody><tr class="group"><td colspan="9">Starting five</td></tr>${starters.map((q, i) => row(q, ROLE_SHORT[ROLES[i]])).join('')}<tr class="group"><td colspan="9">Substitutes</td></tr>${subs.map(q => row(q, ROLE_SHORT[q.role] ?? q.role)).join('') || '<tr><td colspan="9" class="dim">No substitutes. Sign players or promote from the academy.</td></tr>'}</tbody></table></div>
         </section>
+        ${loaned.length ? `<section class="card sq-roster sq-loans" style="flex:0 0 auto;max-height:190px">
+          <div class="ch"><h3>Loaned out</h3><span class="meta">${loaned.length} out · display only · active roster ${first.length}/${FIRST_TEAM_MAX}</span></div>
+          <div class="sq-scroll">${loanedHtml}</div>
+        </section>` : ''}
         <section class="card sq-dynbar">
           <div class="ch"><h3>Squad dynamics</h3><span class="meta">Avg relationship <b class="${dyn.avg >= 60 ? 'good' : dyn.avg < 40 ? 'bad' : ''}">${dyn.avg}</b></span></div>
           <div class="sq-dyn-cols">
@@ -262,6 +315,7 @@ function squadPlayers(el) {
     </div>
   </div>`;
   on(el, '[data-sel]', 'click', r => { selPlayer = r.dataset.sel; rr(); });
+  on(el, '[data-recall]', 'click', b => { const r = recallLoan(W, b.dataset.recall); toast(r.msg, !r.ok); rr(); });
 }
 function peopleLine(W, p, u) {
   ensurePeople(W, p);
@@ -333,12 +387,17 @@ function contracts(el, args) {
   const W = state.W, u = userTeam(W);
   const protIds = new Set(protectedIdsOf(W, u));
   const rows = allPlayers(W, u).map(p => ({ p, id: p.id, name: p.name, squad: p.squad, role: p.role, age: p.age, ovr: overall(p), wage: p.wage, end: p.contractEnd, value: valueOf(p), ask: playerAsk(p, u), like: termsLikelihood(W, p, u, { wage: p.wage, years: 2 }) }));
-  el.innerHTML = `<div class="pad">${card('Contracts', `Payroll ${money(payroll(W, u))} · budget ${money(effectiveWageBudget(u))} · cap ${money(wageCap(u))} · room <b class="${capRoom(W, u) < 0 ? 'bad' : ''}">${money(capRoom(W, u))}</b> · protected ${protIds.size}/${PROTECTED_LIMIT}`, `<div class="scroll">${table('contracts', [
+  const loaned = loanedOutPlayers(W, u);
+  const loanCard = loaned.length ? `<div class="mt">${card('Loaned out', `${loaned.length} active · 70% wages covered · +25% dev`, loanedOutTable(W, u, loaned))}</div>` : '';
+  const capSt = capStatus(W, u);
+  const capNote = capSt.breached ? ` · <b class="bad">LEAGUE CAP BREACH ${money(capSt.over)} over${capSt.embargo ? ' · embargo' : ''}</b>` : '';
+  el.innerHTML = `<div class="pad">${card('Contracts', `Payroll ${money(payroll(W, u))} · budget ${money(effectiveWageBudget(u))} · cap ${money(wageCap(u))}${capNote} · room <b class="${capRoom(W, u) < 0 ? 'bad' : ''}">${money(capRoom(W, u))}</b> · protected ${protIds.size}/${PROTECTED_LIMIT}`, `<div class="scroll">${table('contracts', [
     { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, u.color, 24)} ${pLink(r.p)}${protIds.has(r.id) ? ' <span class="tag hi" title="Protected: clubs must pay a premium">PROTECTED</span>' : ''}</span>` }, { key: 'squad', label: 'Squad' }, { key: 'role', label: 'Role', fmt: r => roleLabel(r.role) }, { key: 'age', label: 'Age', n: 1 }, { key: 'ovr', label: 'OVR', n: 1 },
     { key: 'wage', label: 'Wage / yr', n: 1, fmt: r => money(r.wage) }, { key: 'end', label: 'Ends', n: 1, fmt: r => `<span class="${r.end <= W.year ? 'warn' : ''}">${r.end}</span>` }, { key: 'ask', label: 'Asks', n: 1, fmt: r => money(r.ask) },
     { key: 'value', label: 'Value', n: 1, fmt: r => money(r.value) }, { key: 'act', label: '', fmt: r => `<button class="btn btn-secondary" data-renew="${r.id}">Renew</button> <button class="btn btn-ghost" data-list="${r.id}">${r.p.listed ? 'Unlist' : 'List'}</button> <button class="btn btn-ghost" data-protect="${r.id}">${protIds.has(r.id) ? 'Unprotect' : 'Protect'}</button>${!u.starters.includes(r.id) ? ` <button class="btn btn-ghost" data-loan="${r.id}">Loan</button>` : ''} <button class="btn btn-ghost" data-release="${r.id}">Release</button>` },
-  ], rows, { defaultSort: { key: 'end', dir: 1 } })}</div>`)}</div>`;
+  ], rows, { defaultSort: { key: 'end', dir: 1 } })}</div>`)}${loanCard}</div>`;
   wireTables(el, rr);
+  on(el, '[data-recall]', 'click', b => { const r = recallLoan(W, b.dataset.recall); toast(r.msg, !r.ok); rr(); });
   on(el, '[data-protect]', 'click', b => {
     const p = W.players[b.dataset.protect];
     const err = setProtected(W, p.id, !protIds.has(p.id));
@@ -380,10 +439,13 @@ function renewDrawer(W, p) {
 }
 function academy(el) {
   const W = state.W, u = userTeam(W), ac = academyPlayers(W, u);
+  const loanedAcademy = loanedOutPlayers(W, u).filter(p => p.loan?.academy || p.loan?.origSquad === 'academy');
   el.innerHTML = `<div class="pad split-wide">${card('Academy', `${ac.length}/${ACADEMY_MAX} · academy facility level ${u.facilities.academy}`, ac.length ? `<table><thead><tr><th>Player</th><th>Role</th><th class="n">Age</th><th class="n">OVR</th><th class="n">POT</th><th>Contract</th><th></th></tr></thead><tbody>${ac.map(p => `<tr><td><span class="tm">${sprite(p.id, u.color, 24)} ${pLink(p)}</span></td><td>${roleLabel(p.role)}</td><td class="n">${p.age}</td><td class="n">${overall(p)}</td><td class="n">${p.potential}</td><td>${p.contractEnd}</td><td><button class="btn btn-secondary" data-up="${p.id}">Promote</button></td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No academy players', 'Sign young free agents from the market or wait for newgens after the season review.', '<a class="btn btn-secondary" href="#/transfers/market">Find prospects</a>')}</div>`)}
-    ${card('First team', `${u.players.length}/${FIRST_TEAM_MAX}`, `<table><tbody>${teamPlayers(W, u).map(p => `<tr><td>${pLink(p)}</td><td>${roleLabel(p.role)}</td><td class="n">${overall(p)}</td><td>${u.starters.includes(p.id) ? '<span class="pill hi">Starter</span>' : `<button class="btn btn-ghost" data-down="${p.id}">Send to academy</button>`}</td></tr>`).join('')}</tbody></table>`)}</div>`;
+    ${card('First team', `${u.players.length}/${FIRST_TEAM_MAX}`, `<table><tbody>${teamPlayers(W, u).map(p => `<tr><td>${pLink(p)}</td><td>${roleLabel(p.role)}</td><td class="n">${overall(p)}</td><td>${u.starters.includes(p.id) ? '<span class="pill hi">Starter</span>' : `<button class="btn btn-ghost" data-down="${p.id}">Send to academy</button>`}</td></tr>`).join('')}</tbody></table>`)}
+    ${loanedAcademy.length ? card('Academy loanees out', `${loanedAcademy.length} out · display only`, loanedOutTable(W, u, loanedAcademy)) : ''}</div>`;
   on(el, '[data-up]', 'click', b => { const e = promote(W, b.dataset.up); toast(e ?? 'Promoted to the first team.', !!e); rr(); });
   on(el, '[data-down]', 'click', b => { const e = demote(W, b.dataset.down); toast(e ?? 'Moved to the academy.', !!e); rr(); });
+  on(el, '[data-recall]', 'click', b => { const r = recallLoan(W, b.dataset.recall); toast(r.msg, !r.ok); rr(); });
 }
 
 // ================= Training (08) =================
@@ -849,7 +911,7 @@ function offersView(el, W, u) {
     </div>
     <div class="stack">
     ${card('Transfer list', `${listed.length} listed`, listed.length ? `<table><tbody>${listed.map(p => `<tr><td>${pLink(p)}</td><td class="n">${money(marketValue(W, p))}</td><td><button class="btn btn-ghost btn-xs" data-unlist="${p.id}">Unlist</button></td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('Nobody listed', 'Listed players draw more and cheaper bids.')}</div>`)}
-    ${card('Loaned out', `${loaned.length} active · 70% wages covered · +25% dev`, loaned.length ? `<table><tbody>${loaned.map(p => `<tr><td>${pLink(p)} <span class="dim">${roleLabel(p.role)}</span></td><td>${tLink(team(W, p.teamId))}</td><td class="dim small">to ${p.loan.untilYear}</td><td><button class="btn btn-ghost btn-xs" data-recall="${p.id}">Recall</button></td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No players out on loan', 'Loan non-starters from Squad › Contracts for stage time and wage relief.')}</div>`)}
+    ${card('Loaned out', `${loaned.length} active · 70% wages covered · +25% dev`, loaned.length ? loanedOutTable(W, u, loaned, true) : `<div class="pad-s">${empty('No players out on loan', 'Loan non-starters from Squad › Contracts for stage time and wage relief.')}</div>`)}
     </div></div></div>`;
   on(el, '[data-acc]', 'click', b => { const e = acceptOffer(W, b.dataset.acc); toast(e ?? 'Transfer completed.', !!e); rr(); });
   on(el, '[data-rej]', 'click', b => { rejectOffer(W, b.dataset.rej); rr(); });
@@ -1067,6 +1129,14 @@ function clubFinance(el) {
   const wagePct = Math.round((curPay / Math.max(1, wBud)) * 100);
   const totalDebt = (u.loans ?? []).reduce((n, l) => n + l.remaining, 0);
   const events = openSponsorEvents(W);
+  const capSt = capStatus(W, u);
+  const capBanner = !capSt.breached ? '' : `<section class="crisis-box cb-crisis">
+    <div class="row between wrap">
+      <div><b class="bad">LEAGUE WAGE CAP BREACH</b> <span class="small dim">Payroll ${money(capSt.pay)} vs ${money(capSt.cap)} cap · ${money(capSt.over)} over</span></div>
+      <div class="row small"><span class="tag ${capSt.embargo ? 'bad' : 'dim'}">Embargo</span>${capSt.stage >= 2 ? `<span class="tag bad">Forced sales + ${u.capSanctionLog?.filter(x => x.type === 'points-deduction').reduce((n, x) => n + (x.wins ?? 0), 0) ?? 0} win deduction</span>` : `<span class="tag warn">Forced sales + points deduction in ${capSt.weeksLeft} wk</span>`}</div>
+    </div>
+    <div class="mt small">Sell players to get under the cap immediately. The league fines ${Math.round(CAP_SANCTIONS.fineRate * 100)}% of the overage (min ${money(CAP_SANCTIONS.minFine)}) and blocks all transfers/renewals while over; continued breaches trigger automatic sales and league win deductions${capSt.banned ? ', plus playoff/international ineligibility' : ''}.</div>
+  </section>`;
 
   const crisisBanner = fin.stage === 0 ? '' : `<section class="crisis-box cb-crisis">
     <div class="row between wrap">
@@ -1099,7 +1169,7 @@ function clubFinance(el) {
   };
 
   el.innerHTML = `<div class="cb-dash">
-    ${crisisBanner}
+    ${capBanner}${crisisBanner}
     <section class="fin-kpis cb-kpis">
       <div class="card fin-kpi">
         <span class="caps dim">Cash on hand</span>
@@ -1449,6 +1519,7 @@ export function player(el, [pid]) {
   if (playerHistPid !== pid) { playerHistPid = pid; playerHistTab = 'games'; playerCompScope = 'all'; playerCompYear = ''; }
   const u = userTeam(W), t = team(W, p.teamId), k = knowledge(W, p), own = t?.id === W.userTeamId;
   const loanedMine = p.loan?.from === W.userTeamId;
+  const recallInfo = loanedMine ? loanRecallInfo(W, p) : null;
   ensurePeople(W, p);
   const ov = overall(p), mVal = marketValue(W, p), ask = t && !own ? askingPrice(W, p) : 0;
   const m = Math.round(p.morale ?? 60), mD = p.moraleDelta ?? 0, mFn = moraleFormNudge(m) * 100;
@@ -1486,7 +1557,8 @@ export function player(el, [pid]) {
         <button class="btn btn-ghost btn-xs" id="pRel">Release</button>
       </div>`;
     } else if (loanedMine) {
-      actions = `<button class="btn btn-secondary btn-xs" id="pRecall">Recall from loan</button>`;
+      const recallTip = recallInfo?.eligible ? `Recall ${p.name} back to your club.` : (recallInfo?.reason ?? 'Recall is not available yet.');
+      actions = `<div class="row wrap"><button class="btn btn-secondary btn-xs" id="pRecall" ${recallInfo?.eligible ? '' : 'disabled'} title="${esc(recallTip)}" aria-label="${esc(recallTip)}">Recall from loan</button>${recallInfo?.eligible ? '' : `<span class="dim small">${esc(recallInfo?.reason ?? '')}</span>`}</div>`;
     } else {
       const bos = canPreContract(W, p, u);
       actions = `<div class="row wrap">
@@ -1633,7 +1705,7 @@ export function player(el, [pid]) {
           }, { gp: 0, w: 0, k: 0, d: 0, a: 0, dmg: 0, mins: 0, rating: 0, mvp: 0 });
           const totL = tot.gp - tot.w;
           const totWr = tot.gp ? Math.round((tot.w / tot.gp) * 100) : 0;
-          const totRtg = tot.gp ? tot.rating / tot.gp : 0;
+          const totRtg = tot.gp ? shrinkRating(tot.rating / tot.gp, tot.gp) : 0;
           const totRow = tot.gp ? `<tr class="pp-comp-tot">
             <td colspan="2"><b>${playerCompYear ? `${playerCompYear} Total` : playerCompScope === 'all' ? 'Career Total' : playerCompScope === 'intl' ? 'Intl / WC Total' : 'Domestic Total'}</b> <span class="dim small">(${tot.gp}g)</span></td>
             <td class="n num" title="${totWr}% win rate"><b>${tot.w}-${totL}</b> <span class="dim small">${totWr}%</span></td>
@@ -1650,7 +1722,7 @@ export function player(el, [pid]) {
             lastYr = c.year;
             const losses = c.gp - (c.w ?? 0);
             const wr = Math.round(((c.w ?? 0) / c.gp) * 100);
-            const avgR = (c.rating ?? 0) / c.gp;
+            const avgR = c.gp ? shrinkRating((c.rating ?? 0) / c.gp, c.gp) : 0;
             const tm = !c.isWC && c.team ? team(W, c.team) : null;
             const teamCell = c.isWC
               ? `<span class="tx-tm" title="${esc(nationalityOf(p))}">${flagIcon(nationalityOf(p), 14)}<span class="small">${esc(iso3Of(nationalityOf(p)))}</span></span>`
@@ -2240,7 +2312,7 @@ export function soloqScreen(el, args = []) {
   const regionPills = REGIONS.map(r => {
     const srv = SOLOQ_SERVERS[r] ?? REGION_INFO[r]?.tag ?? r;
     const isBoot = sq.bootcampRegion === r;
-    return `<button class="chip ${r === region ? 'on' : ''}" data-sqreg="${esc(r)}">${esc(REGION_INFO[r].league)} · ${srv}${isBoot ? ' <span class="gold" title="Super Server bootcamp active">⚡</span>' : ''}</button>`;
+    return `<button class="chip ${r === region ? 'on' : ''}" data-sqreg="${esc(r)}">${esc(REGION_INFO[r].league)} · ${srv}${isBoot ? ' <span class="gold" title="Explicit Super Server bootcamp active for your squad">⚡</span>' : ''}</button>`;
   }).join('');
 
   const poolChips = [
@@ -2379,7 +2451,7 @@ export function soloqScreen(el, args = []) {
         <div class="row wrap" style="gap:6px">
           <span class="caps dim">Server</span>
           ${regionPills}
-          ${sq.bootcampRegion ? `<span class="pill hi" title="International bootcamp active — visiting pros are queuing on this server">⚡ Super Server · ${esc(REGION_INFO[sq.bootcampRegion]?.league ?? sq.bootcampRegion)}</span>` : ''}
+          ${sq.bootcampRegion ? `<span class="pill hi" title="Explicit bootcamp active — your squad is queuing on this server">⚡ Super Server · ${esc(REGION_INFO[sq.bootcampRegion]?.league ?? sq.bootcampRegion)}</span>` : ''}
         </div>
         <div class="row wrap sqq-pol" title="${esc(polTooltip)}">
           <span class="caps dim">Squad SoloQ Policy</span>

@@ -1,7 +1,7 @@
 // Champions -> Meta dashboard: patch command centre, tier board, meta landscape scatter,
 // sortable analytics table and patch notes / archive. No DOM side effects outside `el`.
 import { CHAMPS, CHAMP_IDS, ROLES, roleLabel } from '../data.js';
-import { tierList, patchStats, formatModSummary } from '../meta.js';
+import { tierList, patchDataset, ensurePatchArchive, formatModSummary } from '../meta.js';
 import { ARENAS, ARENA_IDS } from '../arenas.js';
 import { fmtDate } from '../world.js';
 import { esc, $, on, num } from './dom.js';
@@ -202,26 +202,31 @@ export function championMetaView(el) {
   if (!W) return;
   const arena = ui.arena && ARENAS[ui.arena] ? ui.arena : '';
   const mapInfo = arena ? ARENAS[arena] : null;
-  const tl = tierList(W, arena ? { arena } : {});
+  ensurePatchArchive(W);
   const curPatch = W.patch ?? null;
   const curId = curPatch?.id ?? null;
-  const games = tl[0]?.games ?? 0;
-  const curNotes = curPatch?.notes ?? [];
   const patchEntries = (W.patches ?? []).slice().reverse().map(p => (p.id === curId && curPatch ? { ...p, notes: curPatch.notes ?? p.notes } : p));
   if (curPatch && !patchEntries.some(p => p.id === curId)) {
-    patchEntries.unshift({ id: curId, year: curPatch.year, day: curPatch.day, notes: curNotes });
+    patchEntries.unshift({ id: curId, year: curPatch.year, day: curPatch.day, notes: curPatch.notes ?? [] });
   }
   if (!ui.patchId || !patchEntries.some(p => p.id === ui.patchId)) ui.patchId = curId ?? patchEntries[0]?.id ?? null;
-  const selectedPatch = patchEntries.find(p => p.id === ui.patchId) ?? null;
-  const isCurrentPatch = !!selectedPatch && selectedPatch.id === curId;
+  const selectedId = ui.patchId;
+  const selectedPatch = patchEntries.find(p => p.id === selectedId) ?? null;
+  const isCurrentPatch = !!selectedId && selectedId === curId;
+  const data = patchDataset(W, selectedId, arena ? { arena } : {});
+  const tl = tierList(W, { patchId: selectedId, ...(arena ? { arena } : {}) });
+  const games = data.n ?? tl[0]?.games ?? 0;
+  const selNotes = data.notes ?? selectedPatch?.notes ?? [];
+  const dataUnavailable = !isCurrentPatch && !data.available;
+  const selectedDate = selectedPatch ?? (isCurrentPatch ? curPatch : null);
 
   // Previous-patch telemetry powers the small win-rate trend arrows when both samples exist.
-  const curIdx = patchEntries.findIndex(p => p.id === curId);
-  const prevEntry = curIdx >= 0 ? patchEntries[curIdx + 1] : null;
-  const prevId = prevEntry?.id && prevEntry.id !== curId ? prevEntry.id : null;
-  const prevStats = prevId ? patchStats(W, prevId, arena ? { arena } : {}) : null;
-  const hasPrev = !!prevStats && prevStats.n > 0;
-  const prevRows = hasPrev ? prevStats.rows : null;
+  const selIdx = patchEntries.findIndex(p => p.id === selectedId);
+  const prevEntry = selIdx >= 0 ? patchEntries[selIdx + 1] : null;
+  const prevId = prevEntry?.id ?? null;
+  const prevData = prevId ? patchDataset(W, prevId, arena ? { arena } : {}) : null;
+  const hasPrev = !!prevData?.available && prevData.n > 0;
+  const prevRows = hasPrev ? prevData.rows : null;
 
   const sortedAll = tl.slice().sort((a, b) => b.score - a.score);
   const rowById = Object.fromEntries(tl.map(r => [r.id, r]));
@@ -266,10 +271,10 @@ export function championMetaView(el) {
   const maxPicks = Math.max(0, ...sortedAll.map(r => r.picks));
   const minPicks = maxPicks >= 6 ? 6 : 1;
   const bestWr = sortedAll.filter(r => r.picks >= minPicks).sort((a, b) => b.win - a.win || b.picks - a.picks)[0] ?? null;
-  const biggestNote = curNotes.slice().sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))[0] ?? null;
+  const biggestNote = selNotes.slice().sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))[0] ?? null;
   const bigKind = biggestNote ? noteKind(biggestNote) : null;
   const patchCounts = { buff: 0, nerf: 0, adjust: 0 };
-  curNotes.forEach(n => { patchCounts[noteKind(n).key] += 1; });
+  selNotes.forEach(n => { patchCounts[noteKind(n).key] += 1; });
 
   const kpiChamp = (id, sub) => {
     const c = CHAMPS[id] ?? { name: id, roles: [''], cls: '' };
@@ -278,7 +283,7 @@ export function championMetaView(el) {
 
   const kpis = [
     `<div class="cm-kpi cm-kpi-blue">
-      <div class="cm-kpi-top"><span>Games Analyzed</span><i>Patch ${esc(curId ?? '—')}</i></div>
+      <div class="cm-kpi-top"><span>Games Analyzed</span><i>Patch ${esc(selectedId ?? '—')}</i></div>
       <div class="cm-kpi-value">${games ? games.toLocaleString() : '0'}<small>games</small></div>
       <div class="cm-kpi-foot">${games ? `${mapInfo ? `${esc(mapInfo.name)} · ` : ''}${CHAMP_IDS.length} champions · pick/ban + telemetry` : 'Awaiting the first draft of the patch'}</div>
     </div>`,
@@ -298,9 +303,9 @@ export function championMetaView(el) {
       <div class="cm-kpi-foot">${bestWr ? `Tier ${bestWr.tier} · ${pct0(bestWr.presence)} presence · ${bestWr.gp ? `DMG/m ${Math.round(bestWr.dmgPm)}` : 'no telemetry sample'}` : 'Win rates appear after champions are drafted'}</div>
     </div>`,
     `<div class="cm-kpi cm-kpi-purple">
-      <div class="cm-kpi-top"><span>Patch Swing</span><i>${curNotes.length ? `${patchCounts.buff}▲ ${patchCounts.nerf}▼ ${patchCounts.adjust}⇄` : '—'}</i></div>
+      <div class="cm-kpi-top"><span>Patch Swing</span><i>${selNotes.length ? `${patchCounts.buff}▲ ${patchCounts.nerf}▼ ${patchCounts.adjust}⇄` : '—'}</i></div>
       ${biggestNote && bigKind ? kpiChamp(biggestNote.id, `${bigKind.icon} ${bigKind.label} · ${biggestNote.dir < 0 ? '−' : biggestNote.dir > 0 ? '+' : '±'}${biggestNote.pct ?? 0}% draft`) : '<div class="cm-kpi-value">—<small>no changes</small></div>'}
-      <div class="cm-kpi-foot">${curNotes.length ? `Patch ${esc(curId)} touches ${curNotes.length} champion${curNotes.length === 1 ? '' : 's'}` : 'No balance changes recorded for this patch'}</div>
+      <div class="cm-kpi-foot">${selNotes.length ? `Patch ${esc(selectedId)} touches ${selNotes.length} champion${selNotes.length === 1 ? '' : 's'}` : 'No balance changes recorded for this patch'}</div>
     </div>`,
   ].join('');
 
@@ -351,14 +356,14 @@ export function championMetaView(el) {
     </tr>`;
   }).join('');
 
-  const noteCounts = { all: selectedPatch?.notes?.length ?? 0, buff: 0, nerf: 0, adjust: 0 };
-  (selectedPatch?.notes ?? []).forEach(n => { noteCounts[noteKind(n).key] += 1; });
-  const visibleNotes = (selectedPatch?.notes ?? []).filter(n => ui.noteFilter === 'all' || noteKind(n).key === ui.noteFilter);
+  const noteCounts = { all: selNotes.length, buff: 0, nerf: 0, adjust: 0 };
+  selNotes.forEach(n => { noteCounts[noteKind(n).key] += 1; });
+  const visibleNotes = selNotes.filter(n => ui.noteFilter === 'all' || noteKind(n).key === ui.noteFilter);
 
   const noteHtml = n => {
     const k = noteKind(n);
     const c = CHAMPS[n.id] ?? { name: n.text?.split(':')[0] ?? n.id, roles: [''], cls: '' };
-    const stat = isCurrentPatch ? rowById[n.id] : null;
+    const stat = rowById[n.id];
     const changes = Array.isArray(n.changes) ? n.changes : [];
     const pctTxt = `${n.dir < 0 ? '−' : n.dir > 0 ? '+' : '±'}${n.pct ?? 0}%`;
     return `<article class="cm-note cm-note-${k.cls}">
@@ -374,7 +379,7 @@ export function championMetaView(el) {
       <div class="cm-note-foot">
         ${stat && stat.picks
           ? `<span>WR <b class="${wrClass(stat.win * 100)}">${pct1(stat.win)}</b></span><span>Presence <b>${pct0(stat.presence)}</b></span><span>${stat.picks} pick${stat.picks === 1 ? '' : 's'}</span>`
-          : `<span class="dim">${isCurrentPatch ? 'No games on this patch yet' : 'Historical patch notes'}</span>`}
+          : `<span class="dim">${dataUnavailable ? 'Statistics unavailable for this patch' : 'No games on this patch yet'}</span>`}
         <span class="sp"></span>
         <a class="cm-note-link" href="#/champions/${esc(n.id)}">Spotlight ▸</a>
       </div>
@@ -386,9 +391,9 @@ export function championMetaView(el) {
   el.innerHTML = `<div class="cm-dash">
     <header class="cm-head">
       <div class="cm-title">
-        <div class="cm-kicker"><span class="cm-pulse"></span> LIVE META · PATCH ${esc(curId ?? '—')}${curPatch ? ` <span class="dim">· ${esc(fmtDate(curPatch.year, curPatch.day))}</span>` : ''}</div>
+        <div class="cm-kicker"><span class="cm-pulse"></span> ${isCurrentPatch ? 'LIVE META' : 'PATCH ARCHIVE'} · PATCH ${esc(selectedId ?? '—')}${selectedDate ? ` <span class="dim">· ${esc(fmtDate(selectedDate.year ?? W.year, selectedDate.day ?? 0))}</span>` : ''}</div>
         <div class="cm-title-row"><h2 class="disp">Champions Meta</h2><span class="cm-chip">${patchEntries.length} patch${patchEntries.length === 1 ? '' : 'es'} tracked</span></div>
-        <p class="cm-sub">${games ? `${games.toLocaleString()} games ${mapInfo ? `on ${esc(mapInfo.name)}` : 'across all leagues & events'} · pick/ban, win rate & combat telemetry${hasPrev ? ` · trends vs Patch ${esc(prevId)}` : ''}` : `No games ${mapInfo ? `on ${esc(mapInfo.name)} ` : ''}on this patch yet — tier board ranks by active patch modifiers until drafts are played`}</p>
+        <p class="cm-sub">${dataUnavailable ? `Statistics for Patch ${esc(selectedId ?? '—')} are no longer available in this save — notes are still shown below.` : games ? `${games.toLocaleString()} games ${mapInfo ? `on ${esc(mapInfo.name)}` : 'across all leagues & events'} · pick/ban, win rate & combat telemetry${hasPrev ? ` · trends vs Patch ${esc(prevId)}` : ''}` : `No games ${mapInfo ? `on ${esc(mapInfo.name)} ` : ''}on this patch yet — tier board ranks by active patch modifiers until drafts are played`}</p>
       </div>
       <div class="cm-tools">
         <div class="cm-filter-row" role="group" aria-label="Filter role">${roleButtons}</div>
@@ -437,7 +442,7 @@ export function championMetaView(el) {
         </section>
 
         <section class="card cm-patch">
-          <div class="ch"><h3>Patch Notes</h3><span class="meta">${isCurrentPatch ? `Live · Patch ${esc(curId ?? '—')}` : `Archive · Patch ${esc(selectedPatch?.id ?? '—')}`}</span></div>
+          <div class="ch"><h3>Patch Notes</h3><span class="meta">${isCurrentPatch ? `Live · Patch ${esc(selectedId ?? '—')}` : `Archive · Patch ${esc(selectedId ?? '—')}`}</span></div>
           <div class="cm-patch-tools">
             <div class="cm-nfilters" role="group" aria-label="Filter patch notes">
               ${[['all', 'All'], ['buff', 'Buffs'], ['nerf', 'Nerfs'], ['adjust', 'Shifts']].map(([k, label]) =>
@@ -449,7 +454,7 @@ export function championMetaView(el) {
             </select>
           </div>
           <div class="cm-notes-scroll">
-            ${!isCurrentPatch ? `<div class="cm-arch-note">Archived patch notes · rankings, table and chart above reflect live Patch ${esc(curId ?? '—')}.</div>` : ''}
+            ${!isCurrentPatch ? `<div class="cm-arch-note">Archived patch · rankings, table and chart above reflect Patch ${esc(selectedId ?? '—')}${dataUnavailable ? ' · statistics no longer available' : ''}.</div>` : ''}
             ${visibleNotes.length ? visibleNotes.map(noteHtml).join('') : `<div class="cm-empty-notes"><b>No ${ui.noteFilter === 'all' ? '' : ui.noteFilter + ' '}notes for this patch</b><span class="dim small">Try another filter or pick a different patch from the history selector.</span></div>`}
           </div>
         </section>

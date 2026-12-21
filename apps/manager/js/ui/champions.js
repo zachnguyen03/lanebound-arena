@@ -1737,7 +1737,7 @@ export function championsView(el, args, sub) {
       if (!c.name.toLowerCase().includes(q) && !c.cls.toLowerCase().includes(q) && !c.roles.join(' ').toLowerCase().includes(q)) return false;
     }
     return true;
-  });
+  }).sort((a, b) => CHAMPS[a].name.localeCompare(CHAMPS[b].name));
 
   const slug = ui.champ;
   const c = CHAMPS[slug];

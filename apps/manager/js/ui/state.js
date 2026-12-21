@@ -10,6 +10,31 @@ applySettings();
 
 export const go = hash => { if (location.hash === hash) state.rerender(); else location.hash = hash; };
 
+// ---------- Inbox deep links ----------
+export const INBOX_FILTER_DEFAULTS = { cat: 'all', archived: false, actionOnly: false, query: '', sel: null };
+/** Reset transient inbox filters/search/selection and target one message. */
+export function resetInboxFilters(filters = {}, targetId = null) {
+  Object.assign(filters, INBOX_FILTER_DEFAULTS, { sel: targetId ?? null });
+  return filters;
+}
+/** Target a specific inbox message: clear stale filters, select it and mark it read. */
+export function applyInboxTarget(targetId, filters, inbox) {
+  const msg = (inbox ?? []).find(m => m?.id === targetId) ?? null;
+  resetInboxFilters(filters, msg?.id ?? null);
+  if (msg && !msg.read) msg.read = true;
+  return msg;
+}
+/** Find the inbox mail that carries a sponsor offer (prefer an unarchived copy). */
+export function sponsorOfferMailId(W, offerId) {
+  const matches = (W?.inbox ?? []).filter(m => m?.data?.offer === offerId);
+  return (matches.find(m => !m.archived) ?? matches[0])?.id ?? null;
+}
+/** Dashboard sponsor Review target: specific inbox mail or safe Club finance fallback. */
+export function sponsorOfferReviewTarget(W, offerId) {
+  const targetId = sponsorOfferMailId(W, offerId);
+  return targetId == null ? { href: '#/club/finance', targetId: null } : { href: '#/inbox', targetId };
+}
+
 // ---------- Worker pool ----------
 const workers = [];
 let seq = 0;

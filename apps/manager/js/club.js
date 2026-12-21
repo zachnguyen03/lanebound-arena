@@ -7,7 +7,7 @@ import { scrimWeekly } from './scrims.js';
 import { absDay, weeklyMastery } from './mastery.js';
 import { weeklyDigest } from './highlights.js';
 import { newsTransfer, newsWeekly } from './news.js';
-import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale, initFinance } from './finance.js';
+import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale, initFinance, isCapEmbargoed } from './finance.js';
 import { moraleWeekly } from './morale.js';
 import {
   transferWindow, smartAskingPrice, sellerAcceptRatio, checkBiddingWar,
@@ -271,6 +271,7 @@ export const playerAsk = (p, t) => Math.round(wageFor(p) * (1 + Math.max(0, (60 
 
 export function renew(W, pid, terms) {
   const u = userTeam(W), p = W.players[pid];
+  if (isCapEmbargoed(u)) return { ok: false, likelihood: 0, msg: 'Wage cap embargo: the club cannot renew contracts until payroll is compliant.' };
   const l = termsLikelihood(W, p, u, terms);
   if (payroll(W, u) - p.wage + terms.wage > effectiveWageBudget(u)) return { ok: false, likelihood: l, msg: 'That wage would break the wage budget.' };
   if (terms.bonus > u.cash) return { ok: false, likelihood: l, msg: 'Not enough cash for the signing bonus.' };
@@ -320,6 +321,8 @@ export function askingPrice(W, p) {
   return Math.max(5000, Math.round(base * agentFeeFactor(W, p, userTeam(W)) * (1 + clamp(metaFit(W, p), -0.1, 0.25)) / 1000) * 1000);
 }
 export function offerPreContract(W, pid, terms) {
+  const u = userTeam(W);
+  if (isCapEmbargoed(u)) return { ok: false, msg: 'Wage cap embargo: the club cannot sign pre-contracts until payroll is compliant.' };
   return signPreContract(W, pid, terms, termsLikelihood);
 }
 // Step 1: the selling club's answer to a fee (optionally with one of your players as part-exchange).
@@ -353,6 +356,7 @@ export function clubResponse(W, pid, { fee, swapPid = null }) {
 // Step 2: player terms; completes the transfer when accepted.
 export function offerTerms(W, pid, terms) {
   const p = W.players[pid], u = userTeam(W), neg = W.negotiations[pid], free = !p.teamId;
+  if (isCapEmbargoed(u)) return { ok: false, msg: 'Wage cap embargo: the club cannot sign players until payroll is compliant.' };
   if (isMoveLocked(W, p)) return { ok: false, msg: `${p.name} must stay at least one split at their current club before another move.` };
   if (!free && neg?.stage !== 'terms') return { ok: false, msg: 'Agree a fee with the club first.' };
   if (u.players.length + u.academy.length >= FIRST_TEAM_MAX + ACADEMY_MAX) return { ok: false, msg: 'Your squad is full (20).' };

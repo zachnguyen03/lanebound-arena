@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { CHAMPS, CHAMP_IDS, ROLES, ATTRS } from '../js/data.js';
 import { autoDraft, DRAFT_ORDER } from '../js/draft.js';
-import { runFull, rngFrom, kitPatch, ROLE_MEANS } from '../js/engine.ts';
+import { runFull, rngFrom, kitPatch, rate, CLASS_MEANS, CLASS_RATING_PROFILES, classRatingProfile } from '../js/engine.ts';
 import { simulate } from '../../../sim/simulate.ts';
 import { CHAMPIONS } from '../../../data/champions/defs.ts';
 
@@ -45,27 +45,35 @@ assert.ok(sum.players.every(p => p.rating >= 1 && p.rating <= 10 && p.obj <= sum
 assert.ok(sum.events.some(e => e.type === 'kill') && sum.events.some(e => e.type === 'capture') && sum.events.some(e => e.type === 'majority'));
 assert.ok(sum.players.find(p => p.pid === sum.mvp).side === sum.winner);
 
-// Rating extraction is behavior-preserving: compare every player with the
-// legacy Manager formula used before the shared contract module was added.
+// Ratings: role/class baselines, outcome-independent, bounded 1-10, and game MVP from the winning side.
+for (const player of sum.players) {
+  const team = sum.players.filter((other) => other.side === player.side).reduce((n, other) => n + other.dmg, 0) || 1;
+  assert.equal(player.share, +(player.dmg / team).toFixed(3));
+}
 {
-  const adjustments = { Top: 0, Jungle: 0.01, Mid: 0.04, Carry: -0.01, Support: -0.02 };
-  const damageSum = Object.values(ROLE_MEANS).reduce((n, m) => n + m.dmg, 0);
-  const minutes = Math.max(1, sum.duration / 60);
-  for (const player of sum.players) {
-    const team = sum.players.filter((other) => other.side === player.side).reduce((n, other) => n + other.dmg, 0) || 1;
-    const share = +(player.dmg / team).toFixed(3);
-    const mean = ROLE_MEANS[player.role];
-    const raw = 6 + adjustments[player.role]
-      + (player.k - mean.k * minutes) * 0.3
-      + (player.a - mean.a * minutes) * 0.12
-      - (player.d - mean.d * minutes) * 0.3
-      + (share - mean.dmg / damageSum) * 6
-      + (player.heal - mean.heal * minutes) / 900
-      + ((player.obj - mean.obj * minutes) / 60) * 2
-      + (player.side === sum.winner ? 0.5 : -0.5);
-    const expected = +Math.max(1, Math.min(10, raw)).toFixed(1);
-    assert.equal(player.share, share);
-    assert.equal(player.rating, expected);
+  const line = (pid, side, role = 'Top', champ = 'rhedan') => ({
+    pid, name: pid, side, role, champ, level: 1, k: 2, d: 1, a: 3, obj: 40, dmg: 4000, taken: 0, heal: 0,
+    share: 0, rating: 0, sp: 0, sd: 0, anc: 0,
+  });
+  const lines = [line('blue', 0), line('red', 1)];
+  const mvp = rate(lines, 0, 120);
+  assert.equal(lines[0].rating, lines[1].rating, 'win/loss does not change an individual rating');
+  assert.equal(mvp, 'blue', 'game MVP is chosen from the winning team');
+  assert.ok(lines[0].rating >= 1 && lines[0].rating <= 10);
+}
+// Every role/class pair has a profile and healing is only active on sustain-capable classes.
+for (const [key, mean] of Object.entries(CLASS_MEANS)) {
+  const profile = CLASS_RATING_PROFILES[key];
+  assert.ok(profile, `missing rating profile for ${key}`);
+  assert.equal(Boolean(profile.facets.healing), mean.heal >= 100, `${key} healing facet activation`);
+  assert.ok(profile.output_scale > 0.5 && profile.output_scale < 2.5, `${key} calibrated scale`);
+}
+for (const id of CHAMP_IDS) {
+  const cls = CHAMPS[id].cls;
+  for (const role of CHAMPS[id].roles) {
+    const profile = classRatingProfile(role, id);
+    assert.ok(profile?.facets, `profile resolves for ${role}/${cls}`);
+    assert.equal(profile.facets.healing !== undefined, CLASS_RATING_PROFILES[`${role}/${cls}`]?.facets.healing !== undefined);
   }
 }
 

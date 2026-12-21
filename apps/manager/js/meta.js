@@ -8,7 +8,7 @@ import { newsPatch } from './news.js';
 import { teamPlayers } from './world.js';
 import { patchNerf } from './mastery.js';
 import { trueWinRates } from './draftmeta.js';
-import { effectiveChamp, classMeans } from './engine.ts';
+import { effectiveChamp, classMeans, shrinkRating } from './engine.ts';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const r2 = v => Math.round(v * 1000) / 1000;
@@ -202,40 +202,39 @@ function pickTargets(ordered, count, exclude, maxPerRole = 2) {
 
 // Champion performance on a patch across all recorded league, playoff, promo, international, and World Cup games
 // (all tiers & regions, including Challenger and Amateur): pick%, ban%, presence, win rate, and per-minute telemetry.
-export function patchStats(W, pt = W.patch?.id, opts = {}) {
-  const arena = typeof opts === 'string' ? opts : opts?.arena;
-  const games = (W.games ?? []).filter(g => g.pt === pt && (!arena || (g.arena ?? 'sanctum') === arena));
-  const s = Object.fromEntries(CHAMP_IDS.map(id => [id, {
-    picks: 0, bans: 0, wins: 0,
-    gp: 0, mins: 0, k: 0, d: 0, a: 0, obj: 0, dmg: 0, taken: 0, heal: 0, ratingSum: 0,
-  }]));
-  for (const g of games) {
-    g.picks.forEach((side, i) => side.forEach(id => {
-      if (!s[id]) return;
-      s[id].picks++;
-      if ((i ? g.red : g.blue) === g.winner) s[id].wins++;
-    }));
-    g.bans.flat().forEach(id => s[id] && s[id].bans++);
-    if (Array.isArray(g.pl)) {
-      const mins = Math.max(1, (g.dur || 180) / 60);
-      for (const row of g.pl) {
-        const [, id, k, d, a, obj, dmg, rating, taken, heal] = row;
-        const x = s[id];
-        if (!x) continue;
-        x.gp++;
-        x.mins += mins;
-        x.k += k || 0;
-        x.d += d || 0;
-        x.a += a || 0;
-        x.obj += obj || 0;
-        x.dmg += dmg || 0;
-        x.taken += taken || 0;
-        x.heal += heal || 0;
-        x.ratingSum += rating || 0;
-      }
+const emptyPatchCounters = () => Object.fromEntries(CHAMP_IDS.map(id => [id, {
+  picks: 0, bans: 0, wins: 0,
+  gp: 0, mins: 0, k: 0, d: 0, a: 0, obj: 0, dmg: 0, taken: 0, heal: 0, ratingSum: 0,
+}]));
+
+function accumulateGame(s, g) {
+  g.picks.forEach((side, i) => side.forEach(id => {
+    if (!s[id]) return;
+    s[id].picks++;
+    if ((i ? g.red : g.blue) === g.winner) s[id].wins++;
+  }));
+  g.bans.flat().forEach(id => s[id] && s[id].bans++);
+  if (Array.isArray(g.pl)) {
+    const mins = Math.max(1, (g.dur || 180) / 60);
+    for (const row of g.pl) {
+      const [, id, k, d, a, obj, dmg, rating, taken, heal] = row;
+      const x = s[id];
+      if (!x) continue;
+      x.gp++;
+      x.mins += mins;
+      x.k += k || 0;
+      x.d += d || 0;
+      x.a += a || 0;
+      x.obj += obj || 0;
+      x.dmg += dmg || 0;
+      x.taken += taken || 0;
+      x.heal += heal || 0;
+      x.ratingSum += rating || 0;
     }
   }
-  const n = games.length;
+}
+
+function finalizePatchStats(s, n) {
   return {
     n,
     rows: Object.fromEntries(Object.entries(s).map(([id, x]) => {
@@ -254,9 +253,115 @@ export function patchStats(W, pt = W.patch?.id, opts = {}) {
         takenPm: x.gp ? x.taken / m : 0,
         healPm: x.gp ? x.heal / m : 0,
         objPm: x.gp ? x.obj / m : 0,
-        avgRating: x.gp ? x.ratingSum / x.gp : 6.0,
+        avgRating: x.gp ? shrinkRating(x.ratingSum / x.gp, x.gp) : 6.0,
       }];
     })),
+  };
+}
+
+function statsFromGames(games) {
+  const s = emptyPatchCounters();
+  for (const g of games) accumulateGame(s, g);
+  return finalizePatchStats(s, games.length);
+}
+
+function snapshotPatchStats(W, pt) {
+  const games = (W.games ?? []).filter(g => g.pt === pt);
+  const byArena = {};
+  for (const g of games) {
+    const a = g.arena ?? 'sanctum';
+    (byArena[a] ??= []).push(g);
+  }
+  const all = statsFromGames(games);
+  const arenas = Object.fromEntries(Object.entries(byArena).map(([a, gs]) => [a, statsFromGames(gs)]));
+  return { available: games.length > 0, n: all.n, rows: all.rows, arenas };
+}
+
+export function patchStats(W, pt = W.patch?.id, opts = {}) {
+  const arena = typeof opts === 'string' ? opts : opts?.arena;
+  const games = (W.games ?? []).filter(g => g.pt === pt && (!arena || (g.arena ?? 'sanctum') === arena));
+  return statsFromGames(games);
+}
+
+// ---------------- Patch history archive ----------------
+// Keep six months of per-patch analytics across year rollovers (raw games are pruned for save size).
+export const PATCH_RETENTION_DAYS = 183;
+const clonePatchData = v => JSON.parse(JSON.stringify(v ?? null));
+const patchEpoch = p => {
+  const y = p?.year, d = p?.day;
+  if (!Number.isFinite(y) || !Number.isFinite(d)) return null;
+  return Math.round(Date.UTC(y, 0, 1) / 86400000) + d;
+};
+const nowEpoch = W => Math.round(Date.UTC(W.year ?? 0, 0, 1) / 86400000) + (W.day ?? 0);
+
+/** Freeze the outgoing patch's analytics, modifiers and notes before it is replaced. */
+export function archivePatch(W, patch = W.patch) {
+  if (!W || !patch?.id) return null;
+  W.patchArchive ??= {};
+  if (W.patchArchive[patch.id]) return W.patchArchive[patch.id];
+  const entry = {
+    id: patch.id,
+    year: patch.year ?? W.year,
+    day: patch.day ?? W.day,
+    mods: clonePatchData(patch.mods ?? {}),
+    meta: clonePatchData(patch.meta ?? {}),
+    notes: clonePatchData(patch.notes ?? []),
+    stats: snapshotPatchStats(W, patch.id),
+  };
+  W.patchArchive[patch.id] = entry;
+  return entry;
+}
+
+/** Backfill archives for legacy saves from any games still present; missing history stays unavailable. */
+export function ensurePatchArchive(W) {
+  if (!W) return {};
+  W.patchArchive ??= {};
+  W.patches ??= [];
+  for (const p of W.patches) {
+    if (!p?.id || W.patchArchive[p.id]) continue;
+    if (p.id === W.patch?.id) continue; // the live patch is always computed from games
+    const stats = snapshotPatchStats(W, p.id);
+    W.patchArchive[p.id] = {
+      id: p.id,
+      year: p.year ?? W.year,
+      day: p.day ?? W.day,
+      mods: null,
+      meta: null,
+      notes: clonePatchData(p.notes ?? []),
+      stats,
+    };
+  }
+  return W.patchArchive;
+}
+
+/** Prune patch history older than six months (calendar-based), always keeping the live patch. */
+export function prunePatchArchive(W) {
+  if (!W) return;
+  const cutoff = nowEpoch(W) - PATCH_RETENTION_DAYS;
+  const keep = p => p?.id === W.patch?.id || (patchEpoch(p) != null && patchEpoch(p) >= cutoff);
+  if (W.patchArchive) for (const [id, p] of Object.entries(W.patchArchive)) if (!keep({ ...p, id })) delete W.patchArchive[id];
+  if (W.patches) W.patches = W.patches.filter(keep);
+}
+
+/** Unified dataset for a patch: live stats/modifiers for the current patch, archived snapshot otherwise. */
+export function patchDataset(W, patchId = W.patch?.id, opts = {}) {
+  const arena = typeof opts === 'string' ? opts : opts?.arena;
+  if (patchId === W.patch?.id) {
+    const st = patchStats(W, patchId, arena ? { arena } : {});
+    return {
+      id: patchId, current: true, archived: false, available: true,
+      ...st, mods: W.patch?.mods ?? null, meta: W.patch?.meta ?? null, notes: W.patch?.notes ?? [],
+    };
+  }
+  ensurePatchArchive(W);
+  const a = W.patchArchive?.[patchId];
+  const empty = finalizePatchStats(emptyPatchCounters(), 0);
+  if (!a) return { id: patchId, current: false, archived: true, available: false, ...empty, mods: null, meta: null, notes: [] };
+  const st = arena ? (a.stats?.arenas?.[arena] ?? empty) : a.stats;
+  return {
+    id: patchId, current: false, archived: true, available: !!a.stats?.available,
+    n: st?.n ?? 0, rows: st?.rows ?? empty.rows,
+    mods: a.mods ?? null, meta: a.meta ?? null, notes: a.notes ?? [],
   };
 }
 
@@ -333,6 +438,8 @@ function adjustScore(id, row, diag) {
 
 export function newPatch(W, rng = Math.random) {
   const prev = W.patch, n = prev?.year === W.year ? +prev.id.split('.')[1] + 1 : 1;
+  ensurePatchArchive(W);
+  if (prev) archivePatch(W, prev);
   const prevMods = JSON.parse(JSON.stringify(prev?.mods ?? {}));
   const mods = JSON.parse(JSON.stringify(prevMods));
   const { n: games, rows } = patchStats(W, prev?.id);
@@ -483,7 +590,7 @@ export function newPatch(W, rng = Math.random) {
     notes,
   };
   (W.patches ??= []).push({ id, year: W.year, day: W.day, notes });
-  if (W.patches.length > 16) W.patches.shift();
+  prunePatchArchive(W);
   const reactions = patchDay(W);
   if (W.userTeamId) newsPatch(W, W.patch, reactions);
   return W.patch;
@@ -522,13 +629,16 @@ export function patchWeekly(W) {
   for (const t of W.teams ?? []) if ((t.patchFocus ?? 0) > 0) t.patchFocus--;
 }
 
-// Tier list for the current patch: S/A/B/C by presence and win rate, with the patch change.
+// Tier list for a patch (default current): S/A/B/C by presence and win rate, with the patch change.
 export function tierList(W, opts = {}) {
   const arena = typeof opts === 'string' ? opts : opts?.arena;
-  const { n, rows } = patchStats(W, W.patch?.id, arena ? { arena } : {});
+  const patchId = typeof opts === 'object' && opts?.patchId ? opts.patchId : W.patch?.id;
+  const data = patchDataset(W, patchId, arena ? { arena } : {});
+  const { n, rows } = data;
+  const mods = data.mods ?? {}, meta = data.meta ?? {};
   return CHAMP_IDS.map(id => {
-    const x = rows[id], sc = n ? power(x) : metaValue(W.patch?.mods?.[id]) * 4;
-    return { id, ...x, games: n, score: sc, mod: W.patch?.mods?.[id] ?? null, meta: W.patch?.meta?.[id] ?? 0 };
+    const x = rows[id], sc = n ? power(x) : metaValue(mods[id]) * 4;
+    return { id, ...x, games: n, score: sc, mod: mods[id] ?? null, meta: meta[id] ?? 0 };
   }).sort((a, b) => b.score - a.score).map((r, i, all) => ({ ...r, tier: i < all.length * 0.15 ? 'S' : i < all.length * 0.4 ? 'A' : i < all.length * 0.75 ? 'B' : 'C' }));
 }
 

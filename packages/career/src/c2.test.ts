@@ -6,11 +6,11 @@ import { tickContract } from "./contracts.js";
 import { fromDisplay, GLICKO_TAU, glickoDisplay, glickoUpdate, initialGlicko } from "./glicko.js";
 import { seasonPointTotal } from "./points.js";
 import { loadSave, runSeason, saveJson } from "./season.js";
-import { seriesMvp } from "./series.js";
+import { seriesMvp, shrunkMapRating } from "./series.js";
 import { openingWorld } from "./world.js";
 
 /** Canonical save for career seed 20261123, club juniper-rush. Moves when fake match fields change. */
-const JUNIPER_SEASON_SHA256 = "883540f67d25874feb4c33766e3c689bf6cdc8e42cdea0af15004dfd5fa4becc";
+const JUNIPER_SEASON_SHA256 = "3a387e6f4fd8d79ffeaa8af0ff69a0565831af4e5b46e946b0f3101ed242e002";
 
 function maps(playerId: string, count: number, stats: { rating?: number; dmg?: number; peels?: number; zone?: number; denies?: number; z?: number }): SeriesResult[] {
   const out: SeriesResult[] = [];
@@ -57,7 +57,18 @@ describe("C2 glicko, points, awards, contracts", () => {
     expect(() => glickoUpdate(initialGlicko(), [])).toThrow(/unchanged/);
   });
 
-  it("orders series MVP by mean rating, then maps, then mean z, then lower player id", () => {
+  it("shrinks mean map ratings toward 6 by n/(n+k)", () => {
+    expect(shrunkMapRating(60, 10)).toBeCloseTo(6, 12);
+    expect(shrunkMapRating(90, 10)).toBeCloseTo(6 + 3 * (10 / 16), 12);
+    const line = (player_id: string, rating: number) => ({ player_id, rating, z: 0 });
+    const games = [
+      { players: [line("hot", 7.5), line("steady", 6.5)] },
+      ...Array.from({ length: 9 }, () => ({ players: [line("steady", 6.5)] })),
+    ];
+    expect(seriesMvp(games as unknown as SeriesResult["games"])).toBe("steady");
+  });
+
+  it("orders series MVP by shrunk mean rating, then maps, then mean z, then lower player id", () => {
     const line = (player_id: string, rating: number, z: number) => ({ player_id, rating, z });
     // Each pair disagrees on two adjacent keys, so promoting the later key picks the other player.
     const ratingOverMaps = [

@@ -2,9 +2,9 @@
 // incoming bid counter-offers, AI-to-AI transfers, player loans, and Bosman pre-contracts.
 import assert from 'node:assert/strict';
 import {
-  createWorld, setUserTeam, userTeam, teamPlayers, allPlayers, ROSTER_MIN,
+  createWorld, setUserTeam, userTeam, team, teamPlayers, allPlayers, ROSTER_MIN,
   transferWindow, marketValue, smartAskingPrice, clubResponse, counterIncomingOffer,
-  loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, returnExpiredLoans,
+  loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, loanRecallInfo, canRecallLoan, returnExpiredLoans,
   canPreContract, offerPreContract, interestedClubs, offseasonPlayers, addRivalry, weekly, playerAsk,
   isMoveLocked,
 } from '../js/career.js';
@@ -95,27 +95,47 @@ const target = W.players[other.players[0]];
   console.log(`✓ Living AI-to-AI transfers passed (${mover.name} moved to ${mover.teamId})`);
 }
 
-// 5. Player loans (loan out, recall, and season-end return)
+// 5. Player loans (loan out, recall eligibility, and season-end return)
 {
+  W.day = 80; // Spring split
   const sub = allPlayers(W, u).find(p => !u.starters.includes(p.id));
   assert.ok(sub, 'User club should have a non-starter to loan');
+  const origSquad = sub.squad;
   const dests = loanTargets(W, sub);
   assert.ok(dests.length > 0, 'Should have eligible loan destinations');
   const rLoan = loanOutPlayer(W, sub.id, dests[0].id);
   assert.ok(rLoan.ok, `Loan out failed: ${rLoan.msg}`);
   assert.equal(sub.teamId, dests[0].id);
   assert.equal(loanedOutPlayers(W, u).length, 1);
+  assert.equal(sub.loan.startSplit, 'spring');
+  assert.equal(sub.loan.recallFrom, 'summer');
+  assert.equal(sub.loan.recallFromYear, W.year);
+  assert.ok(!u.players.includes(sub.id) && !u.academy.includes(sub.id), 'Loaned player must leave active squad lists');
+  assert.ok(!u.starters.includes(sub.id), 'Loaned player must not be in active starters');
+  assert.equal(canRecallLoan(W, sub), false, 'Recall must be blocked before the starting split ends');
+  const early = recallLoan(W, sub.id);
+  assert.equal(early.ok, false);
+  assert.match(early.msg, /Cannot recall until the Spring split ends/);
+  assert.ok(sub.loan && sub.teamId === dests[0].id, 'Rejected recall must leave the loan intact');
 
+  // After the starting split ends (Summer split) recall is allowed.
+  W.day = 200;
+  assert.equal(canRecallLoan(W, sub), true);
   const rRecall = recallLoan(W, sub.id);
   assert.ok(rRecall.ok, `Recall failed: ${rRecall.msg}`);
   assert.equal(sub.teamId, u.id);
+  const expectedSquad = origSquad === 'first' ? 'first' : 'academy';
+  assert.equal(sub.squad, expectedSquad, 'Recall should restore the original squad');
+  assert.ok((expectedSquad === 'first' ? u.players : u.academy).includes(sub.id));
   assert.equal(loanedOutPlayers(W, u).length, 0);
+  assert.ok(!(team(W, dests[0].id)?.players ?? []).includes(sub.id), 'Recalled player must leave the host squad');
 
-  // Loan again and verify season-end auto-return
-  loanOutPlayer(W, sub.id, dests[0].id);
+  // Summer loan is not recallable within the same split; season-end auto-return still works.
+  assert.ok(loanOutPlayer(W, sub.id, dests[0].id).ok);
+  assert.equal(canRecallLoan(W, sub), false, 'Summer loan recall is locked until the split ends');
   const returned = returnExpiredLoans(W);
   assert.ok(returned >= 1 && sub.teamId === u.id && !sub.loan, 'Expired loans must auto-return at season end');
-  console.log('✓ Player loans (out, recall, season-end return) passed');
+  console.log('✓ Player loans (out, recall eligibility, season-end return) passed');
 }
 
 // 6. Bosman pre-contracts
@@ -154,4 +174,49 @@ let preContractArrivalId = null;
   assert.ok(clubs.length > 0, 'Listed expiring star should attract interested clubs');
   assert.ok(clubs.every(c => c.team.id !== u.id && ['Bid', 'Major', 'Minor'].includes(c.level)));
   console.log(`✓ Interested clubs passed (${clubs.map(c => `${c.team.tag}:${c.level}`).join(', ')})`);
+}
+
+// 8. Legacy loan migration: derive recall eligibility from loan transfer history or default next split.
+{
+  const W4 = createWorld();
+  const u4t = W4.teams.find(t => t.tier === 0);
+  setUserTeam(W4, u4t.id);
+  const u4 = userTeam(W4);
+  const p = allPlayers(W4, u4).find(x => !u4.starters.includes(x.id));
+  assert.ok(p, 'Need a non-starter for legacy loan migration test');
+  const host = W4.teams.find(t => t.id !== u4.id && t.tier > 0);
+  assert.ok(host, 'Need a lower-tier host');
+  u4.players = u4.players.filter(id => id !== p.id);
+  u4.academy = u4.academy.filter(id => id !== p.id);
+  host.players.push(p.id);
+  p.teamId = host.id; p.squad = 'first';
+  p.loan = { from: u4.id, origSquad: 'first', untilYear: W4.year, wageShare: 0.7 };
+  p.transfers = [{ year: W4.year, day: 10, fromId: u4.id, toId: host.id, from: u4.name, to: host.name, kind: 'loan', fee: 0 }];
+  W4.day = 80; // Spring split, after the recorded loan move (also Spring)
+  const info = loanRecallInfo(W4, p);
+  assert.equal(info.startSplit, 'spring', 'Legacy loan start split derived from transfer history');
+  assert.equal(info.startYear, W4.year);
+  assert.equal(info.recallFrom, 'summer');
+  assert.equal(info.eligible, false, 'Legacy spring loan not recallable until summer');
+  assert.equal(canRecallLoan(W4, p), false);
+  W4.day = 200; // Summer split
+  assert.equal(canRecallLoan(W4, p), true, 'Legacy spring loan becomes recallable after the split ends');
+
+  // No transfer history: default to the current split, so recall unlocks in the next split.
+  const p2 = Object.values(W4.players).find(x => x.id !== p.id && x.teamId === u4.id && !u4.starters.includes(x.id));
+  assert.ok(p2, 'Need a second non-starter for no-history legacy loan');
+  u4.players = u4.players.filter(id => id !== p2.id);
+  u4.academy = u4.academy.filter(id => id !== p2.id);
+  host.players.push(p2.id);
+  p2.teamId = host.id; p2.squad = 'first';
+  p2.loan = { from: u4.id, origSquad: 'first', untilYear: W4.year, wageShare: 0.7 };
+  p2.transfers = [];
+  W4.day = 80;
+  const info2 = loanRecallInfo(W4, p2);
+  assert.equal(info2.startSplit, 'spring');
+  assert.equal(info2.recallFrom, 'summer');
+  assert.equal(info2.eligible, false, 'No-history legacy loan defaults to next split');
+  W4.day = 200;
+  assert.equal(canRecallLoan(W4, p2), true);
+  console.log('✓ Legacy loan recall migration passed');
 }

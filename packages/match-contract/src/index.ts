@@ -2,9 +2,16 @@ export { canonicalString, canonicalize } from "./canonical.js";
 export { FAKE_CONSTANTS_HASH, assertAcceptableSimReplay, fakeConstantsHash, fakeDigest, isFakeDigest } from "./digest.js";
 export { sha256Hex } from "./sha256.js";
 export {
+  DEFAULT_RATING_SHRINK_K,
+  RATING_CENTER,
+  RATING_Z_CLAMP,
   rateMatchPlayer,
+  shrinkRating,
+  shrinkRatingSum,
+  type RatingFacetProfile,
   type RatingInput,
   type RatingOptions,
+  type RatingProfile,
   type RatingResult,
   type RatingRoleMeans,
   type RatingWeights,

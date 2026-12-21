@@ -2,6 +2,7 @@
 import { CHAMP_IDS, CHAMPS, REGIONS, ROLES } from './data.js';
 import { team } from './world.js';
 import { emptyAgg, emptyTeam } from './calendar.js';
+import { shrinkRating } from './engine.ts';
 
 // scope: season | career | archive (needs year) | series (needs sid). Filters: region, tier, kind.
 // A series scope is an empty key list tagged with .sid: rows then come from that series' games only.
@@ -61,7 +62,7 @@ export function playerRows(W, keys, { role, minGp = 1, teamId } = {}) {
     rows.push({
       id: p.id, name: p.name, team: team(W, tid)?.tag ?? 'FA', role: played, gp: a.gp, w: a.w, winPct: per(a.w, a.gp) * 100,
       k: a.k, d: a.d, a: a.a, kda: (a.k + a.a) / Math.max(1, a.d), objm: per(a.obj, a.mins), dpm: per(a.dmg, a.mins),
-      rating: per(a.rating, a.gp), mvp: a.mvp,
+      rating: shrinkRating(per(a.rating, a.gp), a.gp), mvp: a.mvp,
     });
   }
   return rows;
