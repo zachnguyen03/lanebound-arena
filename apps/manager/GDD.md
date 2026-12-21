@@ -44,7 +44,7 @@ Every full-engine match runs on `sim/simulate.ts` via `apps/manager/js/engine.ts
   - Six core attributes (`Aim`, `Reflexes`, `Execution`, `Decision Making`, `Positioning`, `Teamwork`) map from career 1–99 to sim scale (`+10`, so career 60 = sim 70), modified by traits, morale, condition, off-role penalty, team chemistry, coach rating (`Decision`), and daily form roll (`Resilience` narrows variance; `Clutch` boosts high-stakes series).
   - `attrDamageMult` scales combat damage dealt and taken around 70 so roster skill gaps strongly drive win rates (~61% at gap 4, ~68–70% at gap 8, ~84–87% at gap 16).
 - **Career Balance Layer (`engine.ts`):** Layers `BASE_MODS`, class damage/heal multipliers (`CLASS_DMG`), per-champion trims (`CHAMP_DMG`), `KIT_OVERRIDES`, and 3 seasonal patches on top of `SANDBOX_KIT_PATCH`.
-- **Class-Relative Match Ratings (`CLASS_MEANS`, `rate()`):** Every player receives a 1–10 rating benchmarked against their specific `Role/Class` per-minute baseline (e.g. `Support/Tank` vs `Support/Enchanter`, `Jungle/Assassin` vs `Jungle/Tank`), combining K/D/A, kill participation, damage share, frontline soak, healing, objective time, shutdowns, anchor time, and match result. Every role and class can fairly earn MVP.
+- **Class-Relative Match Ratings (`CLASS_MEANS`, `rate()`):** Every player receives a 1–10 rating benchmarked against their specific `Role/Class` per-minute baseline (e.g. `Warden/Tank` vs `Warden/Enchanter`, `Rover/Assassin` vs `Rover/Tank`), combining K/D/A, kill participation, damage share, frontline soak, healing, objective time, shutdowns, anchor time, and match result. Every role and class can fairly earn MVP.
 - **Fast Statistical Engine (`js/fastsim.js`):** Used for bulk lower-tier / background matches (configurable in Settings: *Fast*, *Top leagues* [default], or *Every game*). Models win probability via calibrated logistic regression over lineup strength, patch value, Tactic Cards, training/coach passives, and **strategy matchup + comp fit**. Your own matches always run on the full sim.
 
 ---
@@ -60,7 +60,7 @@ Every full-engine match runs on `sim/simulate.ts` via `apps/manager/js/engine.ts
 | **Pit Fortress** | `hold_the_pit` | Stack & fortify Centre point | `−7%` dmg taken · `+18%` cap · `−4%` MS | Skirmish Hunt | Map Starve |
 | **Skirmish Hunt** | `hunt` | Roaming kill-squad hunting picks & enemy points | `+9%` dmg · `+8%` MS · `+6%` dmg taken | Map Starve | Pit Fortress |
 | **Map Starve** | `starve` | 2-1-2 cross-map split avoiding outnumbered fights | `+35%` cap · `+10%` MS · `−6%` dmg | Pit Fortress | Skirmish Hunt |
-| **Siege & Scale** | `siege` | Backline protection & ult combo discipline (`Hold R`) | `+20%` CD recovery · `−10%` Carry/Mid taken · `−10%` cap · `−4%` MS | Neutral | Neutral |
+| **Siege & Scale** | `siege` | Backline protection & ult combo discipline (`Hold R`) | `+20%` CD recovery · `−10%` Carry/Striker taken · `−10%` cap · `−4%` MS | Neutral | Neutral |
 
 - **Counter-Matchup Edge:** When your active doctrine counters the opponent's (`Fortress > Hunt > Starve > Fortress`), you gain **`+6%` damage, `−5%` damage taken, and `+18%` capture speed**, while the countered side takes **`−2%` damage and `+2%` damage taken**.
 
@@ -104,7 +104,7 @@ On even teams (identical player attributes):
 
 ## 5. Champions, Roles & Meta Patches
 
-- **30 Champions** across 5 roles (`Top`, `Jungle`, `Mid`, `Carry`, `Support`) and 6 classes (`6 Marksmen`, `7 Mages`, `6 Tanks`, `3 Assassins`, `5 Fighters`, `3 Enchanters`), spanning the core roster plus Wave 1 and Wave 2 additions.
+- **30 Champions** across 5 roles (`Vanguard`, `Rover`, `Striker`, `Carry`, `Warden`) and 6 classes (`6 Marksmen`, `7 Mages`, `6 Tanks`, `3 Assassins`, `5 Fighters`, `3 Enchanters`), spanning the core roster plus Wave 1 and Wave 2 additions.
 - Playing a champion outside its natural role incurs an 85% mastery penalty.
 - **Seasonal Patches:** Three patches per season (pre-season, Summer Split, pre-Grand Convergence) nerfing top-performing meta picks and buffing underperformers (±5–12% HP/ATK/CD, capped at ±25%, decaying ×0.7). Tracked in the inbox and Meta tier list.
 

@@ -1,4 +1,4 @@
-// Champion mastery model (spec: docs/superpowers/specs/2026-12-15-champion-mastery-design.md).
+// Champion mastery model.
 // Every function tolerates missing prof/conf/peak/lastPlayed/adaptability.
 import { CHAMPS, overall, clamp } from './data.js';
 

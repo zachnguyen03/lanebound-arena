@@ -24,7 +24,7 @@ Map to screen: sim point `(x,y)` → `(mx + x*44, my + y*32)` with `(mx,my)` the
 Left: crest 32 px at x=16 (mirrored right at x=W-48), team tag (Barlow Condensed Bold 22 / 16 px) and full name (13 / 11 px dim). Centre: blue score (right-aligned at cx-150 / cx-112), clock (cx, 30 / 22 px), red score (left-aligned at cx+150 / cx+112). First-to-10 pips: 10 per side, 14×8 (10×6 at 720), 3 px gap, filling outward from the score. Caption under the clock: `FIRST TO 10 · 4:00`; final minute `FINAL MINUTE · 4:00`; sudden death (4:00–4:30) is an outlined chip `SUDDEN DEATH` in paper white. No tower, Titan, Shrine or gold elements.
 
 ## Team frames (ten, five per rail, flush to the rail edge)
-Order top to bottom: Top, Jungle, Mid, Carry, Support. Blue on the left rail (team cap on the left edge), red on the right (cap on the right edge).
+Order top to bottom: Vanguard, Rover, Striker, Carry, Warden. Blue on the left rail (team cap on the left edge), red on the right (cap on the right edge).
 
 | | 1080 | 720 |
 |---|---|---|

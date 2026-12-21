@@ -34,11 +34,11 @@ Nine official tests then went red. Adjudication: all nine are **SUITE / HARNESS*
 
 ## L214 spawn slots (ruled after 419dbf1; not yet in this tip)
 
-GD L214: a unit's spawn/respawn is pad centre + role×SPAWN_SLOT_SPACING (default 1.0, tunable 0.8–1.2, hashed). Offsets: Top −2, Jungle −1, Mid 0, ADC +1, Support +2. `SPAWN_JITTER_Y` is deleted. The agent will land this after 419dbf1.
+GD L214: a unit's spawn/respawn is pad centre + role×SPAWN_SLOT_SPACING (default 1.0, tunable 0.8–1.2, hashed). Offsets: Vanguard −2, Rover −1, Striker 0, Carry +1, Warden +2. `SPAWN_JITTER_Y` is deleted. The agent will land this after 419dbf1.
 
 v4 fixtures do **not** depend on fillers sitting at the pad centre or on 0.3 jitter. `occupyTeamAt` places living same-team allies at explicit coordinates (`at` ± 5 in y). The 08 / 09 / kiln fixes stay green under either the current jittered pad or the new per-role slots.
 
-Those tests are **robust to** L214 but they do **not assert** it — their intents are CD, assists/XP, and kiln amp drop, with the victim held still. Coverage of the new slots themselves belongs in a later additive file (spawn/respawn coordinates per role, `SPAWN_SLOT_SPACING` in `constants_hash`, `SPAWN_JITTER_Y` removed from the table). Among already-shipped tests, `13-gd-rulings.test.ts` "walks toward the own spawn pad (1.5, 7.5)" hexes `blue:mid`, whose L214 slot is still the pad centre, so it keeps testing L1899's "pad centre" fallback but would **not** catch an ADC/Support walking to the centre instead of their own slot. If L1899's "own spawn pad centre" and L214's "own slot" ever disagree for non-mid roles, that needs a Game Designer line before changing that test.
+Those tests are **robust to** L214 but they do **not assert** it — their intents are CD, assists/XP, and kiln amp drop, with the victim held still. Coverage of the new slots themselves belongs in a later additive file (spawn/respawn coordinates per role, `SPAWN_SLOT_SPACING` in `constants_hash`, `SPAWN_JITTER_Y` removed from the table). Among already-shipped tests, `13-gd-rulings.test.ts` "walks toward the own spawn pad (1.5, 7.5)" hexes `blue:mid`, whose L214 slot is still the pad centre, so it keeps testing L1899's "pad centre" fallback but would **not** catch a Carry/Warden walking to the centre instead of their own slot. If L1899's "own spawn pad centre" and L214's "own slot" ever disagree for non-mid roles, that needs a Game Designer line before changing that test.
 
 ## Not in this overlay
 

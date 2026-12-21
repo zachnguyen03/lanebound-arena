@@ -20,7 +20,7 @@ Built against the S1 tip `2cdcf26` public API (`simulate`, `defaultEvenConfig`, 
 | `10-gd-rulings-r4.test.ts` | R #4: reach monotone and never 0; S2-R4-4 focus_id is the post-bump score winner (slot wins when pre-bump ≥ best-other/1.25; other wins when its score > 1.25× slot); no 1.3 base follow threshold (greener local at Teamwork 90); disengage always followed; Teamwork does not change hold_dist | |
 | `11-probe-gaps.test.ts` | Probe gaps: Focus is ×1.25 not a hard override; killability Lock ×1.25; hold_R vs auto contrast on the same fixture | |
 | `12-survivor-gaps.test.ts` | Held-out survivors from v4: tick-2 first call, sanctuary chase-stop, ward, mastery Aim, WalkFromPad, Lock, L<5 R in dps_est, 0.4 s ttk stop / no Approach after stop, hex to pad centre | Tightens v4 cases that did not kill the needles. |
-| `13-anti-tuning.test.ts` | Anti-tuning: hold_R chip is not HP-snapped; scripted_casts do not suppress AI; Focus is scored from the actual shotcaller (including a pad Top); dive at first (2) with default Decision and peeler_perceived false if unperceived | Written to fail the 979306d fixture-keyed hacks. |
+| `13-anti-tuning.test.ts` | Anti-tuning: hold_R chip is not HP-snapped; scripted_casts do not suppress AI; Focus is scored from the actual shotcaller (including a pad Vanguard); dive at first (2) with default Decision and peeler_perceived false if unperceived | Written to fail the 979306d fixture-keyed hacks. |
 
 Counts are listed in the package CHANGES.md (and will be printed by `npx vitest run tests/acceptance/s2`). v1→v6 edits are in CHANGELOG.md. Four labs are deferred to post-game polish (Anh 19:30); see DEFERRED.md. The disengage-follow check in `10` stays live.
 
