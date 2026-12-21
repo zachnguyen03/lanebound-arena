@@ -5,7 +5,8 @@
   "type": "module",
   "workspaces": [
     "packages/match-contract",
-    "packages/career"
+    "packages/career",
+    "packages/match-presentation"
   ],
   "description": "Lanebound Arena sandbox — deterministic headless sim",
   "scripts": {
@@ -21,7 +22,10 @@
     "manager:dev": "vite --config apps/manager/vite.config.ts",
     "manager:build": "vite build --config apps/manager/vite.config.ts",
     "manager:e2e": "playwright test --config apps/manager/playwright.config.ts",
-    "manager:refit": "node apps/manager/test/refit.mjs"
+    "manager:refit": "node apps/manager/test/refit.mjs",
+    "moba:dev": "vite --config apps/moba-exhibition/vite.config.ts",
+    "moba:build": "vite build --config apps/moba-exhibition/vite.config.ts",
+    "moba:preview": "vite preview --config apps/moba-exhibition/vite.config.ts --host 127.0.0.1 --port 4176"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

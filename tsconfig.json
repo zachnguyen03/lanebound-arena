@@ -21,7 +21,8 @@
       "@sim/*": ["sim/*"],
       "@data/*": ["data/*"],
       "@lanebound/match-contract": ["packages/match-contract/src/index.ts"],
-      "@lanebound/career": ["packages/career/src/index.ts"]
+      "@lanebound/career": ["packages/career/src/index.ts"],
+      "@lanebound/match-presentation": ["packages/match-presentation/src/index.ts"]
     }
   },
   "include": ["sim/**/*", "apps/**/*", "tests/**/*", "data/**/*", "packages/**/*", "vitest.config.ts"],

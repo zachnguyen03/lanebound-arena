@@ -1,5 +1,6 @@
 import { CHAMPIONS, CLASS_GROWTH, type ChampClass, type L1Stats } from "../data/champions/defs.js";
 import { clamp } from "./math.js";
+import { mitigation } from "./combat/kernel.js";
 
 export interface ResolvedStats {
   hp: number;
@@ -28,7 +29,7 @@ export function eHPAvg(hp: number, pres: number, mres: number): number {
 }
 
 export function mit(resist: number): number {
-  return 100 / (100 + Math.max(0, resist));
+  return mitigation(resist);
 }
 
 /** stat(L) = base_L1 + growth * (L - 1). Range and MS do not grow. */

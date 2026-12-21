@@ -203,6 +203,23 @@ Review MVP, class-relative ratings, score lead momentum, teamfight diagnostics, 
 
 ---
 
+## MOBA Exhibition (standalone ruleset)
+
+A separate three-lane 5v5 MOBA mode lives alongside the arena without changing its match rules, career flow or digests. It has a 64×64 three-lane world, minion waves, towers, inhibitors, a nexus win condition, six neutral jungle camps, two river objectives (Tide Serpent and Abyssal Leviathan), placeable wards with deterministic fog of war, tower plating, stacking Tide aspects, Colossus banners, comeback safeguards, simplified economy/build plans, a layered deterministic macro/micro AI with outplay rules, live coach calls, replay frames and AI decision tracing. It runs in its own exhibition app and reuses the existing champion definitions and authored ability data. The map view integrates the generated Sanctum Citadel concept terrain at the locked on-screen 32px reference scale (full map up to 1024×1024; adaptive 16:9 action camera up to 1175×660) inside an arena/LCK-style broadcast HUD with a top scoreboard cluster, gold-lead/objective strip, team rails with buff chips, dominant stage, bottom control dock, slide-in Feed/AI drawer and a 16:9 minimap. Champions use 32px-design-frame animated painted pose models with team rings, wind-up/release/recall/death states, damage numbers, layered telegraphs/impacts and authored VFX recipes for all 30 champions in the shared `packages/match-presentation` package. Rendering consumes tick-accurate 10 Hz replay tracks with display-rate interpolation, paints structures/camps/wards/minions/champions in one Y-sorted pass with structure occlusion fading, offers OFF/BLUE/RED fog perspectives, and paths heroes around terrain obstacles via a shared 128×128 navigation map (with a **Nav** debug overlay). The 16:9 camera is driven by a pure deterministic action-focus director (`cameraPolicy.ts`): weighted fight/objective scoring, participant bounding-box framing, adaptive zoom (2.0–3.1×), look-ahead, hysteresis/dwell, smooth pans and hard cuts on major events. The playback clock runs on a requestAnimationFrame canvas loop while React HUD state updates at ~10 Hz.
+
+- Source & design notes: [`sim/moba/README.md`](sim/moba/README.md)
+- Camera research/policy: [`apps/moba-exhibition/docs/camera-action-focus.md`](apps/moba-exhibition/docs/camera-action-focus.md)
+- Map scale & objectives spec: [`apps/moba-exhibition/docs/map-scale-and-objectives.md`](apps/moba-exhibition/docs/map-scale-and-objectives.md)
+- Spectator quality harness/checklist: [`apps/moba-exhibition/docs/spectator-quality.md`](apps/moba-exhibition/docs/spectator-quality.md)
+- Nano Banana asset prompts: [`apps/moba-exhibition/assets-prompts/README.md`](apps/moba-exhibition/assets-prompts/README.md)
+- UI: `apps/moba-exhibition`
+- Launch: `npm run moba:dev` → `http://127.0.0.1:5176`
+- Tests: `npx vitest run tests/moba-exhibition.test.ts tests/moba-jungle.test.ts tests/moba-fog-inhibitors.test.ts tests/moba-objectives-cadence.test.ts tests/moba-ai-decision-system.test.ts tests/moba-camera-policy.test.ts`
+- Batch balance harness: `npx tsx lab/moba-balance.ts --seeds 12`
+- Spectator quality harness: `npx tsx lab/moba-spectator-quality.ts --seeds 8`
+
+---
+
 ## Getting Started
 
 Requires **Node.js >= 20**.
@@ -214,8 +231,12 @@ npm ci
 # Launch the game locally (http://127.0.0.1:5174)
 npm run manager:dev
 
+# Launch the standalone MOBA Exhibition (http://127.0.0.1:5176)
+npm run moba:dev
+
 # Production build
 npm run manager:build
+npm run moba:build
 
 # Run simulation & game test suites
 npm test

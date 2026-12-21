@@ -9,6 +9,8 @@ import { rMinLevel } from "./teamfight.js";
 import type { Constants } from "./constants.js";
 import { cancelAutoWindup, recordAssistCredit } from "./combat.js";
 import { abilityBaseRaw } from "./formula.js";
+import { ArenaCombatWorld } from "./combat/arena_world.js";
+import { isArenaPilotWorldEnabled, isPilotKitAbility, isPilotShape, planPilotShape } from "./combat/world.js";
 import { retreatCastAllowed } from "./retreat_combat.js";
 import {
   clampAimToRange,
@@ -434,7 +436,11 @@ function aimDir(
   return { nx: n.x, ny: n.y };
 }
 
-function collectHits(
+/**
+ * Legacy shape collector. Kept as the bespoke Arena path (and the parity
+ * baseline for the shared CombatWorld pilot planner).
+ */
+export function collectHits(
   state: MatchState,
   source: UnitState,
   ab: AbilityDef,
@@ -2291,15 +2297,45 @@ function resolveCastEnd(
     return;
   }
 
-  let { units, primary, land_x, land_y } = collectHits(
-    state,
-    source,
-    ab,
-    aim_x,
-    aim_y,
-    target ?? null,
-    c,
-  );
+  let units: UnitState[];
+  let primary: UnitState | null;
+  let land_x: number;
+  let land_y: number;
+  const usesPilotPlan =
+    isArenaPilotWorldEnabled() &&
+    isPilotKitAbility(source.champ, skill) &&
+    isPilotShape(ab.shape);
+  const pilotPlan = usesPilotPlan
+    ? planPilotShape(new ArenaCombatWorld(state, c), {
+        actorId: source.id,
+        skill,
+        aimX: aim_x,
+        aimY: aim_y,
+        targetId: target?.id ?? null,
+      })
+    : null;
+  if (usesPilotPlan && pilotPlan) {
+    // Match collectHits exactly: circle_ally unshifts its chosen ally even if
+    // that ally died during the windup, so do not re-filter by alive here.
+    units = pilotPlan.ids
+      .map((id) => state.units.find((u) => u.id === id))
+      .filter((u): u is UnitState => !!u);
+    primary = pilotPlan.primaryId
+      ? state.units.find((u) => u.id === pilotPlan.primaryId) ?? null
+      : null;
+    land_x = pilotPlan.landX;
+    land_y = pilotPlan.landY;
+  } else {
+    ({ units, primary, land_x, land_y } = collectHits(
+      state,
+      source,
+      ab,
+      aim_x,
+      aim_y,
+      target ?? null,
+      c,
+    ));
+  }
 
   if (source.cast_snapshot_ids) {
     const ids = source.cast_snapshot_ids;

@@ -9,6 +9,7 @@ export default defineConfig({
       "@watch": path.resolve(__dirname, "apps/watch/src"),
       "@lanebound/match-contract": path.resolve(__dirname, "packages/match-contract/src/index.ts"),
       "@lanebound/career": path.resolve(__dirname, "packages/career/src/index.ts"),
+      "@lanebound/match-presentation": path.resolve(__dirname, "packages/match-presentation/src/index.ts"),
     },
   },
   test: {

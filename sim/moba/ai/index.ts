@@ -1,0 +1,145 @@
+import type { CombatHooks } from "../combat.js";
+import { orderKey } from "../rules.js";
+import { buyItemsAtBase } from "../economy.js";
+import type { MobaAiTrace, MobaChampion, MobaConfig, MobaState, MobaTeam } from "../types.js";
+import { updateAssignments } from "./assignment.js";
+import { computeDirective } from "./jobs.js";
+import { runChampionMicro } from "./micro.js";
+import { assessPhase } from "./phase.js";
+import { evaluateSurvival } from "./outplay.js";
+import type { ObjectiveScoringHook } from "./objectives.js";
+import { consumeCoachCalls, updateTeamStrategy } from "./strategy.js";
+import { hpRatio, inOwnFountain } from "./valuations.js";
+import { pushAiTrace } from "./decision.js";
+
+export interface MobaAiOptions {
+  /** Optional extra-objective hook (e.g. jungle camps) wired into strategy + assignment. */
+  objectiveHook?: ObjectiveScoringHook;
+}
+
+/**
+ * One deterministic AI tick across the layered decision stack:
+ *   1. consume coach calls (time-based config)
+ *   2. strategy (phase -> objective plan -> goal) and constrained job assignment (1 Hz)
+ *   3. per-hero fountain logic, survival/bait override, recall trace, positional directive
+ *   4. micro/outplay execution (focus, kiting, trades, casts, siege, movement)
+ * Micro's basic attacks/casts run inside the same call order as the simulation.
+ */
+export function tickMobaAi(
+  state: MobaState,
+  config: MobaConfig,
+  hooks: CombatHooks,
+  trace?: MobaAiTrace[],
+  options?: MobaAiOptions,
+): void {
+  consumeCoachCalls(state, config, trace, (type, payload) => hooks.emit(type, payload));
+  const dt = 0.1;
+
+  for (const team of ["blue", "red"] as const) {
+    const ai = state.teams[team];
+    if (state.tick >= ai.nextStrategyTick) {
+      updateTeamStrategy(state, team, trace, { hook: options?.objectiveHook });
+      ai.nextStrategyTick = state.tick + 10;
+    }
+    if (state.tick >= ai.nextAssignmentTick) {
+      updateAssignments(state, team, trace, { hook: options?.objectiveHook });
+      ai.nextAssignmentTick = state.tick + 10;
+    }
+  }
+
+  // Resolve champion actions in a seeded, tick-varying order so neither team has first-mover advantage.
+  const actionOrder = state.champions.slice().sort((a, b) => {
+    const ka = orderKey(state.seed, state.tick, a.id);
+    const kb = orderKey(state.seed, state.tick, b.id);
+    return ka - kb || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  });
+  for (const c of actionOrder) {
+    if (!c.alive) continue;
+
+    // Fountain: heal, shop, and let the assignment layer decide when to leave.
+    if (inOwnFountain(c.team, c.x, c.y)) {
+      c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.16 * dt + c.stats.regen * dt);
+      buyItemsAtBase(state, c, hooks);
+    }
+
+    // Survival override (retreat/bait decision tree). Recall channels always finish unless damaged.
+    if (c.recallStartTick === null) {
+      const survival = evaluateSurvival(state, c);
+      if (survival.started) {
+        c.retreating = true;
+        pushAiTrace(trace, {
+          tick: state.tick,
+          t: state.t,
+          team: c.team,
+          type: "retreat",
+          actor: c.id,
+          chosen: "retreat",
+          reason: survival.reason,
+          scores: survival.scores,
+          node: survival.node,
+          path: ["survival", survival.node],
+          layer: "survival",
+          phase: assessPhase(state, c.team).phase,
+          confidence: 0.7,
+        });
+      } else if (survival.cleared) {
+        c.retreating = false;
+      }
+    }
+
+    const wasRecalling = c.recallStartTick !== null;
+    const directive = computeDirective(state, c);
+    if (!wasRecalling && c.recallStartTick !== null) {
+      pushAiTrace(trace, {
+        tick: state.tick,
+        t: state.t,
+        team: c.team,
+        type: "recall",
+        actor: c.id,
+        chosen: "recall",
+        reason: directive.reason ?? `safe recall window at ${(hpRatio(c) * 100).toFixed(0)}% HP`,
+        scores: [
+          { id: "hp", score: Number(hpRatio(c).toFixed(2)) },
+          { id: "gold", score: Math.round(c.gold) },
+        ],
+        node: directive.node ?? "jobs.recall.start",
+        path: ["jobs", directive.node ?? "jobs.recall.start"],
+        layer: "jobs",
+        phase: assessPhase(state, c.team).phase,
+        confidence: 0.8,
+      });
+    }
+    runChampionMicro(state, c, directive, hooks);
+  }
+}
+
+export function teamById(state: MobaState, team: MobaTeam): MobaState["teams"]["blue"] {
+  return state.teams[team];
+}
+
+export function championSummary(c: MobaChampion): string {
+  return `${c.id} ${c.champ} L${c.level} ${Math.round(c.hp)}/${Math.round(c.maxHp)} ${c.job}${c.jobLane ? `:${c.jobLane}` : ""} ${c.intent}`;
+}
+
+// Public decision-engine surface (useful for UI trace tooling and for wiring
+// extra map objectives such as jungle camps via MobaAiOptions.objectiveHook).
+export { assessPhase, type PhaseAssessment, type TeamPhase } from "./phase.js";
+export {
+  buildTeamPlan,
+  EMPTY_OBJECTIVE_HOOK,
+  type ExtraObjective,
+  type ObjectiveContext,
+  type ObjectiveScoringHook,
+  type PlannedObjective,
+  type TeamPlan,
+} from "./objectives.js";
+export {
+  diveSafety,
+  evaluateRecallUtility,
+  evaluateSurvival,
+  evaluateTrade,
+  readCombat,
+  type CombatRead,
+  type DiveSafety,
+  type TradeEvaluation,
+} from "./outplay.js";
