@@ -26,7 +26,7 @@ import { soloqDaily, offseasonSoloQ } from './soloq.js';
 import { worldcupAppointCoaches, worldcupAssembleSquads, worldcupStartGroups, worldcupCheckAdvance, worldcupSummary } from './worldcup.js';
 import { recordsAfterGame, hofInductClass, hofScore, HOF_KEEP_MIN } from './records.js';
 import { rollArena } from './arenas.js';
-import { shrinkRating } from './engine.ts';
+import { shrinkRating } from './engine-math.ts';
 
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
@@ -808,10 +808,21 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
   W.reports ??= {};
   const userReport = involvesUser(W, s), finalReport = isFinalSeries(s), eventReport = !userReport && !finalReport && isEventComp(c);
   if (userReport || finalReport) {
-    W.reports[g.id] = { ...sum, blue, red, comp: s.comp, sid: s.id, picks: draft.picks, bans: draft.bans, event: false };
+    let reportSum = sum;
+    if (sum.config?.kit_patch) {
+      const { kit_patch: _kp, ...restConfig } = sum.config;
+      reportSum = { ...sum, config: restConfig };
+    }
+    W.reports[g.id] = {
+      ...reportSum, blue, red, comp: s.comp, sid: s.id, picks: draft.picks, bans: draft.bans,
+      pt: W.patch?.id ?? null, patchMods: W.patch?.mods ?? null, event: false,
+    };
     pruneReports(W);
   } else if (eventReport) {
-    W.reports[g.id] = compactEventReport(sum, s, blue, red, draft);
+    W.reports[g.id] = {
+      ...compactEventReport(sum, s, blue, red, draft),
+      pt: W.patch?.id ?? null, patchMods: W.patch?.mods ?? null,
+    };
     pruneReports(W);
   }
   const stakes = stakesOf(W, s);

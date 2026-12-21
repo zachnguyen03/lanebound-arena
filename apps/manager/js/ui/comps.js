@@ -10,7 +10,7 @@ import {
 import { state } from './state.js';
 import { esc, $, on, money, num, crest, sprite, flagIcon, bar, empty, card, table, wireTables, download, select, seg, modal, ROLE_SHORT } from './dom.js';
 import { champSprite, pLink, tLink, cLink } from './screens.js';
-import { shrinkRating } from '../engine.ts';
+import { shrinkRating } from '../engine-math.ts';
 
 const rr = () => state.rerender();
 const ui = { region: null, split: null, event: null, intlYear: null, intlView: 'overview', intlTeam: null, intlMatchStage: 'all', intlMatchTeam: '', intlStatRole: '', intlStatTeam: '', month: null, scope: 'season', year: null, sregion: '', tier: '0', role: '', minGp: 3, awardYear: null, award: null, wcYear: null, wcView: 'overview', wcNation: null, wcMatchStage: 'all', wcMatchNation: '', wcStatRole: '', wcStatNation: '', recScope: 'all', recRegion: '', recCat: 'kills' };

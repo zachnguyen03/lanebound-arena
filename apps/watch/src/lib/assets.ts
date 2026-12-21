@@ -118,6 +118,15 @@ export function createTintedCloneCanvas(
   return canvas;
 }
 
+const decoyCloneCache: {
+  srcSheet?: SpriteSource;
+  tintedSheet?: SpriteSource;
+  srcMini?: SpriteSource;
+  tintedMini?: SpriteSource;
+  srcPose?: SpriteSource;
+  tintedPose?: SpriteSource;
+} = {};
+
 /**
  * Wires the `"decoy"` unit to reuse Hobb's sprite sheet, atlas, 2.5D miniature,
  * and 4-pose strip with a golden-straw altered color tint.
@@ -134,17 +143,31 @@ export function assignDecoyCloneAssets(pack: {
   const hobbAtlas = pack.bodyAtlases.hobb;
   let assigned = false;
   if (hobbSheet && hobbAtlas) {
-    pack.bodySheets.decoy = createTintedCloneCanvas(hobbSheet, { pixelArt: true });
+    if (decoyCloneCache.srcSheet !== hobbSheet || !decoyCloneCache.tintedSheet) {
+      decoyCloneCache.srcSheet = hobbSheet;
+      decoyCloneCache.tintedSheet = createTintedCloneCanvas(hobbSheet, { pixelArt: true });
+    }
+    pack.bodySheets.decoy = decoyCloneCache.tintedSheet;
     pack.bodyAtlases.decoy = hobbAtlas;
     pack.sheetScale.decoy = pack.sheetScale.hobb ?? 1;
     assigned = true;
   }
   if (pack.mini25d?.hobb) {
-    pack.mini25d.decoy = createTintedCloneCanvas(pack.mini25d.hobb, { pixelArt: false });
+    const src = pack.mini25d.hobb;
+    if (decoyCloneCache.srcMini !== src || !decoyCloneCache.tintedMini) {
+      decoyCloneCache.srcMini = src;
+      decoyCloneCache.tintedMini = createTintedCloneCanvas(src, { pixelArt: false });
+    }
+    pack.mini25d.decoy = decoyCloneCache.tintedMini;
     assigned = true;
   }
   if (pack.mini25dPoses?.hobb) {
-    pack.mini25dPoses.decoy = createTintedCloneCanvas(pack.mini25dPoses.hobb, { pixelArt: false });
+    const src = pack.mini25dPoses.hobb;
+    if (decoyCloneCache.srcPose !== src || !decoyCloneCache.tintedPose) {
+      decoyCloneCache.srcPose = src;
+      decoyCloneCache.tintedPose = createTintedCloneCanvas(src, { pixelArt: false });
+    }
+    pack.mini25dPoses.decoy = decoyCloneCache.tintedPose;
     assigned = true;
   }
   if (pack.portraits?.hobb) {
@@ -441,10 +464,42 @@ async function loadChampion(slug: string): Promise<{
   return { atlas, sheet, portraits, mini25d, artImages, vfx, wave1: wave1Pack.strips };
 }
 
-export async function loadWatchAssets(): Promise<WatchAssets> {
-  const champSlugs = [...WATCH_CHAMP_SLUGS, ...EXTRA_SLUGS];
-  const [terrain, hdTerrain, hdPillar, pillarsSheet, propsSheet, tilesJson, propsJson, dummySheet, dummyAtlas, champs, ults] =
-    await Promise.all([
+interface CoreSharedAssets {
+  terrain: HTMLImageElement;
+  hdTerrain: HTMLImageElement | null;
+  hdPillar: HTMLImageElement | null;
+  pillarsSheet: HTMLImageElement;
+  propsSheet: HTMLImageElement;
+  pillars: PillarDef[];
+  worldProps: WorldPropsAtlas;
+  dummySheet: HTMLImageElement;
+  dummyAtlas: ChampAtlas;
+  statusPlates: WatchAssets["statusPlates"];
+  ults: UltArtSet;
+}
+
+let coreAssetsPromise: Promise<CoreSharedAssets> | null = null;
+
+function loadCoreAssets(): Promise<CoreSharedAssets> {
+  if (coreAssetsPromise) return coreAssetsPromise;
+  const p = (async () => {
+    const [
+      terrain,
+      hdTerrain,
+      hdPillar,
+      pillarsSheet,
+      propsSheet,
+      tilesJson,
+      propsJson,
+      dummySheet,
+      dummyAtlas,
+      ults,
+      ,
+      stun,
+      silence,
+      plusN,
+      split,
+    ] = await Promise.all([
       loadImage(`${BASE}/terrain/layoutB-terrain-2x.png`),
       loadImageOptional(`${BASE}/terrain/layoutB-terrain-hd.png`),
       loadImageOptional(`${BASE}/terrain/pillar-hd.png`),
@@ -454,99 +509,143 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
       fetch(`${BASE}/props/world-props.json`).then((r) => r.json()),
       loadImage(`${BASE}/dummy/dummy-2x.png`),
       fetch(`${BASE}/dummy/atlas.json`).then((r) => r.json()) as Promise<ChampAtlas>,
-      Promise.all(champSlugs.map((slug) => loadChampion(slug))),
       loadUltArt(),
       loadVfxTuning(),
+      loadImageOptional(`/status/plate-stun.png`),
+      loadImageOptional(`/status/plate-silence.png`),
+      loadImageOptional(`/status/plate-plus1.png`),
+      loadImageOptional(`/status/plate-split.png`),
     ]);
 
-  const rawPillars = tilesJson.pillars as Record<
-    string,
-    {
-      rect: [number, number, number, number];
-      blit_at_terrain_px: [number, number];
-      sort_y_px: number;
-    }
-  >;
-  const pillars: PillarDef[] = (["NW", "NE", "SW", "SE"] as const).map((id) => ({
-    id,
-    rect: rawPillars[id]!.rect,
-    blit_at_terrain_px: rawPillars[id]!.blit_at_terrain_px,
-    sort_y_px: rawPillars[id]!.sort_y_px,
-  }));
+    const rawPillars = tilesJson.pillars as Record<
+      string,
+      {
+        rect: [number, number, number, number];
+        blit_at_terrain_px: [number, number];
+        sort_y_px: number;
+      }
+    >;
+    const pillars: PillarDef[] = (["NW", "NE", "SW", "SE"] as const).map((id) => ({
+      id,
+      rect: rawPillars[id]!.rect,
+      blit_at_terrain_px: rawPillars[id]!.blit_at_terrain_px,
+      sort_y_px: rawPillars[id]!.sort_y_px,
+    }));
 
-  const bodySheets: Record<string, SpriteSource> = { dummy: dummySheet };
-  const bodyAtlases: Record<string, ChampAtlas> = {
-    dummy: normalizeChampAtlas(dummyAtlas, "dummy"),
-  };
+    return {
+      terrain,
+      hdTerrain,
+      hdPillar,
+      pillarsSheet,
+      propsSheet,
+      pillars,
+      worldProps: propsJson as WorldPropsAtlas,
+      dummySheet,
+      dummyAtlas: normalizeChampAtlas(dummyAtlas, "dummy"),
+      statusPlates: { stun, silence, plusN, split },
+      ults,
+    };
+  })();
+  coreAssetsPromise = p.catch((err) => {
+    coreAssetsPromise = null;
+    throw err;
+  });
+  return coreAssetsPromise;
+}
+
+interface LoadedChampionBundle {
+  champ: Awaited<ReturnType<typeof loadChampion>>;
+  mini25d: HTMLImageElement | null;
+  mini25dPose: HTMLImageElement | null;
+}
+
+const championBundleCache = new Map<string, Promise<LoadedChampionBundle>>();
+
+function loadChampionBundle(slug: string): Promise<LoadedChampionBundle> {
+  const existing = championBundleCache.get(slug);
+  if (existing) return existing;
+  const p = (async () => {
+    const [champ, mini25dPose] = await Promise.all([
+      loadChampion(slug),
+      MINI_25D_POSE_SLUGS.has(slug)
+        ? loadImageOptional(publicUrl(`/champions/${slug}/mini-25d-poses.png`))
+        : Promise.resolve(null),
+    ]);
+    // Ensure a registered 2.5D miniature loads even if a Wave-2 champ lacks a pixel atlas.json
+    let mini25d = champ?.mini25d ?? null;
+    if (!mini25d && MINI_25D_SLUGS.has(slug)) {
+      mini25d = await loadImageOptional(publicUrl(`/champions/${slug}/mini-25d.png`));
+    }
+    return { champ, mini25d, mini25dPose };
+  })();
+  championBundleCache.set(slug, p);
+  p.catch(() => {
+    championBundleCache.delete(slug);
+  });
+  return p;
+}
+
+export async function loadWatchAssets(opts?: {
+  slugs?: Iterable<string>;
+}): Promise<WatchAssets> {
+  const defaultSlugs = [...WATCH_CHAMP_SLUGS, ...EXTRA_SLUGS];
+  const champSlugs = opts?.slugs
+    ? [...new Set([...opts.slugs].map((s) => s.trim()).filter(Boolean))]
+    : defaultSlugs;
+  const slugSet = new Set(champSlugs);
+
+  const [core, bundles] = await Promise.all([
+    loadCoreAssets(),
+    Promise.all(champSlugs.map((slug) => loadChampionBundle(slug))),
+  ]);
+
+  const bodySheets: Record<string, SpriteSource> = { dummy: core.dummySheet };
+  const bodyAtlases: Record<string, ChampAtlas> = { dummy: core.dummyAtlas };
   const sheetScale: Record<string, number> = { dummy: 2 };
   const portraits: Record<string, TeamPortraits> = {};
   const mini25d: Record<string, SpriteSource> = {};
+  const mini25dPoses: Record<string, SpriteSource> = {};
   const artImages: Record<string, HTMLImageElement> = {};
   const vfxAtlases: Record<string, Record<string, VfxEntry>> = {};
   const wave1Strips: Record<string, Record<string, Wave1StripDef>> = {};
-  champs.forEach((loaded, i) => {
-    if (!loaded) return;
+
+  bundles.forEach((bundle, i) => {
     const slug = champSlugs[i]!;
-    bodySheets[slug] = loaded.sheet;
-    bodyAtlases[slug] = loaded.atlas;
-    sheetScale[slug] = 1;
-    portraits[slug] = loaded.portraits;
-    if (loaded.mini25d) mini25d[slug] = loaded.mini25d;
-    Object.assign(artImages, loaded.artImages);
-    vfxAtlases[slug] = loaded.vfx;
-    if (Object.keys(loaded.wave1).length) wave1Strips[slug] = loaded.wave1;
+    if (bundle.champ) {
+      bodySheets[slug] = bundle.champ.sheet;
+      bodyAtlases[slug] = bundle.champ.atlas;
+      sheetScale[slug] = 1;
+      portraits[slug] = bundle.champ.portraits;
+      Object.assign(artImages, bundle.champ.artImages);
+      vfxAtlases[slug] = bundle.champ.vfx;
+      if (Object.keys(bundle.champ.wave1).length) wave1Strips[slug] = bundle.champ.wave1;
+    }
+    if (bundle.mini25d) mini25d[slug] = bundle.mini25d;
+    if (bundle.mini25dPose) mini25dPoses[slug] = bundle.mini25dPose;
   });
-
-  // Ensure every registered 2.5D miniature loads even if a Wave-2 champ lacks a pixel atlas.json
-  const missingMinis = [...MINI_25D_SLUGS].filter((s) => !mini25d[s]);
-  if (missingMinis.length) {
-    const imgs = await Promise.all(
-      missingMinis.map((s) => loadImageOptional(publicUrl(`/champions/${s}/mini-25d.png`))),
-    );
-    imgs.forEach((img, i) => {
-      if (img) mini25d[missingMinis[i]!] = img;
-    });
-  }
-
-  // Load optional 4-pose articulated strips (512×128: [idle, windup, strike, cast])
-  const mini25dPoses: Record<string, SpriteSource> = {};
-  if (MINI_25D_POSE_SLUGS.size) {
-    const slugs = [...MINI_25D_POSE_SLUGS];
-    const imgs = await Promise.all(
-      slugs.map((s) => loadImageOptional(publicUrl(`/champions/${s}/mini-25d-poses.png`))),
-    );
-    imgs.forEach((img, i) => {
-      if (img) mini25dPoses[slugs[i]!] = img;
-    });
-  }
 
   // Hobb Straw Double decoy: render as a golden-straw tinted clone of Hobb himself.
-  assignDecoyCloneAssets({
-    bodySheets,
-    bodyAtlases,
-    sheetScale,
-    mini25d,
-    mini25dPoses,
-    portraits,
-  });
-
-  const [stun, silence, plusN, split] = await Promise.all([
-    loadImageOptional(`/status/plate-stun.png`),
-    loadImageOptional(`/status/plate-silence.png`),
-    loadImageOptional(`/status/plate-plus1.png`),
-    loadImageOptional(`/status/plate-split.png`),
-  ]);
+  if (slugSet.has("hobb")) {
+    assignDecoyCloneAssets({
+      bodySheets,
+      bodyAtlases,
+      sheetScale,
+      mini25d,
+      mini25dPoses,
+      portraits,
+    });
+  }
 
   return {
-    terrain,
-    hdTerrain,
-    hdPillar,
+    terrain: core.terrain,
+    hdTerrain: core.hdTerrain,
+    hdPillar: core.hdPillar,
     mini25d,
     mini25dPoses,
-    pillarsSheet,
-    propsSheet,
-    pillars,
-    worldProps: propsJson as WorldPropsAtlas,
+    pillarsSheet: core.pillarsSheet,
+    propsSheet: core.propsSheet,
+    pillars: core.pillars,
+    worldProps: core.worldProps,
     bodySheets,
     bodyAtlases,
     sheetScale,
@@ -554,7 +653,7 @@ export async function loadWatchAssets(): Promise<WatchAssets> {
     artImages,
     vfxAtlases,
     wave1Strips,
-    statusPlates: { stun, silence, plusN, split },
-    ults,
+    statusPlates: core.statusPlates,
+    ults: core.ults,
   };
 }

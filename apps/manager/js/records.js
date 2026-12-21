@@ -4,7 +4,7 @@ import { overall, REGIONS, REGION_INFO } from './data.js';
 import { team, nationalityOf, mail } from './world.js';
 import { ensureClubHistory } from './history.js';
 import { story } from './news.js';
-import { shrinkRating } from './engine.ts';
+import { shrinkRating } from './engine-math.ts';
 
 export const HOF_THRESHOLD = 150;
 export const HOF_IMMORTAL = 300;

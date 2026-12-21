@@ -1,4 +1,4 @@
-// Champion mastery model (spec: docs/superpowers/specs/2026-12-15-champion-mastery-design.md).
+// Champion mastery model.
 // Every function tolerates missing prof/conf/peak/lastPlayed/adaptability.
 import { CHAMPS, overall, clamp } from './data.js';
 
@@ -12,6 +12,8 @@ export const MASTERY_CFG = {
   nerfBase: 0.20, nerfSpread: 0.12, nerfConf: -0.02,
 };
 const C = MASTERY_CFG;
+const round3 = v => Math.round(v * 1000) / 1000;
+const PEAK_KEEP_MIN = C.floorMin + C.floorDrop; // 0.95: peaks <= 0.95 produce memoryFloor == floorMin (0.80)
 /** Absolute day (year rollover resets W.day, so mastery must store/compare this). */
 export const absDay = W => W.year * 400 + W.day;
 const adapt = p => p.adaptability ?? C.defaultAdapt;
@@ -38,11 +40,15 @@ export const effMastery = (p, id) => (p.prof[id] ?? C.defaultProf) + (p.conf?.[i
 export function grind(p, id, day, extra = 1) {
   const cur = p.prof[id] ?? C.defaultProf;
   const mult = adaptMult(p) * (styleFits(p, id) ? C.styleFit : C.styleMiss) * (CHAMPS[id].roles.includes(p.role) ? 1 : C.offRole) * extra;
-  const next = Math.max(cur, Math.min(ceiling(p), cur + C.grindRate * (ceiling(p) - cur) * mult));
+  const next = round3(Math.max(cur, Math.min(ceiling(p), cur + C.grindRate * (ceiling(p) - cur) * mult)));
   p.prof[id] = next;
-  (p.peak ??= {})[id] = Math.max(p.peak[id] ?? 0, next);
+  const pk = round3(Math.max(p.peak?.[id] ?? 0, next));
+  if (pk > PEAK_KEEP_MIN) (p.peak ??= {})[id] = pk;
+  else if (p.peak && id in p.peak) delete p.peak[id];
   (p.lastPlayed ??= {})[id] = day;
-  for (const k in p.prof) if (k !== id) p.prof[k] = Math.max(Math.min(p.prof[k], memoryFloor(p, k)), p.prof[k] - C.otherCost);
+  if (C.otherCost) {
+    for (const k in p.prof) if (k !== id) p.prof[k] = round3(Math.max(Math.min(p.prof[k], memoryFloor(p, k)), p.prof[k] - C.otherCost));
+  }
 }
 
 export function weeklyMastery(p, day) {
@@ -50,25 +56,28 @@ export function weeklyMastery(p, day) {
   const over = new Set(Object.keys(p.prof).filter(k => p.prof[k] >= C.poolTier).sort((a, b) => p.prof[b] - p.prof[a]).slice(poolSize(p)));
   for (const k in p.prof) {
     const step = over.has(k) ? C.decayStep * C.overflowMult : day - (lp[k] ?? -Infinity) >= C.decayDays ? C.decayStep : 0;
-    p.prof[k] = Math.max(Math.min(p.prof[k], memoryFloor(p, k)), p.prof[k] - step);
-    if (p.prof[k] > cap) p.prof[k] = Math.max(cap, memoryFloor(p, k)); // overall declined: clamp to ceiling, never below memory floor
+    let v = round3(Math.max(Math.min(p.prof[k], memoryFloor(p, k)), p.prof[k] - step));
+    if (v > cap) v = round3(Math.max(cap, memoryFloor(p, k))); // overall declined: clamp to ceiling, never below memory floor
+    p.prof[k] = v;
   }
-  for (const k in p.conf) { p.conf[k] *= C.confFade; if (Math.abs(p.conf[k]) < 1e-3) delete p.conf[k]; }
+  for (const k in p.conf) { p.conf[k] = round3(p.conf[k] * C.confFade); if (Math.abs(p.conf[k]) < 1e-3) delete p.conf[k]; }
 }
 
-const addConf = (p, id, d) => { (p.conf ??= {})[id] = clamp((p.conf[id] ?? 0) + d, -C.confCap, C.confCap); };
+const addConf = (p, id, d) => { (p.conf ??= {})[id] = round3(clamp((p.conf[id] ?? 0) + d, -C.confCap, C.confCap)); };
 export const stageResult = (p, id, won, stakes) => addConf(p, id, (won ? C.confWin : C.confLoss) * (stakes >= C.confStakes ? 2 : 1));
 
 export function patchNerf(p, id) {
   const cur = p.prof[id] ?? C.defaultProf, fl = memoryFloor(p, id);
-  if (cur > fl) p.prof[id] = cur - (cur - fl) * (C.nerfBase - C.nerfSpread * (adapt(p) - 1) / 19);
+  if (cur > fl) p.prof[id] = round3(cur - (cur - fl) * (C.nerfBase - C.nerfSpread * (adapt(p) - 1) / 19));
   addConf(p, id, C.nerfConf);
 }
 
 /** Clamp every prof to ceiling(p), snapshot peak, and (if day given) stamp lastPlayed for comfort-tier champs. Call after attributes exist. */
 export function capProf(p, day) {
   const c = ceiling(p);
-  for (const id of Object.keys(p.prof)) if (p.prof[id] > c) p.prof[id] = Math.floor(c * 1000) / 1000;
+  for (const id of Object.keys(p.prof)) {
+    p.prof[id] = p.prof[id] > c ? Math.floor(c * 1000) / 1000 : round3(p.prof[id]);
+  }
   p.peak = { ...p.prof };
   p.lastPlayed = {};
   if (day != null) for (const id in p.prof) if (p.prof[id] >= C.poolTier) p.lastPlayed[id] = day;

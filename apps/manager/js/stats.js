@@ -2,7 +2,7 @@
 import { CHAMP_IDS, CHAMPS, REGIONS, ROLES } from './data.js';
 import { team } from './world.js';
 import { emptyAgg, emptyTeam } from './calendar.js';
-import { shrinkRating } from './engine.ts';
+import { shrinkRating } from './engine-math.ts';
 
 // scope: season | career | archive (needs year) | series (needs sid). Filters: region, tier, kind.
 // A series scope is an empty key list tagged with .sid: rows then come from that series' games only.
@@ -50,54 +50,81 @@ function aggFromGames(games) {
   return { players, teams };
 }
 
-export function playerRows(W, keys, { role, minGp = 1, teamId } = {}) {
-  const rows = [], fromGames = keys.sid !== undefined ? aggFromGames(gamesIn(W, keys)).players : null;
-  for (const p of Object.values(W.players)) {
-    const a = fromGames ? fromGames[p.id] : sumAgg(p.stats, keys);
-    if (!a || a.gp < minGp) continue;
-    // Role and club as played: most-played role in scope, club of the latest game (older saves: current values).
-    const max = Math.max(...a.rc), played = max > 0 ? ROLES[a.rc.indexOf(max)] : p.role, tid = a.team ?? p.teamId;
-    if (role && played !== role) continue;
-    if (teamId && tid !== teamId) continue;
-    rows.push({
-      id: p.id, name: p.name, team: team(W, tid)?.tag ?? 'FA', role: played, gp: a.gp, w: a.w, winPct: per(a.w, a.gp) * 100,
-      k: a.k, d: a.d, a: a.a, kda: (a.k + a.a) / Math.max(1, a.d), objm: per(a.obj, a.mins), dpm: per(a.dmg, a.mins),
-      rating: shrinkRating(per(a.rating, a.gp), a.gp), mvp: a.mvp,
-    });
-  }
-  return rows;
+const CACHE_LIMIT = 64;
+const _queryCache = new WeakMap();
+function memoQuery(W, fn, keys, opts, compute) {
+  let cache = _queryCache.get(W);
+  if (!cache) { cache = new Map(); _queryCache.set(W, cache); }
+  const keysPart = keys?.sid !== undefined ? `sid:${keys.sid}` : (keys ?? []).join(',');
+  const optsPart = opts ? JSON.stringify(opts) : '';
+  const k = `${W.year}:${W.day}:${W.games.length}:${fn}:${keysPart}:${optsPart}`;
+  const hit = cache.get(k);
+  if (hit) return hit.slice();
+  const res = compute();
+  if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value);
+  cache.set(k, res);
+  return res.slice();
+}
+
+export function playerRows(W, keys, opts = {}) {
+  return memoQuery(W, 'playerRows', keys, opts, () => {
+    const { role, minGp = 1, teamId } = opts;
+    const rows = [], fromGames = keys.sid !== undefined ? aggFromGames(gamesIn(W, keys)).players : null;
+    for (const pid in W.players) {
+      const p = W.players[pid];
+      const a = fromGames ? fromGames[p.id] : sumAgg(p.stats, keys);
+      if (!a || a.gp < minGp) continue;
+      // Role and club as played: most-played role in scope, club of the latest game (older saves: current values).
+      const max = Math.max(...a.rc), played = max > 0 ? ROLES[a.rc.indexOf(max)] : p.role, tid = a.team ?? p.teamId;
+      if (role && played !== role) continue;
+      if (teamId && tid !== teamId) continue;
+      rows.push({
+        id: p.id, name: p.name, team: team(W, tid)?.tag ?? 'FA', role: played, gp: a.gp, w: a.w, winPct: per(a.w, a.gp) * 100,
+        k: a.k, d: a.d, a: a.a, kda: (a.k + a.a) / Math.max(1, a.d), objm: per(a.obj, a.mins), dpm: per(a.dmg, a.mins),
+        rating: shrinkRating(per(a.rating, a.gp), a.gp), mvp: a.mvp,
+      });
+    }
+    return rows;
+  });
 }
 
 export function teamRows(W, keys) {
-  const fromGames = keys.sid !== undefined ? aggFromGames(gamesIn(W, keys)).teams : null;
-  return W.teams.map(t => {
-    let a = emptyTeam();
-    if (fromGames) a = fromGames[t.id] ?? a;
-    else for (const k of keys) { const s = t.season[k]; if (s) for (const f in a) a[f] += s[f] ?? 0; }
-    return { id: t.id, name: t.name, tag: t.tag, region: t.region, gp: a.gp, w: a.w, winPct: per(a.w, a.gp) * 100, kpg: per(a.kills, a.gp), dpg: per(a.deaths, a.gp),
-      cpg: per(a.caps, a.gp), fbPct: per(a.fb, a.gp) * 100, len: per(a.mins, a.gp), spg: per(a.score, a.gp), sdpg: per(a.score - a.scoreAgainst, a.gp) };
-  }).filter(r => r.gp > 0);
+  return memoQuery(W, 'teamRows', keys, null, () => {
+    const fromGames = keys.sid !== undefined ? aggFromGames(gamesIn(W, keys)).teams : null;
+    return W.teams.map(t => {
+      let a = emptyTeam();
+      if (fromGames) a = fromGames[t.id] ?? a;
+      else for (const k of keys) { const s = t.season[k]; if (s) for (const f in a) a[f] += s[f] ?? 0; }
+      return { id: t.id, name: t.name, tag: t.tag, region: t.region, gp: a.gp, w: a.w, winPct: per(a.w, a.gp) * 100, kpg: per(a.kills, a.gp), dpg: per(a.deaths, a.gp),
+        cpg: per(a.caps, a.gp), fbPct: per(a.fb, a.gp) * 100, len: per(a.mins, a.gp), spg: per(a.score, a.gp), sdpg: per(a.score - a.scoreAgainst, a.gp) };
+    }).filter(r => r.gp > 0);
+  });
 }
 
 export const gamesIn = (W, keys) => { if (keys.sid !== undefined) return W.games.filter(g => g.sid === keys.sid); const set = new Set(keys); return W.games.filter(g => set.has(g.comp)); };
 
-export function champRows(W, keys, { pt } = {}) {
-  const games = gamesIn(W, keys).filter(g => !pt || g.pt === pt), n = games.length;
-  // K/D/A only exists for games that kept player lines (top leagues, internationals, the user's games): kdaGames counts them.
-  const rows = Object.fromEntries(CHAMP_IDS.map(id => [id, { id, name: CHAMPS[id].name, cls: CHAMPS[id].cls, picks: 0, bans: 0, wins: 0, k: 0, d: 0, a: 0, kdaGames: 0 }]));
-  for (const g of games) {
-    g.picks.forEach((side, s) => side.forEach(id => { if (!rows[id]) return; rows[id].picks++; if ((s === 0 ? g.blue : g.red) === g.winner) rows[id].wins++; }));
-    g.bans.flat().forEach(id => rows[id] && rows[id].bans++);
-    for (const [, champ, k, d, a] of g.pl ?? []) if (rows[champ]) { rows[champ].k += k; rows[champ].d += d; rows[champ].a += a; rows[champ].kdaGames++; }
-  }
-  return Object.values(rows).map(r => ({ ...r, pickPct: per(r.picks, n) * 100, banPct: per(r.bans, n) * 100, presence: per(r.picks + r.bans, n) * 100, winPct: per(r.wins, r.picks) * 100, kda: r.kdaGames ? (r.k + r.a) / Math.max(1, r.d) : null, games: n }));
+export function champRows(W, keys, opts = {}) {
+  return memoQuery(W, 'champRows', keys, opts, () => {
+    const { pt } = opts;
+    const games = gamesIn(W, keys).filter(g => !pt || g.pt === pt), n = games.length;
+    // K/D/A only exists for games that kept player lines (top leagues, internationals, the user's games): kdaGames counts them.
+    const rows = Object.fromEntries(CHAMP_IDS.map(id => [id, { id, name: CHAMPS[id].name, cls: CHAMPS[id].cls, picks: 0, bans: 0, wins: 0, k: 0, d: 0, a: 0, kdaGames: 0 }]));
+    for (const g of games) {
+      g.picks.forEach((side, s) => side.forEach(id => { if (!rows[id]) return; rows[id].picks++; if ((s === 0 ? g.blue : g.red) === g.winner) rows[id].wins++; }));
+      g.bans.flat().forEach(id => rows[id] && rows[id].bans++);
+      for (const [, champ, k, d, a] of g.pl ?? []) if (rows[champ]) { rows[champ].k += k; rows[champ].d += d; rows[champ].a += a; rows[champ].kdaGames++; }
+    }
+    return Object.values(rows).map(r => ({ ...r, pickPct: per(r.picks, n) * 100, banPct: per(r.bans, n) * 100, presence: per(r.picks + r.bans, n) * 100, winPct: per(r.wins, r.picks) * 100, kda: r.kdaGames ? (r.k + r.a) / Math.max(1, r.d) : null, games: n }));
+  });
 }
 
 export function gameRows(W, keys) {
-  return gamesIn(W, keys).map(g => ({
-    id: g.id, year: g.year, day: g.day, comp: W.comps[g.comp]?.name ?? g.comp, blue: team(W, g.blue)?.tag, red: team(W, g.red)?.tag, winner: team(W, g.winner)?.tag,
-    score: `${g.score[0]}-${g.score[1]}`, len: g.dur / 60, sd: g.score[0] - g.score[1], report: !!W.reports[g.id],
-  })).reverse();
+  return memoQuery(W, 'gameRows', keys, null, () => {
+    return gamesIn(W, keys).map(g => ({
+      id: g.id, year: g.year, day: g.day, comp: W.comps[g.comp]?.name ?? g.comp, blue: team(W, g.blue)?.tag, red: team(W, g.red)?.tag, winner: team(W, g.winner)?.tag,
+      score: `${g.score[0]}-${g.score[1]}`, len: g.dur / 60, sd: g.score[0] - g.score[1], report: !!W.reports[g.id],
+    })).reverse();
+  });
 }
 
 // Club ledger by month for the user's club (Economy tab).

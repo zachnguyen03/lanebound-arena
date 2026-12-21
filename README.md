@@ -5,7 +5,7 @@
 > **Decisions, not reflexes.** You never pilot a champion directly. Every outcome traces directly to your roster's attributes, champion draft, tactic card loadout, tactical blueprint, and live coaching adjustments — all running natively in the browser with zero install.
 
 <p align="center">
-  <img src="docs/screenshots/live-match.png" alt="Live 5v5 Arena Match and Live Strategy Console" width="100%" />
+  <img src="apps/manager/screenshots/live-match.png" alt="Live 5v5 Arena Match and Live Strategy Console" width="100%" />
 </p>
 
 ---
@@ -114,7 +114,7 @@ Over **50 Tactic Cards** bring pre-match mind games and clutch win conditions:
 
 Lanebound Arena features **30 original champions** across **5 Roles** (`Vanguard`, `Rover`, `Striker`, `Carry`, `Warden`) and **6 Classes** (`Marksman`, `Mage`, `Tank`, `Fighter`, `Assassin`, `Enchanter`). Every champion has a unique Passive (`P`), two core abilities (`Q`, `W`), and a Level 5 Ultimate (`R`).
 
-### Vanguard (Top)
+### Vanguard
 
 | Portrait | Champion | Class | Signature Kit (P / Q / W / R) |
 | :---: | :--- | :--- | :--- |
@@ -125,7 +125,7 @@ Lanebound Arena features **30 original champions** across **5 Roles** (`Vanguard
 | <img src="apps/watch/public/champions/garrow/portrait.png" width="44" alt="Garrow" /> | **Garrow** | Tank | *Ballast* · Mooring Swing · Anchor Drop · **Breach** |
 | <img src="apps/watch/public/champions/teodric/portrait.png" width="44" alt="Teodric" /> | **Teodric** | Fighter | *Rust* · Rust Bite · Oathguard · **Corrode** |
 
-### Rover (Jungle)
+### Rover
 
 | Portrait | Champion | Class | Signature Kit (P / Q / W / R) |
 | :---: | :--- | :--- | :--- |
@@ -136,7 +136,7 @@ Lanebound Arena features **30 original champions** across **5 Roles** (`Vanguard
 | <img src="apps/watch/public/champions/corvan/portrait.png" width="44" alt="Corvan" /> | **Corvan** | Fighter | *Links* · Chain Sweep · Slip Chain · **Gallows Chain** |
 | <img src="apps/watch/public/champions/fenwick/portrait.png" width="44" alt="Fenwick" /> | **Fenwick** | Mage | *Lantern-Lit* · Lantern Snap · Reed Ring · **Reed Curtain** |
 
-### Striker (Mid)
+### Striker
 
 | Portrait | Champion | Class | Signature Kit (P / Q / W / R) |
 | :---: | :--- | :--- | :--- |
@@ -158,7 +158,7 @@ Lanebound Arena features **30 original champions** across **5 Roles** (`Vanguard
 | <img src="apps/watch/public/champions/tarq/portrait.png" width="44" alt="Tarq" /> | **Tarq** | Marksman | *Grapple-Sure* · Hook Bolt · Rope Swing · **Free Fall** |
 | <img src="apps/watch/public/champions/yarrow/portrait.png" width="44" alt="Yarrow" /> | **Yarrow** | Marksman | *Gleaning* · Sheaf Volley · Hedge Hop · **Harvest Moon** |
 
-### Warden (Support)
+### Warden
 
 | Portrait | Champion | Class | Signature Kit (P / Q / W / R) |
 | :---: | :--- | :--- | :--- |
@@ -175,31 +175,31 @@ Lanebound Arena features **30 original champions** across **5 Roles** (`Vanguard
 
 ### Club Dashboard & Calendar
 Manage upcoming fixtures, squad readiness, contract actions, weekly training schedules, league standings, and headlines from one command hub.
-<img src="docs/screenshots/home.png" alt="Club Dashboard" width="100%" />
+<img src="apps/manager/screenshots/home.png" alt="Club Dashboard" width="100%" />
 
 ### Tactical Whiteboard & 5-Slot Combat Orders
 Select your doctrine, visualize team spacing and formations on the whiteboard, set per-role combat orders, and arm conditional auto-pivot rules.
-<img src="docs/screenshots/tactics.png" alt="Tactical Whiteboard and Combat Orders" width="100%" />
+<img src="apps/manager/screenshots/tactics.png" alt="Tactical Whiteboard and Combat Orders" width="100%" />
 
 ### Champions Spotlight & Interactive 2.5D Ability Preview
 Inspect every champion's level-by-level stats, 5-axis combat identity radar, patch history, and live animated ability previews.
-<img src="docs/screenshots/champions-spotlight.png" alt="Champions Spotlight" width="100%" />
+<img src="apps/manager/screenshots/champions-spotlight.png" alt="Champions Spotlight" width="100%" />
 
 ### Matchday Step 1 — Arena Reveal
 Broadcast-style arena lock-in highlighting the rolled map's environmental modifier and favored classes.
-<img src="docs/screenshots/arena-reveal.png" alt="Arena Reveal" width="100%" />
+<img src="apps/manager/screenshots/arena-reveal.png" alt="Arena Reveal" width="100%" />
 
 ### Matchday Step 2 — Secret Tactic Cards Loadout
 Build a 3-card, 6-Focus tactical loadout with arena synergy highlights, gamble risk/reward indicators, and analyst recommendations.
-<img src="docs/screenshots/cards.png" alt="Secret Tactic Cards Loadout" width="100%" />
+<img src="apps/manager/screenshots/cards.png" alt="Secret Tactic Cards Loadout" width="100%" />
 
 ### Matchday Step 3 — Pick & Ban Draft Room
 Draft with real-time Comp Fit %, card trigger odds, opponent scouting intel, patch notes, and coaching staff suggestions.
-<img src="docs/screenshots/draft.png" alt="Pick and Ban Draft Room" width="100%" />
+<img src="apps/manager/screenshots/draft.png" alt="Pick and Ban Draft Room" width="100%" />
 
 ### Post-Match Summary & Teamfight Diagnostics
 Review MVP, class-relative ratings, score lead momentum, teamfight diagnostics, strategy shifts, and revealed cards — or jump straight into the full interactive replay.
-<img src="docs/screenshots/post-game.png" alt="Post-Match Summary and Diagnostics" width="100%" />
+<img src="apps/manager/screenshots/post-game.png" alt="Post-Match Summary and Diagnostics" width="100%" />
 
 ---
 

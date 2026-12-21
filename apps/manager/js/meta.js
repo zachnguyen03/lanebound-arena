@@ -8,7 +8,7 @@ import { newsPatch } from './news.js';
 import { teamPlayers } from './world.js';
 import { patchNerf } from './mastery.js';
 import { trueWinRates } from './draftmeta.js';
-import { effectiveChamp, classMeans, shrinkRating } from './engine.ts';
+import { effectiveChamp, classMeans, shrinkRating } from './engine-math.ts';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const r2 = v => Math.round(v * 1000) / 1000;

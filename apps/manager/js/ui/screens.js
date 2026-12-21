@@ -26,7 +26,7 @@ import {
   iso3Of,
 } from '../career.js';
 import { ceiling } from '../mastery.js';
-import { shrinkRating } from '../engine.ts';
+import { shrinkRating } from '../engine-math.ts';
 import { state, go, sponsorOfferReviewTarget } from './state.js';
 import { playerCards, cardView, sigLevel } from '../cards.js';
 import { cardMini, cardHTML } from './cards.js';

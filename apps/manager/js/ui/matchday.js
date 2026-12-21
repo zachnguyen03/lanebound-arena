@@ -4,16 +4,29 @@ import { ROLES, roleLabel, CHAMPS, CHAMP_IDS, fmt } from '../data.js';
 import { CHAMPIONS } from '@data/champions/defs';
 import { KITS } from '@data/champions/kits';
 import { DRAFT_ORDER, newDraft, turn, draftDone, applyDraft, aiChoice, effProf } from '../draft.js';
-import { runPayload } from '../fastsim.js';
-import { resummarizeConfig } from '../engine.ts';
 import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint, bonusPct, fmtViewers, pocketPicksOf, patchStats, metaValue, formatModSummary, ARENAS, arenaOf, rollArena, cardArenaFit, champArenaStats } from '../career.js';
 import { CARDS, LOADOUT, bestLoadout, loadoutError, costOf, cardView, triggerStatus } from '../cards.js';
 import { DOCTRINES, DOCTRINE_IDS, SHOUTS, SHOUT_IDS, SHOUT_COOLDOWN_S, SHOUT_MAX_USES, compFit, counterState, doctrineOfPlan } from '../strategy.js';
 import { cardArt, cardHTML } from './cards.js';
-import { state, go, save } from './state.js';
-import { esc, $, on, crest, kfmt, empty, toast, card, ROLE_SHORT } from './dom.js';
+import { state, go, save, run, runReplay, runResummarize } from './state.js';
+import { esc, $, on, crest, kfmt, empty, toast, card, ROLE_SHORT, scoreGraph } from './dom.js';
 import { champSprite } from './screens.js';
-import { mountMatch } from './watch.jsx';
+
+export { scoreGraph };
+
+let watchP = null;
+const loadWatch = () => (watchP ??= import('./watch.jsx'));
+let activeCtl = null;
+function setActiveCtl(ctl) {
+  if (activeCtl && activeCtl !== ctl) {
+    try { activeCtl.destroy(); } catch {}
+  }
+  activeCtl = ctl;
+  state.cleanupView = ctl ? () => {
+    try { ctl.destroy(); } catch {}
+    if (activeCtl === ctl) activeCtl = null;
+  } : null;
+}
 
 let md = null; // the game in progress (survives re-renders, not reloads)
 let replaySpeed = 2; // persists across replay games (1x / 2x / 4x)
@@ -492,37 +505,7 @@ function intel(W, t) {
 }
 
 // ================= Score graph (live, post-game, report, result mails) =================
-let gid = 0;
-// Score lead over time (blue up, red down). upto cuts the line at a time; marker draws a gold cursor.
-export const scoreGraph = (tl, w = 340, h = 110, marker = null, upto = Infinity) => {
-  const pts0 = tl.filter(x => x.t <= upto);
-  if (pts0.length < 2) return `<svg width="100%" viewBox="0 0 ${w} ${h + 14}"></svg>`;
-  const diffs = pts0.map(x => x.s[0] - x.s[1]), m = Math.max(5, ...tl.map(x => Math.abs(x.s[0] - x.s[1]))), T = Math.max(240, tl.at(-1).t);
-  const X = t => (t / T) * w, Y = v => h / 2 - (v / m) * (h / 2 - 7);
-  const pts = pts0.map((x, i) => `${X(x.t).toFixed(1)},${Y(diffs[i]).toFixed(1)}`).join(' '), end = X(pts0.at(-1).t);
-  const lastY = Y(diffs.at(-1)), lastV = diffs.at(-1);
-  const id = ++gid;
-  const strokeC = lastV > 0 ? 'var(--c-blue)' : lastV < 0 ? 'var(--c-red)' : 'var(--c-text)';
-  return `<svg width="100%" viewBox="0 0 ${w} ${h + 14}" preserveAspectRatio="none" class="gold-graph" role="img" aria-label="Score lead over time">
-    <defs>
-      <linearGradient id="gbf${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--c-blue)" stop-opacity=".42"/><stop offset="100%" stop-color="var(--c-blue)" stop-opacity=".04"/></linearGradient>
-      <linearGradient id="grf${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--c-red)" stop-opacity=".04"/><stop offset="100%" stop-color="var(--c-red)" stop-opacity=".42"/></linearGradient>
-      <clipPath id="gtop${id}"><rect x="0" y="0" width="${w}" height="${h / 2}"/></clipPath>
-      <clipPath id="gbot${id}"><rect x="0" y="${h / 2}" width="${w}" height="${h / 2}"/></clipPath>
-    </defs>
-    <line x1="0" x2="${w}" y1="${h * 0.25}" y2="${h * 0.25}" stroke="var(--c-line)" stroke-dasharray="3 3" stroke-width="0.7"/>
-    <line x1="0" x2="${w}" y1="${h * 0.75}" y2="${h * 0.75}" stroke="var(--c-line)" stroke-dasharray="3 3" stroke-width="0.7"/>
-    <line x1="0" x2="${w}" y1="${h / 2}" y2="${h / 2}" stroke="var(--c-line-2)" stroke-width="1"/>
-    <polygon points="0,${h / 2} ${pts} ${end},${h / 2}" fill="url(#gbf${id})" clip-path="url(#gtop${id})"/>
-    <polygon points="0,${h / 2} ${pts} ${end},${h / 2}" fill="url(#grf${id})" clip-path="url(#gbot${id})"/>
-    <polyline points="${pts}" fill="none" stroke="var(--c-text)" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="${end.toFixed(1)}" cy="${lastY.toFixed(1)}" r="2.8" fill="${strokeC}" stroke="var(--c-field)" stroke-width="1"/>
-    ${marker != null ? `<line x1="${X(marker)}" x2="${X(marker)}" y1="0" y2="${h}" stroke="var(--c-action)" stroke-width="1.6"/>` : ''}
-    <text x="3" y="10" fill="var(--c-blue)" font-size="9" font-family="var(--f-mono)" opacity=".85">+${m}</text>
-    <text x="3" y="${h - 2}" fill="var(--c-red)" font-size="9" font-family="var(--f-mono)" opacity=".85">−${m}</text>
-    ${[0, 1, 2, 3, 4].filter(t => t * 60 <= T).map(t => `<text x="${Math.min(w - 14, Math.max(2, X(t * 60)))}" y="${h + 11}" fill="var(--c-faint)" font-size="9" font-family="var(--f-mono)">${t}m</text>`).join('')}
-  </svg>`;
-};
+// Re-exported from ./dom.js above.
 
 // Feed line for a summary event; players = summary players (pid -> name).
 function feedLine(players, names, e, jump = false) {
@@ -561,13 +544,17 @@ function liveStratAt(sum, t) {
 }
 
 // ================= Live (05) =================
-function startLive(app) {
+async function startLive(app) {
+  const startBtn = $('#start', app);
+  if (startBtn) { startBtn.disabled = true; startBtn.textContent = 'Simulating…'; }
   const W = state.W, s = W.series[md.sid];
   const [b, r] = [md.blue, md.red].map(id => team(W, id));
   md.load.forEach((cs, side) => loadCards(s, team(W, side ? md.red : md.blue), cs));
   md.teamA = engineTeam(W, b, md.draft.picks[0], b.plan, md.load[0]);
   md.teamB = engineTeam(W, r, md.draft.picks[1], r.plan, md.load[1]);
-  md.sum = runPayload({ teamA: md.teamA, teamB: md.teamB, seed: Math.floor(Math.random() * 2 ** 31), fast: false, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods, arena: md.arena } });
+  const [sum] = await run([{ teamA: md.teamA, teamB: md.teamB, seed: Math.floor(Math.random() * 2 ** 31), fast: false, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods, arena: md.arena } }]);
+  if (!md || !location.hash.startsWith('#/match')) return;
+  md.sum = sum;
   const myCfg = md.sum.config?.strategy?.[md.userSide ? 'red' : 'blue'];
   md.live = {
     doctrine: myCfg?.doctrine ?? doctrineOfPlan(team(W, W.userTeamId).plan),
@@ -584,7 +571,7 @@ function startLive(app) {
 function renderLive(app) {
   const W = state.W, ser = W.series[md.sid], us = md.userSide, mySide = us ? 'red' : 'blue';
   const teams = [team(W, md.blue), team(W, md.red)], names = teams.map(t => t.name);
-  app.innerHTML = `<div class="live"><div class="l-stage" id="stage"></div>
+  app.innerHTML = `<div class="live"><div class="l-stage" id="stage"><div class="p-4 dim small">Loading arena replay…</div></div>
     <div class="l-low">
       <div class="l-ctl"><div class="row between" style="gap:6px"><span class="caps dim">${seriesHeader(W, ser)} · series ${ser.wins[md.blue]} – ${ser.wins[md.red]}</span>${arenaPill(md.arena)}</div>
         <div class="row"><span class="seg">${[[0, '❚❚'], [1, '1×'], [2, '2×'], [4, '4×']].map(([v, l]) => `<span role="button" tabindex="0" data-speed="${v}" class="${(md.paused ? 0 : md.speed) === v ? 'on' : ''}" aria-label="${v ? `Speed ${l}` : 'Pause'}">${l}</span>`).join('')}</span><button class="btn btn-ghost" id="skip">Skip to end</button></div>
@@ -598,7 +585,7 @@ function renderLive(app) {
         </div></div>
       <div class="l-gold"><div class="row between"><h3 class="disp">Score lead</h3><span class="small dim"><span class="blue">■</span> ${esc(teams[0].tag)} · <span class="red">■</span> ${esc(teams[1].tag)} · <b id="lscore"></b></span></div><div id="gold"></div></div>
       <div class="l-feed"><h3 class="disp">Feed</h3><div id="feed"></div></div></div></div>`;
-  let shown = -1, curT = 0;
+  let shown = -1, curT = 0, ctl = null, pivotBusy = false;
   const syncStrategyHud = t => {
     const sum = md.sum;
     const { docs, activeShout } = liveStratAt(sum, t);
@@ -609,37 +596,58 @@ function renderLive(app) {
     const pivCd = Math.max(0, Math.ceil(md.live.lastPivotT + PIVOT_CD_S - t));
     const shCd = Math.max(0, Math.ceil(md.live.lastShoutT + SHOUT_COOLDOWN_S - t));
     const shRem = SHOUT_MAX_USES - md.live.shoutsUsed;
-    $('#lmatchup', app).innerHTML = `<span>You: <b>${esc(DOCTRINES[myDoc].short)}</b> (${fit}% fit)</span> · <span>Opp: <b>${esc(DOCTRINES[oppDoc].short)}</b></span> · ${badge}${activeShout ? ` · <span class="pill hi">${esc(SHOUTS[activeShout.id].name)} ${activeShout.rem}s</span>` : ''}${pivCd > 0 ? ` · <span class="dim">Pivot CD ${pivCd}s</span>` : ''}`;
+    const lm = $('#lmatchup', app);
+    if (lm) lm.innerHTML = `<span>You: <b>${esc(DOCTRINES[myDoc].short)}</b> (${fit}% fit)</span> · <span>Opp: <b>${esc(DOCTRINES[oppDoc].short)}</b></span> · ${badge}${activeShout ? ` · <span class="pill hi">${esc(SHOUTS[activeShout.id].name)} ${activeShout.rem}s</span>` : ''}${pivCd > 0 ? ` · <span class="dim">Pivot CD ${pivCd}s</span>` : ''}`;
     const sn = $('#lshoutn', app);
     if (sn) sn.textContent = shCd > 0 ? `(CD ${shCd}s · ${shRem} left)` : `(${shRem} left)`;
     app.querySelectorAll('[data-ldoc]').forEach(x => x.classList.toggle('on', x.dataset.ldoc === myDoc));
     app.querySelectorAll('[data-lshout]').forEach(x => { x.disabled = shCd > 0 || shRem <= 0; });
   };
-  const ctl = mountMatch($('#stage', app), md.sum.config, {
-    names, tags: teams.map(x => x?.tag), speed: md.speed, paused: md.paused,
-    onTick: t => {
-      curT = t;
-      const sec = Math.floor(t); if (sec === shown) return; shown = sec;
-      const sum = md.sum;
-      const sc = sum.timeline.filter(x => x.t <= t).at(-1).s;
-      $('#lscore', app).textContent = `${sc[0]} – ${sc[1]}`;
-      $('#gold', app).innerHTML = scoreGraph(sum.timeline, 340, 110, null, t);
-      $('#feed', app).innerHTML = sum.events.filter(e => e.t <= t).reverse().map(e => feedLine(sum.players, names, e, true)).join('') || '<span class="dim small">The teams are heading to the points.</span>';
-      syncStrategyHud(t);
-    },
-    onEnd: () => setTimeout(() => finishGame(app), 1200),
+  const stageEl = $('#stage', app);
+  const myMd = md;
+  Promise.all([loadWatch(), runReplay(myMd.sum.config, W.patch?.mods)]).then(([{ mountMatch }, events]) => {
+    if (!stageEl.isConnected || md !== myMd || md.phase !== 'live') return;
+    stageEl.innerHTML = '';
+    ctl = mountMatch(stageEl, md.sum.config, {
+      names, tags: teams.map(x => x?.tag), speed: md.speed, paused: md.paused, events,
+      onTick: t => {
+        curT = t;
+        const sec = Math.floor(t); if (sec === shown) return; shown = sec;
+        const sum = md.sum;
+        const sc = sum.timeline.filter(x => x.t <= t).at(-1).s;
+        const ls = $('#lscore', app); if (ls) ls.textContent = `${sc[0]} – ${sc[1]}`;
+        const gEl = $('#gold', app); if (gEl) gEl.innerHTML = scoreGraph(sum.timeline, 340, 110, null, t);
+        const fEl = $('#feed', app); if (fEl) fEl.innerHTML = sum.events.filter(e => e.t <= t).reverse().map(e => feedLine(sum.players, names, e, true)).join('') || '<span class="dim small">The teams are heading to the points.</span>';
+        syncStrategyHud(t);
+      },
+      onEnd: () => setTimeout(() => finishGame(app), 1200),
+    });
+    setActiveCtl(ctl);
+  }).catch(err => {
+    console.error('Failed to mount live replay', err);
+    if (stageEl.isConnected) stageEl.innerHTML = `<div class="p-4 bad small">Replay failed to load: ${esc(err.message)}</div>`;
   });
-  const issueOrder = (order, msg) => {
+  const issueOrder = async (order, msg) => {
     const cfg = md.sum.config;
-    if (!cfg?.strategy) return;
-    const tick = Math.max(1, ctl.currentTick() + 1);
-    const nextOrders = [...(cfg.strategy.live_orders ?? []).filter(o => o.tick < tick), { ...order, tick, team: mySide }];
-    const nextCfg = { ...cfg, strategy: { ...cfg.strategy, live_orders: nextOrders } };
-    md.sum = resummarizeConfig(nextCfg, md.teamA, md.teamB);
-    shown = -1;
-    ctl.updateConfig(md.sum.config);
-    syncStrategyHud(curT);
-    toast(msg);
+    if (!cfg?.strategy || !ctl || pivotBusy) return;
+    pivotBusy = true;
+    try {
+      const tick = Math.max(1, ctl.currentTick() + 1);
+      const nextOrders = [...(cfg.strategy.live_orders ?? []).filter(o => o.tick < tick), { ...order, tick, team: mySide }];
+      const nextCfg = { ...cfg, strategy: { ...cfg.strategy, live_orders: nextOrders } };
+      const { summary, events } = await runResummarize(nextCfg, md.teamA, md.teamB, W.patch?.mods);
+      if (!stageEl.isConnected || md !== myMd || md.phase !== 'live') return;
+      md.sum = summary;
+      shown = -1;
+      ctl.updateConfig(md.sum.config, events);
+      syncStrategyHud(curT);
+      toast(msg);
+    } catch (err) {
+      console.error('Live pivot failed', err);
+      toast(`Order failed: ${err.message}`, true);
+    } finally {
+      pivotBusy = false;
+    }
   };
   const pivot = (patch, msg) => {
     const rem = Math.ceil(md.live.lastPivotT + PIVOT_CD_S - curT);
@@ -655,7 +663,7 @@ function renderLive(app) {
     app.querySelectorAll('[data-lfoc]').forEach(x => x.classList.toggle('on', x.dataset.lfoc === md.live.focus));
     const peelBtn = $('#lpeel', app);
     if (peelBtn) { peelBtn.classList.toggle('on', md.live.protect); peelBtn.textContent = `Peel: ${md.live.protect ? 'On' : 'Off'}`; }
-    issueOrder({ kind: 'pivot', patch }, msg);
+    void issueOrder({ kind: 'pivot', patch }, msg);
   };
   on(app, '[data-ldoc]', 'click', b => pivot({ doctrine: b.dataset.ldoc }, `Pivoted to ${DOCTRINES[b.dataset.ldoc].name}!`));
   on(app, '[data-lagg]', 'click', b => pivot({ aggression: +b.dataset.lagg }, `Posture → ${['Defensive', 'Balanced', 'Aggressive'][+b.dataset.lagg + 1]}`));
@@ -669,11 +677,11 @@ function renderLive(app) {
     md.live.lastShoutT = curT;
     md.live.shoutsUsed++;
     const focus = id === 'dive_carry' && md.live.focus !== 'auto' ? md.live.focus : undefined;
-    issueOrder({ kind: 'shout', shout: id, ...(focus ? { focus } : {}) }, `Called ${SHOUTS[id].name} (20s)!`);
+    void issueOrder({ kind: 'shout', shout: id, ...(focus ? { focus } : {}) }, `Called ${SHOUTS[id].name} (20s)!`);
   });
-  on(app, '[data-speed]', 'click', b => { const v = +b.dataset.speed; md.paused = v === 0; if (v) md.speed = v; ctl.setSpeed(v); app.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('on', x === b)); });
-  $('#skip', app).onclick = () => ctl.toEnd();
-  $('#feed', app).addEventListener('click', e => { const row = e.target.closest('[data-jump]'); if (row) { ctl.seek(Math.max(0, +row.dataset.jump - 4)); shown = -1; } });
+  on(app, '[data-speed]', 'click', b => { const v = +b.dataset.speed; md.paused = v === 0; if (v) md.speed = v; ctl?.setSpeed(v); app.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#skip', app).onclick = () => ctl?.toEnd();
+  $('#feed', app).addEventListener('click', e => { const row = e.target.closest('[data-jump]'); if (row && ctl) { ctl.seek(Math.max(0, +row.dataset.jump - 4)); shown = -1; } });
 }
 function finishGame(app) {
   if (!md || md.phase !== 'live') return;
@@ -1083,24 +1091,43 @@ export function report(app, gid, startT = null) {
   });
 
   if (!replay) return;
-  let playing = false, sec = -1;
-  const ctl = mountMatch($('#rstage', app), r.config, {
-    names, tags: teams.map(x => x?.tag), paused: true, startT: t, scale: 0.56,
-    onTick: x => { t = x; if (Math.floor(x) === sec) return; sec = Math.floor(x); $('#scrub', app).value = Math.floor(t); $('#tm', app).textContent = fmt(t); $('#rgold', app).innerHTML = scoreGraph(r.timeline, 420, 68, t); },
-    onEnd: () => setPlaying(false),
-  });
-  const setPlaying = v => { playing = v; ctl.setSpeed(v ? replaySpeed : 0); $('#play', app).textContent = v ? '❚❚ Pause' : '▶ Play'; };
-  $('#play', app).onclick = () => { if (!playing && t >= ctl.maxT - 0.1) ctl.seek(0); setPlaying(!playing); };
+  let playing = false, sec = -1, ctl = null;
+  const stageEl = $('#rstage', app);
+  if (stageEl) stageEl.innerHTML = '<div class="p-4 dim small">Loading replay…</div>';
+  const setPlaying = v => { playing = v; ctl?.setSpeed(v ? replaySpeed : 0); const pb = $('#play', app); if (pb) pb.textContent = v ? '❚❚ Pause' : '▶ Play'; };
+  $('#play', app).onclick = () => { if (!ctl) return; if (!playing && t >= ctl.maxT - 0.1) ctl.seek(0); setPlaying(!playing); };
   on(app, '[data-rspeed]', 'click', b => {
     replaySpeed = +b.dataset.rspeed;
     app.querySelectorAll('[data-rspeed]').forEach(x => x.classList.toggle('on', x === b));
+    if (!ctl) return;
     if (playing) ctl.setSpeed(replaySpeed);
     else { if (t >= ctl.maxT - 0.1) ctl.seek(0); setPlaying(true); }
   });
-  $('#scrub', app).oninput = e => ctl.seek(+e.target.value);
-  on(app, '[data-seek]', 'click', b => { ctl.seek(+b.dataset.seek); setPlaying(true); });
-  $('.r-feed', app).addEventListener('click', e => { const row = e.target.closest('[data-jump]'); if (row) { ctl.seek(Math.max(0, +row.dataset.jump - 4)); setPlaying(true); } });
-  if (startT != null) setPlaying(true);
+  $('#scrub', app).oninput = e => ctl?.seek(+e.target.value);
+  on(app, '[data-seek]', 'click', b => { if (!ctl) return; ctl.seek(+b.dataset.seek); setPlaying(true); });
+  $('.r-feed', app).addEventListener('click', e => { const row = e.target.closest('[data-jump]'); if (row && ctl) { ctl.seek(Math.max(0, +row.dataset.jump - 4)); setPlaying(true); } });
+
+  Promise.all([loadWatch(), runReplay(r.config, r.patchMods ?? W.patch?.mods)]).then(([{ mountMatch }, events]) => {
+    if (!stageEl?.isConnected) return;
+    stageEl.innerHTML = '';
+    ctl = mountMatch(stageEl, r.config, {
+      names, tags: teams.map(x => x?.tag), paused: true, startT: t, scale: 0.56, events,
+      onTick: x => {
+        t = x;
+        if (Math.floor(x) === sec) return;
+        sec = Math.floor(x);
+        const scEl = $('#scrub', app); if (scEl) scEl.value = Math.floor(t);
+        const tmEl = $('#tm', app); if (tmEl) tmEl.textContent = fmt(t);
+        const rgEl = $('#rgold', app); if (rgEl) rgEl.innerHTML = scoreGraph(r.timeline, 420, 68, t);
+      },
+      onEnd: () => setPlaying(false),
+    });
+    setActiveCtl(ctl);
+    if (startT != null) setPlaying(true);
+  }).catch(err => {
+    console.error('Failed to mount match report replay', err);
+    if (stageEl?.isConnected) stageEl.innerHTML = `<div class="p-4 bad small">Replay failed to load: ${esc(err.message)}</div>`;
+  });
 }
 // Replays (Stats › Replays): every kept match report, newest first, with its best moments.
 export function replays(el) {

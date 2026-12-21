@@ -1,8 +1,23 @@
 // Procedural Esports Team Crests & Stylized Illustrated Player Portraits (pure crisp SVG, cached).
 // Zero external asset dependencies; deterministic by club/player id; updates jersey/accent live on transfers.
 
+const CREST_CACHE_MAX = 256;
+const AVATAR_CACHE_MAX = 512;
 const crestCache = new Map();
 const avatarCache = new Map();
+
+function cacheGet(cache, key) {
+  if (!cache.has(key)) return undefined;
+  const val = cache.get(key);
+  cache.delete(key);
+  cache.set(key, val);
+  return val;
+}
+function cacheSet(cache, key, val, max) {
+  if (cache.has(key)) cache.delete(key);
+  cache.set(key, val);
+  while (cache.size > max) cache.delete(cache.keys().next().value);
+}
 
 function hash(s) {
   let h = 2166136261 >>> 0;
@@ -162,7 +177,8 @@ export function crestURL(t, showTag = true) {
   const primary = t?.color ?? '#4DA3FF';
   const tag = String(t?.tag ?? '').slice(0, 4).toUpperCase();
   const key = `${id}|${primary}|${tag}|${showTag ? 1 : 0}`;
-  if (crestCache.has(key)) return crestCache.get(key);
+  const cached = cacheGet(crestCache, key);
+  if (cached !== undefined) return cached;
 
   const preset = TIER0_CRESTS[id];
   const r = rngOf(`crest:${id}`);
@@ -221,7 +237,7 @@ export function crestURL(t, showTag = true) {
   </svg>`;
 
   const url = toDataUrl(svg);
-  crestCache.set(key, url);
+  cacheSet(crestCache, key, url, CREST_CACHE_MAX);
   return url;
 }
 
@@ -408,7 +424,8 @@ function headsetMarkup(mode, color) {
 export function avatarURL(id, color = '#4DA3FF') {
   const clubCol = color || '#4DA3FF';
   const key = `${id}|${clubCol}`;
-  if (avatarCache.has(key)) return avatarCache.get(key);
+  const cached = cacheGet(avatarCache, key);
+  if (cached !== undefined) return cached;
 
   const r = rngOf(`av:${id}`);
   const skin = pick(r, SKINS);
@@ -501,7 +518,7 @@ export function avatarURL(id, color = '#4DA3FF') {
   </svg>`;
 
   const url = toDataUrl(svg);
-  avatarCache.set(key, url);
+  cacheSet(avatarCache, key, url, AVATAR_CACHE_MAX);
   return url;
 }
 

@@ -29,7 +29,7 @@ GD ruled S2-R4-4 (Appendix R #4 L1930, option a): `fight_call.focus_id` is the t
 
 - `10-gd-rulings-r4.test.ts`: S2-R4-4 (L1930) — (1) when the Focus slot's pre-bump score ≥ best other / 1.25, `focus_id` is the slot; (2) when another target's score > 1.25 × the slot's score, `focus_id` is that target.
 - `12-survivor-gaps.test.ts`: pointed tests for the v4 held-out survivors (tick-2 first call, sanctuary chase-stop, score-winning sanctuary ward, mastery Aim, WalkFromPad intent + leave, Lock skip, `dps_est` omits R below level 5, 0.4 s ttk stop with no Approach after the stop, hex to pad centre). Hysteresis clamp-binding cases live in `09`.
-- `13-anti-tuning.test.ts`: hold_R vs auto contrast that stays naturally above 40% HP, plus a chip that must remain below 40% (no simulator HP floor); AI-on fight_call/intent identity with or without a not-yet-due `scripted_cast`; Focus scored from the actual shotcaller when Top is at the pad; `dive` at the first tick condition (2) holds under default Decision 70, with `peeler_perceived: false` if perception has not elapsed.
+- `13-anti-tuning.test.ts`: hold_R vs auto contrast that stays naturally above 40% HP, plus a chip that must remain below 40% (no simulator HP floor); AI-on fight_call/intent identity with or without a not-yet-due `scripted_cast`; Focus scored from the actual shotcaller when Vanguard is at the pad; `dive` at the first tick condition (2) holds under default Decision 70, with `peeler_perceived: false` if perception has not elapsed.
 
 ### v4 tests changed (one-line reasons)
 
@@ -37,7 +37,7 @@ GD ruled S2-R4-4 (Appendix R #4 L1930, option a): `fight_call.focus_id` is the t
 - `02-chase-stops.test.ts`: added a ttk stop that must land within 0.4 s of the first Chase/Approach so a 5-tick (0.5 s) grace fails.
 - `06-unit-brain.test.ts`: Lock is tested from an Idle start with the foe walking in during the stun (and the window ends before the stun expires, so the first post-Lock Engage is not a fail). WalkFromPad requires the named intent *and* leaving sanctuary.
 - `07-targeting-ward.test.ts`: the sanctuary / banish bodies would win the targeting score without the ward (low-HP marksman vs a pit tank).
-- `09-gd-rulings-r3.test.ts`: added Decision 1 (0.4 s floor binds) and Decision 150 (1.3 s cap binds). Hex-to-pad asserts y is closer to 7.5 than to the ADC slot at 8.5.
+- `09-gd-rulings-r3.test.ts`: added Decision 1 (0.4 s floor binds) and Decision 150 (1.3 s cap binds). Hex-to-pad asserts y is closer to 7.5 than to the Carry slot at 8.5.
 - `_harness.ts`: `AiScenario.ai_enabled` can be set explicitly.
 
 ### Docs

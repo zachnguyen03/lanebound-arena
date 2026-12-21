@@ -1,14 +1,45 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import fs from "node:fs";
 import path from "node:path";
+
+/** Remove Watch-only assets copied from ../watch/public that Manager never loads. */
+function trimManagerPublicAssets(): Plugin {
+  const distDir = path.resolve(__dirname, "dist");
+  const walkAndRemove = (dir: string, shouldDelete: (relPosix: string) => boolean) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walkAndRemove(full, shouldDelete);
+      } else {
+        const rel = path.relative(distDir, full).split(path.sep).join("/");
+        if (shouldDelete(rel)) fs.rmSync(full, { force: true });
+      }
+    }
+  };
+  return {
+    name: "trim-manager-public-assets",
+    apply: "build",
+    closeBundle() {
+      fs.rmSync(path.join(distDir, "samples"), { recursive: true, force: true });
+      walkAndRemove(
+        path.join(distDir, "champions"),
+        rel =>
+          /^champions\/[^/]+\/card\/master-1024\.png$/.test(rel) ||
+          /^champions\/[^/]+\/vfx\/.+-inplay-2x\.gif$/.test(rel),
+      );
+    },
+  };
+}
 
 // Lanebreak Manager: plain-JS UI plus the Watch match view (React) on the Lanebound sim.
 // Watch's public dir supplies the arena art, champion portraits and HUD fonts.
 export default defineConfig({
   root: path.resolve(__dirname),
   publicDir: path.resolve(__dirname, "../watch/public"),
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), trimManagerPublicAssets()],
   resolve: {
     alias: {
       "@sim": path.resolve(__dirname, "../../sim"),
