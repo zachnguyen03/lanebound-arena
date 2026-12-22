@@ -364,14 +364,38 @@ export interface MobaRunOptions {
   startFrom?: MobaCheckpoint;
   /** Skip frame collection for faster batch runs. */
   noFrames?: boolean;
+  /** Keep a resumable state every N seconds of match time and return a MobaRun. Implies frames. */
+  checkpointEveryS?: number;
 }
 
+/** A run that `rerunWithCalls` can resume from. */
+export interface MobaRun extends MobaResult {
+  checkpoints: MobaCheckpoint[];
+  recorder: TickReplayRecorder;
+  /** Snapshot of what produced this run, to tell whether only the calls changed. */
+  config: MobaConfig;
+  checkpointEveryS: number;
+}
+
+/** What a resumed run takes over from the run before it, cut at the checkpoint tick. */
+type RunPrefix = Pick<MobaRun, "events" | "frames" | "aiTrace" | "recorder" | "checkpoints">;
+
 /** Full or partial simulation. `simulateMoba` is the normal entry point. */
+export function runMoba(config: MobaConfig, opts: MobaRunOptions & { checkpointEveryS: number }): MobaRun;
+export function runMoba(config: MobaConfig, opts?: MobaRunOptions): MobaResult;
 export function runMoba(config: MobaConfig, opts: MobaRunOptions = {}): MobaResult {
+  return runTicks(config, opts);
+}
+
+function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): MobaResult {
   const state: MobaState = opts.startFrom ? clone(opts.startFrom.state) : createInitialState(config);
-  const events: MobaEvent[] = [];
-  const frames: MobaFrame[] = [];
-  const aiTrace: MobaAiTrace[] = [];
+  const events: MobaEvent[] = prior?.events ?? [];
+  const frames: MobaFrame[] = prior?.frames ?? [];
+  const aiTrace: MobaAiTrace[] = prior?.aiTrace ?? [];
+  const checkpoints: MobaCheckpoint[] = prior?.checkpoints ?? [];
+  const every = opts.checkpointEveryS;
+  const everyTicks = every === undefined ? 0 : Math.max(1, Math.round(every * MOBA_TICK_RATE));
+  const noFrames = opts.noFrames === true && everyTicks === 0;
   const trace = config.ai_trace === true ? aiTrace : undefined;
   let seq = state.eventSeq;
 
@@ -1037,8 +1061,9 @@ export function runMoba(config: MobaConfig, opts: MobaRunOptions = {}): MobaResu
     };
   };
 
-  const recorder = !opts.noFrames ? new TickReplayRecorder(state) : null;
-  recorder?.record(state.tick, state);
+  const recorder = prior?.recorder ?? (noFrames ? null : new TickReplayRecorder(state));
+  // A prior recorder already holds the checkpoint tick.
+  if (!prior) recorder?.record(state.tick, state);
 
   const isFreshStart = !opts.startFrom;
   if (isFreshStart) {
@@ -1051,18 +1076,7 @@ export function runMoba(config: MobaConfig, opts: MobaRunOptions = {}): MobaResu
       hard_cap: state.rules.hardCap,
       pressure_at: state.rules.pressureT,
     });
-    if (!opts.noFrames) frames.push(sampleFrame(state));
-  }
-  if (state.ended) {
-    return {
-      state,
-      events,
-      frames,
-      renderFrames: recorder && frames.length > 0 ? makeTickRenderFrames(recorder, frames) : [],
-      digest: digestMoba(events, state),
-      tickCount: state.tick,
-      aiTrace,
-    };
+    if (!noFrames) frames.push(sampleFrame(state));
   }
 
   const stopTick = opts.untilTick ?? Math.round(state.rules.hardCap * MOBA_TICK_RATE);
@@ -1118,14 +1132,17 @@ export function runMoba(config: MobaConfig, opts: MobaRunOptions = {}): MobaResu
         duration: round2(state.t),
       });
       lastEndEmitted = true;
-      if (!opts.noFrames) frames.push(sampleFrame(state));
+      if (!noFrames) frames.push(sampleFrame(state));
       break;
     }
 
-    if (!opts.noFrames && tick % 5 === 0) frames.push(sampleFrame(state));
+    if (!noFrames && tick % 5 === 0) frames.push(sampleFrame(state));
+    if (everyTicks && tick % everyTicks === 0 && !state.ended) {
+      checkpoints.push({ version: 1, state: clone(state), tick });
+    }
   }
 
-  return {
+  const result: MobaResult = {
     state,
     events,
     frames,
@@ -1134,6 +1151,42 @@ export function runMoba(config: MobaConfig, opts: MobaRunOptions = {}): MobaResu
     tickCount: state.tick,
     aiTrace,
   };
+  if (every === undefined) return result;
+  const run: MobaRun = { ...result, checkpoints, recorder: recorder!, config: clone(config), checkpointEveryS: every };
+  return run;
+}
+
+/** JSON with sorted keys and exact numbers (canonicalJSON rounds `t`, which would hide a moved call). */
+function exactKey(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v,
+  );
+}
+
+/**
+ * Same result as a full run of `config`, resumed from the last checkpoint of
+ * `previous` before the first call that differs. `previous` is not mutated.
+ */
+export function rerunWithCalls(previous: MobaRun, config: MobaConfig): MobaRun {
+  const opts = { checkpointEveryS: previous.checkpointEveryS };
+  if (exactKey({ ...previous.config, calls: 0 }) !== exactKey({ ...config, calls: 0 })) return runMoba(config, opts);
+  const before = previous.config.calls ?? [];
+  const after = config.calls ?? [];
+  let same = 0;
+  while (same < before.length && same < after.length && exactKey(before[same]) === exactKey(after[same])) same++;
+  // Calls are consumed in array order, so nothing can differ before the earlier of the two times.
+  const divergesAt = Math.min(before[same]?.t ?? Infinity, after[same]?.t ?? Infinity);
+  // Same comparison as consumeCoachCalls: a checkpoint at or past the call time has already missed it.
+  const from = previous.checkpoints.filter((c) => c.state.t + 1e-9 < divergesAt).at(-1);
+  if (!from) return runMoba(config, opts);
+  const kept = <T extends { tick: number }>(items: T[]): T[] => items.filter((item) => item.tick <= from.tick);
+  return runTicks(config, { ...opts, startFrom: from }, {
+    events: kept(previous.events),
+    frames: kept(previous.frames),
+    aiTrace: kept(previous.aiTrace),
+    checkpoints: kept(previous.checkpoints),
+    recorder: previous.recorder.fork(from.tick),
+  }) as MobaRun;
 }
 
 function depthsEnded(state: MobaState): boolean {

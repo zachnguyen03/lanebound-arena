@@ -126,6 +126,34 @@ export class TickReplayRecorder {
     }));
   }
 
+  /** Put the prototype back on recorder data that lost it (fork, structured clone). */
+  static revive(data: object): TickReplayRecorder {
+    return Object.assign(Object.create(TickReplayRecorder.prototype) as TickReplayRecorder, data);
+  }
+
+  /** A copy holding everything up to and including `tick`, ready to record `tick + 1`. */
+  fork(tick: number): TickReplayRecorder {
+    const cut = <T extends object>(track: T, length: number): T =>
+      Object.fromEntries(
+        Object.entries(track).map(([key, v]) => [key, Array.isArray(v) ? v.slice(0, length) : v]),
+      ) as T;
+    const length = tick - this.baseTick + 1;
+    const minionTracks = this.minionTracks
+      .filter((m) => m.birthTick <= tick)
+      .map((m) => cut(m, tick - m.birthTick + 1));
+    return TickReplayRecorder.revive({
+      ...this,
+      maxTick: tick,
+      lastTick: tick,
+      recordedTicks: length,
+      champs: this.champs.map((tr) => cut(tr, length)),
+      minionTracks,
+      minionById: new Map(minionTracks.map((m) => [m.id, m])),
+      structures: this.structures.map((tr) => cut(tr, length)),
+      camps: this.camps.map((tr) => cut(tr, length)),
+    });
+  }
+
   /** Record the state at the end of `tick`. Calls must be sequential. */
   record(tick: number, state: MobaState): void {
     if (this.lastTick >= 0 && tick !== this.lastTick + 1) {
