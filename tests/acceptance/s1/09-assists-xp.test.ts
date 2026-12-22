@@ -26,8 +26,8 @@ describe("CC assist: Mirren's hex (real W) within 6 s before the kill → assist
   });
 });
 describe("Heal, shield and damage assists from real casts, all in one kill", () => {
-  // victim 250 HP: Maelis Q (≈171 mitigated) leaves ≈79, Huntress Q (≈114) kills. Ysol W heals the killer, Torun W shields the killer, Mirren W hexes the victim.
-  const r = run(team({ casts: [{ tick: 3, by: YS, key: "W", target: H }, { tick: 3, by: TO, key: "W", target: H }, { tick: 3, by: MI, key: "W", target: V }, { tick: 12, by: MA, key: "Q", aim: [9, 8] }, { tick: 30, by: H, key: "Q", aim: [9, 8] }] }, 250));
+  // victim 250 HP: Maelis Q (≈188 mitigated) leaves ≈62, Huntress Q (≈113) kills. Ysol R heals the killer, Torun W shields the killer, Mirren W hexes the victim.
+  const r = run(team({ casts: [{ tick: 3, by: YS, key: "R" }, { tick: 3, by: TO, key: "W", target: H }, { tick: 3, by: MI, key: "W", target: V }, { tick: 12, by: MA, key: "Q", aim: [9, 8] }, { tick: 30, by: H, key: "Q", aim: [9, 8] }] }, 250));
   it("assists are exactly the four helpers (damage, heal, shield, disable)", () => {
     const d = r.of("death", (e) => e.unit_id === V)[0]!; expect(d.killer_id).toBe(H);
     expect([...d.assists].sort()).toEqual([MA, MI, TO, YS].sort());
@@ -49,7 +49,7 @@ describe("The 6.0 s window (spec L526)", () => {
 });
 describe("Dead assistants: listed in the recap, but receive no assist XP (spec L526, xp_while_dead = 0 L231)", () => {
   it("Ysol heals the killer, is then killed by the enemy, then the kill happens", () => {
-    const sc = team({ casts: [{ tick: 3, by: YS, key: "W", target: H }, { tick: 3, by: MI, key: "W", target: V }, { tick: 30, by: H, key: "Q", aim: [9, 8] }], damage: [{ tick: 12, source: V, target: YS, raw: 9999 }] });
+    const sc = team({ casts: [{ tick: 3, by: YS, key: "R" }, { tick: 3, by: MI, key: "W", target: V }, { tick: 30, by: H, key: "Q", aim: [9, 8] }], damage: [{ tick: 12, source: V, target: YS, raw: 9999 }] });
     sc.units[YS] = { champ: "ysol", level: 7, x: 6, y: 10.5, hp: 5 };
     const r = run(sc);
     expect(r.of("death", (e) => e.unit_id === YS).length).toBe(1);

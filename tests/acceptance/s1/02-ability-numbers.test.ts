@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { abilityRun, type AbilityRun } from "./_scenarios.js";
-import { ABILITIES, healAmount, mit, rawDamage, resistFor, shieldAmount, skillScale, statAt, type Ability } from "./_oracle.js";
+import { ABILITIES, COMBAT_HEAL, healAmount, mit, rawDamage, resistFor, shieldAmount, skillScale, statAt, type Ability } from "./_oracle.js";
 import { dist, maxHp, near, skillIs, floorsTo } from "./_harness.js";
 
 const cache = new Map<string, AbilityRun>();
@@ -82,12 +82,14 @@ for (const a of ABILITIES) {
       });
       if (a.heal) it(`heals ${a.heal.base}+${a.heal.pow * 100}% POW × skill_scale (spec §6.4 L425, L${a.line})`, () => {
         const ar = get(a, L);
-        const to = a.shape === "self" ? ar.casterId : ar.ally;
+        const to = a.shape === "ally_target" || a.shape === "circle_ally" ? ar.ally : ar.casterId;
         const h = ar.r.heals(ar.casterId, to).filter((e) => skillIs(e, a.champ, a.key));
         expect(h.length).toBeGreaterThanOrEqual(1);
         expect(h[0]!.raw).toBeCloseTo(healAmount(a, L), 1);
-        expect(h[0]!.applied).toBeCloseTo(healAmount(a, L), 1); // out of combat, below max HP: ×1.0
-        expect(h[0]!.combat_scaled).toBe(false);
+        // Out of combat: ×1.0. A skill that also damages (Ysol Q) puts its caster in combat first: ×0.75.
+        const inCombat = a.base !== undefined;
+        expect(h[0]!.applied).toBeCloseTo(healAmount(a, L) * (inCombat ? COMBAT_HEAL : 1), 1);
+        expect(h[0]!.combat_scaled).toBe(inCombat);
       });
       if (a.shield) it(`shields ${a.shield.base}+${a.shield.pow * 100}% POW × skill_scale for ${a.shield.dur}s (spec L${a.line})`, () => {
         const ar = get(a, L);
@@ -106,7 +108,8 @@ for (const a of ABILITIES) {
       if (a.knockback) it(`knocks the target back ${a.knockback} tiles away from the caster, as a displacement not a status (spec L${a.line}, L460)`, () => {
         const ar = get(a, L); const p = ar.r.posAt(ar.foe, 5.9);
         expect(dist(p, { x: 6, y: 8 })).toBeCloseTo(ar.d + a.knockback!, 1);
-        expect(ar.r.status(ar.foe).length).toBe(0);
+        // Helvar Fracture (2026-12-15) shreds MRes on hit; the displacement itself must still add no status.
+        expect(ar.r.status(ar.foe).filter((e) => e.kind !== "shred").length).toBe(0);
       });
       if (a.land_delay) it(`lands ${a.land_delay}s after the cast completes (spec L${a.line}, L508)`, () => {
         const ar = get(a, L); const c = ar.r.casts(ar.casterId, a.key).pop()!; const h = mine(ar)[0]!;
@@ -138,9 +141,9 @@ describe("R is locked until level 5 (spec §5.2 L211, §7 'R (L5)')", () => {
 });
 
 describe("L1 is skill_scale 0.70 — worked example (spec L418-421)", () => {
-  it("Huntress Q L1: raw=(110+0.80×72)×0.70=117.32", () => {
+  it("Huntress Q L1: raw=(110+0.80×68)×0.70=115.08", () => {
     const ar = abilityRun(ABILITIES.find((x) => x.champ === "huntress" && x.key === "Q")!, 1);
     const h = ar.r.skillHits(ar.casterId, ar.foe)[0]!;
-    expect(Math.abs(h.raw - 117.32)).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(h.raw - 115.08)).toBeLessThanOrEqual(0.02);
   });
 });

@@ -6,18 +6,18 @@ import { dist, maxHp, run, skillIs, type UId } from "./_harness.js";
 const B = "blue:mid" as UId, E1 = "red:mid" as UId, E2 = "red:adc" as UId, E3 = "red:top" as UId;
 
 describe("M1-6 Huntress Q worked packet (spec L413-421)", () => {
-  it("L7 vs 36 PRes: mitigated = 139.706 ± 0.02", () => {
+  it("L7 vs 36 PRes: mitigated = 137.353 ± 0.02", () => {
     const r = run({ T: 3, units: { [B]: { champ: "huntress", level: 7, x: 6, y: 8 }, [E1]: { champ: "huntress", level: 7, x: 9, y: 8 } }, casts: [{ tick: 5, by: B, key: "Q", aim: [9, 8] }] });
     const h = r.skillHits(B, E1)[0]!;
     expect(h, "a hit").toBeDefined();
-    expect(Math.abs(h.mitigated - 139.706)).toBeLessThanOrEqual(0.02);
-    expect(Math.abs(h.raw - 190)).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(h.mitigated - 137.353)).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(h.raw - 186.8)).toBeLessThanOrEqual(0.02);
   });
-  it("L1: skill_scale 0.70, ATK 72: raw = (110+0.80×72)×0.70 = 117.32 (L421)", () => {
+  it("L1: skill_scale 0.70, ATK 68: raw = (110+0.80×68)×0.70 = 115.08 (L421)", () => {
     const r = run({ T: 3, units: { [B]: { champ: "huntress", level: 1, x: 6, y: 8 }, [E1]: { champ: "huntress", level: 1, x: 9, y: 8 } }, casts: [{ tick: 5, by: B, key: "Q", aim: [9, 8] }] });
     const h = r.skillHits(B, E1)[0]!;
-    expect(Math.abs(h.raw - 117.32)).toBeLessThanOrEqual(0.02);
-    expect(Math.abs(h.mitigated - 117.32 * mit(26))).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(h.raw - 115.08)).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(h.mitigated - 115.08 * mit(26))).toBeLessThanOrEqual(0.02);
   });
 });
 
@@ -132,18 +132,11 @@ describe("M1-15 Kerrig R (spec L728, L456, L1720)", () => {
     expect(r.skillHits(B, E1).filter((e) => skillIs(e, "kerrig", "R")).length).toBe(0);
     expect(r.casts(B, "R").length, "second R must be refused: CD started on the first windup").toBe(1);
   });
-  it("landed hit: 2.8 s self-Break (Handicap) on Kerrig, no second 1.5 s commitment, Kerrig can still cast W right after", () => {
+  it("landed hit: no status of any kind on Kerrig (self-Break removed 2026-12-15), and he can still cast W right after", () => {
     const r = run({ T: 8, pos: true, units: { [B]: { champ: "kerrig", x: 6, y: 8 }, [E1]: { champ: "torun", x: 9, y: 8 } },
       casts: [{ tick: 2, by: B, key: "Q", aim: [9, 8] }, { tick: 8, by: B, key: "R", target: E1 }, { tick: 30, by: B, key: "W", target: E1 }] });
-    const h = r.skillHits(B, E1).find((e) => skillIs(e, "kerrig", "R"))!;
-    const br = r.status(B, "break");
-    expect(br.length).toBe(1);
-    expect(br[0]!.category).toBe("handicap");
-    expect(br[0]!.raw_duration).toBeCloseTo(2.8, 6);
-    expect(br[0]!.t).toBeGreaterThanOrEqual(h.t - 0.2); expect(br[0]!.t).toBeLessThanOrEqual(h.t + 0.3);
-    const ex = r.expires(B, "break"); expect(ex.length).toBe(1);
-    expect(ex[0]!.t - br[0]!.t).toBeGreaterThan(2.6); expect(ex[0]!.t - br[0]!.t).toBeLessThan(3.0);
-    expect(r.status(B).filter((e) => e.kind !== "break").length, "no other status (no 1.5 s tax)").toBe(0);
+    expect(r.skillHits(B, E1).filter((e) => skillIs(e, "kerrig", "R")).length).toBe(1);
+    expect(r.status(B).length).toBe(0);
     expect(r.casts(B, "W").length, "W is a normal cast, not blocked by the commitment").toBe(1);
   });
 });

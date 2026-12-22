@@ -103,3 +103,14 @@ The 11 failures at daa6387 (949/960 on the agent's tree) are all **SUITE BUG** â
 ## How to apply
 
 Copy the four `*.test.ts` files over `tests/acceptance/s1/` in the tree. Do not replace the rest of the suite.
+
+## 2026-12-22: expected numbers moved to the shipped balance
+
+The owner confirmed that the current champion numbers are the intended ones, so the oracle follows them. The build spec is no longer in the repo; where this list and a cited `L<line>` disagree, this list wins. The oracle stays hand-written and still imports nothing from `data/` or `sim/`.
+
+- **Marksman growth:** attack speed 0.9/6 per level (was 0.6/6).
+- **Level 1 stats:** Huntress ATK 68, AS 0.96. Maelis AS 1.014. Isra AS 0.988, range 6.2. Kerrig HP 980, ATK 78.
+- **Abilities:** Huntress R attack-speed scaling capped at 1.5. Maelis Q 1.85 ATK, R 2.35 ATK. Isra W dash 1.8. Calder W cooldown 15. Kerrig Q cooldown 6.5, R cast 0.45 with no self-Break.
+- **Ysol rework:** Q 55 + 35% POW, cooldown 9.5, and heals 45 + 30% POW. W is Karmic Debt and R is Great Vow (global heal and strong dispel). Tests that used his old W as the strong dispel now use R.
+- **Helvar R:** the "no status" check ignores his MRes shred (Fracture).
+- **Known gap, not asserted:** `kits.ts` gives Rhedan R `knockback: 1.5`, but the sim never applies it to dash skills.
