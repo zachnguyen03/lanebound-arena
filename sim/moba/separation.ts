@@ -1,6 +1,6 @@
 /**
  * Unit bodies. Every push is summed before any unit moves, so nobody gains from
- * acting first. Champions push champions; minions push minions of their lane.
+ * acting first. Champions push champions; minions push their own side's minions in their lane.
  */
 import { laneOffsetPoint } from "./map.js";
 import { isWalkable, slideMove } from "./map/grid.js";
@@ -68,7 +68,8 @@ function separateMinions(state: MobaState): void {
     for (let j = i + 1; j < units.length; j++) {
       const a = units[i]!;
       const b = units[j]!;
-      if (a.lane !== b.lane) continue;
+      // Not across teams: at equal offsets the pair has no mirrored side to part to.
+      if (a.lane !== b.lane || a.team !== b.team) continue;
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       // Cheap reject first: nearly every pair is far apart.

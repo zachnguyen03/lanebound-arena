@@ -43,6 +43,7 @@ interface Movement {
   overlap: Count;
   reversals: Count;
   blocked: Count;
+  idle: Count;
 }
 
 const ratio = ([hits, samples]: Count): number => (samples > 0 ? hits / samples : 0);
@@ -103,6 +104,44 @@ function blockedCount(frames: MobaFrame[]): Count {
   return [blocked, samples];
 }
 
+/** A stand this long, within a unit, is a champion doing nothing. */
+const IDLE_S = 8;
+/** Passive income with room to spare: more than this means something was achieved. */
+const IDLE_GOLD_PER_S = 4;
+
+/** [idle runs, match minutes]: the counterweight to overlap and reversals, which standing still improves. */
+function idleCount(frames: MobaFrame[]): Count {
+  let runs = 0;
+  frames[0]?.champions.forEach((_, k) => {
+    let start = -1;
+    let hit = false;
+    const at = (i: number): MobaChampionFrame => frames[i]!.champions[k]!;
+    for (let i = 0; i <= frames.length; i++) {
+      const c = i < frames.length ? at(i) : null;
+      const out = c !== null && c.alive && !c.recall && awayFromFountains(c);
+      if (start >= 0 && (!out || Math.hypot(c.x - at(start).x, c.y - at(start).y) > 1)) {
+        const from = at(start);
+        const to = at(i - 1);
+        const s = frames[i - 1]!.t - frames[start]!.t;
+        const achieved =
+          to.damageToChampions !== from.damageToChampions ||
+          to.damageToStructures !== from.damageToStructures ||
+          to.cs !== from.cs ||
+          to.goldEarned - from.goldEarned > s * IDLE_GOLD_PER_S;
+        if (s >= IDLE_S && !achieved && !hit) runs++;
+        start = -1;
+      }
+      if (!out) continue;
+      if (start < 0) {
+        start = i;
+        hit = false;
+      } else if (c.hp < at(i - 1).hp) hit = true;
+    }
+  });
+  return [runs, (frames[frames.length - 1]?.t ?? 0) / 60];
+}
+
+export const idleRunsPerMatchMinute = (frames: MobaFrame[]): number => ratio(idleCount(frames));
 export const overlapShare = (frames: MobaFrame[]): number => ratio(overlapCount(frames));
 /** A moving minute is 600 tick moves by one champion. */
 export const reversalsPerMovingMinute = (frames: MobaFrame[]): number => ratio(reversalCount(frames)) * 600;
@@ -153,6 +192,7 @@ function summarize(seed: number, config: MobaConfig, withMovement = false): Row 
       overlap: overlapCount(frames),
       reversals: reversalCount(frames),
       blocked: blockedCount(frames),
+      idle: idleCount(frames),
     };
   }
   return row;
@@ -304,6 +344,7 @@ async function runGate(): Promise<void> {
     overlapShare: pooled("overlap"),
     reversalsPerMovingMinute: pooled("reversals") * 600,
     blockedShare: pooled("blocked"),
+    idleRunsPerMatchMinute: pooled("idle"),
     medianDurationMin: med(sorted(rows.map((r) => r.durationMin))),
     medianKills: med(sorted(rows.map((r) => r.kills))),
   };
@@ -318,7 +359,8 @@ async function runGate(): Promise<void> {
       `${lineups} lineups: N=${result.games} blue=${blue} red=${red} draws=${result.draws}`,
       `blue win rate ${pct(rate, 1)} (95% CI ${pct(lo, 1)} to ${pct(hi, 1)})`,
       `movement (${result.movementGames} games): overlap ${pct(result.overlapShare, 1)} | ` +
-        `reversals/moving min ${result.reversalsPerMovingMinute.toFixed(1)} | blocked ${pct(result.blockedShare, 1)}`,
+        `reversals/moving min ${result.reversalsPerMovingMinute.toFixed(1)} | blocked ${pct(result.blockedShare, 1)} | ` +
+        `idle runs/match min ${result.idleRunsPerMatchMinute.toFixed(2)}`,
       `median duration ${result.medianDurationMin.toFixed(1)} min | median kills ${result.medianKills}`,
     ].join("\n"),
   );

@@ -104,6 +104,14 @@ describe("separateUnits", () => {
     expect(gap(a!, b!)).toBeGreaterThanOrEqual(0.7);
   });
 
+  it("keeps mirrored minions mirrored when they meet on equal offsets", () => {
+    const state = fresh();
+    state.minions.push(minion("blue", 0, 0.499, 0), minion("red", 1, 0.501, 0));
+    separateUnits(state);
+    const [blue, red] = state.minions;
+    expect(red!.off).toBe(blue!.off);
+  });
+
   it("fans minions out sideways without changing their lane progress", () => {
     const state = fresh();
     state.minions.push(minion("blue", 0, 0.4, 0), minion("blue", 1, 0.4, 0));
@@ -209,6 +217,69 @@ describe("steady steering", () => {
     expect(gap(c, goal)).toBeLessThanOrEqual(1);
   });
 
+  it("walks to its spot when that stays outside the enemy's reach", () => {
+    const state = fresh();
+    const c = champ(state, "blue:support");
+    const enemy = champ(state, "red:adc");
+    for (const other of state.champions) if (other !== c && other !== enemy) other.alive = false;
+    const reach = enemy.stats.range + 0.9;
+    place(enemy, lanePoint("mid", 0.52));
+    // Both points are beyond the reach, the spot only just.
+    const from = lanePoint("mid", 0.3);
+    const toward = (d: number): Point => {
+      const k = d / gap(from, enemy);
+      return { x: enemy.x + (from.x - enemy.x) * k, y: enemy.y + (from.y - enemy.y) * k };
+    };
+    place(c, toward(reach + 1.6));
+    const spot = toward(reach + 0.05);
+    const directive: JobDirective = {
+      anchorX: spot.x, anchorY: spot.y, mode: "farm", allowStructure: false,
+      holdStill: false, startedRecall: false, lane: "mid",
+    };
+    for (let tick = 1; tick <= 20; tick++) {
+      state.tick = tick;
+      state.t = tick / 10;
+      runChampionMicro(state, c, directive, hooks);
+    }
+    // Arriving means within 0.5; under the old rule it stopped 0.6 or more beyond the reach.
+    expect(gap(c, spot)).toBeLessThanOrEqual(0.5);
+  });
+
+  it("takes the open side of a tower when fleeing and the other is walled", () => {
+    const state = fresh();
+    const c = champ(state, "blue:top");
+    Object.assign(c, { x: 45.11, y: 14.05, job: "retreat", retreating: true });
+    expect(towerThreatAt(state, "blue", c.x, c.y).unsafe).toBe(false);
+    moveHero(state, c, FOUNTAIN.blue.x, FOUNTAIN.blue.y);
+    expect(towerThreatAt(state, "blue", c.x, c.y).unsafe).toBe(false);
+  });
+
+  it("drops a minion it could only hit from under a tower", () => {
+    const state = fresh();
+    const c = champ(state, "blue:adc");
+    for (const other of state.champions) if (other !== c) other.alive = false;
+    const tower = state.structures.find((s) => s.id === "red:mid:outer")!;
+    // Just outside the tower's range, with the job's spot a few steps further back.
+    const towards = (d: number): Point => {
+      const home = lanePoint("mid", tower.s - 0.2);
+      const k = d / gap(home, tower);
+      return { x: tower.x + (home.x - tower.x) * k, y: tower.y + (home.y - tower.y) * k };
+    };
+    place(c, towards(7.9));
+    const spot = towards(10.5);
+    state.minions.push({ ...minion("red", 0, tower.s, 0), ...towards(0.5), hp: 1 });
+    const directive: JobDirective = {
+      anchorX: spot.x, anchorY: spot.y, mode: "farm", allowStructure: false,
+      holdStill: false, startedRecall: false, lane: "mid",
+    };
+    for (let tick = 1; tick <= 20; tick++) {
+      state.tick = tick;
+      state.t = tick / 10;
+      runChampionMicro(state, c, directive, hooks);
+    }
+    expect(gap(c, spot)).toBeLessThanOrEqual(0.5);
+  });
+
   it("backs off from a covered step-out point toward home, never past it", () => {
     const state = fresh();
     const c = champ(state, "blue:top");
@@ -222,6 +293,8 @@ describe("steady steering", () => {
     const back = safeDestination(state, c, dest);
     expect(gap(back, home)).toBeLessThan(gap(stepOut, home));
     expect((back.x - home.x) * (stepOut.x - home.x) + (back.y - home.y) * (stepOut.y - home.y)).toBeGreaterThanOrEqual(0);
+    // It waits just outside the covering tower, not somewhere far back.
+    expect(back).toEqual(safeDestination(state, c, { x: b!.x, y: b!.y }));
     // The same from anywhere: the goal does not follow the champion around.
     place(c, { x: home.x + 12, y: home.y - 3 });
     expect(safeDestination(state, c, dest)).toEqual(back);

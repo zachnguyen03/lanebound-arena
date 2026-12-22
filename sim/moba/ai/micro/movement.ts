@@ -38,7 +38,15 @@ export function towerThreatAt(state: MobaState, team: MobaTeam, x: number, y: nu
   return { unsafe: false, structure: null };
 }
 
-export function safeDestination(state: MobaState, c: MobaChampion, dest: { x: number; y: number }): { x: number; y: number } {
+/** False when `t` can only be struck from under an uncovered tower, where moveHero will not walk. */
+export function canStrike(state: MobaState, c: MobaChampion, t: { x: number; y: number }, range: number): boolean {
+  const d = dist(c.x, c.y, t.x, t.y);
+  if (d <= range || towerThreatAt(state, c.team, c.x, c.y).unsafe) return true;
+  const k = range / d;
+  return !towerThreatAt(state, c.team, t.x + (c.x - t.x) * k, t.y + (c.y - t.y) * k).unsafe;
+}
+
+export function safeDestination(state: MobaState, c: MobaChampion, dest: { x: number; y: number }, depth = 0): { x: number; y: number } {
   const threat = towerThreatAt(state, c.team, dest.x, dest.y);
   if (!threat.unsafe || !threat.structure) return dest;
   const s = threat.structure;
@@ -63,15 +71,10 @@ export function safeDestination(state: MobaState, c: MobaChampion, dest: { x: nu
   let out = { x: s.x + ux * (range + 1.6) - uy * side, y: s.y + uy * (range + 1.6) + ux * side };
   if (!isWalkable(out.x, out.y)) out = { x: s.x + ux * (range + 1.6), y: s.y + uy * (range + 1.6) };
   if (!towerThreatAt(state, c.team, out.x, out.y).unsafe) return out;
-  // Another tower covers that: the first safe point on the way home from it. Measured from the
-  // structure, not from the champion, so the goal does not turn while walking to it; never past home.
-  const home = FOUNTAIN[c.team];
-  const far = dist(out.x, out.y, home.x, home.y);
-  for (let back = 3; back < far; back += 3) {
-    const p = { x: out.x + ((home.x - out.x) / far) * back, y: out.y + ((home.y - out.y) / far) * back };
-    if (!towerThreatAt(state, c.team, p.x, p.y).unsafe) return p;
-  }
-  return home;
+  // Another tower covers that: step out of that one instead. A far point on the way home left
+  // champions standing between the lanes for minutes.
+  const next = towerThreatAt(state, c.team, out.x, out.y).structure!;
+  return depth < 3 ? safeDestination(state, c, { x: next.x, y: next.y }, depth + 1) : FOUNTAIN[c.team];
 }
 
 export function resetNav(c: MobaChampion): void {
@@ -155,9 +158,9 @@ export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: numb
   // Small deviations around the desired heading.
   const offsets = [0.45, 0.9, 1.4, 2.0];
   let candidates: Array<{ x: number; y: number }>;
-  const detour = tower !== null && !goalUnsafe;
-  // Fleeing never waits at an edge: with that side shut it walks straight through.
-  const fleeing = isFleeing(c);
+  // Fleeing tries both sides and never waits: with both shut it walks straight through.
+  // ponytail: between two ranges and a wall (37,16) it can shuffle in place; needs a committed flee side.
+  const detour = tower !== null && !goalUnsafe && !isFleeing(c);
   if (detour) {
     // Go round on the side away from the tower only; trying both in turn shook the champion at the edge.
     // The side is read from the goal, not the next waypoint, which can point straight at the tower.
@@ -177,7 +180,7 @@ export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: numb
   const out = tower && unsafe(c) ? (p: { x: number; y: number }) => dist(p.x, p.y, tower.x, tower.y) > dist(c.x, c.y, tower.x, tower.y) : () => false;
   // Walls first; a step under a tower only when nothing else is open.
   const walkable = candidates.filter((p) => clearNavLine(c.x, c.y, p.x, p.y));
-  const chosen = walkable.find((p) => !unsafe(p) || out(p)) ?? (detour && !fleeing ? undefined : walkable[0]);
+  const chosen = walkable.find((p) => !unsafe(p) || out(p)) ?? (detour ? undefined : walkable[0]);
   if (!chosen) return;
   c.x = chosen.x;
   c.y = chosen.y;

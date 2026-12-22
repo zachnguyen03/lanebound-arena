@@ -9,12 +9,12 @@ import { knownEnemies, LOCATION_S } from "../perception.js";
 import { evaluateTrade, findPeelThreat, focusScore, humanThresholdNoise, type DiveSafety } from "../outplay.js";
 import { hpRatio, inOwnFountain, localFight } from "../valuations.js";
 import { finishIntent, ownTowerNear, targetCentricRatio, type MicroContext, type MicroPlan } from "./context.js";
-import { moveHero } from "./movement.js";
+import { canStrike, moveHero } from "./movement.js";
 
 /**
  * The best enemy minion in `maxDist`. With `leash`, only one that can be taken: in
- * attack range, or that close to the anchor. Choosing first and rejecting afterwards
- * made the target, and so the champion's direction, flicker.
+ * attack range, or that close to the anchor and not only hit from under a tower. Choosing
+ * first and rejecting afterwards made the target, and so the champion's direction, flicker.
  */
 export function pickMinion(
   state: MobaState,
@@ -32,7 +32,7 @@ export function pickMinion(
     if (!m.alive || m.team !== enemy) continue;
     const d = dist(c.x, c.y, m.x, m.y);
     if (d > maxDist) continue;
-    if (leash && d > c.stats.range + 0.25 && dist(m.x, m.y, leash.x, leash.y) > leash.r) continue;
+    if (leash && d > c.stats.range + 0.25 && (dist(m.x, m.y, leash.x, leash.y) > leash.r || !canStrike(state, c, m, c.stats.range))) continue;
     const lethal = m.hp <= dmg * 1.06;
     if (lethalOnly && !lethal) continue;
     const score = (preferLowHp ? m.hp : 0) + d * (lethalOnly ? 1.1 : 2.2);

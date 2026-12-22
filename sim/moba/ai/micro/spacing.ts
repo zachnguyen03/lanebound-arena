@@ -8,7 +8,7 @@ import { visibleEnemyWards } from "../../vision.js";
 import { damageWard } from "../../wards.js";
 import { isArmed, structureRange } from "../valuations.js";
 import { finishIntent, ownTowerNear, targetCentricRatio, type MicroContext, type MicroPlan } from "./context.js";
-import { moveHero, towerThreatAt } from "./movement.js";
+import { canStrike, moveHero, towerThreatAt } from "./movement.js";
 import { canSiegeStructure } from "./targeting.js";
 
 function attackIfReady(
@@ -233,10 +233,11 @@ export function attackPhase(ctx: MicroContext, plan: MicroPlan): boolean {
     const diveOk = getDive(chaseChampion).safe || ownTowerNear(state, c.team, chaseChampion.x, chaseChampion.y);
     if (!diveOk) chase = false;
   }
+  // A target only hit from under an uncovered tower is dropped: walking at it ends at the edge.
+  if (chase && !canStrike(state, c, tgt, c.stats.range)) return false;
   // A minion is not worth walking into an enemy champion's reach for, and nothing is just after
   // backing out of it. Wait at its edge: walking elsewhere would allow the chase again next tick.
-  const justBacked = !!c.moveUntil && state.t < c.moveUntil + REENGAGE_S;
-  if (chase && (tgt.kind === "minion" || justBacked) && walksIntoReach(ctx, plan, tgt)) {
+  if (chase && (tgt.kind === "minion" || justBacked(ctx)) && walksIntoReach(ctx, plan, tgt)) {
     const threat = spacingThreat(ctx, plan)!;
     if (threat.d < threat.reach) return false;
     finishIntent(c, "Space");
@@ -290,7 +291,14 @@ function spacingThreat(
   return nearest ? { enemy: nearest, d: nearestD, reach: Math.max(nearest.stats.range + 0.9, 3.2) } : null;
 }
 
-/** True when walking to `goal` would step straight back into the reach just backed out of. */
+function justBacked({ state, c }: MicroContext): boolean {
+  return !!c.moveUntil && state.t < c.moveUntil + REENGAGE_S;
+}
+
+/**
+ * True when walking to `goal` would step into the threat's reach. Just after backing off, the
+ * slack counts too; at other times it left champions standing off outside a reach for good.
+ */
 function walksIntoReach(ctx: MicroContext, plan: MicroPlan, goal: { x: number; y: number }): boolean {
   const { c } = ctx;
   const threat = spacingThreat(ctx, plan);
@@ -298,7 +306,7 @@ function walksIntoReach(ctx: MicroContext, plan: MicroPlan, goal: { x: number; y
   if (!threat || far <= 0) return false;
   const step = Math.min(far, c.stats.ms * 0.1) / far;
   const next = dist(c.x + (goal.x - c.x) * step, c.y + (goal.y - c.y) * step, threat.enemy.x, threat.enemy.y);
-  return next < threat.d && next < threat.reach + SPACING_SLACK;
+  return next < threat.d && next < threat.reach + (justBacked(ctx) ? SPACING_SLACK : 0);
 }
 
 /**
@@ -329,7 +337,10 @@ export function holdAnchorPhase(ctx: MicroContext, plan: MicroPlan): boolean {
   const dAnchor = dist(c.x, c.y, safeAnchor.x, safeAnchor.y);
   // Just attacked and close to the spot: stay with the wave instead of stepping back between targets.
   if (mode !== "retreat" && mode !== "recall" && dAnchor <= SETTLE_RANGE && state.t < c.autoCd + SETTLE_S) return true;
-  if (dAnchor > 0.5 && walksIntoReach(ctx, plan, safeAnchor)) {
+  // Wait at the edge of a reach only when the enemy can still be hit from there. Outside a longer
+  // one, both sides stood off for a minute and more.
+  const threat = spacingThreat(ctx, plan);
+  if (dAnchor > 0.5 && threat && c.stats.range >= threat.reach && walksIntoReach(ctx, plan, safeAnchor)) {
     finishIntent(c, "Space");
     return true;
   }

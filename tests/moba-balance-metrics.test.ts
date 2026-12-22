@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   blockedShare,
+  idleRunsPerMatchMinute,
   overlapShare,
   reversalsPerMovingMinute,
   sideWinRate,
@@ -51,6 +52,34 @@ describe("blockedShare", () => {
   it("is the share of living samples off the nav grid", () => {
     const off = { x: -1, y: -1 };
     expect(blockedShare([frame(FOUNTAIN.blue, off, { ...off, alive: false })])).toBe(0.5);
+  });
+});
+
+describe("idleRunsPerMatchMinute", () => {
+  // One champion for one minute, a frame a second.
+  const minute = (at: (s: number) => Record<string, unknown>): MobaFrame[] =>
+    Array.from({ length: 61 }, (_, s) => {
+      const c = { x: 32, y: 32, alive: true, recall: false, hp: 100, cs: 0, goldEarned: s, damageToChampions: 0, damageToStructures: 0, ...at(s) };
+      return { ...frame(c), t: s };
+    });
+
+  it("counts a champion standing still and achieving nothing for 8 s or more", () => {
+    expect(idleRunsPerMatchMinute(minute(() => ({})))).toBe(1);
+    // Two stands, separated by a walk.
+    expect(idleRunsPerMatchMinute(minute((s) => ({ x: s < 20 ? 20 : s < 40 ? 20 + s : 60 })))).toBe(2);
+  });
+
+  it("ignores walking, fighting, farming, being hit, recalling, fountains and short stops", () => {
+    for (const busy of [
+      (s: number) => ({ x: 10 + s }),
+      (s: number) => ({ damageToChampions: s }),
+      (s: number) => ({ cs: s }),
+      (s: number) => ({ goldEarned: s * 10 }),
+      (s: number) => ({ hp: 100 - s }),
+      () => ({ recall: true }),
+      () => FOUNTAIN.blue,
+      (s: number) => ({ x: 10 + Math.floor(s / 6) * 3 }),
+    ]) expect(idleRunsPerMatchMinute(minute(busy))).toBe(0);
   });
 });
 
