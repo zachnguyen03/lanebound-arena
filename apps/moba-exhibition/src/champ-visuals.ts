@@ -1264,47 +1264,62 @@ function drawBaseRing(
   recall: boolean,
   time: number,
   hover = false,
+  subtle = false,
 ): void {
   const color = alive ? TEAM_COLOR[team] : "#6c7687";
   const rgb = alive ? TEAM_RGB[team] : "108,118,135";
   c.save();
-  // Soft team ground halo.
-  const haloR = hover ? 15 : 18;
-  const glow = c.createRadialGradient(cx, cy + 6, 2, cx, cy + 6, haloR);
-  glow.addColorStop(0, `rgba(${rgb},${alive ? 0.3 : 0.1})`);
-  glow.addColorStop(1, `rgba(${rgb},0)`);
-  c.fillStyle = glow;
-  c.beginPath();
-  c.ellipse(cx, cy + 6, haloR, haloR * 0.5, 0, 0, Math.PI * 2);
-  c.fill();
-  // Contact shadow (smaller for hovering casters).
-  c.fillStyle = "rgba(0,0,0,0.48)";
-  c.beginPath();
-  c.ellipse(cx, cy + 6, hover ? 10.5 : 12.5, hover ? 4.4 : 5.2, 0, 0, Math.PI * 2);
-  c.fill();
-  // Crisp team ring with dark grounding under-stroke.
-  c.strokeStyle = "rgba(4,7,12,0.75)";
-  c.lineWidth = alive ? 3.9 : 2.6;
-  c.globalAlpha = 0.68;
-  c.beginPath();
-  c.ellipse(cx, cy + 6, 12.5, 5.2, 0, 0, Math.PI * 2);
-  c.stroke();
-  c.globalAlpha = alive ? 0.95 : 0.5;
-  c.strokeStyle = color;
-  c.lineWidth = alive ? 2 : 1.3;
-  c.beginPath();
-  c.ellipse(cx, cy + 6, 12.5, 5.2, 0, 0, Math.PI * 2);
-  c.stroke();
-  // Slow orbiting arc segment.
-  if (alive) {
-    const a0 = time * 0.6 + (team === "blue" ? 0 : Math.PI);
-    c.globalAlpha = 0.72;
-    c.strokeStyle = TEAM_COLOR[team];
-    c.lineWidth = 1.4;
-    c.lineCap = "round";
+  if (subtle) {
+    // Clean Teamfight Manager 2 / LoL grounding: soft contact shadow + thin semi-transparent team ring.
+    c.fillStyle = "rgba(0,0,0,0.44)";
     c.beginPath();
-    c.ellipse(cx, cy + 6, 14.7, 6.1, 0, a0, a0 + 0.95);
+    c.ellipse(cx, cy + 6, hover ? 10.2 : 12.2, hover ? 4.2 : 5.0, 0, 0, Math.PI * 2);
+    c.fill();
+    c.globalAlpha = alive ? 0.55 : 0.35;
+    c.strokeStyle = color;
+    c.lineWidth = alive ? 1.1 : 0.9;
+    c.beginPath();
+    c.ellipse(cx, cy + 6, 12.4, 5.1, 0, 0, Math.PI * 2);
     c.stroke();
+  } else {
+    // Soft team ground halo.
+    const haloR = hover ? 15 : 18;
+    const glow = c.createRadialGradient(cx, cy + 6, 2, cx, cy + 6, haloR);
+    glow.addColorStop(0, `rgba(${rgb},${alive ? 0.3 : 0.1})`);
+    glow.addColorStop(1, `rgba(${rgb},0)`);
+    c.fillStyle = glow;
+    c.beginPath();
+    c.ellipse(cx, cy + 6, haloR, haloR * 0.5, 0, 0, Math.PI * 2);
+    c.fill();
+    // Contact shadow (smaller for hovering casters).
+    c.fillStyle = "rgba(0,0,0,0.48)";
+    c.beginPath();
+    c.ellipse(cx, cy + 6, hover ? 10.5 : 12.5, hover ? 4.4 : 5.2, 0, 0, Math.PI * 2);
+    c.fill();
+    // Crisp team ring with dark grounding under-stroke.
+    c.strokeStyle = "rgba(4,7,12,0.75)";
+    c.lineWidth = alive ? 3.9 : 2.6;
+    c.globalAlpha = 0.68;
+    c.beginPath();
+    c.ellipse(cx, cy + 6, 12.5, 5.2, 0, 0, Math.PI * 2);
+    c.stroke();
+    c.globalAlpha = alive ? 0.95 : 0.5;
+    c.strokeStyle = color;
+    c.lineWidth = alive ? 2 : 1.3;
+    c.beginPath();
+    c.ellipse(cx, cy + 6, 12.5, 5.2, 0, 0, Math.PI * 2);
+    c.stroke();
+    // Slow orbiting arc segment.
+    if (alive) {
+      const a0 = time * 0.6 + (team === "blue" ? 0 : Math.PI);
+      c.globalAlpha = 0.72;
+      c.strokeStyle = TEAM_COLOR[team];
+      c.lineWidth = 1.4;
+      c.lineCap = "round";
+      c.beginPath();
+      c.ellipse(cx, cy + 6, 14.7, 6.1, 0, a0, a0 + 0.95);
+      c.stroke();
+    }
   }
   if (recall) {
     const pulse = 0.5 + 0.5 * Math.sin(time * 5.2);
@@ -1322,10 +1337,11 @@ function drawBaseRing(
 }
 
 export interface ChampionVisualRunner {
-  drawChampion(id: string, occluded?: boolean): void;
+  drawChampion(id: string, occluded?: boolean, overridePos?: { x: number; y: number }): void;
 }
 
-export function createChampionVisualRunner(ctx: VisualContext): ChampionVisualRunner {
+export function createChampionVisualRunner(ctx: VisualContext, opts?: { skipOverlays?: boolean }): ChampionVisualRunner {
+  const skipOverlays = opts?.skipOverlays === true;
   const { ctx: c, assets, time, prev, next, alpha, events, facingPaths, idx } = ctx;
   const recent = eventsBetween(events, time - 1.7, time);
   const upcoming = eventsBetween(events, time, time + 0.68);
@@ -1363,11 +1379,11 @@ export function createChampionVisualRunner(ctx: VisualContext): ChampionVisualRu
   };
 
   return {
-    drawChampion(id: string, occluded = false): void {
+    drawChampion(id: string, occluded = false, overridePos?: { x: number; y: number }): void {
       const ch = nextById.get(id);
       if (!ch) return;
       const p = prevById.get(id) ?? ch;
-      const pos = worldFromInterp(p, ch, alpha);
+      const pos = overridePos ?? worldFromInterp(p, ch, alpha);
       const cx = wx(pos.x);
       const cy = wy(pos.y);
       const phase = ch.id.length * 1.91 + (ch.team === "blue" ? 0.4 : 2.3);
@@ -1744,7 +1760,7 @@ export function createChampionVisualRunner(ctx: VisualContext): ChampionVisualRu
 
       // Base ring, charge/recall auras and movement afterimages live under the model.
       const hover = (prof.walkRig === "float" && anim !== "dead") || anim === "recall";
-      drawBaseRing(c, cx, cy, ch.team, ch.alive, ch.recall, time, hover);
+      drawBaseRing(c, cx, cy, ch.team, ch.alive, ch.recall, time, hover, skipOverlays);
       const recallProgress = ch.recall ? findRecallProgress(events, time, id) : 0;
       if (anim === "castWindup" && nextCast) {
         const sk = skillOfEvent(nextCast);
@@ -1885,6 +1901,8 @@ export function createChampionVisualRunner(ctx: VisualContext): ChampionVisualRu
         c.restore();
       }
       c.restore();
+
+      if (skipOverlays) return;
 
       // Overlays: HP / level / name / cast bar / recall channel / CC badge / respawn timer.
       let overlayCast: OverlayCastInfo | null = null;

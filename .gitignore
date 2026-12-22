@@ -12,3 +12,4 @@ blob-report/
 uploads
 lab/**/*.tmp
 apps/manager/data/esports-names.json
+apps/moba-exhibition/assets-generated/

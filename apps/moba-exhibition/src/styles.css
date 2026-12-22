@@ -146,6 +146,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .aspect-group.red .aspect-pip.on { background: #ff8cae; border-color: #ffd0dd; box-shadow: 0 0 5px rgba(255, 140, 174, 0.7); }
 .aspect-pip.cap { background: var(--gold) !important; border-color: #ffe3a0 !important; box-shadow: 0 0 7px rgba(242, 193, 78, 0.85) !important; }
 .aspect-center { flex: 1; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #d8e3f2; }
+.aspect-emblem { width: 15px; height: 15px; object-fit: contain; vertical-align: -3px; margin-right: 4px; }
 .aspect-center.maelstrom { color: #c9b4ff; }
 .aspect-center.banner { color: var(--gold); }
 .score-side { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -225,10 +226,12 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .rail-alive { margin-left: auto; font-family: var(--font-num); font-size: 8px; color: var(--faint); white-space: nowrap; }
 .rail-team-buffs { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 3px; padding: 4px 3px 0; }
 .rail-team-buff {
+  display: inline-flex; align-items: center; gap: 3px;
   font-family: var(--font-cond); font-size: 6.8px; letter-spacing: 0.05em; color: #ffe7a8; white-space: nowrap;
-  padding: 1.5px 5px; border-radius: 999px; border: 1px solid rgba(242, 193, 78, 0.5);
+  padding: 1.5px 5px 1.5px 3px; border-radius: 999px; border: 1px solid rgba(242, 193, 78, 0.5);
   background: linear-gradient(180deg, rgba(62, 48, 17, 0.85), rgba(34, 26, 10, 0.85));
 }
+.team-buff-emblem { width: 18px; height: 18px; object-fit: contain; flex: 0 0 auto; }
 .rail-team-buff.abyssal { color: #dbc7ff; border-color: rgba(185, 145, 255, 0.55); background: linear-gradient(180deg, rgba(44, 29, 68, 0.85), rgba(24, 16, 38, 0.85)); }
 .rail-buff-pip {
   font-family: var(--font-cond); font-size: 6px; font-weight: 700; letter-spacing: 0.03em; color: #ffe7a8;
@@ -323,6 +326,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .canvas-shell.full { width: min(100cqw, 100cqh, 1024px); aspect-ratio: 1 / 1; }
 .canvas-shell.camera { width: min(100cqw, 1175px, 177.78cqh); aspect-ratio: 16 / 9; }
 .moba-canvas { display: block; width: 100%; height: 100%; }
+.moba-stage-3d { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.moba-gl-canvas, .moba-hud-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.moba-hud-canvas { pointer-events: none; }
 .stage-overlays { position: absolute; inset: 0; pointer-events: none; padding: 0; z-index: 2; }
 .stage-corner { position: absolute; display: flex; flex-direction: column; gap: 5px; pointer-events: none; max-width: 48%; min-width: 0; }
 .stage-corner.top-left { left: 10px; top: 10px; align-items: flex-start; }
@@ -446,13 +452,16 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 /* minimap (16:9 camera mode) */
 .minimap {
-  position: relative; width: 132px; height: 132px; border-radius: 10px; overflow: hidden; flex: 0 0 auto;
-  border: 1px solid rgba(88, 112, 148, 0.75); background: #07101a;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  position: relative; width: 132px; height: 132px; flex: 0 0 auto;
+  background: transparent;
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.52));
 }
 .minimap-svg { display: block; width: 100%; height: 100%; }
-.minimap-terrain { filter: brightness(0.72) saturate(0.85); }
-.minimap-shade { fill: rgba(4, 9, 15, 0.3); }
+.minimap-terrain { filter: brightness(0.86) saturate(0.95); }
+.minimap-shade { fill: rgba(4, 9, 15, 0.14); }
+.minimap-frame { display: block; }
+.mm-icon-dead { filter: grayscale(1) brightness(0.65); opacity: 0.35; }
+.mm-nexus-exposed-ring { fill: none; stroke: rgba(242, 193, 78, 0.85); stroke-width: 1.8px; vector-effect: non-scaling-stroke; animation: mm-obj-pulse 1.5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .mm-tower { stroke: rgba(4, 9, 15, 0.85); stroke-width: 1.1px; vector-effect: non-scaling-stroke; }
 .mm-tower.blue { fill: #6cb6ff; }
 .mm-tower.red { fill: #ff7ba2; }
@@ -462,6 +471,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .mm-nexus.exposed { fill: #f2c14e; }
 .mm-inhibitor { stroke: rgba(4, 9, 15, 0.9); stroke-width: 1.3px; vector-effect: non-scaling-stroke; }
 .mm-inhibitor.blue { fill: #9ad4ff; }
+.mm-ward-ring { stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
+.mm-ward-ring.blue { fill: rgba(77, 163, 255, 0.25); stroke: #8fd0ff; }
+.mm-ward-ring.red { fill: rgba(245, 71, 122, 0.25); stroke: #ffadc4; }
+.mm-ward-ring.control { stroke: #f2c14e; }
 .mm-ward { stroke: rgba(4, 9, 15, 0.9); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .mm-ward.blue { fill: #8fd0ff; }
 .mm-ward.red { fill: #ffadc4; }
@@ -478,6 +491,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .mm-objective.serpent rect { fill: #f2c14e; }
 .mm-objective.leviathan rect { fill: #c19cff; }
 .mm-objective.dead rect { fill: rgba(110, 122, 140, 0.32); stroke-dasharray: 3 2; }
+.mm-objective-dead { filter: grayscale(1); opacity: 0.28; }
 .mm-objective-pulse { fill: none; stroke: rgba(242, 193, 78, 0.55); stroke-width: 1px; vector-effect: non-scaling-stroke; animation: mm-obj-pulse 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .mm-objective.leviathan .mm-objective-pulse { stroke: rgba(193, 156, 255, 0.6); }
 @keyframes mm-obj-pulse { 0%, 100% { opacity: 0.9; transform: scale(0.75); } 50% { opacity: 0.2; transform: scale(1.08); } }

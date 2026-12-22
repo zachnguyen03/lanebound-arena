@@ -9,8 +9,18 @@ import {
   type CameraRig,
   type CameraView,
 } from "./cameraRig";
-import { formatClock, frameIndexAt } from "./model";
-import terrainUrl from "./assets/sanctum-citadel-map.jpg";
+import { frameIndexAt } from "./model";
+import { getMinionSprite } from "./minion-sprites";
+import { drawHudOverlay2D } from "./hud-overlay-2d";
+import {
+  campSpriteKey,
+  EMPTY_MOBA_WORLD_ASSETS,
+  loadMobaWorldAssets,
+  mobaArtUrl,
+  structureSpriteKey,
+  wardSpriteKey,
+  type MobaWorldAssets,
+} from "./moba-assets";
 import {
   buildFacingPaths,
   championSlugsInFrames,
@@ -29,8 +39,8 @@ const PX = DESIGN / WORLD;
 const FULL_CANVAS = 1536;
 const CAMERA_CANVAS_W = 1536;
 const CAMERA_CANVAS_H = 864;
-/** Generated Sanctum Citadel concept map, calibrated so the painted bases line up with world bases. */
-const TERRAIN_SCALE = 1.112;
+/** Full-bleed illustrated map calibrated 1:1 with the 64×64 world grid. */
+const TERRAIN_SCALE = 1.0;
 /** Art scale: 48/64 keeps unit drawings constant relative to the 64-unit world. */
 const ART = 48 / WORLD;
 
@@ -38,7 +48,6 @@ export type MobaViewMode = "full" | "camera";
 export type FogMode = "off" | "blue" | "red";
 
 const TEAM_COLOR: Record<MobaTeam, string> = { blue: "#4da3ff", red: "#f5477a" };
-const TEAM_DARK: Record<MobaTeam, string> = { blue: "#0c2138", red: "#351322" };
 
 function wx(x: number): number {
   return x * PX;
@@ -76,7 +85,51 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
-function drawTerrain(ctx: CanvasRenderingContext2D, terrain: HTMLImageElement | null, showLabels: boolean): void {
+function drawFootSprite(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  cx: number,
+  cy: number,
+  drawW: number,
+  drawH: number,
+  footX = 0.5,
+  footY = 0.86,
+  alpha = 1,
+): void {
+  ctx.save();
+  if (alpha !== 1) ctx.globalAlpha *= alpha;
+  ctx.drawImage(img, cx - drawW * footX, cy - drawH * footY, drawW, drawH);
+  ctx.restore();
+}
+
+function drawVfxFrame4x4(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  cx: number,
+  cy: number,
+  size: number,
+  frameIndex: number,
+  alpha = 1,
+): void {
+  const cols = 4;
+  const rows = 4;
+  const f = Math.max(0, Math.min(15, frameIndex));
+  const sw = img.naturalWidth / cols;
+  const sh = img.naturalHeight / rows;
+  if (sw <= 0 || sh <= 0) return;
+  const col = f % cols;
+  const row = Math.floor(f / cols);
+  ctx.save();
+  if (alpha !== 1) ctx.globalAlpha *= alpha;
+  ctx.drawImage(img, col * sw, row * sh, sw, sh, cx - size / 2, cy - size / 2, size, size);
+  ctx.restore();
+}
+
+function drawTerrain(
+  ctx: CanvasRenderingContext2D,
+  terrain: HTMLImageElement | null,
+  showLabels: boolean,
+): void {
   // Fallback fill in case the concept-map asset is still decoding.
   const fallback = ctx.createLinearGradient(0, DESIGN, DESIGN, 0);
   fallback.addColorStop(0, "#0a1720");
@@ -227,13 +280,38 @@ function drawFog(ctx: CanvasRenderingContext2D, frame: MobaFrame, perspective: "
   ctx.drawImage(fogCanvas, 0, 0, DESIGN, DESIGN);
 }
 
-function drawWard(ctx: CanvasRenderingContext2D, w: MobaWardFrame, time: number): void {
+function drawWard(
+  ctx: CanvasRenderingContext2D,
+  w: MobaWardFrame,
+  time: number,
+  mobaAssets: MobaWorldAssets,
+  perspective: "blue" | "red" | null,
+): void {
   const cx = wx(w.x);
   const cy = wy(w.y);
   const color = w.team === "blue" ? "#7cc4ff" : "#ff9ab8";
   const control = w.kind === "control";
-  ctx.save();
   const pulse = 0.5 + 0.5 * Math.sin(time * 2.2 + w.x);
+  const spriteAlpha = perspective && w.team !== perspective ? 0.92 : 1;
+  const img = mobaAssets.images.get(wardSpriteKey(w));
+  ctx.save();
+  if (img) {
+    ctx.fillStyle = "rgba(3,7,12,0.52)";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, (control ? 9 : 7) * ART, (control ? 4.5 : 3.5) * ART, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.42 + pulse * 0.32;
+    ctx.lineWidth = control ? 1.6 : 1.1;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, (control ? 10.5 : 8) * ART, (control ? 5.6 : 4.2) * ART, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    const size = (control ? 28 : 23) * ART;
+    drawFootSprite(ctx, img, cx, cy, size, size, 0.5, 0.88, spriteAlpha);
+    ctx.restore();
+    return;
+  }
   ctx.fillStyle = "rgba(3,7,12,0.65)";
   ctx.beginPath();
   ctx.arc(cx, cy, (control ? 6.5 : 5) * ART, 0, Math.PI * 2);
@@ -276,12 +354,86 @@ function drawHpBar(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 }
 
-function drawStructure(ctx: CanvasRenderingContext2D, s: MobaStructureFrame, time: number): void {
+function drawStructure(
+  ctx: CanvasRenderingContext2D,
+  s: MobaStructureFrame,
+  time: number,
+  mobaAssets: MobaWorldAssets,
+  respawnWindup: boolean,
+): void {
   {
     const cx = wx(s.x);
     const cy = wy(s.y);
     const color = TEAM_COLOR[s.team];
-    const dark = TEAM_DARK[s.team];
+    const img = mobaAssets.images.get(structureSpriteKey(s, respawnWindup));
+    if (img) {
+      ctx.save();
+      if (s.kind === "tower") {
+        const size = (s.tier === "inner" ? 66 : 56) * ART;
+        if (!s.alive) {
+          drawFootSprite(ctx, img, cx, cy, size, size, 0.5, 0.86, 0.88);
+          ctx.restore();
+          return;
+        }
+        ctx.fillStyle = "rgba(3,7,12,0.48)";
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 2 * ART, (s.tier === "inner" ? 18 : 15) * ART, (s.tier === "inner" ? 8 : 6.5) * ART, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawFootSprite(ctx, img, cx, cy, size, size, 0.5, 0.86);
+        ctx.restore();
+        return;
+      }
+      if (s.kind === "inhibitor") {
+        const size = 62 * ART;
+        if (!s.alive) {
+          if (respawnWindup) {
+            const rubble = mobaAssets.images.get(`structures/inhibitor-${s.team}-destroyed.png`);
+            if (rubble) drawFootSprite(ctx, rubble, cx, cy, size, size, 0.5, 0.78, 0.9);
+            const pulseAlpha = 0.55 + 0.35 * Math.sin(time * 5);
+            drawFootSprite(ctx, img, cx, cy, size, size, 0.5, 0.78, pulseAlpha);
+          } else {
+            drawFootSprite(ctx, img, cx, cy, size, size, 0.5, 0.78, 0.9);
+          }
+          ctx.restore();
+          return;
+        }
+        const pulse = 0.5 + 0.5 * Math.sin(time * 2.4);
+        ctx.fillStyle = "rgba(3,7,12,0.44)";
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 2 * ART, 19 * ART, 9 * ART, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(242,193,78,${0.3 + pulse * 0.35})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 1 * ART, (21 + pulse * 2.2) * ART, (10.5 + pulse * 1.1) * ART, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        drawFootSprite(ctx, img, cx, cy, size, size, 0.5, 0.78);
+        ctx.restore();
+        return;
+      }
+      // Nexus
+      const size = 94 * ART;
+      if (!s.alive) {
+        drawFootSprite(ctx, img, cx, cy, size, size, 0.5, 0.78, 0.92);
+        ctx.restore();
+        return;
+      }
+      ctx.fillStyle = "rgba(3,7,12,0.5)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 3 * ART, 29 * ART, 14 * ART, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (s.exposed) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
+        ctx.strokeStyle = `rgba(242,193,78,${0.4 + pulse * 0.42})`;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 2 * ART, (34 + pulse * 4) * ART, (16.5 + pulse * 2) * ART, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      drawFootSprite(ctx, img, cx, cy, size, size, 0.5, 0.78);
+      ctx.restore();
+      return;
+    }
     if (!s.alive) {
       ctx.save();
       ctx.globalAlpha = 0.5;
@@ -405,7 +557,14 @@ function drawStructure(ctx: CanvasRenderingContext2D, s: MobaStructureFrame, tim
   }
 }
 
-function drawCamp(ctx: CanvasRenderingContext2D, c: MobaCampFrame, time: number, fullMap: boolean): void {
+function drawCamp(
+  ctx: CanvasRenderingContext2D,
+  c: MobaCampFrame,
+  time: number,
+  fullMap: boolean,
+  mobaAssets: MobaWorldAssets,
+  attacking: boolean,
+): void {
   const cx = wx(c.x);
   const cy = wy(c.y);
   const isObjective = c.kind === "objective";
@@ -423,13 +582,50 @@ function drawCamp(ctx: CanvasRenderingContext2D, c: MobaCampFrame, time: number,
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = isObjective ? "#f7e2a6" : "#b5c4d8";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.font = `600 ${isObjective ? 8 : 7}px Tomorrow, sans-serif`;
-    const timer = formatClock(Math.max(0, c.respawnIn));
-    const label = c.spawnCount === 0 ? `${c.name.toUpperCase()} · SPAWN ${timer}` : `${isObjective ? c.name.toUpperCase() : "CAMP"} · ${timer}`;
-    ctx.fillText(label, cx, cy + (isObjective ? r + 10 : 14));
+    ctx.restore();
+    return;
+  }
+
+  const sprite = mobaAssets.images.get(campSpriteKey(c, attacking));
+  if (sprite) {
+    ctx.save();
+    if (isObjective) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 2.6 + (c.archetype === "leviathan" ? 1.7 : 0));
+      const auraR = (c.archetype === "leviathan" ? 27 : 23) * ART;
+      const size = (c.archetype === "leviathan" ? 96 : 86) * ART;
+      const bob = Math.sin(time * 2.2) * 1.4 * ART;
+      ctx.fillStyle = "rgba(4,9,15,0.5)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 2 * ART, auraR, auraR * 0.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = c.archetype === "leviathan" ? `rgba(185,145,255,${0.35 + pulse * 0.4})` : `rgba(242,193,78,${0.32 + pulse * 0.38})`;
+      ctx.lineWidth = 2.1;
+      ctx.setLineDash(c.archetype === "leviathan" ? [6, 4] : []);
+      ctx.beginPath();
+      ctx.arc(cx, cy + 1 * ART, auraR + pulse * 1.5 * ART, time * (c.archetype === "leviathan" ? -0.35 : 0.28), time * (c.archetype === "leviathan" ? -0.35 : 0.28) + Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      drawFootSprite(ctx, sprite, cx, cy + bob, size, size, 0.5, 0.82);
+    } else if (c.archetype === "buff") {
+      ctx.fillStyle = "rgba(4,9,15,0.48)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 1 * ART, 14 * ART, 7 * ART, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = sideColor;
+      ctx.globalAlpha = 0.4 + 0.2 * Math.sin(time * 2.4);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 1 * ART, 15.5 * ART, 8 * ART, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      drawFootSprite(ctx, sprite, cx, cy + Math.sin(time * 2.5 + cx * 0.05) * 0.9 * ART, 52 * ART, 52 * ART, 0.5, 0.84);
+    } else {
+      ctx.fillStyle = "rgba(4,9,15,0.46)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 1 * ART, 11.5 * ART, 5.8 * ART, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawFootSprite(ctx, sprite, cx, cy + Math.sin(time * 2.8 + cy * 0.05) * 0.7 * ART, 44 * ART, 44 * ART, 0.5, 0.84);
+    }
     ctx.restore();
     return;
   }
@@ -598,49 +794,51 @@ function drawCamp(ctx: CanvasRenderingContext2D, c: MobaCampFrame, time: number,
   ctx.restore();
 }
 
-function drawMinionAt(ctx: CanvasRenderingContext2D, m: MobaMinionFrame, x: number, y: number, occluded: boolean): void {
-  {
-    const cx = wx(x);
-    const cy = wy(y);
-    const banner = m.banner === true;
-    const color = banner ? "#f2c14e" : TEAM_COLOR[m.team];
-    const size = (banner ? 7.5 : m.kind === "super" ? 7 : m.kind === "siege" ? 6 : m.kind === "caster" ? 4.2 : 4.6) * ART;
-    ctx.save();
-    if (occluded) ctx.globalAlpha *= 0.56;
-    ctx.fillStyle = color;
-    ctx.strokeStyle = "rgba(4,8,12,0.9)";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    if (m.kind === "caster") {
-      ctx.moveTo(cx, cy - size);
-      ctx.lineTo(cx + size, cy);
-      ctx.lineTo(cx, cy + size);
-      ctx.lineTo(cx - size, cy);
-      ctx.closePath();
-    } else if (m.kind === "siege" || m.kind === "super") {
-      ctx.rect(cx - size, cy - size, size * 2, size * 2);
-    } else {
-      ctx.arc(cx, cy, size, 0, Math.PI * 2);
-    }
-    ctx.fill();
-    ctx.stroke();
-    if (banner) {
-      ctx.strokeStyle = "#fff1c2";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(cx + size * 0.7, cy - size * 1.7);
-      ctx.lineTo(cx + size * 2.1, cy - size * 1.15);
-      ctx.lineTo(cx + size * 0.7, cy - size * 0.6);
-      ctx.closePath();
-      ctx.fillStyle = "#f2c14e";
-      ctx.fill();
-      ctx.stroke();
-    }
-    if (m.kind === "super" || m.kind === "siege" || banner) {
-      drawHpBar(ctx, cx - 8 * ART, cy - size - 5 * ART, 16 * ART, 2.5, m.hp / m.maxHp, "#f2c14e");
-    }
-    ctx.restore();
+function hashId(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return (h >>> 0) % 997;
+}
+
+function drawMinionAt(
+  ctx: CanvasRenderingContext2D,
+  m: MobaMinionFrame,
+  x: number,
+  y: number,
+  dx: number,
+  time: number,
+  occluded: boolean,
+): void {
+  const cx = wx(x);
+  const cy = wy(y);
+  const banner = m.banner === true;
+  const sprite = getMinionSprite(m.kind, m.team, banner);
+  const size = (banner || m.kind === "super" ? 26 : m.kind === "siege" ? 23 : 18) * ART;
+  const seed = hashId(m.id) * 0.13;
+  const bob = Math.abs(Math.sin(time * 9 + seed)) * 1.4 * ART;
+  const facing: 1 | -1 = Math.abs(dx) > 0.004 ? (dx >= 0 ? 1 : -1) : m.team === "blue" ? 1 : -1;
+
+  ctx.save();
+  if (occluded) ctx.globalAlpha *= 0.56;
+  // Soft elliptical contact shadow
+  ctx.fillStyle = "rgba(3,7,12,0.44)";
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 1 * ART, size * 0.34, size * 0.16, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Painted sprite anchored at footpoint (48, 82) in 96×96 canvas -> (0.5, 82/96 ≈ 0.854)
+  ctx.save();
+  ctx.translate(cx, cy - bob);
+  ctx.scale(facing, 1);
+  ctx.drawImage(sprite, -size * 0.5, -size * (82 / 96), size, size);
+  ctx.restore();
+
+  // Tiny crisp HP bar only for siege/super/banner minions
+  if (m.kind === "super" || m.kind === "siege" || banner) {
+    const barW = (banner || m.kind === "super" ? 18 : 15) * ART;
+    drawHpBar(ctx, cx - barW / 2, cy - size * 0.86 - 4 * ART, barW, 2.5, m.hp / Math.max(1, m.maxHp), banner ? "#f2c14e" : TEAM_COLOR[m.team]);
   }
+  ctx.restore();
 }
 
 function isOccludedByStructure(x: number, y: number, structures: MobaStructureFrame[]): boolean {
@@ -654,24 +852,238 @@ function isOccludedByStructure(x: number, y: number, structures: MobaStructureFr
   return false;
 }
 
-function applyTransform(ctx: CanvasRenderingContext2D, mode: MobaViewMode, cam: CameraView): void {
-  const W = ctx.canvas.width;
-  const H = ctx.canvas.height;
+interface ViewTransform {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+function applyTransform(
+  ctx: CanvasRenderingContext2D,
+  cssW: number,
+  cssH: number,
+  dpr: number,
+  mode: MobaViewMode,
+  cam: CameraView,
+): ViewTransform {
+  let scale: number;
+  let offsetX: number;
+  let offsetY: number;
   if (mode === "camera") {
-    // Camera canvas is 16:9; zoom is driven per-sample by the deterministic director.
-    const scale = (W * cam.zoom) / DESIGN;
-    ctx.setTransform(scale, 0, 0, scale, W / 2 - cam.x * scale, H / 2 - cam.y * scale);
+    scale = (cssW * cam.zoom) / DESIGN;
+    offsetX = cssW / 2 - cam.x * scale;
+    offsetY = cssH / 2 - cam.y * scale;
   } else {
-    const scale = W / DESIGN;
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    scale = Math.min(cssW / DESIGN, cssH / DESIGN);
+    offsetX = (cssW - DESIGN * scale) / 2;
+    offsetY = (cssH - DESIGN * scale) / 2;
+  }
+  ctx.setTransform(scale * dpr, 0, 0, scale * dpr, offsetX * dpr, offsetY * dpr);
+  return { scale, offsetX, offsetY };
+}
+
+function catmullRom1D(p0: number, p1: number, p2: number, p3: number, t: number): number {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+  );
+}
+
+function sampleChampPos(
+  id: string,
+  fallback: { x: number; y: number },
+  prev2Map: Map<string, { x: number; y: number }>,
+  prevMap: Map<string, { x: number; y: number }>,
+  nextMap: Map<string, { x: number; y: number }>,
+  next2Map: Map<string, { x: number; y: number }>,
+  alpha: number,
+): { x: number; y: number } {
+  const p1 = prevMap.get(id);
+  const p2 = nextMap.get(id);
+  if (!p1 || !p2) return fallback;
+  const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+  if (dist > 4.0) {
+    return { x: lerp(p1.x, p2.x, alpha), y: lerp(p1.y, p2.y, alpha) };
+  }
+  const p0 = prev2Map.get(id) ?? p1;
+  const p3 = next2Map.get(id) ?? p2;
+  // Guard outer control points against teleports too
+  const d01 = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+  const d23 = Math.hypot(p3.x - p2.x, p3.y - p2.y);
+  const cp0 = d01 > 4.0 ? p1 : p0;
+  const cp3 = d23 > 4.0 ? p2 : p3;
+  return {
+    x: catmullRom1D(cp0.x, p1.x, p2.x, cp3.x, alpha),
+    y: catmullRom1D(cp0.y, p1.y, p2.y, cp3.y, alpha),
+  };
+}
+
+function drawTowerCombatVfx(
+  ctx: CanvasRenderingContext2D,
+  next: MobaFrame,
+  events: MobaEvent[],
+  time: number,
+  champPositions: Map<string, { x: number; y: number }>,
+): void {
+  const towerById = new Map<string, MobaStructureFrame>();
+  for (const s of next.structures) {
+    if (s.kind === "tower" && s.alive) towerById.set(s.id, s);
+  }
+  if (towerById.size === 0) return;
+
+  const minionById = new Map<string, MobaMinionFrame>();
+  for (const m of next.minions) minionById.set(m.id, m);
+
+  for (const ev of events) {
+    if (ev.t > time || time - ev.t > 0.5) continue;
+    const srcId = typeof ev.source_id === "string" ? ev.source_id : typeof ev.attacker_id === "string" ? ev.attacker_id : null;
+    if (!srcId) continue;
+    const tower = towerById.get(srcId);
+    if (!tower) continue;
+
+    let tx = typeof ev.target_x === "number" && Number.isFinite(ev.target_x) ? ev.target_x : NaN;
+    let ty = typeof ev.target_y === "number" && Number.isFinite(ev.target_y) ? ev.target_y : NaN;
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) {
+      const tid = typeof ev.target_id === "string" ? ev.target_id : null;
+      if (tid) {
+        const chPos = champPositions.get(tid);
+        if (chPos) {
+          tx = chPos.x;
+          ty = chPos.y;
+        } else {
+          const min = minionById.get(tid);
+          if (min) {
+            tx = min.x;
+            ty = min.y;
+          }
+        }
+      }
+    }
+    if (!Number.isFinite(tx) || !Number.isFinite(ty)) continue;
+
+    const age = time - ev.t;
+    const laserFade = Math.max(0, 1 - age / 0.5);
+    const sx = wx(tower.x);
+    const sy = wy(tower.y) - 34 * ART;
+    const ex = wx(tx);
+    const ey = wy(ty) - 10 * ART;
+    const color = tower.team === "blue" ? "#5cb6ff" : "#ff6b93";
+    const core = tower.team === "blue" ? "#e0f2ff" : "#ffe0eb";
+
+    ctx.save();
+    // Thin glowing team-colored targeting laser
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.6;
+    ctx.globalAlpha = 0.28 * laserFade;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    ctx.lineWidth = 1.1;
+    ctx.globalAlpha = 0.72 * laserFade;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+
+    // Bright traveling energy orb over 0.28s
+    if (age <= 0.28) {
+      const p = age / 0.28;
+      const ox = lerp(sx, ex, p);
+      const oy = lerp(sy, ey, p);
+      const halo = ctx.createRadialGradient(ox, oy, 0.5, ox, oy, 9 * ART);
+      halo.addColorStop(0, core);
+      halo.addColorStop(0.35, color);
+      halo.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 9 * ART, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 2.8 * ART, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawMobaVfx(
+  ctx: CanvasRenderingContext2D,
+  mobaAssets: MobaWorldAssets,
+  next: MobaFrame,
+  events: MobaEvent[],
+  time: number,
+): void {
+  const duration = 0.55;
+  const stoneImg = mobaAssets.images.get("vfx/impact-stone.png");
+  const arcaneImg = mobaAssets.images.get("vfx/impact-arcane.png");
+  const crimsonImg = mobaAssets.images.get("vfx/impact-crimson.png");
+  if (!stoneImg && !arcaneImg && !crimsonImg) return;
+
+  for (const e of events) {
+    const elapsed = time - e.t;
+    if (elapsed < 0 || elapsed > duration) continue;
+    const frameIndex = Math.min(15, Math.floor((elapsed / duration) * 16));
+    const fade = elapsed > 0.36 ? 1 - ((elapsed - 0.36) / (duration - 0.36)) * 0.65 : 1;
+
+    if (e.type === "structure_destroyed") {
+      let x = typeof e.x === "number" ? e.x : NaN;
+      let y = typeof e.y === "number" ? e.y : NaN;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        const sid = typeof e.structure_id === "string" ? e.structure_id : typeof e.structureId === "string" ? e.structureId : null;
+        const st = sid ? next.structures.find((s) => s.id === sid) : undefined;
+        if (st) {
+          x = st.x;
+          y = st.y;
+        }
+      }
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const cx = wx(x);
+      const cy = wy(y);
+      const teamColor = e.killer_team === "red" || e.owner === "blue" ? crimsonImg : arcaneImg;
+      if (stoneImg) drawVfxFrame4x4(ctx, stoneImg, cx, cy, 88 * ART, frameIndex, fade);
+      if (teamColor) drawVfxFrame4x4(ctx, teamColor, cx, cy, 78 * ART, frameIndex, fade * 0.85);
+    } else if (e.type === "camp_killed" || e.type === "objective_killed") {
+      let x = typeof e.x === "number" ? e.x : NaN;
+      let y = typeof e.y === "number" ? e.y : NaN;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        const cid = typeof e.camp_id === "string" ? e.camp_id : typeof e.campId === "string" ? e.campId : null;
+        const camp = cid ? (next.camps ?? []).find((c) => c.id === cid) : undefined;
+        if (camp) {
+          x = camp.x;
+          y = camp.y;
+        }
+      }
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+      const cx = wx(x);
+      const cy = wy(y);
+      const isObj = e.type === "objective_killed";
+      const burst = e.killer_team === "red" ? crimsonImg : arcaneImg;
+      if (burst) drawVfxFrame4x4(ctx, burst, cx, cy, (isObj ? 96 : 60) * ART, frameIndex, fade);
+    }
   }
 }
 
 function drawFrame(
   ctx: CanvasRenderingContext2D,
+  cssW: number,
+  cssH: number,
+  dpr: number,
   terrain: HTMLImageElement | null,
+  mobaAssets: MobaWorldAssets,
   visualAssets: ChampionVisualAssets,
-  cameraRig: CameraRig | null,
+  cam: CameraView,
   facingPaths: Array<Record<string, 1 | -1>>,
   mode: MobaViewMode,
   navDebug: boolean,
@@ -684,14 +1096,19 @@ function drawFrame(
   const idx = frameIndexAt(frames, time);
   const next = frames[idx]!;
   const prev = idx > 0 ? frames[idx - 1]! : next;
+  const prev2 = idx > 1 ? frames[idx - 2]! : prev;
+  const next2 = idx + 1 < frames.length ? frames[idx + 1]! : next;
   const span = next.t - prev.t;
   const alpha = span > 1e-6 ? Math.max(0, Math.min(1, (time - prev.t) / span)) : 1;
-  const cam = cameraRigViewAt(cameraRig, time);
-  const W = ctx.canvas.width;
-  const H = ctx.canvas.height;
+
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-  applyTransform(ctx, mode, cam);
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const xf = applyTransform(ctx, cssW, cssH, dpr, mode, cam);
+  const worldToScreen = (x: number, y: number): { x: number; y: number } => ({
+    x: x * PX * xf.scale + xf.offsetX,
+    y: y * PX * xf.scale + xf.offsetY,
+  });
+
   const visualCtx = {
     ctx,
     assets: visualAssets,
@@ -704,25 +1121,34 @@ function drawFrame(
     idx,
     facingPaths,
   };
-  drawTerrain(ctx, terrain, mode === "full");
+  const resolvedTerrain = mobaAssets.images.get("terrain/map-bare.jpg") ?? terrain;
+  drawTerrain(ctx, resolvedTerrain, mode === "full");
   if (navDebug) drawNavDebug(ctx);
   drawGroundVfx(visualCtx);
   const perspective: "blue" | "red" | null = fogMode === "blue" ? "blue" : fogMode === "red" ? "red" : null;
   if (perspective) drawFog(ctx, next, perspective);
   for (const w of next.wards ?? []) {
     if (perspective && !isFrameWardVisible(next, perspective, w)) continue;
-    drawWard(ctx, w, time);
+    drawWard(ctx, w, time, mobaAssets, perspective);
   }
 
-  // Unified Y-sort: structures, minions and champions are painted back-to-front by interpolated foot Y.
-  // Units standing just behind a living structure fade so the foreground structure occludes them cleanly.
-  const championRunner = createChampionVisualRunner(visualCtx);
+  // Smooth Catmull-Rom interpolation across [prev2, prev, next, next2] for champions.
+  const prev2ChampMap = new Map(prev2.champions.map((ch) => [ch.id, ch]));
+  const prevChampMap = new Map(prev.champions.map((ch) => [ch.id, ch]));
+  const nextChampMap = new Map(next.champions.map((ch) => [ch.id, ch]));
+  const next2ChampMap = new Map(next2.champions.map((ch) => [ch.id, ch]));
+  const champPositions = new Map<string, { x: number; y: number }>();
+  for (const ch of next.champions) {
+    champPositions.set(ch.id, sampleChampPos(ch.id, ch, prev2ChampMap, prevChampMap, nextChampMap, next2ChampMap, alpha));
+  }
+
+  // Unified Y-sort: structures, camps, minions and champions are painted back-to-front by interpolated foot Y.
+  const championRunner = createChampionVisualRunner(visualCtx, { skipOverlays: true });
   const prevMinions = new Map(prev.minions.map((m) => [m.id, m]));
-  const prevChampions = new Map(prev.champions.map((ch) => [ch.id, ch]));
   type RenderItem =
     | { kind: "structure"; id: string; y: number; s: MobaStructureFrame }
     | { kind: "camp"; id: string; y: number; c: MobaCampFrame }
-    | { kind: "minion"; id: string; y: number; m: MobaMinionFrame; x: number }
+    | { kind: "minion"; id: string; y: number; m: MobaMinionFrame; x: number; dx: number }
     | { kind: "champion"; id: string; y: number; x: number; team: MobaTeam };
   const items: RenderItem[] = [];
   for (const s of next.structures) items.push({ kind: "structure", id: s.id, y: s.y, s });
@@ -731,11 +1157,12 @@ function drawFrame(
     const pm = prevMinions.get(m.id);
     const x = pm ? lerp(pm.x, m.x, alpha) : m.x;
     const y = pm ? lerp(pm.y, m.y, alpha) : m.y;
-    items.push({ kind: "minion", id: m.id, y, m, x });
+    const dx = pm ? m.x - pm.x : 0;
+    items.push({ kind: "minion", id: m.id, y, m, x, dx });
   }
   for (const ch of next.champions) {
-    const pc = prevChampions.get(ch.id) ?? ch;
-    items.push({ kind: "champion", id: ch.id, y: lerp(pc.y, ch.y, alpha), x: lerp(pc.x, ch.x, alpha), team: ch.team });
+    const pos = champPositions.get(ch.id) ?? ch;
+    items.push({ kind: "champion", id: ch.id, y: pos.y, x: pos.x, team: ch.team });
   }
   const kindOrder: Record<RenderItem["kind"], number> = { structure: 0, camp: 1, minion: 2, champion: 3 };
   items.sort((a, b) => a.y - b.y || kindOrder[a.kind] - kindOrder[b.kind] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -746,29 +1173,73 @@ function drawFrame(
       if (item.kind === "champion" && !isFrameUnitVisible(next, perspective, item.team, item.x, item.y)) continue;
     }
     if (item.kind === "structure") {
-      drawStructure(ctx, item.s, time);
+      const respawnWindup =
+        item.s.kind === "inhibitor" &&
+        !item.s.alive &&
+        events.some(
+          (e) =>
+            (e.type === "inhibitor_respawn" || e.type === "structure_respawned") &&
+            e.t > time &&
+            e.t - time <= 5 &&
+            (e.structure_id === item.s.id || e.inhibitor_id === item.s.id || e.id === item.s.id),
+        );
+      drawStructure(ctx, item.s, time, mobaAssets, respawnWindup);
     } else if (item.kind === "camp") {
-      drawCamp(ctx, item.c, time, mode === "full");
+      const attacking =
+        item.c.kind === "objective" &&
+        item.c.hp < item.c.maxHp &&
+        events.some(
+          (e) =>
+            e.t <= time &&
+            time - e.t <= 0.45 &&
+            (e.campId === item.c.id ||
+              e.camp_id === item.c.id ||
+              e.attackerId === item.c.id ||
+              e.attacker_id === item.c.id ||
+              e.targetId === item.c.id ||
+              e.target_id === item.c.id),
+        );
+      drawCamp(ctx, item.c, time, mode === "full", mobaAssets, attacking);
     } else if (item.kind === "minion") {
-      drawMinionAt(ctx, item.m, item.x, item.y, isOccludedByStructure(item.x, item.y, next.structures));
+      drawMinionAt(ctx, item.m, item.x, item.y, item.dx, time, isOccludedByStructure(item.x, item.y, next.structures));
     } else {
-      championRunner.drawChampion(item.id, isOccludedByStructure(item.x, item.y, next.structures));
+      const pos = champPositions.get(item.id);
+      championRunner.drawChampion(item.id, isOccludedByStructure(item.x, item.y, next.structures), pos);
     }
   }
+  drawTowerCombatVfx(ctx, next, events, time, champPositions);
   drawForegroundVfx(visualCtx);
-  // Broadcast finishing: subtle screen-space vignette in the 16:9 camera to focus the action,
-  // then a crisp frame border.
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  drawMobaVfx(ctx, mobaAssets, next, events, time);
+
+  // Switch to crisp CSS-pixel HiDPI coordinates for screen-space LoL HUD plates & framing.
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawHudOverlay2D({
+    ctx,
+    width: cssW,
+    height: cssH,
+    frame: next,
+    prevFrame: prev,
+    time,
+    events,
+    mode,
+    fogMode,
+    worldToScreen: (x, y) => {
+      const p = worldToScreen(x, y);
+      return { sx: p.x, sy: p.y };
+    },
+    champPositions,
+  });
+
   if (mode === "camera") {
-    const vignette = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.44, W / 2, H / 2, Math.max(W, H) * 0.72);
+    const vignette = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.44, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.72);
     vignette.addColorStop(0, "rgba(3,7,12,0)");
     vignette.addColorStop(1, "rgba(3,7,12,0.28)");
     ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, cssW, cssH);
   }
   ctx.strokeStyle = mode === "camera" ? "rgba(137,158,184,0.45)" : "rgba(137,158,184,0.35)";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(1, 1, W - 2, H - 2);
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(0.75, 0.75, cssW - 1.5, cssH - 1.5);
 }
 
 interface Props {
@@ -798,6 +1269,7 @@ export function MobaCanvas({
 }: Props): ReactElement {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const [terrain, setTerrain] = useState<HTMLImageElement | null>(null);
+  const [mobaAssets, setMobaAssets] = useState<MobaWorldAssets>(EMPTY_MOBA_WORLD_ASSETS);
   const [visualAssets, setVisualAssets] = useState<ChampionVisualAssets>(EMPTY_VISUAL_ASSETS);
   const rig = useMemo(
     () => cameraRig ?? buildCameraRig(frames, events),
@@ -812,6 +1284,16 @@ export function MobaCanvas({
 
   useEffect(() => {
     let cancelled = false;
+    void loadMobaWorldAssets().then((a) => {
+      if (!cancelled) setMobaAssets(a);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
     void loadChampionVisuals(slugs).then((assets) => {
       if (!cancelled) setVisualAssets(assets);
     });
@@ -823,10 +1305,12 @@ export function MobaCanvas({
   }, [slugKey]);
 
   useEffect(() => {
+    const url = mobaArtUrl("terrain/map-bare.jpg");
+    if (!url) return;
     const img = new Image();
     const onLoad = () => setTerrain(img);
     img.addEventListener("load", onLoad);
-    img.src = terrainUrl;
+    img.src = url;
     if (img.complete && img.naturalWidth > 0) setTerrain(img);
     return () => img.removeEventListener("load", onLoad);
   }, []);
@@ -844,6 +1328,7 @@ export function MobaCanvas({
     playing,
     getTime,
     terrain,
+    mobaAssets,
     visualAssets,
     rig,
     facingPaths,
@@ -858,6 +1343,7 @@ export function MobaCanvas({
     playing,
     getTime,
     terrain,
+    mobaAssets,
     visualAssets,
     rig,
     facingPaths,
@@ -868,28 +1354,119 @@ export function MobaCanvas({
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
+    let cssW = latest.current.mode === "camera" ? CAMERA_CANVAS_W : FULL_CANVAS;
+    let cssH = latest.current.mode === "camera" ? CAMERA_CANVAS_H : FULL_CANVAS;
+    let dpr = Math.min(2, window.devicePixelRatio || 1);
+    let sizeDirty = true;
+
+    const applySize = (w: number, h: number) => {
+      const nextW = Math.max(1, Math.round(w));
+      const nextH = Math.max(1, Math.round(h));
+      const nextDpr = Math.min(2, window.devicePixelRatio || 1);
+      if (nextW === cssW && nextH === cssH && nextDpr === dpr && !sizeDirty) return;
+      cssW = nextW;
+      cssH = nextH;
+      dpr = nextDpr;
+      const bw = Math.round(cssW * dpr);
+      const bh = Math.round(cssH * dpr);
+      if (canvas.width !== bw) canvas.width = bw;
+      if (canvas.height !== bh) canvas.height = bh;
+      sizeDirty = true;
+    };
+
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 1 && rect.height > 1) {
+      applySize(rect.width, rect.height);
+    } else {
+      applySize(cssW, cssH);
+    }
+
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver((entries) => {
+            const entry = entries[0];
+            if (!entry) return;
+            const { width, height } = entry.contentRect;
+            if (width > 1 && height > 1) applySize(width, height);
+          })
+        : null;
+    observer?.observe(canvas);
+
     let raf = 0;
     let prev: (typeof latest.current) | null = null;
     let lastDrawTime = NaN;
-    const loop = () => {
+    let lastNow = performance.now();
+    let camState: CameraView = { x: DESIGN / 2, y: DESIGN / 2, zoom: 1 };
+    let camInit = false;
+
+    const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.1, Math.max(0, (now - lastNow) / 1000));
+      lastNow = now;
       const s = latest.current;
       const drawTime = s.playing && s.getTime ? s.getTime() : s.time;
+      const modeChanged = prev === null || s.mode !== prev.mode;
+      if (modeChanged) {
+        const r = canvas.getBoundingClientRect();
+        if (r.width > 1 && r.height > 1) applySize(r.width, r.height);
+        else sizeDirty = true;
+      }
+      const targetCam = cameraRigViewAt(s.rig, drawTime);
+
+      if (!camInit || !s.playing || modeChanged) {
+        camState = { ...targetCam };
+        camInit = true;
+      } else {
+        const k = 1 - Math.exp(-10 * dt);
+        camState = {
+          ...targetCam,
+          x: lerp(camState.x, targetCam.x, k),
+          y: lerp(camState.y, targetCam.y, k),
+          zoom: lerp(camState.zoom, targetCam.zoom, k),
+        };
+      }
+
       const keyChanged =
         prev === null ||
+        sizeDirty ||
         s.frames !== prev.frames ||
         s.events !== prev.events ||
         s.mode !== prev.mode ||
         s.navDebug !== prev.navDebug ||
         s.fogMode !== prev.fogMode ||
         s.terrain !== prev.terrain ||
+        s.mobaAssets !== prev.mobaAssets ||
         s.visualAssets !== prev.visualAssets ||
         s.rig !== prev.rig ||
         s.facingPaths !== prev.facingPaths ||
         s.time !== prev.time ||
         s.playing !== prev.playing;
-      if (!keyChanged && drawTime === lastDrawTime) return;
-      drawFrame(ctx, s.terrain, s.visualAssets, s.rig, s.facingPaths, s.mode, s.navDebug, s.frames, drawTime, s.events, s.fogMode);
+      const camMoving =
+        s.playing &&
+        (Math.abs(camState.x - targetCam.x) > 0.05 ||
+          Math.abs(camState.y - targetCam.y) > 0.05 ||
+          Math.abs(camState.zoom - targetCam.zoom) > 0.001);
+      if (!keyChanged && drawTime === lastDrawTime && !camMoving) return;
+
+      drawFrame(
+        ctx,
+        cssW,
+        cssH,
+        dpr,
+        s.terrain,
+        s.mobaAssets,
+        s.visualAssets,
+        camState,
+        s.facingPaths,
+        s.mode,
+        s.navDebug,
+        s.frames,
+        drawTime,
+        s.events,
+        s.fogMode,
+      );
+      sizeDirty = false;
       lastDrawTime = drawTime;
       prev = { ...s };
       const probe = canvas as HTMLCanvasElement & { __mobaDraws?: number; __mobaDrawTime?: number };
@@ -897,14 +1474,15 @@ export function MobaCanvas({
       probe.__mobaDrawTime = drawTime;
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+    };
   }, []);
 
   return (
     <canvas
       ref={ref}
-      width={mode === "camera" ? CAMERA_CANVAS_W : FULL_CANVAS}
-      height={mode === "camera" ? CAMERA_CANVAS_H : FULL_CANVAS}
       className={`moba-canvas ${mode}`}
       aria-label={mode === "camera" ? "MOBA 16:9 action camera map" : "MOBA three-lane full map"}
     />

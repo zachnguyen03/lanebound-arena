@@ -2,13 +2,10 @@ import type { ReactElement } from "react";
 import { isFrameUnitVisible, isFrameWardVisible, MOBA_MAP } from "@sim/moba/index";
 import type { MobaFrame } from "@sim/moba/index";
 import type { CameraView } from "./cameraRig";
-import terrainUrl from "./assets/sanctum-citadel-map.jpg";
+import { minimapCampIconKey, mobaArtUrl } from "./moba-assets";
 
 const DESIGN = 960;
 const PX = DESIGN / MOBA_MAP.width;
-const TERRAIN_SCALE = 1.112;
-const TERRAIN_SIZE = DESIGN * TERRAIN_SCALE;
-const TERRAIN_OFFSET = (DESIGN - TERRAIN_SIZE) / 2;
 
 /**
  * Compact broadcast minimap for the 16:9 camera mode: shows structures, living champions
@@ -21,11 +18,11 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
     <div className="minimap" role="img" aria-label="Tactical minimap showing champions and camera viewport">
       <svg className="minimap-svg" viewBox={`0 0 ${DESIGN} ${DESIGN}`} aria-hidden="true">
         <image
-          href={terrainUrl}
-          x={TERRAIN_OFFSET}
-          y={TERRAIN_OFFSET}
-          width={TERRAIN_SIZE}
-          height={TERRAIN_SIZE}
+          href={mobaArtUrl("minimap/terrain-512.png")}
+          x={0}
+          y={0}
+          width={DESIGN}
+          height={DESIGN}
           className="minimap-terrain"
           preserveAspectRatio="none"
         />
@@ -35,49 +32,47 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
               const cx = s.x * PX;
               const cy = s.y * PX;
               if (s.kind === "nexus") {
-                return s.alive ? (
-                  <rect
-                    key={s.id}
-                    x={cx - 13}
-                    y={cy - 13}
-                    width={26}
-                    height={26}
-                    transform={`rotate(45 ${cx} ${cy})`}
-                    className={`mm-nexus ${s.team} ${s.exposed ? "exposed" : ""}`}
-                  />
-                ) : (
-                  <rect
-                    key={s.id}
-                    x={cx - 11}
-                    y={cy - 11}
-                    width={22}
-                    height={22}
-                    transform={`rotate(45 ${cx} ${cy})`}
-                    className="mm-dead"
-                  />
+                const size = 48;
+                return (
+                  <g key={s.id}>
+                    {s.alive && s.exposed ? (
+                      <circle cx={cx} cy={cy} r={30} className="mm-nexus-exposed-ring" />
+                    ) : null}
+                    <image
+                      href={mobaArtUrl(`hud/icon-nexus-${s.team}.png`)}
+                      x={cx - size / 2}
+                      y={cy - size / 2}
+                      width={size}
+                      height={size}
+                      className={s.alive ? undefined : "mm-icon-dead"}
+                    />
+                  </g>
                 );
-              }
-              if (!s.alive) {
-                return <circle key={s.id} cx={cx} cy={cy} r={7} className="mm-dead" />;
               }
               if (s.kind === "inhibitor") {
+                const size = 34;
                 return (
-                  <rect
+                  <image
                     key={s.id}
-                    x={cx - 8}
-                    y={cy - 8}
-                    width={16}
-                    height={16}
-                    transform={`rotate(45 ${cx} ${cy})`}
-                    className={`mm-inhibitor ${s.team}`}
+                    href={mobaArtUrl(`hud/icon-inhibitor-${s.team}.png`)}
+                    x={cx - size / 2}
+                    y={cy - size / 2}
+                    width={size}
+                    height={size}
+                    className={s.alive ? undefined : "mm-icon-dead"}
                   />
                 );
               }
+              const size = 34;
               return (
-                <polygon
+                <image
                   key={s.id}
-                  points={`${cx},${cy - 13} ${cx + 10},${cy + 8} ${cx - 10},${cy + 8}`}
-                  className={`mm-tower ${s.team}`}
+                  href={mobaArtUrl(`hud/icon-tower-${s.team}.png`)}
+                  x={cx - size / 2}
+                  y={cy - size / 2}
+                  width={size}
+                  height={size}
+                  className={s.alive ? undefined : "mm-icon-dead"}
                 />
               );
             })
@@ -87,6 +82,7 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
               const cx = c.x * PX;
               const cy = c.y * PX;
               if (c.kind === "objective") {
+                const size = 52;
                 const cls = c.alive
                   ? c.archetype === "leviathan"
                     ? "mm-objective leviathan"
@@ -95,25 +91,56 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
                 return (
                   <g key={c.id} className={cls}>
                     {c.alive ? <circle cx={cx} cy={cy} r={24} className="mm-objective-pulse" /> : null}
-                    <rect
-                      x={cx - 10}
-                      y={cy - 10}
-                      width={20}
-                      height={20}
-                      transform={`rotate(45 ${cx} ${cy})`}
+                    <image
+                      href={mobaArtUrl(minimapCampIconKey(c))}
+                      x={cx - size / 2}
+                      y={cy - size / 2}
+                      width={size}
+                      height={size}
+                      className={c.alive ? undefined : "mm-objective-dead"}
                     />
                   </g>
                 );
               }
               if (!c.alive) return null;
-              const cx2 = cx;
-              const cy2 = cy;
-              return c.archetype === "buff" ? (
-                <circle key={c.id} cx={cx2} cy={cy2} r={8.5} className={`mm-camp-buff ${c.side}`} />
-              ) : (
-                <circle key={c.id} cx={cx2} cy={cy2} r={5} className={`mm-camp-minor ${c.side}`} />
+              const size = c.archetype === "buff" ? 34 : 28;
+              return (
+                <image
+                  key={c.id}
+                  href={mobaArtUrl(minimapCampIconKey(c))}
+                  x={cx - size / 2}
+                  y={cy - size / 2}
+                  width={size}
+                  height={size}
+                />
               );
             })
+          : null}
+        {frame
+          ? (frame.wards ?? [])
+              .filter((w) => fog === "off" || isFrameWardVisible(frame, fog, w))
+              .map((w) => {
+                const cx = w.x * PX;
+                const cy = w.y * PX;
+                const size = w.kind === "control" ? 24 : 20;
+                return (
+                  <g key={w.id}>
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={w.kind === "control" ? 13 : 11}
+                      className={`mm-ward-ring ${w.team} ${w.kind}`}
+                    />
+                    <image
+                      href={mobaArtUrl(`hud/icon-ward-${w.kind}.png`)}
+                      x={cx - size / 2}
+                      y={cy - size / 2}
+                      width={size}
+                      height={size}
+                    />
+                  </g>
+                );
+              })
           : null}
         {frame
           ? frame.champions
@@ -130,19 +157,6 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
                 );
               })
           : null}
-        {frame
-          ? (frame.wards ?? [])
-              .filter((w) => fog === "off" || isFrameWardVisible(frame, fog, w))
-              .map((w) => (
-                <circle
-                  key={w.id}
-                  cx={w.x * PX}
-                  cy={w.y * PX}
-                  r={w.kind === "control" ? 7 : 5}
-                  className={`mm-ward ${w.team} ${w.kind}`}
-                />
-              ))
-          : null}
         {camera ? (
           <rect
             x={camera.x - viewW / 2}
@@ -153,12 +167,16 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
             className="mm-cam"
           />
         ) : null}
+        <image
+          href={mobaArtUrl("minimap/frame-512.png")}
+          x={0}
+          y={0}
+          width={DESIGN}
+          height={DESIGN}
+          className="minimap-frame"
+          pointerEvents="none"
+        />
       </svg>
-      <span className="minimap-tag">MINIMAP</span>
-      <span className="minimap-live">
-        <i />
-        CAM
-      </span>
     </div>
   );
 }

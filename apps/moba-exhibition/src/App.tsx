@@ -18,6 +18,7 @@ import type {
 import { MobaCanvas, type FogMode, type MobaViewMode } from "./MobaCanvas";
 import { buildCameraRig, cameraRigCueAt, cameraRigViewAt } from "./cameraRig";
 import { Minimap } from "./Minimap";
+import { mobaArtUrl } from "./moba-assets";
 import {
   goldLeadInfo,
   matchMetaFromEvents,
@@ -205,6 +206,11 @@ function TopScoreboard({
             <span
               className={`aspect-center ${frame.objectiveProgress.blue.maelstromUntil > time || frame.objectiveProgress.red.maelstromUntil > time ? "maelstrom" : frame.objectiveProgress.blue.bannerUntil > time || frame.objectiveProgress.red.bannerUntil > time ? "banner" : ""}`}
             >
+              {frame.objectiveProgress.blue.maelstromUntil > time || frame.objectiveProgress.red.maelstromUntil > time || frame.objectiveProgress.blue.tidecall || frame.objectiveProgress.red.tidecall ? (
+                <img className="aspect-emblem" src={mobaArtUrl("hud/icon-buff-dragon.png")} alt="" />
+              ) : frame.objectiveProgress.blue.bannerUntil > time || frame.objectiveProgress.red.bannerUntil > time ? (
+                <img className="aspect-emblem" src={mobaArtUrl("hud/icon-buff-baron.png")} alt="" />
+              ) : null}
               {frame.objectiveProgress.blue.maelstromUntil > time
                 ? `BLUE MAELSTROM ${formatClock(frame.objectiveProgress.blue.maelstromUntil - time)}`
                 : frame.objectiveProgress.red.maelstromUntil > time
@@ -355,6 +361,11 @@ function TeamRail({ team, frame, hud }: { team: MobaTeam; frame: ReturnType<type
               className={`rail-team-buff ${b.kind === "abyssal_command" ? "abyssal" : ""}`}
               title={`${b.name} · ${Math.ceil(b.expiresIn)}s remaining`}
             >
+              <img
+                className="team-buff-emblem"
+                src={mobaArtUrl(b.kind === "abyssal_command" ? "hud/emblem-baron.png" : "hud/emblem-dragon.png")}
+                alt=""
+              />
               {b.name.toUpperCase()} · {Math.ceil(b.expiresIn)}s
             </span>
           ))}
