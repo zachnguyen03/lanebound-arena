@@ -54,28 +54,28 @@ export function simPlayer(p: EnginePlayer, form: number, coach = 10): PlayerConf
 // Measured on the full engine, career config with milestones (npm run manager:refit, 2026-12-03, 3,000 games at gaps 0/4/8/16 + patched):
 // per-role per-minute means; obj = seconds on capture points. No game had a death without a killer.
 export const ROLE_MEANS: Record<string, RatingRoleMeans & { taken: number }> = {
-  Top: { k: 0.934, d: 1.998, a: 2.589, dmg: 1960.7, taken: 3269.8, heal: 29.5, obj: 10.3 },
-  Jungle: { k: 1.15, d: 1.898, a: 3.194, dmg: 2212.6, taken: 3003.9, heal: 46.7, obj: 12.9 },
-  Mid: { k: 1.49, d: 1.289, a: 3.653, dmg: 2683.2, taken: 1985.4, heal: 52.5, obj: 13.7 },
-  Carry: { k: 2.475, d: 0.855, a: 3.433, dmg: 3174.4, taken: 1356.9, heal: 6, obj: 9.5 },
-  Support: { k: 1.199, d: 1.207, a: 3.463, dmg: 1788, taken: 2081.1, heal: 544.7, obj: 12.9 },
+  Top: { k: 0.928, d: 2.008, a: 2.58, dmg: 1959.7, taken: 3283.7, heal: 29.4, obj: 10.2 },
+  Jungle: { k: 1.149, d: 1.901, a: 3.151, dmg: 2198.1, taken: 3015.7, heal: 46.8, obj: 12.9 },
+  Mid: { k: 1.498, d: 1.285, a: 3.605, dmg: 2670.2, taken: 1980.7, heal: 54.1, obj: 13.7 },
+  Carry: { k: 2.451, d: 0.838, a: 3.405, dmg: 3178, taken: 1342.3, heal: 6, obj: 9.5 },
+  Support: { k: 1.2, d: 1.193, a: 3.445, dmg: 1798.7, taken: 2061.9, heal: 550.5, obj: 12.7 },
 };
-// Measured on the full engine, career config (600 games across gaps 0/4/8/16, 2026-12-21, test/rating-fit.mjs):
+// Measured on the full engine, career config (600 games across gaps 0/4/8/16, 2026-12-22, test/rating-fit.mjs):
 // per-role/class per-minute means + team shares so every role and champion class (e.g. Support/Tank vs
 // Support/Enchanter) is benchmarked against its own kit. `scale` is the calibrated rating output scale.
 export const CLASS_MEANS: Record<string, ClassMean> = {
-  "Carry/Marksman":    { k: 2.581, d: 0.855, a: 3.429, dmg: 3214.0, taken: 1351.6, heal: 0.0,   obj: 9.4,  anc: 0.02, sd: 0.116, share: 0.271, tshare: 0.114, kp: 0.820, scale: 1.638 },
-  "Jungle/Assassin":   { k: 1.744, d: 2.731, a: 2.346, dmg: 2830.0, taken: 3354.7, heal: 0.0,   obj: 9.4,  anc: 0.00, sd: 0.187, share: 0.240, tshare: 0.279, kp: 0.579, scale: 1.495 },
-  "Jungle/Fighter":    { k: 1.119, d: 2.373, a: 2.591, dmg: 2108.6, taken: 3549.7, heal: 1.2,   obj: 11.8, anc: 0.00, sd: 0.066, share: 0.178, tshare: 0.298, kp: 0.508, scale: 1.465 },
-  "Jungle/Mage":       { k: 1.191, d: 1.386, a: 4.244, dmg: 2398.7, taken: 2024.4, heal: 11.5,  obj: 12.8, anc: 0.02, sd: 0.072, share: 0.201, tshare: 0.179, kp: 0.737, scale: 1.479 },
-  "Jungle/Tank":       { k: 0.915, d: 1.856, a: 2.850, dmg: 1798.3, taken: 3675.3, heal: 120.8, obj: 15.4, anc: 0.04, sd: 0.041, share: 0.154, tshare: 0.314, kp: 0.515, scale: 1.706 },
-  "Mid/Assassin":      { k: 1.481, d: 2.118, a: 2.286, dmg: 2493.4, taken: 2858.3, heal: 0.0,   obj: 13.3, anc: 0.05, sd: 0.140, share: 0.218, tshare: 0.230, kp: 0.558, scale: 1.465 },
-  "Mid/Mage":          { k: 1.492, d: 0.918, a: 4.364, dmg: 2786.6, taken: 1576.8, heal: 61.3,  obj: 14.4, anc: 0.02, sd: 0.090, share: 0.228, tshare: 0.138, kp: 0.769, scale: 1.357 },
-  "Support/Enchanter": { k: 1.319, d: 1.107, a: 4.322, dmg: 1896.0, taken: 1750.0, heal: 997.8, obj: 10.4, anc: 0.60, sd: 0.050, share: 0.156, tshare: 0.153, kp: 0.734, scale: 1.752 },
-  "Support/Mage":      { k: 1.468, d: 1.260, a: 3.523, dmg: 2224.7, taken: 1984.5, heal: 236.6, obj: 11.0, anc: 0.46, sd: 0.102, share: 0.192, tshare: 0.159, kp: 0.707, scale: 1.637 },
-  "Support/Tank":      { k: 0.845, d: 1.338, a: 2.310, dmg: 1362.8, taken: 2613.6, heal: 2.9,   obj: 17.8, anc: 0.53, sd: 0.056, share: 0.120, tshare: 0.221, kp: 0.459, scale: 1.594 },
-  "Top/Fighter":       { k: 0.996, d: 2.184, a: 2.396, dmg: 2068.4, taken: 3231.3, heal: 32.2,  obj: 9.2,  anc: 0.26, sd: 0.068, share: 0.174, tshare: 0.281, kp: 0.466, scale: 1.605 },
-  "Top/Tank":          { k: 0.721, d: 1.790, a: 2.937, dmg: 1698.5, taken: 3613.4, heal: 0.0,   obj: 12.3, anc: 0.37, sd: 0.046, share: 0.146, tshare: 0.307, kp: 0.502, scale: 1.546 },
+  "Carry/Marksman": { k: 2.515, d: 0.844, a: 3.471, dmg: 3226.8, taken: 1334.3, heal: 0, obj: 9.4, anc: 0, sd: 0.0, share: 0.272, tshare: 0.113, kp: 0.816, scale: 1.655 },
+  "Jungle/Assassin": { k: 1.812, d: 2.681, a: 2.174, dmg: 2831.4, taken: 3324.5, heal: 0, obj: 9.1, anc: 0, sd: 0.0, share: 0.24, tshare: 0.278, kp: 0.566, scale: 1.562 },
+  "Jungle/Fighter": { k: 1.104, d: 2.397, a: 2.437, dmg: 2070.8, taken: 3567.4, heal: 1.1, obj: 11.5, anc: 0, sd: 0.0, share: 0.178, tshare: 0.299, kp: 0.504, scale: 1.603 },
+  "Jungle/Mage": { k: 1.177, d: 1.401, a: 4.245, dmg: 2394.9, taken: 2028.2, heal: 11.1, obj: 13.3, anc: 0, sd: 0.0, share: 0.199, tshare: 0.181, kp: 0.729, scale: 1.519 },
+  "Jungle/Tank": { k: 0.915, d: 1.871, a: 2.876, dmg: 1773.9, taken: 3723.6, heal: 119.1, obj: 15.2, anc: 0, sd: 0.0, share: 0.153, tshare: 0.317, kp: 0.52, scale: 1.772 },
+  "Mid/Assassin": { k: 1.46, d: 2.111, a: 2.309, dmg: 2467.1, taken: 2868.8, heal: 0, obj: 13.5, anc: 0.01, sd: 0.0, share: 0.215, tshare: 0.233, kp: 0.549, scale: 1.518 },
+  "Mid/Mage": { k: 1.531, d: 0.938, a: 4.238, dmg: 2804.8, taken: 1588.3, heal: 59.4, obj: 14, anc: 0, sd: 0.0, share: 0.23, tshare: 0.138, kp: 0.763, scale: 1.366 },
+  "Support/Enchanter": { k: 1.36, d: 1.095, a: 4.266, dmg: 1893.5, taken: 1744.7, heal: 1009.7, obj: 10, anc: 0, sd: 0.0, share: 0.155, tshare: 0.153, kp: 0.731, scale: 1.842 },
+  "Support/Mage": { k: 1.425, d: 1.136, a: 3.805, dmg: 2314.4, taken: 1844.2, heal: 252.8, obj: 11.9, anc: 0, sd: 0.0, share: 0.196, tshare: 0.15, kp: 0.722, scale: 1.609 },
+  "Support/Tank": { k: 0.841, d: 1.318, a: 2.189, dmg: 1357.8, taken: 2621.7, heal: 3.5, obj: 17.6, anc: 0.12, sd: 0.0, share: 0.121, tshare: 0.22, kp: 0.45, scale: 1.57 },
+  "Top/Fighter": { k: 1.028, d: 2.178, a: 2.335, dmg: 2052.3, taken: 3238.4, heal: 32.2, obj: 9.2, anc: 0, sd: 0.0, share: 0.174, tshare: 0.282, kp: 0.467, scale: 1.606 },
+  "Top/Tank": { k: 0.691, d: 1.814, a: 2.881, dmg: 1657.3, taken: 3630.7, heal: 0, obj: 12, anc: 0, sd: 0.0, share: 0.142, tshare: 0.311, kp: 0.489, scale: 1.622 },
 };
 
 // Calibrated role/class rating baselines from apps/manager/test/rating-fit.mjs: transformed-facet centres/spreads,
@@ -83,23 +83,23 @@ export const CLASS_MEANS: Record<string, ClassMean> = {
 // with SD ~1.0 in the calibration corpus. Healing is active only for classes averaging >= 100 heal/min
 // (Jungle/Tank, Support/Enchanter, Support/Mage); role keys are fallbacks for rare off-class picks.
 export const CLASS_RATING_PROFILES: Record<string, RatingProfile> = {
-  "Carry/Marksman": { facets: { combat: { center: 1.9207, spread: 0.2344 }, survival: { center: -0.5727, spread: 0.3046 }, damage_share: { center: -1.0056, spread: 0.261 }, objective: { center: 2.2129, spread: 0.5481 } }, output_scale: 1.638, offset: -0.013 },
-  "Jungle/Assassin": { facets: { combat: { center: 1.5944, spread: 0.2644 }, survival: { center: -1.3113, spread: 0.1041 }, damage_share: { center: -1.1651, spread: 0.2256 }, objective: { center: 2.2969, spread: 0.2931 } }, output_scale: 1.495, offset: -0.006 },
-  "Jungle/Fighter": { facets: { combat: { center: 1.513, spread: 0.2734 }, survival: { center: -1.2104, spread: 0.105 }, damage_share: { center: -1.5503, spread: 0.2416 }, objective: { center: 2.5124, spread: 0.2852 } }, output_scale: 1.465, offset: -0.006 },
-  "Jungle/Mage": { facets: { combat: { center: 1.8296, spread: 0.2533 }, survival: { center: -0.8486, spread: 0.212 }, damage_share: { center: -1.3954, spread: 0.2321 }, objective: { center: 2.5255, spread: 0.4687 } }, output_scale: 1.479, offset: 0.006 },
-  "Jungle/Tank": { facets: { combat: { center: 1.5263, spread: 0.2682 }, survival: { center: -1.0433, spread: 0.1134 }, damage_share: { center: -1.7252, spread: 0.2596 }, objective: { center: 2.7599, spread: 0.2722 }, healing: { center: 2.6628, spread: 2.7478 } }, output_scale: 1.706, offset: -0.003 },
-  "Mid/Assassin": { facets: { combat: { center: 1.5246, spread: 0.2754 }, survival: { center: -1.1276, spread: 0.1382 }, damage_share: { center: -1.3054, spread: 0.32 }, objective: { center: 2.6002, spread: 0.3539 } }, output_scale: 1.465, offset: -0.005 },
-  "Mid/Mage": { facets: { combat: { center: 1.8874, spread: 0.2794 }, survival: { center: -0.6162, spread: 0.2709 }, damage_share: { center: -1.2467, spread: 0.3281 }, objective: { center: 2.6311, spread: 0.4781 } }, output_scale: 1.357, offset: -0.005 },
-  "Support/Enchanter": { facets: { combat: { center: 1.8624, spread: 0.2535 }, survival: { center: -0.7069, spread: 0.2823 }, damage_share: { center: -1.7156, spread: 0.2847 }, objective: { center: 2.3083, spread: 0.5337 }, healing: { center: 6.7247, spread: 0.6408 } }, output_scale: 1.752, offset: -0.012 },
-  "Support/Mage": { facets: { combat: { center: 1.7548, spread: 0.2664 }, survival: { center: -0.7897, spread: 0.233 }, damage_share: { center: -1.4618, spread: 0.2688 }, objective: { center: 2.3252, spread: 0.6393 }, healing: { center: 4.8853, spread: 1.8527 } }, output_scale: 1.637, offset: -0.009 },
-  "Support/Tank": { facets: { combat: { center: 1.391, spread: 0.2639 }, survival: { center: -0.8341, spread: 0.1775 }, damage_share: { center: -2.0197, spread: 0.2783 }, objective: { center: 2.8448, spread: 0.4449 } }, output_scale: 1.594, offset: -0.012 },
-  "Top/Fighter": { facets: { combat: { center: 1.4389, spread: 0.2905 }, survival: { center: -1.1521, spread: 0.1109 }, damage_share: { center: -1.5783, spread: 0.2668 }, objective: { center: 2.2491, spread: 0.3958 } }, output_scale: 1.605, offset: -0.006 },
-  "Top/Tank": { facets: { combat: { center: 1.5009, spread: 0.2792 }, survival: { center: -1.0198, spread: 0.1138 }, damage_share: { center: -1.7866, spread: 0.2355 }, objective: { center: 2.5316, spread: 0.3475 } }, output_scale: 1.546, offset: -0.005 },
-  "Carry": { facets: { combat: { center: 1.9112, spread: 0.2418 }, survival: { center: -0.5765, spread: 0.3067 }, damage_share: { center: -1.0127, spread: 0.2644 }, objective: { center: 2.231, spread: 0.553 } }, output_scale: 1.638, offset: -0.014 },
-  "Jungle": { facets: { combat: { center: 1.6446, spread: 0.2991 }, survival: { center: -1.0414, spread: 0.2308 }, damage_share: { center: -1.492, spread: 0.3097 }, objective: { center: 2.5622, spread: 0.3926 } }, output_scale: 1.609, offset: 0 },
-  "Mid": { facets: { combat: { center: 1.7697, spread: 0.3268 }, survival: { center: -0.7787, spread: 0.3344 }, damage_share: { center: -1.2746, spread: 0.3326 }, objective: { center: 2.6215, spread: 0.4455 } }, output_scale: 1.388, offset: -0.006 },
-  "Support": { facets: { combat: { center: 1.6878, spread: 0.3341 }, survival: { center: -0.7664, spread: 0.2514 }, damage_share: { center: -1.7651, spread: 0.3433 }, objective: { center: 2.4856, spread: 0.5834 }, healing: { center: 4.1884, spread: 3.1276 } }, output_scale: 1.686, offset: -0.004 },
-  "Top": { facets: { combat: { center: 1.4744, spread: 0.2963 }, survival: { center: -1.0948, spread: 0.1534 }, damage_share: { center: -1.6299, spread: 0.2817 }, objective: { center: 2.3335, spread: 0.4222 } }, output_scale: 1.638, offset: 0 },
+  "Carry/Marksman": { facets: { combat: { center: 1.9168, spread: 0.2357 }, survival: { center: -0.5679, spread: 0.3021 }, damage_share: { center: -0.9994, spread: 0.2584 }, objective: { center: 2.2183, spread: 0.5346 } }, output_scale: 1.655, offset: -0.009 },
+  "Jungle/Assassin": { facets: { combat: { center: 1.5774, spread: 0.2482 }, survival: { center: -1.2979, spread: 0.104 }, damage_share: { center: -1.1652, spread: 0.2334 }, objective: { center: 2.2716, spread: 0.2851 } }, output_scale: 1.562, offset: -0.006 },
+  "Jungle/Fighter": { facets: { combat: { center: 1.4794, spread: 0.2691 }, survival: { center: -1.2182, spread: 0.0981 }, damage_share: { center: -1.5492, spread: 0.2363 }, objective: { center: 2.4946, spread: 0.2683 } }, output_scale: 1.603, offset: -0.011 },
+  "Jungle/Mage": { facets: { combat: { center: 1.8279, spread: 0.2545 }, survival: { center: -0.8543, spread: 0.2127 }, damage_share: { center: -1.4048, spread: 0.2245 }, objective: { center: 2.5735, spread: 0.4401 } }, output_scale: 1.519, offset: -0.004 },
+  "Jungle/Tank": { facets: { combat: { center: 1.5323, spread: 0.2646 }, survival: { center: -1.0485, spread: 0.1129 }, damage_share: { center: -1.7336, spread: 0.2367 }, objective: { center: 2.7504, spread: 0.2673 }, healing: { center: 2.6583, spread: 2.7423 } }, output_scale: 1.772, offset: 0 },
+  "Mid/Assassin": { facets: { combat: { center: 1.5233, spread: 0.285 }, survival: { center: -1.1248, spread: 0.1435 }, damage_share: { center: -1.3246, spread: 0.3129 }, objective: { center: 2.6179, spread: 0.3487 } }, output_scale: 1.518, offset: -0.006 },
+  "Mid/Mage": { facets: { combat: { center: 1.8733, spread: 0.284 }, survival: { center: -0.629, spread: 0.2601 }, damage_share: { center: -1.2405, spread: 0.3423 }, objective: { center: 2.6109, spread: 0.473 } }, output_scale: 1.366, offset: -0.009 },
+  "Support/Enchanter": { facets: { combat: { center: 1.8579, spread: 0.2636 }, survival: { center: -0.7054, spread: 0.2678 }, damage_share: { center: -1.7185, spread: 0.2778 }, objective: { center: 2.2706, spread: 0.5357 }, healing: { center: 6.753, spread: 0.6099 } }, output_scale: 1.842, offset: -0.013 },
+  "Support/Mage": { facets: { combat: { center: 1.7948, spread: 0.2666 }, survival: { center: -0.7302, spread: 0.2465 }, damage_share: { center: -1.4331, spread: 0.2677 }, objective: { center: 2.4216, spread: 0.5716 }, healing: { center: 4.9399, spread: 1.8748 } }, output_scale: 1.609, offset: -0.01 },
+  "Support/Tank": { facets: { combat: { center: 1.3536, spread: 0.2911 }, survival: { center: -0.8269, spread: 0.1675 }, damage_share: { center: -2.0143, spread: 0.3017 }, objective: { center: 2.8338, spread: 0.4495 } }, output_scale: 1.57, offset: -0.009 },
+  "Top/Fighter": { facets: { combat: { center: 1.437, spread: 0.2745 }, survival: { center: -1.1503, spread: 0.1093 }, damage_share: { center: -1.5786, spread: 0.2623 }, objective: { center: 2.2516, spread: 0.3896 } }, output_scale: 1.606, offset: -0.006 },
+  "Top/Tank": { facets: { combat: { center: 1.4876, spread: 0.2611 }, survival: { center: -1.0281, spread: 0.1142 }, damage_share: { center: -1.8145, spread: 0.2294 }, objective: { center: 2.5088, spread: 0.3557 } }, output_scale: 1.622, offset: -0.009 },
+  "Carry": { facets: { combat: { center: 1.9047, spread: 0.2485 }, survival: { center: -0.5746, spread: 0.3023 }, damage_share: { center: -1.0074, spread: 0.2656 }, objective: { center: 2.2347, spread: 0.5378 } }, output_scale: 1.665, offset: -0.012 },
+  "Jungle": { facets: { combat: { center: 1.6377, spread: 0.2976 }, survival: { center: -1.0441, spread: 0.2277 }, damage_share: { center: -1.4981, spread: 0.3033 }, objective: { center: 2.5692, spread: 0.3775 } }, output_scale: 1.619, offset: -0.001 },
+  "Mid": { facets: { combat: { center: 1.7615, spread: 0.3285 }, survival: { center: -0.7854, spread: 0.3233 }, damage_share: { center: -1.2744, spread: 0.339 }, objective: { center: 2.6152, spread: 0.4365 } }, output_scale: 1.414, offset: -0.01 },
+  "Support": { facets: { combat: { center: 1.6811, spread: 0.3563 }, survival: { center: -0.7526, spread: 0.2431 }, damage_share: { center: -1.7595, spread: 0.3508 }, objective: { center: 2.4812, spread: 0.5724 }, healing: { center: 4.2125, spread: 3.1407 } }, output_scale: 1.693, offset: -0.004 },
+  "Top": { facets: { combat: { center: 1.4668, spread: 0.2805 }, survival: { center: -1.0964, spread: 0.1519 }, damage_share: { center: -1.638, spread: 0.2831 }, objective: { center: 2.3275, spread: 0.4101 } }, output_scale: 1.662, offset: 0.002 },
 };
 
 const DMG_SUM = Object.values(ROLE_MEANS).reduce((n, m) => n + m.dmg, 0);

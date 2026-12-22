@@ -1,10 +1,10 @@
 {
-  "hash": "7e15538179180a02f5ff42d6dfd4c7a43297347fddbc3482455d1c5bb8999ca0",
-  "refit_at": "2026-12-22T07:52:00.434Z",
+  "hash": "de6704f8cf2dc02d912fc37fe55de63ec52ca9b9544706f1c5bca95b04c03bf7",
+  "refit_at": "2026-12-22T08:40:25.760Z",
   "games_per_case": 600,
   "source": "npm run manager:refit",
   "rating_calibration": {
-    "calibrated_at": "2026-12-21",
+    "calibrated_at": "2026-12-22",
     "source": "npx tsx apps/manager/test/rating-fit.mjs all 150",
     "games": 600,
     "gaps": [
@@ -19,8 +19,8 @@
     "target_sd": 1,
     "max_abs_mean_error": 0.001,
     "sd_range": [
-      1.0,
-      1.0
+      1,
+      1
     ],
     "fast_output_source": "npx tsx apps/manager/test/rating-fit.mjs fast 150"
   }

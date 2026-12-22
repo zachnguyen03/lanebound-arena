@@ -67,9 +67,9 @@ const mkTeam = (tag, picks, plan) => ({
   console.log('✓ Conditional rule auto-pivot passed');
 }
 
-// 3. Rock-paper-scissors counterplay win-rate swing (even teams, 40 games per pair).
+// 3. Rock-paper-scissors counterplay win-rate swing (even teams, 100 games per pair: 30 was too few to tell 66% from 61%).
 {
-  const N = 30;
+  const N = 100;
   const pairs = [
     ['hold_the_pit', 'hunt'],
     ['hunt', 'starve'],
