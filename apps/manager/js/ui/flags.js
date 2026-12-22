@@ -352,6 +352,32 @@ const FLAG_SVG = {
     ${star(10.3, 6.5, 0.75, '#fff')}
     ${star(8.1, 6.5, 0.75, '#fff')}
     ${star(7.4, 4.5, 0.75, '#fff')}`,
+
+  // Russia
+  RU: hStripes(['#fff', '#0039A6', '#D52B1E']),
+
+  // Finland
+  FI: `<rect width="30" height="20" fill="#fff"/>
+    <rect x="8.5" width="4.2" height="20" fill="#003580"/>
+    <rect y="7.9" width="30" height="4.2" fill="#003580"/>`,
+
+  // Estonia
+  EE: hStripes(['#0072CE', '#111', '#fff']),
+
+  // Romania
+  RO: vStripes(['#002B7F', '#FCD116', '#CE1126']),
+
+  // Indonesia
+  ID: hStripes(['#CE1126', '#fff']),
+
+  // Peru
+  PE: vStripes(['#D91023', '#fff', '#D91023']),
+
+  // Chile
+  CL: `<rect width="30" height="20" fill="#fff"/>
+    <rect y="10" width="30" height="10" fill="#D52B1E"/>
+    <rect width="10" height="10" fill="#0039A6"/>
+    ${star(5, 5, 2.8, '#fff')}`,
 };
 
 export const FLAG_CODES = Object.keys(FLAG_SVG);
