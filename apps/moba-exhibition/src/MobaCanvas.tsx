@@ -220,13 +220,19 @@ function drawNavDebug(ctx: CanvasRenderingContext2D): void {
     else ctx.lineTo(wx(p.x), wy(p.y));
   });
   ctx.stroke();
-  // Obstacles and structure footprints.
+  // Walls, brush and structure footprints.
   ctx.lineWidth = 2;
-  for (const o of MOBA_MAP_DEF.obstacles) {
-    ctx.strokeStyle = "rgba(255, 203, 107, 0.95)";
-    ctx.beginPath();
-    ctx.ellipse(wx(o.x), wy(o.y), o.rx * PX, o.ry * PX, 0, 0, Math.PI * 2);
-    ctx.stroke();
+  for (const [shapes, color] of [
+    [MOBA_MAP_DEF.walls, "rgba(255, 203, 107, 0.95)"],
+    [MOBA_MAP_DEF.brush, "rgba(120, 232, 140, 0.95)"],
+  ] as const) {
+    ctx.strokeStyle = color;
+    for (const { points } of shapes) {
+      ctx.beginPath();
+      points.forEach((p, i) => (i === 0 ? ctx.moveTo(wx(p.x), wy(p.y)) : ctx.lineTo(wx(p.x), wy(p.y))));
+      ctx.closePath();
+      ctx.stroke();
+    }
   }
   for (const fp of MOBA_MAP_DEF.structureFootprints) {
     ctx.strokeStyle = fp.team === "blue" ? "rgba(125, 196, 255, 0.9)" : "rgba(255, 135, 165, 0.9)";

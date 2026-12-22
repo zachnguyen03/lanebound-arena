@@ -85,8 +85,8 @@ function structure(state: MobaState, id: string): MobaStructure {
 /** Park everyone at their fountains and clear combat state for isolated scenarios. */
 function parkAll(state: MobaState): void {
   for (const c of state.champions) {
-    c.x = c.team === "blue" ? 4.5 : 43.5;
-    c.y = c.team === "blue" ? 43.5 : 4.5;
+    c.x = FOUNTAIN[c.team].x;
+    c.y = FOUNTAIN[c.team].y;
     c.alive = true;
     c.statuses = [];
     c.cds = { Q: 0, W: 0, R: 0 };
@@ -464,10 +464,10 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     state.minions = [];
     const adc = champ(state, "blue:adc");
     const target = champ(state, "red:top");
-    adc.x = 23;
-    adc.y = 32;
-    target.x = 24.5;
-    target.y = 32;
+    adc.x = 37;
+    adc.y = 37;
+    target.x = 38.5;
+    target.y = 37;
     target.hp = target.maxHp * 0.25;
     adc.cds = { Q: 999, W: 999, R: 999 };
     target.cds = { Q: 999, W: 999, R: 999 };
@@ -477,8 +477,8 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     expect(read.isRanged).toBe(true);
     const hooks = stubHooks();
     const directive = {
-      anchorX: 23,
-      anchorY: 32,
+      anchorX: 37,
+      anchorY: 37,
       mode: "fight" as const,
       allowStructure: false,
       holdStill: false,
@@ -610,13 +610,14 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     const top = champ(state, "blue:top");
     const allyMid = champ(state, "blue:mid");
     const enemyTop = champ(state, "red:top");
-    top.x = ownTower.x + 1;
+    // Spread down the lane: the top lane runs north-south here.
+    top.x = ownTower.x + 0.5;
     top.y = ownTower.y + 1;
     top.hp = top.maxHp * 0.35;
-    allyMid.x = ownTower.x + 3;
-    allyMid.y = ownTower.y + 1;
-    enemyTop.x = ownTower.x + 2;
-    enemyTop.y = ownTower.y + 1;
+    allyMid.x = ownTower.x + 0.5;
+    allyMid.y = ownTower.y + 3;
+    enemyTop.x = ownTower.x + 0.5;
+    enemyTop.y = ownTower.y + 2;
     const bait = evaluateSurvival(state, top);
     expect(bait.bait).toBe(true);
     expect(bait.shouldRetreat).toBe(false);
@@ -635,8 +636,8 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
 
     // Recovery clears the retreat flag once safe and healthy.
     top.retreating = true;
-    enemyTop.x = 43.5;
-    enemyTop.y = 4.5;
+    enemyTop.x = FOUNTAIN.red.x;
+    enemyTop.y = FOUNTAIN.red.y;
     top.hp = top.maxHp * 0.9;
     const recovered = evaluateSurvival(state, top);
     expect(recovered.cleared).toBe(true);
@@ -650,13 +651,13 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     const carry = champ(peelState, "blue:adc");
     const support = champ(peelState, "blue:support");
     const diver = champ(peelState, "red:jungle");
-    carry.x = 24;
-    carry.y = 32;
+    carry.x = 37;
+    carry.y = 37;
     carry.hp = carry.maxHp * 0.35;
-    support.x = 24;
-    support.y = 34;
-    diver.x = 25;
-    diver.y = 32;
+    support.x = 37;
+    support.y = 39;
+    diver.x = 38;
+    diver.y = 37;
     expect(findPeelThreat(peelState, support)?.id).toBe("red:jungle");
     diver.x = 5;
     diver.y = 5;

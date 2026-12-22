@@ -8,6 +8,7 @@
  */
 import type { CombatHooks } from "./combat.js";
 import { clampToMap, MOBA_MAP } from "./map.js";
+import { isWalkable, nearestWalkable } from "./map/grid.js";
 import { isWardVisibleTo, pointVisible, visionSources } from "./vision.js";
 import type { MobaChampion, MobaState, MobaTeam, MobaWard, WardKind } from "./types.js";
 
@@ -50,7 +51,10 @@ export function placeWard(
   if (!owner.alive) return null;
   const charges = kind === "control" ? owner.controlWardCharges : owner.wardCharges;
   if (charges <= 0) return null;
-  const pos = clampToMap(at?.x ?? owner.x, at?.y ?? owner.y);
+  const want = clampToMap(at?.x ?? owner.x, at?.y ?? owner.y);
+  let pos = nearestWalkable(want.x, want.y);
+  // Rounding a point beside a wall can push it into the wall's cell; keep the exact one then.
+  if (isWalkable(round2(pos.x), round2(pos.y))) pos = { x: round2(pos.x), y: round2(pos.y) };
 
   // Retire the oldest ward when this team is at its active cap.
   const existing = activeWards(state, owner.team, kind);
@@ -80,8 +84,8 @@ export function placeWard(
     kind,
     ownerId: owner.id,
     champion: owner.champ,
-    x: round2(pos.x),
-    y: round2(pos.y),
+    x: pos.x,
+    y: pos.y,
     hp: state.rules.wardHp,
     maxHp: state.rules.wardHp,
     alive: true,

@@ -66,7 +66,7 @@ function minion(id: string, team: "blue" | "red", x: number, y: number): MobaMin
 describe("MOBA perception — sightings", () => {
   it("records seen enemies, ages them, and keeps deaths public", () => {
     const state = fresh();
-    const red = place(champ(state, "red:top"), 30, 30);
+    const red = place(champ(state, "red:top"), 32, 32);
     updateSightings(state);
     expect(knownEnemies(state, "blue", 60)).toEqual([]);
 
@@ -75,10 +75,10 @@ describe("MOBA perception — sightings", () => {
     glimpse(state, red);
     state.tick = 120;
     red.hp = red.maxHp * 0.25;
-    place(red, 40, 20);
+    place(red, 40, 24);
     updateSightings(state);
     expect(knownEnemies(state, "blue", 3)).toEqual([
-      { id: "red:top", x: 30, y: 30, hp: red.maxHp * 0.5, maxHp: red.maxHp, level: red.level, ageS: 2 },
+      { id: "red:top", x: 32, y: 32, hp: red.maxHp * 0.5, maxHp: red.maxHp, level: red.level, ageS: 2 },
     ]);
     expect(knownEnemies(state, "blue", 1)).toEqual([]);
 
@@ -124,7 +124,7 @@ describe("MOBA perception — sightings", () => {
 
   it("estimates enemy power from sightings, not from hidden state", () => {
     const state = fresh();
-    const red = place(champ(state, "red:top"), 30, 30);
+    const red = place(champ(state, "red:top"), 32, 32);
     const unseen = buildTeamView(state, "blue").enemyPower;
     red.hp = 1;
     red.level = 9;
@@ -376,7 +376,8 @@ describe("MOBA perception — fog, specific decisions", () => {
     }
     nexus.hp = nexus.maxHp * 0.2;
     state.camps.find((c) => c.kind === "objective")!.alive = true;
-    const attacker = place(champ(state, "red:mid"), nexus.x + 12, nexus.y);
+    // 12 units up the mid lane: outside the nexus's sight.
+    const attacker = place(champ(state, "red:mid"), nexus.x + 8.49, nexus.y - 8.49);
     const defender = champ(state, "blue:mid");
     defender.job = "group";
     const enemyNexus = state.structures.find((s) => s.team === "red" && s.structureKind === "nexus")!;
@@ -393,11 +394,11 @@ describe("MOBA perception — fog, specific decisions", () => {
 
   it("scores a target as isolated until its hidden escort is seen", () => {
     const state = fresh();
-    const c = place(champ(state, "blue:mid"), 24, 32);
-    const target = place(champ(state, "red:mid"), 31, 32);
+    const c = place(champ(state, "blue:mid"), 24, 38);
+    const target = place(champ(state, "red:mid"), 31, 38);
     const escort = champ(state, "red:adc");
     const alone = focusScore(state, c, target).score;
-    place(escort, 36, 32);
+    place(escort, 36, 38);
     expect(focusScore(state, c, target).score).toBe(alone);
     glimpse(state, escort);
     expect(focusScore(state, c, target).score).toBeLessThan(alone);
@@ -407,9 +408,9 @@ describe("MOBA perception — fog, specific decisions", () => {
     for (const seen of [false, true]) {
       const state = fresh();
       state.minions = [];
-      const c = place(champ(state, "blue:mid"), 24, 32);
-      const target = place(champ(state, "red:mid"), 31, 32);
-      const escort = place(champ(state, "red:adc"), 36, 32);
+      const c = place(champ(state, "blue:mid"), 24, 38);
+      const target = place(champ(state, "red:mid"), 31, 38);
+      const escort = place(champ(state, "red:adc"), 36, 38);
       c.level = target.level = 5;
       c.cds = { Q: 999, W: 999, R: 0 };
       if (seen) glimpse(state, escort);

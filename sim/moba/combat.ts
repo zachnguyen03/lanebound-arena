@@ -10,6 +10,7 @@ import { MobaCombatWorld } from "../combat/moba_world.js";
 import { isPilotKitAbility, planPilotShape } from "../combat/world.js";
 import { KITS, type AbilityDef } from "../../data/champions/kits.js";
 import { clampToMap, lanePoint } from "./map.js";
+import { slideMove } from "./map/grid.js";
 import { enemyOf, hash01 } from "./rules.js";
 import type {
   MobaActor,
@@ -139,7 +140,7 @@ export function moveToward(actor: { x: number; y: number }, tx: number, ty: numb
   const d = Math.hypot(dx, dy);
   if (d <= 1e-9 || maxDist <= 0) return;
   const step = Math.min(d, maxDist);
-  const p = clampToMap(actor.x + (dx / d) * step, actor.y + (dy / d) * step);
+  const p = slideMove(actor, clampToMap(actor.x + (dx / d) * step, actor.y + (dy / d) * step));
   actor.x = p.x;
   actor.y = p.y;
 }

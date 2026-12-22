@@ -2,10 +2,11 @@
  * MOBA Exhibition — deterministic vision model for fog of war.
  *
  * Vision is a pure function of the current state: allied champions, minions,
- * living structures and wards each contribute a circular vision source.
+ * living structures and wards each contribute a circular vision source, cut
+ * off by walls. Brush hides what is in it from all but close or inside sources.
  * Nothing is cached across ticks, so checkpoints and replays stay exact.
- * (Brush/LOS occlusion is not modeled yet; radii are the current contract.)
  */
+import { brushAt, hasLineOfSight } from "./map/grid.js";
 import type {
   MobaChampion,
   MobaFrame,
@@ -63,18 +64,34 @@ export function visionSources(state: MobaState, team: MobaTeam): VisionSource[] 
   return out;
 }
 
+/** Sources this close see into brush from outside. */
+const BRUSH_REVEAL = 1.5;
+
+/**
+ * The one sight rule for a target point: radius, then brush, then walls. The
+ * brush at the target is looked up only once some source is in radius: most
+ * queries have none.
+ */
+function seenFrom(x: number, y: number): (sx: number, sy: number, radius: number) => boolean {
+  let brush: string | null | undefined;
+  return (sx, sy, radius) => {
+    const d2 = (x - sx) * (x - sx) + (y - sy) * (y - sy);
+    if (d2 > radius * radius) return false;
+    if (brush === undefined) brush = brushAt(x, y);
+    if (brush !== null && d2 > BRUSH_REVEAL * BRUSH_REVEAL && brushAt(sx, sy) !== brush) return false;
+    return hasLineOfSight(sx, sy, x, y);
+  };
+}
+
 export function pointVisible(sources: readonly VisionSource[], x: number, y: number): boolean {
-  for (const s of sources) {
-    const dx = x - s.x;
-    const dy = y - s.y;
-    if (dx * dx + dy * dy <= s.radius * s.radius) return true;
-  }
-  return false;
+  const sees = seenFrom(x, y);
+  return sources.some((s) => sees(s.x, s.y, s.radius));
 }
 
 export function isPointVisible(state: MobaState, team: MobaTeam, x: number, y: number): boolean {
   // Walks the live state instead of caching a list: units move within a tick.
-  return someSource(state, team, (_id, _kind, sx, sy, r) => (x - sx) * (x - sx) + (y - sy) * (y - sy) <= r * r);
+  const sees = seenFrom(x, y);
+  return someSource(state, team, (_id, _kind, sx, sy, r) => sees(sx, sy, r));
 }
 
 /** Champions are always visible to their own team; enemies need vision. */

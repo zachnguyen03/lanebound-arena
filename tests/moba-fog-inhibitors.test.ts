@@ -129,12 +129,12 @@ describe("MOBA Exhibition — wards and fog of war", () => {
     const red = champ(state, "red:top");
     blue.x = 20;
     blue.y = 20;
-    red.x = 58;
-    red.y = 58;
+    red.x = 55;
+    red.y = 55;
     expect(isChampionVisibleTo(state, "blue", red)).toBe(false);
     expect(visibleEnemyChampions(state, "blue").some((c) => c.id === red.id)).toBe(false);
 
-    const ward = placeWard(state, blue, "stealth", h, { x: 56, y: 56 })!;
+    const ward = placeWard(state, blue, "stealth", h, { x: 53, y: 53 })!;
     expect(ward.alive).toBe(true);
     expect(isChampionVisibleTo(state, "blue", red)).toBe(true);
     expect(visibleEnemyChampions(state, "blue").some((c) => c.id === red.id)).toBe(true);

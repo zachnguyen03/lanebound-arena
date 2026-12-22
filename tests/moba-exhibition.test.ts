@@ -40,7 +40,8 @@ describe("MOBA Exhibition — map, roles and deterministic rules", () => {
   it("authors three lanes, two towers per lane per team, and a nexus per team", () => {
     expect(Object.keys(MAP_DEF.lanes)).toEqual(["top", "mid", "bot"]);
     for (const lane of ["top", "mid", "bot"] as const) {
-      expect(MAP_DEF.lanes[lane].length).toBeGreaterThanOrEqual(4);
+      // The traced mid lane is straight: blue nexus, centre, red nexus.
+      expect(MAP_DEF.lanes[lane].length).toBeGreaterThanOrEqual(3);
     }
     const towers = MAP_DEF.structures.filter((s) => s.structureKind === "tower");
     expect(towers.filter((s) => s.team === "blue")).toHaveLength(6);
@@ -218,17 +219,17 @@ describe("MOBA engine parity — navigation, tick replay and shared combat kerne
     expect(grid.rows).toBe(128);
     const blocked = grid.walkable.reduce((n, v) => n + (v === 0 ? 1 : 0), 0);
     expect(blocked).toBeGreaterThan(500);
-    expect(MOBA_MAP_DEF.obstacles.length).toBeGreaterThanOrEqual(8);
+    expect(MOBA_MAP_DEF.walls.length).toBeGreaterThanOrEqual(8);
 
     // Both nexuses and all lane midpoints connect through the nav graph.
     const hubs: Array<[number, number]> = [
-      [10.67, 53.33],
-      [53.33, 10.67],
+      [11.5, 52.5],
+      [52.5, 11.5],
       [32, 32],
-      [13.33, 29.33],
-      [50.67, 33.33],
-      [32, 10.67],
-      [26.67, 53.33],
+      [6, 24],
+      [58.4, 14],
+      [40, 58.6],
+      [24, 6],
     ];
     for (const a of hubs) {
       for (const b of hubs) {
@@ -239,7 +240,7 @@ describe("MOBA engine parity — navigation, tick replay and shared combat kerne
     }
 
     // A route crossing the east jungle obstacle cannot be a straight line.
-    const from = { x: 45.33, y: 34.4 };
+    const from = { x: 43.5, y: 34.5 };
     const to = { x: 56, y: 34.4 };
     expect(clearNavLine(from.x, from.y, to.x, to.y)).toBe(false);
     const detour = findNavPath(from, to);

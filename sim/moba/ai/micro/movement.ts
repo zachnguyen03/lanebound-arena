@@ -1,6 +1,6 @@
 import { dist, isRooted, slowFraction, speedBonus } from "../../combat.js";
 import { clampToMap, FOUNTAIN, laneDir, NEXUS_POS } from "../../map.js";
-import { clearNavLine, findNavPath, isNavWalkable } from "../../navigation.js";
+import { clearNavLine, findNavPath } from "../../navigation.js";
 import { enemyOf } from "../../rules.js";
 import type { MobaChampion, MobaState, MobaStructure, MobaTeam } from "../../types.js";
 import { isArmed, structureRange } from "../valuations.js";
@@ -86,9 +86,11 @@ function navDestination(state: MobaState, c: MobaChampion, tx: number, ty: numbe
       c.navIndex = 0;
       return { x: tx, y: ty };
     }
+    // Turn for the next waypoint only once it is in a clear line, or the turn clips a wall corner.
     while (
       c.navIndex < c.navPath.length - 1 &&
-      Math.hypot(c.x - c.navPath[c.navIndex]!.x, c.y - c.navPath[c.navIndex]!.y) < 0.5
+      Math.hypot(c.x - c.navPath[c.navIndex]!.x, c.y - c.navPath[c.navIndex]!.y) < 0.5 &&
+      clearNavLine(c.x, c.y, c.navPath[c.navIndex + 1]!.x, c.navPath[c.navIndex + 1]!.y)
     ) {
       c.navIndex += 1;
     }
@@ -116,7 +118,7 @@ export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: numb
   for (const off of candidateAngles) {
     const a = baseAngle + off;
     const p = clampToMap(c.x + Math.cos(a) * move, c.y + Math.sin(a) * move);
-    if (!isNavWalkable(p.x, p.y)) continue;
+    if (!clearNavLine(c.x, c.y, p.x, p.y)) continue;
     if (!walkableFallback) walkableFallback = p;
     if (!towerThreatAt(state, c.team, p.x, p.y).unsafe) {
       chosen = p;

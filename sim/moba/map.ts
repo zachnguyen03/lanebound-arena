@@ -1,29 +1,15 @@
+import { MAP_SOURCE } from "./map/source.js";
 import type { CampArchetype, CampSide, Lane, MobaTeam } from "./types.js";
 
-/**
- * Map geometry scale. The playable world is 64×64 (×4/3 of the original
- * 48×48 layout) so champion footprints read at ~2.3% of map width instead of
- * 3.1%. Entities (champions, towers, ability ranges) stay unit-sized; only
- * map geometry is scaled here.
- */
-export const WORLD_SCALE = 4 / 3;
-const S = (n: number): number => n * WORLD_SCALE;
-
 export const MOBA_MAP = {
-  width: 64,
-  height: 64,
-  fountainRadius: S(4.8),
+  width: MAP_SOURCE.width,
+  height: MAP_SOURCE.height,
+  fountainRadius: 6.4,
 } as const;
 
-export const FOUNTAIN: Record<MobaTeam, { x: number; y: number }> = {
-  blue: { x: S(4.5), y: S(43.5) },
-  red: { x: S(43.5), y: S(4.5) },
-};
+export const FOUNTAIN: Record<MobaTeam, { x: number; y: number }> = MAP_SOURCE.fountains;
 
-export const NEXUS_POS: Record<MobaTeam, { x: number; y: number }> = {
-  blue: { x: S(8), y: S(40) },
-  red: { x: S(40), y: S(8) },
-};
+export const NEXUS_POS: Record<MobaTeam, { x: number; y: number }> = MAP_SOURCE.nexus;
 
 export interface CampMapDef {
   id: string;
@@ -35,21 +21,25 @@ export interface CampMapDef {
   y: number;
 }
 
+function camp(id: string, name: string, kind: CampMapDef["kind"], archetype: CampArchetype, side: CampSide): CampMapDef {
+  const { x, y } = MAP_SOURCE.camps.find((c) => c.id === id)!;
+  return { id, name, kind, archetype, side, x, y };
+}
+
 /**
- * Neutral jungle camps (three per side half) and river objectives. Sites are
- * off the lane centerlines, outside terrain obstacles and clear of both bases;
- * blue/red sites are point-symmetric about the map center (32, 32).
+ * Neutral jungle camps (three per side half) and river objectives, placed by the
+ * traced map. Red camps mirror blue ones; objectives sit on the mirror line.
  */
 export const MAP_CAMPS: readonly CampMapDef[] = [
-  { id: "camp:azure_sentinel", name: "Azure Sentinel", kind: "camp", archetype: "buff", side: "blue", x: S(12), y: S(27) },
-  { id: "camp:tide_wolves", name: "Tide Wolves", kind: "camp", archetype: "minor", side: "blue", x: S(18), y: S(36) },
-  { id: "camp:reef_raptors", name: "Reef Raptors", kind: "camp", archetype: "minor", side: "blue", x: S(22), y: S(32) },
-  { id: "camp:ember_warden", name: "Ember Warden", kind: "camp", archetype: "buff", side: "red", x: S(36), y: S(21) },
-  { id: "camp:cinder_wolves", name: "Cinder Wolves", kind: "camp", archetype: "minor", side: "red", x: S(30), y: S(12) },
-  { id: "camp:ash_raptors", name: "Ash Raptors", kind: "camp", archetype: "minor", side: "red", x: S(26), y: S(16) },
-  { id: "objective:tide_serpent", name: "Tide Serpent", kind: "objective", archetype: "serpent", side: "river", x: S(17.5), y: S(17.5) },
-  { id: "objective:abyssal_leviathan", name: "Abyssal Leviathan", kind: "objective", archetype: "leviathan", side: "river", x: S(30.5), y: S(30.5) },
-] as const;
+  camp("camp:azure_sentinel", "Azure Sentinel", "camp", "buff", "blue"),
+  camp("camp:tide_wolves", "Tide Wolves", "camp", "minor", "blue"),
+  camp("camp:reef_raptors", "Reef Raptors", "camp", "minor", "blue"),
+  camp("camp:ember_warden", "Ember Warden", "camp", "buff", "red"),
+  camp("camp:cinder_wolves", "Cinder Wolves", "camp", "minor", "red"),
+  camp("camp:ash_raptors", "Ash Raptors", "camp", "minor", "red"),
+  camp("objective:tide_serpent", "Tide Serpent", "objective", "serpent", "river"),
+  camp("objective:abyssal_leviathan", "Abyssal Leviathan", "objective", "leviathan", "river"),
+];
 
 export interface MobaMapDef {
   width: number;
@@ -69,63 +59,31 @@ export interface MobaMapDef {
   camps: readonly CampMapDef[];
 }
 
-/**
- * Three-lane folded-square map. Paths are authored blue -> red; red advances
- * toward decreasing lane progress. Top and bot are mirror-symmetric about the
- * blue-red diagonal.
- */
+function laneStructures(): MobaMapDef["structures"] {
+  const out: MobaMapDef["structures"] = [];
+  const base = { x: 0, y: 0 };
+  for (const team of ["blue", "red"] as const) {
+    for (const lane of ["top", "mid", "bot"] as const) {
+      for (const tier of ["inner", "outer"] as const) {
+        const { s } = MAP_SOURCE.towers.find((t) => t.team === team && t.lane === lane && t.tier === tier)!;
+        const hp = (lane === "mid" ? 2550 : 2450) + (tier === "inner" ? 400 : 0);
+        out.push({ id: `${team}:${lane}:${tier}`, team, structureKind: "tower", lane, tier, s, hp, ...base });
+      }
+    }
+  }
+  for (const { team, lane, s } of MAP_SOURCE.inhibitors) {
+    out.push({ id: `${team}:${lane}:inhibitor`, team, structureKind: "inhibitor", lane, tier: null, s, hp: 2200, ...base });
+  }
+  return out;
+}
+
+/** Three-lane folded-square map. Paths run blue -> red; red advances toward decreasing lane progress. */
 export const MAP_DEF: MobaMapDef = {
   width: MOBA_MAP.width,
   height: MOBA_MAP.height,
-  lanes: {
-    top: [
-      { x: S(8), y: S(40) },
-      { x: S(5), y: S(32) },
-      { x: S(4), y: S(20) },
-      { x: S(4), y: S(8) },
-      { x: S(10), y: S(4) },
-      { x: S(24), y: S(4) },
-      { x: S(38), y: S(4) },
-      { x: S(40), y: S(8) },
-    ],
-    mid: [
-      { x: S(8), y: S(40) },
-      { x: S(16), y: S(32) },
-      { x: S(24), y: S(24) },
-      { x: S(32), y: S(16) },
-      { x: S(40), y: S(8) },
-    ],
-    bot: [
-      { x: S(8), y: S(40) },
-      { x: S(16), y: S(43) },
-      { x: S(28), y: S(44) },
-      { x: S(40), y: S(44) },
-      { x: S(44), y: S(38) },
-      { x: S(44), y: S(24) },
-      { x: S(44), y: S(10) },
-      { x: S(40), y: S(8) },
-    ],
-  },
+  lanes: MAP_SOURCE.lanes,
   structures: [
-    // Blue: inner sits closer to base; outer is the first tower attackers meet.
-    { id: "blue:top:inner", team: "blue", structureKind: "tower", lane: "top", tier: "inner", s: 0.18, x: 0, y: 0, hp: 2850 },
-    { id: "blue:top:outer", team: "blue", structureKind: "tower", lane: "top", tier: "outer", s: 0.36, x: 0, y: 0, hp: 2450 },
-    { id: "blue:mid:inner", team: "blue", structureKind: "tower", lane: "mid", tier: "inner", s: 0.18, x: 0, y: 0, hp: 2950 },
-    { id: "blue:mid:outer", team: "blue", structureKind: "tower", lane: "mid", tier: "outer", s: 0.36, x: 0, y: 0, hp: 2550 },
-    { id: "blue:bot:inner", team: "blue", structureKind: "tower", lane: "bot", tier: "inner", s: 0.18, x: 0, y: 0, hp: 2850 },
-    { id: "blue:bot:outer", team: "blue", structureKind: "tower", lane: "bot", tier: "outer", s: 0.36, x: 0, y: 0, hp: 2450 },
-    { id: "red:top:inner", team: "red", structureKind: "tower", lane: "top", tier: "inner", s: 0.794, x: 0, y: 0, hp: 2850 },
-    { id: "red:top:outer", team: "red", structureKind: "tower", lane: "top", tier: "outer", s: 0.614, x: 0, y: 0, hp: 2450 },
-    { id: "red:mid:inner", team: "red", structureKind: "tower", lane: "mid", tier: "inner", s: 0.794, x: 0, y: 0, hp: 2950 },
-    { id: "red:mid:outer", team: "red", structureKind: "tower", lane: "mid", tier: "outer", s: 0.614, x: 0, y: 0, hp: 2550 },
-    { id: "red:bot:inner", team: "red", structureKind: "tower", lane: "bot", tier: "inner", s: 0.794, x: 0, y: 0, hp: 2850 },
-    { id: "red:bot:outer", team: "red", structureKind: "tower", lane: "bot", tier: "outer", s: 0.614, x: 0, y: 0, hp: 2450 },
-    { id: "blue:top:inhibitor", team: "blue", structureKind: "inhibitor", lane: "top", tier: null, s: 0.09, x: 0, y: 0, hp: 2200 },
-    { id: "blue:mid:inhibitor", team: "blue", structureKind: "inhibitor", lane: "mid", tier: null, s: 0.09, x: 0, y: 0, hp: 2200 },
-    { id: "blue:bot:inhibitor", team: "blue", structureKind: "inhibitor", lane: "bot", tier: null, s: 0.09, x: 0, y: 0, hp: 2200 },
-    { id: "red:top:inhibitor", team: "red", structureKind: "inhibitor", lane: "top", tier: null, s: 0.91, x: 0, y: 0, hp: 2200 },
-    { id: "red:mid:inhibitor", team: "red", structureKind: "inhibitor", lane: "mid", tier: null, s: 0.91, x: 0, y: 0, hp: 2200 },
-    { id: "red:bot:inhibitor", team: "red", structureKind: "inhibitor", lane: "bot", tier: null, s: 0.91, x: 0, y: 0, hp: 2200 },
+    ...laneStructures(),
     { id: "blue:nexus", team: "blue", structureKind: "nexus", lane: null, tier: null, s: 0, x: NEXUS_POS.blue.x, y: NEXUS_POS.blue.y, hp: 3800 },
     { id: "red:nexus", team: "red", structureKind: "nexus", lane: null, tier: null, s: 1, x: NEXUS_POS.red.x, y: NEXUS_POS.red.y, hp: 3800 },
   ],
