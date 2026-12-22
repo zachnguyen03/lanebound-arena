@@ -220,9 +220,42 @@ describe("fog", () => {
     expect(placeEffect(beam, gone, "red", look)!.layers.map((l) => l.primitive)).not.toContain("beam");
   });
 
+  it("keeps the team's own cast on the ground it chose when the target walks away", () => {
+    const events = [cast(1, 1, "torun", "W", { x: 40, y: 30, target_id: "them" })];
+    const walked = units("red"); // "them" is at `place`, the cast point, at first.
+    for (const [time, spot] of [[1, place], [1.2, { x: 44, y: 33 }], [1.4, { x: 50, y: 40 }]] as const) {
+      walked.set("them", unit(spot, "red"));
+      const drawn = activeEffects(events, time).map((e) => placeEffect(e, walked, "blue", sees(source)));
+      expect(drawn.length).toBeGreaterThan(0);
+      for (const placed of drawn) expect(placed!.at).toEqual(place);
+    }
+  });
+
+  it("draws nothing of an enemy cast on an ally the team cannot see", () => {
+    // Blue casts from (10, 10) on its own ally "them"; red sees the caster.
+    const caster = { x: 10, y: 10 };
+    const at = (spot: { x: number; y: number }) => units("blue").set("blue:mid", unit(caster, "blue")).set("them", unit(spot, "blue"));
+    for (const [champ, skill] of [["torun", "W"], ["saelo", "W"], ["garrow", "R"]] as const) {
+      const effects = activeEffects([cast(1, 1, champ, skill, { x: 40, y: 30, target_id: "them" })], 1.05);
+      expect(effects.length).toBeGreaterThan(0);
+      for (const effect of effects) {
+        const name = `${champ} ${effect.part}`;
+        expect(placeEffect(effect, at(place), "red", sees(caster)), name).toBeNull();
+        // Also when the cast point is in view and only the ally has stepped out of it.
+        expect(placeEffect(effect, at({ x: 41, y: 30 }), "red", sees(caster, place)), name).toBeNull();
+        // With the ally in view it is drawn.
+        expect(placeEffect(effect, at(place), "red", sees(caster, place)), name).not.toBeNull();
+      }
+    }
+  });
+
   // Every 0.1 s of the default match, as both teams see it.
   it("never draws near a hidden enemy, over the whole default match", () => {
     const { frames, events } = match();
+    const bySeq = new Map(events.map((e) => [e.seq, e]));
+    /** Where each own cast was first drawn. */
+    const castAt = new Map<string, { x: number; y: number }>();
+    const moved: string[] = [];
     const bad: string[] = [];
     let drawn = 0;
     for (let i = 0; i < frames.length; i++) {
@@ -240,12 +273,22 @@ describe("fog", () => {
           const placed = placeEffect(effect, units, team, look);
           if (!placed) continue;
           drawn++;
-          // A cast point on the ground was fixed when the skill was cast.
-          if (effect.part !== "hit") continue;
+          // The one exemption: the team's own cast, on the ground it chose, which never moves.
+          let chosen: { x: number; y: number } | undefined;
+          if (effect.kind === "skill" && effect.part !== "hit" && effect.team === team) {
+            const e = bySeq.get(effect.seq)!;
+            const shape = KITS[e.champ as string]![effect.skill!].shape;
+            chosen = shape === "circle_self" || shape === "self" ? { x: e.caster_x as number, y: e.caster_y as number } : { x: e.x as number, y: e.y as number };
+            const key = `${team} ${effect.seq} ${effect.part}`;
+            const first = castAt.get(key) ?? placed.at;
+            castAt.set(key, first);
+            for (const was of [chosen, first]) if (placed.at.x !== was.x || placed.at.y !== was.y) moved.push(`${key} t=${time.toFixed(2)}`);
+          }
           const caster = placed.from === placed.at ? effect.to : effect.from;
           for (const [end, point] of [[caster, placed.from], [effect.to, placed.at]] as const) {
             // What belongs to a unit the team sees may stand next to one it does not.
             if (end.id && units.has(end.id) && !unseen.has(end.id)) continue;
+            if (chosen && point.x === chosen.x && point.y === chosen.y) continue;
             const near = hidden.find((s) => Math.hypot(s.x - point.x, s.y - point.y) < 1);
             if (near) bad.push(`${team} t=${time.toFixed(2)} ${effect.kind} seq=${effect.seq} near ${near.unit.id}`);
           }
@@ -253,6 +296,8 @@ describe("fog", () => {
       }
     }
     expect(drawn).toBeGreaterThan(1000);
+    expect(castAt.size).toBeGreaterThan(100);
+    expect(moved.slice(0, 8), `${moved.length} own casts off their aim point`).toEqual([]);
     expect(bad.slice(0, 8), `${bad.length} drawn near a hidden enemy`).toEqual([]);
   }, 120_000);
 });

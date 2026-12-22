@@ -230,9 +230,12 @@ export function placeEffect(
   const hit = effect.part === "hit";
   // Own units and structures are marked anywhere; anyone and anything else only where the team sees.
   const landed = !sees || (hit && (unitTo?.team === fog || !!unitTo?.structure)) || sees(at.x, at.y);
-  // Events keep where a caster stood, so ask about the caster now too.
-  const hiddenNow = !!unitFrom?.team && unitFrom.team !== fog && !unitFrom.structure && !!sees && !sees(unitFrom.x, unitFrom.y);
-  const all = !sees || (!hiddenNow && (effect.team === fog || sees(from.x, from.y)));
+  /** An enemy the team cannot see now, wherever the event remembers it. */
+  const hidden = (u?: FxUnit) => !!sees && !!u?.team && u.team !== fog && !u.structure && !sees(u.x, u.y);
+  // Someone else's cast aimed at a hidden unit would mark it or point at it. The team's own cast
+  // stays: it chose that ground.
+  if (effect.team !== fog && hidden(unitTo)) return null;
+  const all = !sees || (!hidden(unitFrom) && (effect.team === fog || sees(from.x, from.y)));
   if (!landed && (hit || !all)) return null;
   const layers = layersOf(effect, champ).filter(
     // Unseen caster: only what stays on the spot. A beam, cone or swing would lead back to it.
