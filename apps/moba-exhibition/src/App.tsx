@@ -16,6 +16,7 @@ import type {
   MobaTeam,
 } from "@sim/moba/index";
 import { MobaCanvas, type FogMode, type MobaViewMode } from "./MobaCanvas";
+import { MobaStage } from "./MobaStage";
 import { buildCameraRig, cameraRigCueAt, cameraRigViewAt } from "./cameraRig";
 import { Minimap } from "./Minimap";
 import { mobaArtUrl } from "./moba-assets";
@@ -39,6 +40,8 @@ import {
 } from "./model";
 
 const DEFAULT_SEED = 20261221;
+/** The PixiJS stage stays behind ?stage=pixi until it has fog and projectiles. */
+const WorldView = new URLSearchParams(window.location.search).get("stage") === "pixi" ? MobaStage : MobaCanvas;
 const BASE_CONFIG = (seed: number): MobaConfig => ({
   seed,
   blue: { picks: [...DEFAULT_BLUE_PICKS] },
@@ -756,7 +759,7 @@ export default function App(): ReactElement {
 
             <section className="stage-column">
               <div className={`canvas-shell ${viewMode}`}>
-                <MobaCanvas
+                <WorldView
                   frames={renderFrames}
                   time={currentTime}
                   events={result.events}

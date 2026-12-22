@@ -1,0 +1,172 @@
+import { Sprite, type Texture } from "pixi.js";
+import type { CampSide, MobaCampFrame, MobaEvent, MobaFrame, MobaStructureFrame, StructureKind, WardKind } from "@sim/moba/index";
+import { CAMERA_PX } from "../cameraRig";
+import { campSpriteKey, mobaArtUrl, structureSpriteKey, wardSpriteKey } from "../moba-assets";
+import type { Layers } from "./stage";
+import { groundMark, placeMark, type Textures } from "./textures";
+import { TEAM_TINT } from "./units";
+
+const PX = CAMERA_PX;
+const GOLD = 0xf2c14e;
+const SIDE_TINT: Record<CampSide, number> = { blue: 0x62c9ff, red: 0xff9167, river: GOLD };
+
+/**
+ * How each square painting sits in the world: image edge in units, the ground line
+ * as a fraction of its height, and the shadow half-width. The tower paint is 185 px
+ * from ground line to tip, so its 4.57 edge gives the 3.3 units of art-style.md.
+ */
+interface Fit {
+  box: number;
+  foot: number;
+  shadow: number;
+}
+const STRUCTURE_FIT: Record<StructureKind, Fit> = {
+  tower: { box: 4.57, foot: 0.8, shadow: 1.15 },
+  inhibitor: { box: 3.9, foot: 0.7, shadow: 1.6 },
+  nexus: { box: 5.8, foot: 0.69, shadow: 2.4 },
+};
+
+const WARD_FIT: Record<WardKind, Fit> = {
+  stealth: { box: 1.3, foot: 0.88, shadow: 0.42 },
+  control: { box: 1.6, foot: 0.88, shadow: 0.42 },
+};
+
+function campFit(c: MobaCampFrame): Fit {
+  if (c.archetype === "leviathan") return { box: 5.6, foot: 0.77, shadow: 2.1 };
+  if (c.archetype === "serpent") return { box: 5, foot: 0.77, shadow: 1.9 };
+  if (c.archetype === "buff") return { box: 3, foot: 0.75, shadow: 1.2 };
+  return { box: 2.6, foot: 0.75, shadow: 1.1 };
+}
+
+/** World units from the foot point to the top of the painting, for HUD plates. */
+export function structureTop(s: MobaStructureFrame): number {
+  const fit = STRUCTURE_FIT[s.kind];
+  return fit.box * (fit.foot - 0.06);
+}
+export function campTop(c: MobaCampFrame): number {
+  const fit = campFit(c);
+  return fit.box * (fit.foot - 0.12);
+}
+
+interface View {
+  shadow: Sprite;
+  ring: Sprite;
+  body: Sprite;
+  seen: number;
+  attackT: number;
+}
+
+/** Everything that stands still: structures, camps, objectives and wards. */
+export class Structures {
+  private views = new Map<string, View>();
+  private pass = 0;
+
+  constructor(private layers: Layers, private textures: Textures) {}
+
+  private view(id: string, x: number, y: number): View {
+    let v = this.views.get(id);
+    if (!v) {
+      v = {
+        shadow: groundMark(this.layers.shadows, this.textures.shadow),
+        ring: groundMark(this.layers.shadows, this.textures.ring),
+        body: this.layers.units.addChild(new Sprite({ visible: false })),
+        seen: 0,
+        attackT: -99,
+      };
+      this.views.set(id, v);
+    }
+    v.seen = this.pass;
+    v.body.position.set(x * PX, y * PX);
+    v.body.zIndex = y;
+    return v;
+  }
+
+  /** A texture that is still loading keeps the previous picture instead of blinking. */
+  private paint(v: View, texture: Texture | null | undefined, fit: Fit, tint: number): void {
+    if (texture === undefined) return;
+    v.body.visible = true;
+    if (texture) {
+      v.body.texture = texture;
+      v.body.anchor.set(0.5, fit.foot);
+      v.body.setSize(fit.box * PX, fit.box * PX);
+      v.body.tint = 0xffffff;
+    } else {
+      v.body.texture = this.textures.disc;
+      v.body.anchor.set(0.5, 1);
+      v.body.setSize(fit.box * 0.35 * PX, fit.box * 0.35 * PX);
+      v.body.tint = tint;
+    }
+  }
+
+  update(frame: MobaFrame, events: MobaEvent[], time: number, mode: "full" | "camera"): void {
+    this.pass++;
+    for (const s of frame.structures) {
+      const v = this.view(s.id, s.x, s.y);
+      const fit = STRUCTURE_FIT[s.kind];
+      const windup = s.kind === "inhibitor" && !s.alive && respawnsSoon(events, time, s.id);
+      this.paint(v, this.textures.image(mobaArtUrl(structureSpriteKey(s, windup))), fit, TEAM_TINT[s.team]);
+      v.body.alpha = windup ? 0.65 + 0.35 * Math.sin(time * 5) : 1;
+      placeMark(v.shadow, s.x, s.y, fit.shadow);
+      v.shadow.visible = s.alive;
+      v.ring.visible = s.alive && s.exposed;
+      if (v.ring.visible) {
+        const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
+        placeMark(v.ring, s.x, s.y, fit.shadow * (1.15 + pulse * 0.1));
+        v.ring.tint = GOLD;
+        v.ring.alpha = 0.5 + pulse * 0.5;
+      }
+    }
+
+    this.readAttacks(events, time);
+    for (const c of frame.camps) {
+      const v = this.view(c.id, c.x, c.y);
+      const fit = campFit(c);
+      const objective = c.kind === "objective";
+      v.shadow.visible = v.body.visible = false;
+      // A faint ring marks a camp that is not up yet; minor camps only on the full map.
+      v.ring.visible = c.alive || objective || mode === "full";
+      placeMark(v.ring, c.x, c.y, fit.shadow * 1.1);
+      v.ring.tint = objective ? GOLD : SIDE_TINT[c.side];
+      v.ring.alpha = c.alive ? 0.55 : 0.3;
+      if (!c.alive) continue;
+      const attacking = objective && c.hp < c.maxHp && time - v.attackT < 0.45;
+      this.paint(v, this.textures.image(mobaArtUrl(campSpriteKey(c, attacking))), fit, SIDE_TINT[c.side]);
+      v.body.y += Math.sin(time * 2.5 + c.x) * 0.06 * PX;
+      placeMark(v.shadow, c.x, c.y, fit.shadow);
+      v.shadow.visible = true;
+    }
+
+    for (const w of frame.wards ?? []) {
+      const v = this.view(w.id, w.x, w.y);
+      const fit = WARD_FIT[w.kind];
+      this.paint(v, this.textures.image(mobaArtUrl(wardSpriteKey(w))), fit, TEAM_TINT[w.team]);
+      placeMark(v.shadow, w.x, w.y, fit.shadow);
+      placeMark(v.ring, w.x, w.y, fit.box * 0.37);
+      v.ring.tint = TEAM_TINT[w.team];
+      v.ring.alpha = 0.6 + 0.3 * Math.sin(time * 2.2 + w.x);
+    }
+
+    // Only wards ever disappear, but a new match may also drop ids.
+    for (const [id, v] of this.views) {
+      if (v.seen === this.pass) continue;
+      for (const sprite of [v.shadow, v.ring, v.body]) sprite.destroy();
+      this.views.delete(id);
+    }
+  }
+
+  private readAttacks(events: MobaEvent[], time: number): void {
+    for (const v of this.views.values()) v.attackT = -99;
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i]!;
+      if (e.t > time) continue;
+      if (time - e.t > 0.45) break;
+      const camp = e.type === "camp_attack" ? e.camp_id : e.type === "basic_attack" ? e.target_id : null;
+      const v = typeof camp === "string" ? this.views.get(camp) : undefined;
+      if (v) v.attackT = e.t;
+    }
+  }
+}
+
+function respawnsSoon(events: MobaEvent[], time: number, id: string): boolean {
+  return events.some((e) => e.type === "structure_respawned" && e.structure_id === id && e.t > time && e.t - time <= 5);
+}
