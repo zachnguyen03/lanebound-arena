@@ -2,10 +2,19 @@
 import { createElement } from "react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+const start = vi.hoisted(() => ({ stage: null as null | object }));
 vi.mock("../apps/moba-exhibition/src/stage/stage.js", async (original) => ({
   ...(await original<object>()),
-  createStage: () => Promise.reject(new Error("WebGL unsupported")),
+  createStage: () => (start.stage ? Promise.resolve(start.stage) : Promise.reject(new Error("WebGL unsupported"))),
 }));
+vi.mock("../apps/moba-exhibition/src/stage/sampling.js", async (original) => {
+  const real = await original<typeof import("../apps/moba-exhibition/src/stage/sampling.js")>();
+  return { ...real, sampleWorld: vi.fn(real.sampleWorld) };
+});
+vi.mock("../apps/moba-exhibition/src/stage/fight-info.js", async (original) => {
+  const real = await original<typeof import("../apps/moba-exhibition/src/stage/fight-info.js")>();
+  return { ...real, fightInfo: vi.fn(real.fightInfo) };
+});
 
 class Node {
   childNodes: Node[] = [];
@@ -49,8 +58,11 @@ class Node {
   }
   addEventListener() {}
   removeEventListener() {}
-  getContext() {
-    return { clearRect() {} };
+  clientWidth = 800;
+  clientHeight = 800;
+  /** Takes any drawing call. */
+  getContext(): unknown {
+    return new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
   }
   find(role: string): Node | undefined {
     if (this.attributes.role === role) return this;
@@ -104,4 +116,34 @@ describe("MobaStage without WebGL", () => {
     await act(async () => root.unmount());
     expect(container.childNodes).toEqual([]);
   });
+});
+
+describe("MobaStage with a stage", () => {
+  it("samples the replay with its events, speed and fog, and times the words by the speed", async () => {
+    const { act } = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { MobaStage } = await import("../apps/moba-exhibition/src/MobaStage.js");
+    const { sampleWorld } = await import("../apps/moba-exhibition/src/stage/sampling.js");
+    const { fightInfo } = await import("../apps/moba-exhibition/src/stage/fight-info.js");
+    const { defaultMobaConfig, runMoba } = await import("../sim/moba/index.js");
+    const frames = Array.from(runMoba({ ...defaultMobaConfig(), maxT: 1 }).renderFrames);
+    const events = [{ t: 0.1, tick: 1, seq: 0, type: "note" }];
+    const loops: Array<(now: number) => void> = [];
+    vi.stubGlobal("requestAnimationFrame", (f: (now: number) => void) => loops.push(f));
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    start.stage = { lost: false, revision: 0, resize() {}, destroy() {}, render: (input: { sample: object }) => input.sample };
+    const container = doc.createElement("div");
+    const root = createRoot(container as unknown as Element);
+    await act(async () => {
+      root.render(createElement(MobaStage, { frames, events, time: 0.5, mode: "full", speed: 8, fogMode: "red" }));
+    });
+    await act(async () => loops[0]!(performance.now()));
+    // Compared piece by piece: a failed match on the frames themselves would run out of memory printing them.
+    const [sampled, t, passed, speed, fog] = vi.mocked(sampleWorld).mock.calls.at(-1)!;
+    expect([sampled === frames, t, passed, speed, fog]).toEqual([true, 0.5, events, 8, "red"]);
+    const [from, list, at, pace, team] = vi.mocked(fightInfo).mock.calls.at(-1)!;
+    expect([from === frames, list, at, pace, team]).toEqual([true, events, 0.5, 8, "red"]);
+    await act(async () => root.unmount());
+    start.stage = null;
+  }, 60_000);
 });

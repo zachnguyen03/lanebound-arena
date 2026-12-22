@@ -36,6 +36,14 @@ describe("damage numbers", () => {
     expect(values(1.5, null, undefined, 8)).toEqual([[ids().red, 500]]);
   });
 
+  it("judges a blow by what the team saw as it fell, not by what it sees now", () => {
+    // Struck far out of sight at 0.1 s, then standing next to the blue champion.
+    const frames = replay(HP, FAR);
+    for (let i = 2; i < frames.length; i++) frames[i] = replay(HP)[i]!;
+    expect(fightInfo(frames, [], 0.25, 1, "blue").numbers).toEqual([]);
+    expect(fightInfo(frames, [], 0.25, 1, null).numbers).toHaveLength(1);
+  });
+
   it("shows none of an enemy the team cannot see", () => {
     expect(values(0.45, "blue")).toEqual([[ids().red, 80]]);
     expect(values(0.45, "blue", FAR)).toEqual([]);
@@ -53,6 +61,9 @@ describe("crowd-control marks and ult names", () => {
     const events = [hit(["slow", "stun", "weaken"])];
     expect(fightInfo(frames(), events, 1.2, 1, null).marks.get(red)?.kind).toBe("stun");
     expect(fightInfo(frames(), events, 4.9, 1, null).marks.get(red)).toBeUndefined();
+    // The kit authors 3.2 s of stun; the sim gives 1.6.
+    expect(fightInfo(frames(), [hit(["stun"])], 2.5, 1, null).marks.size).toBe(1);
+    expect(fightInfo(frames(), [hit(["stun"])], 2.7, 1, null).marks.size).toBe(0);
     expect(fightInfo(frames(), [hit(["weaken"])], 1.2, 1, null).marks.size).toBe(0);
     expect(fightInfo(frames(), [...events, ev(1.1, "champion_killed", { victim_id: red })], 1.2, 1, null).marks.size).toBe(0);
   });

@@ -1,7 +1,9 @@
-import type { MinionKind, MobaChampionFrame, MobaEvent, MobaFrame, MobaMinionFrame, MobaProjectileFrame } from "@sim/moba/index";
+import { MOBA_DT, pointVisible, type MinionKind, type MobaChampionFrame, type MobaEvent, type MobaFrame, type MobaMinionFrame, type MobaProjectileFrame, type MobaTeam } from "@sim/moba/index";
+import { hasLineOfSight } from "@sim/moba/map/grid";
 import { KITS } from "../../../../data/champions/kits.js";
 import minionSheets from "../assets/moba/minions/manifest.json";
 import { frameIndexAt } from "../model";
+import { seenEnemies, teamSight } from "./sight";
 
 /** Longer steps between two frames are a recall or respawn teleport, not movement. */
 const JUMP = 6;
@@ -30,10 +32,8 @@ const STILL = 0.05;
 const TURN_SLACK = 0.22;
 /** Attack frame on which the blow lands: the clip starts this much early so it lands at `attackT`. */
 const STRIKE_FRAME: Record<MinionKind, number> = { melee: 3, caster: 3, siege: 2, super: 3 };
-/** A shot's flight per frame when it lived only one, so there is no earlier step to copy. */
-const SHOT_STEP = 1.4;
-/** How far beside its path a shot still ends on a unit. */
-const SHOT_REACH = 0.8;
+/** Longest a shot flies on past an end the viewer may not be shown (match seconds). */
+const FLY_ON_S = 1;
 /** World units per walk cycle, about the rigs' stride. The cannon's is long so its spokes never seem to turn back. */
 const STRIDE: Record<MinionKind, number> = { melee: 1.2, caster: 1.1, siege: 1.6, super: 1.4 };
 
@@ -391,35 +391,94 @@ function trailOf(frames: MobaFrame[], dash: Uint8Array, id: string, time: number
   return out.length ? out : undefined;
 }
 
-/**
- * How far a shot in its last frame flies on: a step like its last one, ending on the first enemy
- * in the way, as the next frame has them.
- */
-function lastStretch(p: MobaProjectileFrame, before: MobaProjectileFrame | undefined, b: MobaFrame): number {
-  let reach = before ? Math.hypot(p.x - before.x, p.y - before.y) || SHOT_STEP : SHOT_STEP;
-  for (const list of [b.champions, b.minions, b.structures, b.camps]) {
-    for (const u of list) {
-      if (u.team === p.team) continue;
-      const along = (u.x - p.x) * p.dx + (u.y - p.y) * p.dy;
-      if (along >= 0 && along < reach && Math.abs((u.y - p.y) * p.dx - (u.x - p.x) * p.dy) <= SHOT_REACH) reach = along;
-    }
+interface ShotLog {
+  spawns: Map<string, MobaEvent>;
+  ends: Map<string, MobaEvent>;
+}
+
+const shotLogs = new WeakMap<MobaEvent[], ShotLog>();
+
+/** Where each shot set off and where the sim ended it, by projectile id. */
+function shotLog(events: MobaEvent[]): ShotLog {
+  let log = shotLogs.get(events);
+  if (log) return log;
+  shotLogs.set(events, (log = { spawns: new Map(), ends: new Map() }));
+  for (const e of events) {
+    if (e.type === "projectile_spawn") log.spawns.set(e.proj_id as string, e);
+    else if (e.type === "projectile_end") log.ends.set(e.proj_id as string, e);
   }
-  return reach;
+  return log;
+}
+
+/** Whether a hit fell on an enemy the team did not see, so the team may not be shown where. */
+function unseenHit(frames: MobaFrame[], end: MobaEvent, team: MobaTeam): boolean {
+  const id = end.target_id as string;
+  const holds = (f: MobaFrame) =>
+    f.champions.some((c) => c.id === id && c.alive) || f.minions.some((m) => m.id === id) || !!f.wards?.some((w) => w.id === id);
+  const k = frameIndexAt(frames, end.t + 1e-6);
+  // A unit the hit killed is judged in the frame before.
+  const frame = holds(frames[k]!) ? frames[k]! : frames[Math.max(0, k - 1)]!;
+  return holds(frame) && !seenEnemies(frame, team).has(id);
 }
 
 /**
- * Shots of frame `a` on their way to `b`. One that is new in `b` waits for its frame, and one that
- * is gone there flies on along its own heading, so neither is ever drawn from the origin.
+ * An own shot whose end may not be shown flies straight on from its last frame, as a miss would:
+ * a line shot to the end of its range or the first wall, any other as far as the team sees.
  */
-function sampleShots(prev: MobaFrame, a: MobaFrame, b: MobaFrame, alpha: number): ProjectileSample[] {
-  if (!a.projectiles?.length) return [];
+function flyOn(frames: MobaFrame[], log: ShotLog, end: MobaEvent, team: MobaTeam, time: number): ProjectileSample | null {
+  const last = frames[frameIndexAt(frames, end.t - 1e-6)]!;
+  const p = last.projectiles?.find((q) => q.id === end.proj_id);
+  if (!p || p.team !== team || time < last.t - 1e-6) return null;
+  const ab = p.champ && p.skill ? KITS[p.champ]?.[p.skill] : undefined;
+  // A line shot says where it set off; any other shows its speed by its last step.
+  const spawn = ab?.shape === "line" ? log.spawns.get(p.id) : undefined;
+  const before = frames[frameIndexAt(frames, last.t - MOBA_DT)]!.projectiles?.find((q) => q.id === p.id);
+  const speed = spawn ? (spawn.speed as number) : before ? Math.hypot(p.x - before.x, p.y - before.y) / MOBA_DT : 0;
+  // One that lived a single frame has no step to go by: it stays put until it ends.
+  if (!speed && time >= end.t) return null;
+  const flown = speed * (time - last.t);
+  const x = p.x + p.dx * flown;
+  const y = p.y + p.dy * flown;
+  if (spawn) {
+    const range = ab!.length ?? ab!.range;
+    if (Math.hypot(x - (spawn.x as number), y - (spawn.y as number)) > range + 1e-6 || !hasLineOfSight(p.x, p.y, x, y)) return null;
+  } else {
+    const { sources } = teamSight(frames[frameIndexAt(frames, time)]!, team);
+    for (let d = flown; d > 0; d -= 0.25) if (!pointVisible(sources, p.x + p.dx * d, p.y + p.dy * d)) return null;
+  }
+  return { unit: p, x, y };
+}
+
+/**
+ * The shots at `time`. One that is new in the next frame waits for it. One that is gone there
+ * flies its last stretch to where the sim ended it. `team` is the fogged viewer's side.
+ */
+function sampleShots(frames: MobaFrame[], i: number, alpha: number, time: number, events: MobaEvent[], team: MobaTeam | null): ProjectileSample[] {
+  const a = frames[i]!;
+  const b = frames[Math.min(i + 1, frames.length - 1)]!;
+  const out: ProjectileSample[] = [];
+  const log = shotLog(events);
+  const hidden = new Set<string>();
+  if (team) {
+    for (let k = eventIndexAt(events, time - FLY_ON_S); k < events.length && events[k]!.t <= time + MOBA_DT; k++) {
+      const end = events[k]!;
+      if (end.type !== "projectile_end" || end.reason !== "hit" || !unseenHit(frames, end, team)) continue;
+      const shot = flyOn(frames, log, end, team, time);
+      // Before its last frame the shot is drawn from the frames like any other.
+      const p = a.projectiles?.find((q) => q.id === end.proj_id);
+      if (p && (p.team !== team || b.projectiles?.some((q) => q.id === p.id))) continue;
+      hidden.add(end.proj_id as string);
+      if (shot) out.push(shot);
+    }
+  }
+  if (!a.projectiles?.length) return out;
   const next = new Map((b.projectiles ?? []).map((p) => [p.id, p]));
-  return a.projectiles.map((p) => {
-    const n = next.get(p.id);
-    if (n) return { unit: p, x: p.x + (n.x - p.x) * alpha, y: p.y + (n.y - p.y) * alpha };
-    const reach = lastStretch(p, prev.projectiles?.find((q) => q.id === p.id), b) * alpha;
-    return { unit: p, x: p.x + p.dx * reach, y: p.y + p.dy * reach };
-  });
+  for (const p of a.projectiles) {
+    if (hidden.has(p.id)) continue;
+    const n = (next.get(p.id) ?? log.ends.get(p.id) ?? p) as { x: number; y: number };
+    out.push({ unit: p, x: p.x + (n.x - p.x) * alpha, y: p.y + (n.y - p.y) * alpha });
+  }
+  return out;
 }
 
 /**
@@ -518,9 +577,10 @@ function flashAt(flashes: Flashes, time: number): ChampionSample["flash"] {
 
 /**
  * Interpolated champions, minions and shots at replay time `time`. `frames` must not be empty.
- * `events` and the playback `speed` only matter to hit flashes.
+ * `events` matter to hit flashes and shot ends, the playback `speed` to flashes, and the fogged
+ * `team` to shots that end on an enemy it does not see.
  */
-export function sampleWorld(frames: MobaFrame[], time: number, events: MobaEvent[] = NO_EVENTS, speed = 1): WorldSample {
+export function sampleWorld(frames: MobaFrame[], time: number, events: MobaEvent[] = NO_EVENTS, speed = 1, team: MobaTeam | null = null): WorldSample {
   const i = frameIndexAt(frames, time);
   const a = frames[i]!;
   const j = Math.min(i + 1, frames.length - 1);
@@ -551,6 +611,6 @@ export function sampleWorld(frames: MobaFrame[], time: number, events: MobaEvent
     }),
     minions: a.minions.map((m) => sampleMinion(paths, m, nextMinions.get(m.id), i, alpha, time)),
     dying: dyingAt(frames, paths, time),
-    projectiles: sampleShots(frames[Math.max(0, i - 1)]!, a, b, alpha),
+    projectiles: sampleShots(frames, i, alpha, time, events, team),
   };
 }

@@ -217,6 +217,72 @@ describe("fade of an enemy champion", () => {
     return fogged(frames, time, sampleWorld(frames, time), "blue").champions[1]!;
   };
 
+  describe("the end of the team's own shot", () => {
+    /**
+     * A blue shot in frames 0 and 1, at x - 1 and x (so 10 a second), gone from the next and ended
+     * on the red champion at `target`. Times given to the result are after frame 1.
+     */
+    const volley = (target: { x: number; y: number }, x: number, skill: "Q" | null, team: MobaTeam = "blue", y = HOME.y) => {
+      const frames = replay(Array.from({ length: 12 }, () => target));
+      const id = "0:shooter:shot";
+      const champ = skill ? "saelo" : "huntress";
+      const shot = (at: number) => ({ id, team, champ, kind: skill ? ("skill" as const) : ("attack" as const), skill, x: at, y, dx: 1, dy: 0 });
+      frames[0] = { ...frames[0]!, projectiles: [shot(x - 1)] };
+      frames[1] = { ...frames[1]!, projectiles: [shot(x)] };
+      const events = [
+        // Only a line shot is read from its launch; a minion's shot has no launch event at all.
+        ...(skill ? [{ t: 0, tick: 0, seq: 0, type: "projectile_spawn", proj_id: id, x: x - 1, y, dx: 1, dy: 0, speed: 10 }] : []),
+        { t: 0.2, tick: 2, seq: 1, type: "projectile_end", proj_id: id, reason: "hit", x: target.x, y: target.y, target_id: frames[0]!.champions[1]!.id },
+      ];
+      return (time: number, viewer: MobaTeam | null = "blue") => sampleWorld(frames, 0.1 + time, events, 1, viewer).projectiles[0];
+    };
+
+    it("ends on a target the team sees, and nothing follows", () => {
+      const { inside } = spots();
+      const target = { x: inside.x - 1, y: HOME.y + 0.5 };
+      const at = volley(target, inside.x - 2, "Q");
+      expect(at(0.05)!.y).toBeCloseTo(HOME.y + 0.25);
+      expect(at(0.15)).toBeUndefined();
+    });
+
+    it("never turns or stops for a target the team does not see: a line shot flies out its range", () => {
+      // Open ground with a clear 11 units eastward, far out of sight.
+      const from = { x: 48, y: 14 };
+      const target = { x: from.x + 2, y: from.y + 0.5 };
+      expect(seen(target)).toBe(false);
+      const at = volley(target, from.x, "Q", "blue", from.y);
+      for (const t of [0.05, 0.15, 0.4]) expect(at(t), `t=${t}`).toMatchObject({ x: expect.closeTo(from.x + 10 * t, 5), y: from.y });
+      // Saelo Q reaches 7, of which 1 is flown, at 10 a second.
+      expect(at(0.59)).toBeDefined();
+      expect(at(0.65)).toBeUndefined();
+      // With the whole map in view it is the sim's own end.
+      expect(volley(target, from.x, "Q", "blue", from.y)(0.05, null)!.y).toBeCloseTo(from.y + 0.25);
+    });
+
+    it("flies another shot on only as far as the team sees", () => {
+      const { inside, far } = spots();
+      const at = volley(far, inside.x - 1.5, null);
+      expect(at(0.1)).toMatchObject({ x: expect.closeTo(inside.x - 0.5, 5), y: HOME.y });
+      // Sight ends within 0.4 past `inside`.
+      expect(at(0.25)).toBeUndefined();
+    });
+
+    it("holds a shot with no step to go by where it is until it ends", () => {
+      const { inside, far } = spots();
+      const shot = { id: "0:shooter:shot", team: "blue" as const, champ: "huntress", kind: "attack" as const, skill: null, x: inside.x, y: HOME.y, dx: 1, dy: 0 };
+      const frames = replay([far, far, far]);
+      frames[1] = { ...frames[1]!, projectiles: [shot] };
+      const events = [{ t: 0.2, tick: 2, seq: 0, type: "projectile_end", proj_id: shot.id, reason: "hit", x: far.x, y: far.y, target_id: frames[0]!.champions[1]!.id }];
+      expect(sampleWorld(frames, 0.15, events, 1, "blue").projectiles[0]).toMatchObject({ x: inside.x, y: HOME.y });
+      expect(sampleWorld(frames, 0.25, events, 1, "blue").projectiles).toEqual([]);
+    });
+
+    it("leaves an enemy's shot to end where it ends: what it hits is the team's own", () => {
+      const at = volley({ x: HOME.x, y: HOME.y }, HOME.x + 1, null, "red");
+      expect(at(0.099999)!.x).toBeCloseTo(HOME.x, 3);
+    });
+  });
+
   it("shows a hit flash only for a blow the team saw land", () => {
     const { inside, outside } = spots();
     const blow = (where: { x: number; y: number }) => [{ ...where, hp: 500 }, { ...where, hp: 400 }];

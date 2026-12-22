@@ -38,7 +38,7 @@ export interface ActiveEffect {
   to: FxRef;
   /** The nexus falls like a tower, only larger. */
   big?: boolean;
-  /** A dash's telegraph ends where the dash does, short of its full length. */
+  /** A dash's telegraph is at most this long, and ends at what it is aimed at. */
   reach?: number;
 }
 
@@ -110,6 +110,7 @@ export function activeEffects(events: MobaEvent[], time: number): ActiveEffect[]
         const from = ref(e.unit_id, e.caster_x, e.caster_y);
         let to = shape === "circle_self" || shape === "self" ? ref(undefined, e.caster_x, e.caster_y) : ref(e.target_id, e.x, e.y);
         let reach: number | undefined;
+        if (champ && shape === "streak") reach = KITS[champ]![skill].dash_tiles ?? KITS[champ]![skill].range;
         if (champ && shape === "self_dash") {
           // ponytail: the sim also stops at walls; the frames would tell where, if it ever shows.
           const dash = KITS[champ]![skill].dash_tiles ?? 2.5;
@@ -301,7 +302,7 @@ export function placeEffect(
   const leadsBack = (l: FxLayer): boolean =>
     l.phase === "windup" ? l.primitive !== "ring" : l.primitive === "smear" || (effect.part === "area" && l.primitive !== "burst" && l.primitive !== "ring");
   const layers = layersOf(effect, champ)
-    .map((l) => (effect.reach !== undefined && l.primitive === "beam" ? { ...l, size: effect.reach } : l))
+    .map((l) => (effect.reach !== undefined && l.primitive === "beam" ? { ...l, size: Math.min(effect.reach, Math.hypot(at.x - (all ? from : at).x, at.y - (all ? from : at).y)) } : l))
     .filter((l) => all || !leadsBack(l))
     .map((l) => ({ ...l, alpha: onSpot * (all && leadsBack(l) ? caster : 1) }));
   const origin = all ? from : at;

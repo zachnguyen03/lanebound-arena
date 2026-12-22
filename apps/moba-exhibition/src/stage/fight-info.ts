@@ -26,8 +26,6 @@ export interface DamageNumber {
   value: number;
   /** 0 when it appears, 1 when it is gone. */
   k: number;
-  /** Alternates from one number to the next, so two on one champion do not print over each other. */
-  side: 0 | 1;
 }
 
 export interface FightInfo {
@@ -51,6 +49,7 @@ export function fightInfo(frames: MobaFrame[], events: MobaEvent[], time: number
   /** Whether the viewer was shown this champion at `t`. */
   const knew = (id: string, own: boolean, t: number) => !fog || own || seenEnemies(frames[frameIndexAt(frames, t + 1e-6)]!, fog).has(id);
 
+  // Oldest first for each champion: the HUD stacks them by that.
   const numbers: DamageNumber[] = [];
   // Slower to add up and to leave at 4x and 8x, or they flicker past unread.
   const pace = Math.max(1, speed / 2);
@@ -79,7 +78,7 @@ export function fightInfo(frames: MobaFrame[], events: MobaEvent[], time: number
     }
     for (const [n, { value, first }] of slices) {
       const k = Math.max(0, time - first) / ((n + 1) * sum + tail - first);
-      numbers.push({ id: c.id, value: Math.round(value), k, side: (n % 2) as 0 | 1 });
+      numbers.push({ id: c.id, value: Math.round(value), k });
     }
   }
 

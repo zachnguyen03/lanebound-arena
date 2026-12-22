@@ -11,15 +11,25 @@ function frame(): MobaFrame {
   return (memo = { ...first, structures: [], camps: [], champions: first.champions.map((c, i) => ({ ...c, champ: `c${i}` })) });
 }
 
+type Look = Partial<Pick<Parameters<typeof drawHudOverlay2D>[0], "info" | "speed">> & {
+  /** Where each champion stands; spread apart by default, so no plate is pushed off another. */
+  stand?: (i: number) => { x: number; y: number };
+  /** Filled with where each text was written last. */
+  wrote?: Map<string, { x: number; y: number }>;
+};
+
 /** Every text the overlay writes, with the opacity it was written at. */
-function texts(fades: Record<string, number>, events: MobaEvent[] = []): Map<string, number> {
+function texts(fades: Record<string, number>, events: MobaEvent[] = [], { stand = (i) => ({ x: 8 + i * 5, y: 30 }), wrote, ...extra }: Look = {}): Map<string, number> {
   const out = new Map<string, number>();
   const stack: number[] = [];
   const state: Record<string | symbol, unknown> = {
     globalAlpha: 1,
     save: () => stack.push(state.globalAlpha as number),
     restore: () => (state.globalAlpha = stack.pop()),
-    fillText: (text: string) => out.set(text, state.globalAlpha as number),
+    fillText: (text: string, x: number, y: number) => {
+      out.set(text, state.globalAlpha as number);
+      wrote?.set(text, { x, y });
+    },
     measureText: () => ({ width: 40 }),
   };
   const ctx = new Proxy(state, { get: (s, k) => (k in s ? s[k] : () => {}) });
@@ -34,10 +44,10 @@ function texts(fades: Record<string, number>, events: MobaEvent[] = []): Map<str
     events,
     mode: "full",
     fogMode: "blue",
-    // Spread apart, so no plate is pushed off another.
     worldToScreen: (x, y) => ({ sx: x * 15, sy: y * 15 }),
     plateHeight: () => 0,
-    champPositions: new Map(champions.map((c, i) => [c.id, { x: 8 + i * 5, y: 30, fade: fades[c.id] }])),
+    champPositions: new Map(champions.map((c, i) => [c.id, { ...stand(i), fade: fades[c.id] }])),
+    ...extra,
   });
   return out;
 }
@@ -57,6 +67,40 @@ describe("HUD plates under fog", () => {
     expect(texts({ [red.id]: 0 }).has(red.name)).toBe(false);
     // Without a fade a champion is fully shown, wherever its frame puts it.
     expect(texts({}).get(red.name)).toBe(1);
+  });
+
+  const info = (more: Partial<NonNullable<Look["info"]>>) => ({ numbers: [], marks: new Map(), ults: new Map(), ...more });
+
+  it("writes a champion's crowd-control mark and ult name", () => {
+    const { id } = enemy();
+    const wrote = texts({}, [], { info: info({ marks: new Map([[id, { kind: "stun", age: 0 }]]), ults: new Map([[id, { name: "Great Vow", age: 0 }]]) }) });
+    expect([wrote.has("STUN"), wrote.has("Great Vow")]).toEqual([true, true]);
+  });
+
+  it("writes damage numbers only as far as the champion is shown", () => {
+    const { id } = enemy();
+    const hurt = { info: info({ numbers: [{ id, value: 77, k: 0 }] }) };
+    expect(texts({ [id]: 0 }, [], hurt).has("77")).toBe(false);
+    expect(texts({ [id]: 0.5 }, [], hurt).get("77")).toBe(0.5);
+    expect(texts({}, [], hurt).get("77")).toBe(1);
+  });
+
+  it("never writes one number of a champion over another", () => {
+    const { id } = enemy();
+    // Ages that put two numbers on one line if each rises by its own age alone.
+    for (const k of [0, 0.1, 0.23, 0.4, 0.55]) {
+      const wrote = new Map<string, { x: number; y: number }>();
+      texts({}, [], { info: info({ numbers: [{ id, value: 70, k }, { id, value: 79, k: 0 }] }), wrote });
+      expect(wrote.get("79")!.y - wrote.get("70")!.y, `k=${k}`).toBeGreaterThanOrEqual(10);
+    }
+  });
+
+  it("lets a label with nowhere clear to go cover a neighbour for half a second only", () => {
+    // Champion 0 has one neighbour on the spot and one just below: both of its places are taken.
+    const stand = (i: number) => (i === 0 || i === 1 ? { x: 20, y: 30 } : i === 2 ? { x: 20, y: 32.5 } : { x: 8 + i * 5, y: 45 });
+    const c = frame().champions[0]!;
+    const shown = (age: number, speed: number) => texts({}, [], { stand, speed, info: info({ marks: new Map([[c.id, { kind: "stun", age }]]) }) }).has("STUN");
+    expect([shown(0.4, 1), shown(0.6, 1), shown(0.9, 2), shown(1.1, 2)]).toEqual([true, false, true, false]);
   });
 
   const kill = (victim: string): MobaEvent[] => [

@@ -88,7 +88,8 @@ type Shape = Pick<FxLayer, "primitive" | "size" | "width" | "angle" | "across">;
 function telegraph(ab: AbilityDef): Shape {
   switch (ab.shape) {
     case "line":
-      return { primitive: "beam", size: ab.range, width: ab.width };
+      // The sim's rule (projectiles.ts, sweep): a unit's centre this near the path is hit.
+      return { primitive: "beam", size: ab.length ?? ab.range, width: 2 * Math.max(0.65, (ab.width ?? 1) / 2) };
     case "cone":
     case "cone_target":
       return { primitive: "cone", size: ab.range, angle: ab.angle_deg };

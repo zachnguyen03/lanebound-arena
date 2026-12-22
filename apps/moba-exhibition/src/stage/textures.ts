@@ -1,4 +1,4 @@
-import { Assets, Rectangle, Sprite, Texture, type Container } from "pixi.js";
+import { Assets, Rectangle, Sprite, Texture, type Container, type TextureSource } from "pixi.js";
 import { hash01, type MinionKind, type MobaTeam } from "@sim/moba/index";
 import { KITS } from "../../../../data/champions/kits.js";
 import minionSheets from "../assets/moba/minions/manifest.json";
@@ -35,6 +35,8 @@ export function minionSheet(kind: MinionKind, team: MobaTeam): MinionSheet {
 }
 
 const SHOT_CELLS = new Map(shotCells.map((c) => [c.id, c]));
+
+const load = (src: string) => Assets.load<Texture>({ src, data: { autoGenerateMipmaps: true } });
 
 /** A rendered object of the effects (scripts/render_shots.py), sized in world units. */
 export interface Shot {
@@ -356,6 +358,7 @@ export class Textures {
   private ppu = artPpu();
   private marks = drawArt(this.ppu);
   private shots = new Map<string, Shot>();
+  private destroyed = false;
 
   /** The generated marks and effect art. */
   get art() {
@@ -402,8 +405,23 @@ export class Textures {
     return new Map(Object.entries(old).map(([name, texture]) => [texture, this.marks[name as keyof typeof old]!]));
   }
 
+  /**
+   * Loads the minion and shot sheets and puts each on the GPU before its first use, one a frame:
+   * a 3072-wide sheet takes tens of milliseconds to upload.
+   */
+  async warm(upload: (source: TextureSource) => void, frame: () => Promise<unknown>): Promise<void> {
+    const sheets = [...MINION_URLS.values(), mobaArtUrl("shots/shots.png")].map((url) => url && load(url).catch(() => null));
+    for (const sheet of sheets) {
+      const texture = await sheet;
+      await frame();
+      if (this.destroyed) return;
+      if (texture) upload(texture.source);
+    }
+  }
+
   /** Only the textures made here; loaded images stay in the Assets cache for the next stage. */
   destroy(): void {
+    this.destroyed = true;
     const made = [...Object.values(this.marks), this.glow];
     for (const t of [...made, ...[...this.poses.values()].flat()]) t.destroy(true);
     // Minion cells only: their sheet is the Assets cache's, and each cell listens on it.
@@ -439,7 +457,7 @@ export class Textures {
       this.images.set(url, texture);
       this.revision++;
     };
-    Assets.load<Texture>({ src: url, data: { autoGenerateMipmaps: true } }).then(
+    load(url).then(
       (t) => done(t ?? null),
       () => done(null),
     );

@@ -178,6 +178,20 @@ describe("activeEffects", () => {
     expect(placeEffect(long!, new Map(), null)!.layers.find((l) => l.primitive === "beam")!.size).toBe(dash);
   });
 
+  it("ends a streak's telegraph on its target, and at its full length if that is farther", () => {
+    const beam = (x: number) => placeEffect(activeEffects([cast(1, 1, "rhedan", "R", { x, release_t: 1.5 })], 1.2)[0]!, new Map(), null)!.layers.find((l) => l.primitive === "beam")!;
+    expect(beam(13).size).toBe(3);
+    expect(beam(30).size).toBe(KITS.rhedan!.R.dash_tiles);
+  });
+
+  it("dashes a skill cast on the spot the team's own way", () => {
+    const dash = KITS.huntress!.W.dash_tiles!;
+    for (const [side, way] of [["blue", 1], ["red", -1]] as const) {
+      const [telegraph] = activeEffects([cast(1, 1, "huntress", "W", { team: side, x: 10, y: 10, release_t: 1.5 })], 1.2);
+      expect(telegraph!.to, side).toMatchObject({ x: 10 + way * dash, y: 10 });
+    }
+  });
+
   it("shows a recall until it completes or breaks", () => {
     for (const end of ["recall_complete", "recall_interrupted", "champion_killed"]) {
       const events = [ev(10, 1, "recall_start", { unit_id: "u" }), ev(12, 2, end, { unit_id: "u", victim_id: "u" })];
@@ -457,6 +471,13 @@ describe("fog", () => {
               seenEnemies(frames[frameIndexAt(frames, source.t + 1e-6)]!, team).has(effect.from.id!)
             ) continue;
             if (chosen && point.x === chosen.x && point.y === chosen.y) continue;
+            // An unseen caster's ring on its own cast spot, which the team sees: the ground, not the caster.
+            if (!end.id && !placed.all && effect.kind === "skill" && look(point.x, point.y) && point.x === source.caster_x && point.y === source.caster_y) continue;
+            // A blow on the viewing team's own ward, which the team sees and which stood there a moment ago.
+            if (
+              !placed.all && look(point.x, point.y) &&
+              frames.slice(Math.max(0, i - 3), i + 1).some((f) => f.wards?.some((w) => w.id === end.id && w.team === team && Math.hypot(w.x - point.x, w.y - point.y) < 0.1))
+            ) continue;
             const near = hidden.find((s) => Math.hypot(s.x - point.x, s.y - point.y) < 1);
             if (near) bad.push(`${team} t=${time.toFixed(2)} ${effect.kind} seq=${effect.seq} near ${near.unit.id}`);
           }

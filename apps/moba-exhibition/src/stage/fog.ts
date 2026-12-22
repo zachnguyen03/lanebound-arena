@@ -3,12 +3,15 @@
  * and sight is the sim's own (sim/moba/vision.ts), so the screen and the AI agree.
  */
 import { BufferImageSource, Sprite, Texture, type Container } from "pixi.js";
-import { frameVisionSources, MOBA_MAP, pointVisible, type MobaFrame, type MobaTeam, type VisionSource } from "@sim/moba/index";
+import { MOBA_MAP, pointVisible, type MobaFrame, type MobaTeam, type VisionSource } from "@sim/moba/index";
 import { sightGrid, visibilityMask } from "@sim/moba/map/grid";
 import { CAMERA_DESIGN } from "../cameraRig";
 import { frameIndexAt } from "../model";
 import { frameWindow } from "./occluders";
 import type { ChampionSample, MinionSample, WorldSample } from "./sampling";
+import { seenEnemies, teamSight } from "./sight";
+
+export { seenEnemies, teamSight, type Sight } from "./sight";
 
 /** A unit entering or leaving view fades over this long. */
 const FADE_S = 0.15;
@@ -29,36 +32,6 @@ function dim(tint: number, h: number): number {
 
 /** A tint for something standing at (x, y), darkened as the ground there is. */
 export type Shade = (tint: number, x: number, y: number) => number;
-
-export interface Sight {
-  sources: VisionSource[];
-  /** Ids of the enemy champions, minions and wards the team sees. */
-  enemies: ReadonlySet<string>;
-}
-
-const sights = new WeakMap<MobaFrame, Partial<Record<MobaTeam, Sight>>>();
-
-export function teamSight(frame: MobaFrame, team: MobaTeam): Sight {
-  let byTeam = sights.get(frame);
-  if (!byTeam) sights.set(frame, (byTeam = {}));
-  let sight = byTeam[team];
-  if (!sight) {
-    const sources = frameVisionSources(frame, team);
-    const enemies = new Set<string>();
-    for (const u of [...frame.champions, ...frame.minions]) {
-      if (u.team !== team && pointVisible(sources, u.x, u.y)) enemies.add(u.id);
-    }
-    for (const w of frame.wards ?? []) {
-      if (w.team !== team && (w.kind === "control" || pointVisible(sources, w.x, w.y))) enemies.add(w.id);
-    }
-    byTeam[team] = sight = { sources, enemies };
-  }
-  return sight;
-}
-
-export function seenEnemies(frame: MobaFrame, team: MobaTeam): ReadonlySet<string> {
-  return teamSight(frame, team).enemies;
-}
 
 /** For recentFrames: the champions the team knew about in that frame. */
 export function seenBy(team: MobaTeam) {

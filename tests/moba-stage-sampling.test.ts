@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sampleWorld } from "../apps/moba-exhibition/src/stage/sampling.js";
-import type { MobaChampionFrame, MobaEvent, MobaFrame, MobaMinionFrame, MobaProjectileFrame } from "../sim/moba/index.js";
+import { defaultMobaConfig, runMoba, type MobaChampionFrame, type MobaEvent, type MobaFrame, type MobaMinionFrame, type MobaProjectileFrame } from "../sim/moba/index.js";
 
 const champ = (x: number, y: number, alive = true): MobaChampionFrame =>
   ({ id: "blue:top", team: "blue", champ: "rhedan", x, y, alive }) as MobaChampionFrame;
@@ -64,15 +64,19 @@ describe("sampleWorld", () => {
     const frames = volley([[shot("a", 10)], [shot("a", 11.6), shot("b", 20)], [shot("b", 21.8)]]);
     const drawn = (t: number) => sampleWorld(frames, t).projectiles.map((p) => [p.unit.id, +p.x.toFixed(3), p.y]);
     expect(drawn(0.05)).toEqual([["a", 10.8, 30]]);
-    // In its last frame it flies on by the step it made before.
-    expect(drawn(0.15)).toEqual([["a", 12.4, 30], ["b", 20.9, 30]]);
-    // One that lived a single frame has no earlier step.
-    expect(sampleWorld(volley([[shot("c", 5)], []]), 0.05).projectiles[0]!.x).toBeCloseTo(5.7);
+    // "a" is gone from the next frame and no event says where: it stays, never guessed onward.
+    expect(drawn(0.15)).toEqual([["a", 11.6, 30], ["b", 20.9, 30]]);
   });
 
-  it("ends a vanishing shot on the enemy in its way", () => {
-    const foe = { ...minion("m", 10.4), y: 30.3 };
-    expect(sampleWorld(volley([[shot("a", 10)], []], [foe]), 0.099).projectiles[0]!.x).toBeCloseTo(10.4, 1);
+  it("flies the last stretch to where the simulation ends the shot, whoever stands in the way", () => {
+    const foe = minion("m", 10.3);
+    for (const reason of ["hit", "wall", "expired"]) {
+      const end: MobaEvent = { t: 0.1, tick: 1, seq: 1, type: "projectile_end", proj_id: "a", reason, x: 11, y: 31, target_id: null };
+      const frames = volley([[shot("a", 10)], []], [foe]);
+      expect(sampleWorld(frames, 0.05, [end]).projectiles[0], reason).toMatchObject({ x: 10.5, y: 30.5 });
+      const last = sampleWorld(frames, 0.099999, [end]).projectiles[0]!;
+      expect([last.x, last.y], reason).toEqual([expect.closeTo(11, 3), expect.closeTo(31, 3)]);
+    }
   });
 
   describe("hit flash", () => {
@@ -334,4 +338,24 @@ describe("dash trail", () => {
     none(run([10, 15, 15, 15], (i) => ({ recall: i === 0 })));
     none(run([10, 15, 15, 15], (i) => ({ alive: i > 0 })));
   });
+});
+
+describe("shot ends over the whole default match", () => {
+  it("draws every shot, a minion's too, up to the place the simulation ends it", () => {
+    const { renderFrames, events } = runMoba(defaultMobaConfig());
+    const frames = Array.from(renderFrames);
+    const off: string[] = [];
+    let ends = 0;
+    for (const e of events) {
+      if (e.type !== "projectile_end") continue;
+      const last = sampleWorld(frames, e.t - 1e-5, events).projectiles.find((p) => p.unit.id === e.proj_id);
+      if (!last) continue;
+      ends++;
+      const miss = Math.hypot(last.x - (e.x as number), last.y - (e.y as number));
+      // Also when the event names no place.
+      if (!(miss <= 0.3)) off.push(`${e.t} ${e.proj_id} ${miss.toFixed(2)}`);
+    }
+    expect(ends).toBeGreaterThan(500);
+    expect(off.slice(0, 8), `${off.length} of ${ends} shots end elsewhere`).toEqual([]);
+  }, 120_000);
 });

@@ -123,6 +123,10 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
     lost = true;
   };
   canvas.addEventListener("webglcontextlost", onLost);
+  void textures.warm(
+    (source) => app.renderer.texture.initSource(source),
+    () => new Promise((next) => requestAnimationFrame(next)),
+  );
 
   return {
     get lost() {

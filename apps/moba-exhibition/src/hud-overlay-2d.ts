@@ -509,15 +509,21 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.font = isCam ? "800 12px Tomorrow, Inter, system-ui, sans-serif" : "800 9.5px Tomorrow, Inter, system-ui, sans-serif";
-  for (const n of info?.numbers ?? []) {
+  // Newest first: an older number on the same champion keeps a line above the newer ones.
+  const taken = new Map<string, number>();
+  const numbers = info?.numbers ?? [];
+  for (let i = numbers.length - 1; i >= 0; i--) {
+    const n = numbers[i]!;
     const at = champPositions.get(n.id);
     const fade = at?.fade ?? 1;
     if (!at || fade <= 0) continue;
     const plate = plates.find((pl) => pl.id === n.id);
     // The killing blow has no plate left to start from.
     const from = plate ? { sx: plate.cx, sy: plate.cy } : anchor(at.x, at.y, headRaise + headLift);
-    const x = from.sx + (badgeSize + barW) / 2 + 3 + n.side * (isCam ? 8 : 5);
-    const y = from.sy - n.side * (isCam ? 6 : 4) - n.k * (isCam ? 26 : 17);
+    const x = from.sx + (badgeSize + barW) / 2 + 3;
+    const rise = Math.max(n.k * (isCam ? 26 : 17), taken.get(n.id) ?? 0);
+    taken.set(n.id, rise + (isCam ? 13 : 10));
+    const y = from.sy - rise;
     ctx.globalAlpha = fade * (n.k < 0.6 ? 1 : (1 - n.k) / 0.4);
     drawTextShadowed(ctx, String(n.value), Math.round(x), Math.round(y), "#ffe3a8");
   }

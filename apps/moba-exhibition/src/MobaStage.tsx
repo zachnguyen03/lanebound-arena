@@ -34,6 +34,9 @@ const RETRY_MS = 3000;
 /** Pause after a lost context before rebuilding, so a GPU reset can finish. */
 const REBUILD_MS = 1000;
 
+/** The team whose fog is shown, if one is. */
+const viewer = (p: Props) => (p.fogMode === "blue" || p.fogMode === "red" ? p.fogMode : null);
+
 function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Shown, camera: CameraView, time: number, p: Props): void {
   const view = viewTransform(w, h, p.mode, camera);
   const ppu = view.scale * CAMERA_PX;
@@ -54,7 +57,7 @@ function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Sh
     worldToScreen: (x, y) => ({ sx: x * ppu + view.offsetX, sy: y * ppu + view.offsetY }),
     plateHeight: (of) => (of === "champion" ? UNIT_HEIGHT.champion : "archetype" in of ? campTop(of) : structureTop(of)) * ppu + 8,
     champPositions,
-    info: fightInfo(p.frames, p.events, time, p.speed ?? 1, p.fogMode === "blue" || p.fogMode === "red" ? p.fogMode : null),
+    info: fightInfo(p.frames, p.events, time, p.speed ?? 1, viewer(p)),
     speed: p.speed ?? 1,
   });
 }
@@ -171,7 +174,7 @@ export function MobaStage(props: Props): ReactElement {
       drawnTime = time;
       resized = false;
 
-      const sample = sampleWorld(s.frames, time, s.events, s.speed ?? 1);
+      const sample = sampleWorld(s.frames, time, s.events, s.speed ?? 1, viewer(s));
       const shown = stage.render({ sample, frames: s.frames, events: s.events, time, camera, mode: s.mode, fog: s.fogMode ?? "off", navDebug: s.navDebug ?? false, playing: s.playing ?? false });
       if (!shown) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
