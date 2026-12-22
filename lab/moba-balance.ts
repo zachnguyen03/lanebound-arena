@@ -4,13 +4,25 @@
  * Usage: npx tsx lab/moba-balance.ts --seeds 24
  * Prints duration + side balance for the default matchup, the same lineups
  * with sides swapped, and reads through all 30 champions in rotated lineups.
+ *
+ * Gate: npx tsx lab/moba-balance.ts --games 400 --jobs 12 [--lineups mirror|random] [--json]
+ * Prints blue win rate and movement quality over many games split across processes.
  */
-import { CHAMPION_IDS } from "../data/champions/defs.js";
+import { execFile } from "node:child_process";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { CHAMPION_IDS, CHAMPIONS } from "../data/champions/defs.js";
 import {
   DEFAULT_BLUE_PICKS,
   DEFAULT_RED_PICKS,
+  FOUNTAIN,
+  hash01,
+  isNavWalkable,
   simulateMoba,
+  type MobaChampionFrame,
   type MobaConfig,
+  type MobaFrame,
   type MobaResult,
 } from "../sim/moba/index.js";
 
@@ -21,7 +33,90 @@ function arg(name: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
 }
 
-const seedCount = arg("seeds", 24);
+// ---------------------------------------------------------------------------
+// Movement metrics: [hits, samples] pairs so games can be pooled.
+// ---------------------------------------------------------------------------
+
+type Count = [number, number];
+
+interface Movement {
+  overlap: Count;
+  reversals: Count;
+  blocked: Count;
+}
+
+const ratio = ([hits, samples]: Count): number => (samples > 0 ? hits / samples : 0);
+
+const awayFromFountains = (c: MobaChampionFrame): boolean =>
+  Object.values(FOUNTAIN).every((f) => Math.hypot(c.x - f.x, c.y - f.y) > 8);
+
+function overlapCount(frames: MobaFrame[]): Count {
+  let overlapping = 0;
+  let pairs = 0;
+  for (let i = 0; i < frames.length; i += 5) {
+    const near = frames[i]!.champions.filter((c) => c.alive && awayFromFountains(c));
+    for (let a = 0; a < near.length; a++) {
+      for (let b = a + 1; b < near.length; b++) {
+        const d = Math.hypot(near[a]!.x - near[b]!.x, near[a]!.y - near[b]!.y);
+        if (d > 4) continue;
+        pairs++;
+        if (d < 0.5) overlapping++;
+      }
+    }
+  }
+  return [overlapping, pairs];
+}
+
+function reversalCount(frames: MobaFrame[]): Count {
+  let reversals = 0;
+  let moves = 0;
+  const last: Array<{ dx: number; dy: number; len: number } | null> = [];
+  for (let i = 1; i < frames.length; i++) {
+    frames[i]!.champions.forEach((c, k) => {
+      const p = frames[i - 1]!.champions[k]!;
+      const dx = c.x - p.x;
+      const dy = c.y - p.y;
+      const len = Math.hypot(dx, dy);
+      // Longer jumps are blinks and respawns, shorter ones are standing still.
+      const step = p.alive && c.alive && len >= 0.05 && len <= 1.5 ? { dx, dy, len } : null;
+      const before = last[k];
+      if (step) {
+        moves++;
+        if (before && (dx * before.dx + dy * before.dy) / (len * before.len) < -0.3) reversals++;
+      }
+      last[k] = step;
+    });
+  }
+  return [reversals, moves];
+}
+
+function blockedCount(frames: MobaFrame[]): Count {
+  let blocked = 0;
+  let samples = 0;
+  for (const frame of frames) {
+    for (const c of frame.champions) {
+      if (!c.alive) continue;
+      samples++;
+      if (!isNavWalkable(c.x, c.y)) blocked++;
+    }
+  }
+  return [blocked, samples];
+}
+
+export const overlapShare = (frames: MobaFrame[]): number => ratio(overlapCount(frames));
+/** A moving minute is 600 tick moves by one champion. */
+export const reversalsPerMovingMinute = (frames: MobaFrame[]): number => ratio(reversalCount(frames)) * 600;
+export const blockedShare = (frames: MobaFrame[]): number => ratio(blockedCount(frames));
+
+export function sideWinRate(winners: Array<"blue" | "red" | "draw">): number {
+  const blue = winners.filter((w) => w === "blue").length;
+  return ratio([blue, blue + winners.filter((w) => w === "red").length]);
+}
+
+// ---------------------------------------------------------------------------
+// Batch runs
+// ---------------------------------------------------------------------------
+
 const picksBlue = [...DEFAULT_BLUE_PICKS];
 const picksRed = [...DEFAULT_RED_PICKS];
 
@@ -34,13 +129,14 @@ interface Row {
   ms: number;
   champsWithItems: number;
   maxLevel: number;
+  movement?: Movement;
 }
 
-function summarize(seed: number, config: MobaConfig): Row {
+function summarize(seed: number, config: MobaConfig, withMovement = false): Row {
   const t0 = performance.now();
-  const r: MobaResult = simulateMoba(config, { noFrames: true });
+  const r: MobaResult = simulateMoba(config, { noFrames: !withMovement });
   const ms = performance.now() - t0;
-  return {
+  const row: Row = {
     seed,
     winner: r.state.winner ?? "none",
     reason: r.state.endReason ?? "none",
@@ -50,11 +146,23 @@ function summarize(seed: number, config: MobaConfig): Row {
     champsWithItems: r.state.champions.filter((c) => c.items.length >= 2).length,
     maxLevel: Math.max(...r.state.champions.map((c) => c.level)),
   };
+  if (withMovement) {
+    // renderFrames are lazy: materialise once for all three metrics.
+    const frames = Array.from(r.renderFrames);
+    row.movement = {
+      overlap: overlapCount(frames),
+      reversals: reversalCount(frames),
+      blocked: blockedCount(frames),
+    };
+  }
+  return row;
 }
 
 function pct(n: number, d: number): string {
   return `${((n / d) * 100).toFixed(1)}%`;
 }
+
+const med = (a: number[]) => a[Math.floor(a.length / 2)] ?? 0;
 
 function report(label: string, rows: Row[]): void {
   const b = rows.filter((r) => r.winner === "blue").length;
@@ -63,7 +171,6 @@ function report(label: string, rows: Row[]): void {
   const durs = rows.map((x) => x.durationMin).sort((a, b) => a - b);
   const kills = rows.map((x) => x.kills).sort((a, b) => a - b);
   const ms = rows.map((x) => x.ms).sort((a, b) => a - b);
-  const med = (a: number[]) => a[Math.floor(a.length / 2)] ?? 0;
   const p90 = (a: number[]) => a[Math.min(a.length - 1, Math.floor(a.length * 0.9))] ?? 0;
   const nexusEnds = rows.filter((row) => row.reason === "nexus").length;
   const hardCaps = rows.filter((row) => row.reason.startsWith("hard_cap")).length;
@@ -75,45 +182,150 @@ function report(label: string, rows: Row[]): void {
   );
 }
 
-const defaultRows: Row[] = [];
-const mirrorLineups = JSON.stringify(picksBlue) === JSON.stringify(picksRed);
-for (let s = 1; s <= seedCount; s++) {
-  defaultRows.push(
-    summarize(s, {
-      seed: 1_000_000 + s * 7919,
-      blue: { picks: picksBlue },
-      red: { picks: picksRed },
-    }),
-  );
-}
-report(mirrorLineups ? "default lineup (mirror)" : "default lineup", defaultRows);
-
-// Cover all 30 champions in rotated lineups, then run the same matchups with sides swapped.
-// The swapped run measures side bias without the default mirror lineup masking it.
-const rotationRows: Row[] = [];
-const swappedRotationRows: Row[] = [];
-const ids = [...CHAMPION_IDS];
-for (let m = 0; m < 6; m++) {
-  const blue: string[] = [];
-  const red: string[] = [];
-  for (let k = 0; k < 5; k++) {
-    blue.push(ids[(m * 10 + k) % ids.length]!);
-    red.push(ids[(m * 10 + 5 + k) % ids.length]!);
+function runSeeds(): void {
+  const seedCount = arg("seeds", 24);
+  const defaultRows: Row[] = [];
+  const mirrorLineups = JSON.stringify(picksBlue) === JSON.stringify(picksRed);
+  for (let s = 1; s <= seedCount; s++) {
+    defaultRows.push(
+      summarize(s, {
+        seed: 1_000_000 + s * 7919,
+        blue: { picks: picksBlue },
+        red: { picks: picksRed },
+      }),
+    );
   }
-  rotationRows.push(
-    summarize(m + 1, {
-      seed: 2_000_000 + m * 3571,
-      blue: { picks: blue },
-      red: { picks: red },
+  report(mirrorLineups ? "default lineup (mirror)" : "default lineup", defaultRows);
+
+  // Cover all 30 champions in rotated lineups, then run the same matchups with sides swapped.
+  // The swapped run measures side bias without the default mirror lineup masking it.
+  const rotationRows: Row[] = [];
+  const swappedRotationRows: Row[] = [];
+  const ids = [...CHAMPION_IDS];
+  for (let m = 0; m < 6; m++) {
+    const blue: string[] = [];
+    const red: string[] = [];
+    for (let k = 0; k < 5; k++) {
+      blue.push(ids[(m * 10 + k) % ids.length]!);
+      red.push(ids[(m * 10 + 5 + k) % ids.length]!);
+    }
+    rotationRows.push(
+      summarize(m + 1, {
+        seed: 2_000_000 + m * 3571,
+        blue: { picks: blue },
+        red: { picks: red },
+      }),
+    );
+    swappedRotationRows.push(
+      summarize(m + 1, {
+        seed: 2_000_000 + m * 3571,
+        blue: { picks: red },
+        red: { picks: blue },
+      }),
+    );
+  }
+  report("all-30 rotation", rotationRows);
+  report("all-30 rotation swapped sides", swappedRotationRows);
+}
+
+const ROLES = ["top", "jungle", "mid", "adc", "support"] as const;
+const MOVEMENT_GAMES = 14;
+
+/** One champion per role, in role order. */
+function randomFive(seed: number, side: number): string[] {
+  return ROLES.map((role, i) => {
+    const pool = CHAMPION_IDS.filter((id) => CHAMPIONS[id]!.default_slot === role);
+    return pool[Math.floor(hash01(seed, i, side) * pool.length)]!;
+  });
+}
+
+function playGame(index: number, lineups: string): Row {
+  const seed = 1_000_000 + (index + 1) * 7919;
+  const blue = randomFive(seed, 0);
+  const red = lineups === "mirror" ? blue : randomFive(seed, 1);
+  return summarize(seed, { seed, blue: { picks: blue }, red: { picks: red } }, index < MOVEMENT_GAMES);
+}
+
+/** 95% Wilson score interval. */
+function wilson95(p: number, n: number): [number, number] {
+  if (n === 0) return [0, 1];
+  const z = 1.96;
+  const mid = p + (z * z) / (2 * n);
+  const half = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
+  const scale = 1 + (z * z) / n;
+  return [(mid - half) / scale, (mid + half) / scale];
+}
+
+async function runGate(): Promise<void> {
+  const games = arg("games", 400);
+  const jobs = Math.min(arg("jobs", 12), games);
+  const i = process.argv.indexOf("--lineups");
+  const lineups = i < 0 ? "mirror" : String(process.argv[i + 1]);
+  if (lineups !== "mirror" && lineups !== "random") throw new Error(`--lineups must be mirror or random: ${lineups}`);
+
+  // 1-based; 0 is the parent process.
+  const shard = arg("shard", 0);
+  if (shard > 0) {
+    const rows: Row[] = [];
+    for (let g = shard - 1; g < games; g += jobs) rows.push(playGame(g, lineups));
+    process.stdout.write(JSON.stringify(rows));
+    return;
+  }
+
+  const shards = await Promise.all(
+    Array.from({ length: jobs }, async (_, k) => {
+      const { stdout } = await promisify(execFile)(process.execPath, [
+        ...process.execArgv,
+        fileURLToPath(import.meta.url),
+        ...["--games", `${games}`, "--jobs", `${jobs}`, "--lineups", lineups, "--shard", `${k + 1}`],
+      ]);
+      return JSON.parse(stdout) as Row[];
     }),
   );
-  swappedRotationRows.push(
-    summarize(m + 1, {
-      seed: 2_000_000 + m * 3571,
-      blue: { picks: red },
-      red: { picks: blue },
-    }),
+  const rows = shards.flat();
+
+  const winners = rows.map((r) => r.winner as "blue" | "red" | "draw");
+  const blue = winners.filter((w) => w === "blue").length;
+  const red = winners.filter((w) => w === "red").length;
+  const rate = sideWinRate(winners);
+  const tracked = rows.flatMap((r) => r.movement ?? []);
+  const pooled = (key: keyof Movement): number =>
+    ratio(tracked.reduce<Count>(([h, n], m) => [h + m[key][0], n + m[key][1]], [0, 0]));
+  const sorted = (values: number[]) => values.sort((a, b) => a - b);
+  const result = {
+    games: rows.length,
+    lineups,
+    movementGames: tracked.length,
+    blue,
+    red,
+    draws: rows.length - blue - red,
+    blueWinRate: rate,
+    blueWinRateCi95: wilson95(rate, blue + red),
+    overlapShare: pooled("overlap"),
+    reversalsPerMovingMinute: pooled("reversals") * 600,
+    blockedShare: pooled("blocked"),
+    medianDurationMin: med(sorted(rows.map((r) => r.durationMin))),
+    medianKills: med(sorted(rows.map((r) => r.kills))),
+  };
+
+  if (process.argv.includes("--json")) {
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  const [lo, hi] = result.blueWinRateCi95;
+  console.log(
+    [
+      `${lineups} lineups: N=${result.games} blue=${blue} red=${red} draws=${result.draws}`,
+      `blue win rate ${pct(rate, 1)} (95% CI ${pct(lo, 1)} to ${pct(hi, 1)})`,
+      `movement (${result.movementGames} games): overlap ${pct(result.overlapShare, 1)} | ` +
+        `reversals/moving min ${result.reversalsPerMovingMinute.toFixed(1)} | blocked ${pct(result.blockedShare, 1)}`,
+      `median duration ${result.medianDurationMin.toFixed(1)} min | median kills ${result.medianKills}`,
+    ].join("\n"),
   );
 }
-report("all-30 rotation", rotationRows);
-report("all-30 rotation swapped sides", swappedRotationRows);
+
+const invokedPath = process.argv[1] ? resolve(process.argv[1]) : "";
+if (invokedPath && invokedPath === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes("--games")) void runGate();
+  else runSeeds();
+}
