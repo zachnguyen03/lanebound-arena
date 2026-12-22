@@ -65,6 +65,18 @@ export function seenBy(team: MobaTeam) {
   return (frame: MobaFrame, c: { id: string; team: MobaTeam }): boolean => c.team === team || seenEnemies(frame, team).has(c.id);
 }
 
+/**
+ * The team's eyes for what is drawn: `sees` a spot now, and `saw` an enemy at an earlier time.
+ * Effects and poses are news, so they start only on an enemy the team saw at that moment.
+ */
+export function sightAt(frames: MobaFrame[], now: MobaFrame, team: MobaTeam | null) {
+  if (!team) return { sees: undefined, saw: undefined };
+  return {
+    sees: (x: number, y: number) => pointVisible(teamSight(now, team).sources, x, y),
+    saw: (id: string, t: number) => seenEnemies(frames[frameIndexAt(frames, t + 1e-6)]!, team).has(id),
+  };
+}
+
 type Faded<T> = T & { fade?: number };
 
 /** A world sample as one team may see it. A missing fade means fully shown. */

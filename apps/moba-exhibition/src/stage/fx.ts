@@ -38,6 +38,8 @@ export interface ActiveEffect {
   to: FxRef;
   /** The nexus falls like a tower, only larger. */
   big?: boolean;
+  /** A dash's telegraph ends where the dash does, short of its full length. */
+  reach?: number;
 }
 
 /** The telegraph outlasts the release this long, fading. */
@@ -66,8 +68,8 @@ const team = (v: unknown): MobaTeam | null => (v === "blue" || v === "red" ? v :
 /** The effects alive at `time`, in event order. */
 export function activeEffects(events: MobaEvent[], time: number): ActiveEffect[] {
   const out: ActiveEffect[] = [];
-  /** Recalls and casts that a later event may still call off. */
-  const open: { unit: string; type: "recall" | "cast"; effect: ActiveEffect }[] = [];
+  /** Recalls and casts that a later event may still call off, until their release. */
+  const open: { unit: string; type: "recall" | "cast"; release: number; effect: ActiveEffect }[] = [];
   const called = new Set<ActiveEffect>();
 
   const add = (e: MobaEvent, effect: Omit<ActiveEffect, "seq" | "age" | "dur">, start = e.t, windupS?: number): ActiveEffect | null => {
@@ -84,8 +86,17 @@ export function activeEffects(events: MobaEvent[], time: number): ActiveEffect[]
   /** An effect with no skill. */
   const plain = (e: MobaEvent, kind: FxKind, side: unknown, from: FxRef, to: FxRef, champ?: unknown, part: FxPart = "hit") =>
     add(e, { kind, part, champ: str(champ) ?? null, skill: null, team: team(side), from, to });
-  const callOff = (unit: unknown, type: "recall" | "cast") => {
-    for (const o of open) if (o.unit === unit && o.type === type) called.add(o.effect);
+  const callOff = (unit: unknown, type: "recall" | "cast", at: number) => {
+    for (const o of open) if (o.unit === unit && o.type === type && o.release > at + 1e-9) called.add(o.effect);
+  };
+  /** By projectile id: shots that have left, and the attack that waits for one to arrive. */
+  const shots = new Set<string>();
+  const inFlight = new Map<string, { attack: MobaEvent; kind: "attack" | "tower"; from: FxRef; to: FxRef }>();
+  /** A blow that has a shot in the air shows where and when the shot arrives, not as it leaves. */
+  const blow = (e: MobaEvent, kind: "attack" | "tower", by: unknown, from: FxRef, to: FxRef) => {
+    const id = `${e.tick}:${by}:${kind}`;
+    if (shots.has(id)) inFlight.set(id, { attack: e, kind, from, to });
+    else plain(e, kind, e.team, from, to);
   };
 
   for (let i = eventIndexAt(events, time - LOOKBACK_S); i < events.length; i++) {
@@ -97,20 +108,32 @@ export function activeEffects(events: MobaEvent[], time: number): ActiveEffect[]
         const skill = (e.skill === "W" || e.skill === "R" ? e.skill : "Q") as Skill;
         const shape = champ ? KITS[champ]?.[skill]?.shape : undefined;
         const from = ref(e.unit_id, e.caster_x, e.caster_y);
-        const to = shape === "circle_self" || shape === "self" ? ref(undefined, e.caster_x, e.caster_y) : ref(e.target_id, e.x, e.y);
+        let to = shape === "circle_self" || shape === "self" ? ref(undefined, e.caster_x, e.caster_y) : ref(e.target_id, e.x, e.y);
+        let reach: number | undefined;
+        if (champ && shape === "self_dash") {
+          // ponytail: the sim also stops at walls; the frames would tell where, if it ever shows.
+          const dash = KITS[champ]![skill].dash_tiles ?? 2.5;
+          const dx = (to.x ?? 0) - (from.x ?? 0);
+          const dy = (to.y ?? 0) - (from.y ?? 0);
+          const d = Math.hypot(dx, dy);
+          reach = d < 1e-6 ? dash : Math.min(dash, d);
+          const forward = e.team === "red" ? -1 : 1;
+          to = ref(undefined, (from.x ?? 0) + (d < 1e-6 ? forward : dx / d) * reach, (from.y ?? 0) + (d < 1e-6 ? 0 : dy / d) * reach);
+        }
         const base = { kind: "skill" as const, champ, skill, team: team(e.team), from, to };
-        // Casts resolve at once today; with a windup the event carries the release time.
         const release = num(e.release_t) ?? e.t;
+        // Damage falls at the release, or a moment later for what comes down from above.
+        const land = release + ((champ ? KITS[champ]?.[skill]?.land_delay_s : undefined) ?? 0);
         const windup = layersOf({ ...base, part: "windup" }, champ)[0];
-        const telegraph = add(e, { ...base, part: "windup" }, e.t, release > e.t ? release - e.t : windup?.durationS);
+        const telegraph = add(e, { ...base, part: "windup", reach }, e.t, land > e.t ? land - e.t : windup?.durationS);
         // A shot's impact happens where it lands (ability_hit), not where it was aimed.
         const flies = recipeFor(champ, skill, "skill").layers.some((l) => l.phase === "flight");
-        const area = flies ? null : add(e, { ...base, part: "area" }, release);
-        for (const effect of [telegraph, area]) if (effect && release > e.t) open.push({ unit: String(e.unit_id), type: "cast", effect });
+        const area = flies ? null : add(e, { ...base, part: "area" }, land);
+        for (const effect of [telegraph, area]) if (effect && release > e.t) open.push({ unit: String(e.unit_id), type: "cast", release, effect });
         break;
       }
       case "cast_interrupted":
-        callOff(e.unit_id, "cast");
+        callOff(e.unit_id, "cast", e.t);
         break;
       case "ability_hit": {
         const skill = (e.skill === "W" || e.skill === "R" ? e.skill : "Q") as Skill;
@@ -125,28 +148,36 @@ export function activeEffects(events: MobaEvent[], time: number): ActiveEffect[]
         });
         break;
       }
+      case "projectile_spawn":
+        shots.add(e.proj_id as string);
+        break;
+      case "projectile_end": {
+        const shot = e.reason === "hit" ? inFlight.get(e.proj_id as string) : undefined;
+        if (shot) plain({ ...shot.attack, t: e.t, seq: e.seq }, shot.kind, shot.attack.team, shot.from, shot.to);
+        break;
+      }
       case "basic_attack":
-        plain(e, "attack", e.team, ref(e.unit_id, e.source_x, e.source_y), ref(e.target_id, e.target_x, e.target_y));
+        blow(e, "attack", e.unit_id, ref(e.unit_id, e.source_x, e.source_y), ref(e.target_id, e.target_x, e.target_y));
         break;
       case "structure_attack":
-        plain(e, "tower", e.team, ref(e.structure_id, e.x, e.y), ref(e.target_id, e.tx, e.ty));
+        blow(e, "tower", e.structure_id, ref(e.structure_id, e.x, e.y), ref(e.target_id, e.tx, e.ty));
         break;
       case "camp_attack":
         // x, y are the camp's own.
         plain(e, "minion", null, ref(e.camp_id, e.x, e.y), ref(e.target_id));
         break;
       case "champion_killed":
-        callOff(e.victim_id, "recall");
+        callOff(e.victim_id, "recall", e.t);
         plain(e, "death", e.victim_team, ref(e.killer_id), ref(e.victim_id), e.victim_champ);
         break;
       case "recall_start": {
         const effect = plain(e, "recall", e.team, ref(e.unit_id), ref(e.unit_id), undefined, "windup");
-        if (effect) open.push({ unit: String(e.unit_id), type: "recall", effect });
+        if (effect) open.push({ unit: String(e.unit_id), type: "recall", release: Infinity, effect });
         break;
       }
       case "recall_complete":
       case "recall_interrupted":
-        callOff(e.unit_id, "recall");
+        callOff(e.unit_id, "recall", e.t);
         break;
       case "champion_respawn":
         plain(e, "respawn", e.team, ref(e.unit_id), ref(e.unit_id));
@@ -259,7 +290,8 @@ export function placeEffect(
   const aimed =
     !effect.from.id || effect.from.id === effect.to.id || !!unitFrom?.structure ||
     // A death is the victim's effect, so the enemy here can be the other side of the viewer's own.
-    (unitFrom?.team ?? effect.team) === fog || saw(effect.from.id);
+    // A camp is nobody's enemy: it is shown wherever the team looks.
+    (unitFrom?.team ?? effect.team) === fog || (!!unitFrom && !unitFrom.team && !effect.team) || saw(effect.from.id);
   const caster = !sees ? 1 : aimed && (effect.team === fog || seenFrom(from)) ? share(unitFrom, effect.from.id) : 0;
   const all = caster > 0;
   if (!landed && (hit || !all)) return null;
@@ -269,6 +301,7 @@ export function placeEffect(
   const leadsBack = (l: FxLayer): boolean =>
     l.phase === "windup" ? l.primitive !== "ring" : l.primitive === "smear" || (effect.part === "area" && l.primitive !== "burst" && l.primitive !== "ring");
   const layers = layersOf(effect, champ)
+    .map((l) => (effect.reach !== undefined && l.primitive === "beam" ? { ...l, size: effect.reach } : l))
     .filter((l) => all || !leadsBack(l))
     .map((l) => ({ ...l, alpha: onSpot * (all && leadsBack(l) ? caster : 1) }));
   const origin = all ? from : at;

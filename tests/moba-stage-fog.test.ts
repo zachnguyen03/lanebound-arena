@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fogged, fogMask, seenBy, seenEnemies } from "../apps/moba-exhibition/src/stage/fog.js";
+import { fogged, fogMask, seenBy, seenEnemies, sightAt } from "../apps/moba-exhibition/src/stage/fog.js";
 import { recentFrames } from "../apps/moba-exhibition/src/stage/occluders.js";
 import { sampleWorld } from "../apps/moba-exhibition/src/stage/sampling.js";
 import { sightGrid, visibilityMask } from "../sim/moba/map/grid.js";
@@ -229,6 +229,16 @@ describe("fade of an enemy champion", () => {
     const trail = enemyAt([from, inside, inside], 0.1).trail ?? [];
     for (const g of trail) expect(g.x).toBeLessThan(outside.x);
     expect(enemyAt([inside, { x: inside.x - 2, y: inside.y }, { x: inside.x - 2, y: inside.y }], 0.1).trail!.length).toBeGreaterThan(0);
+  });
+
+  it("tells the stage what the team sees now, and what it saw then", () => {
+    const { inside, outside } = spots();
+    const frames = replay([inside, outside]);
+    const id = frames[0]!.champions[1]!.id;
+    const { sees, saw } = sightAt(frames, frames[1]!, "blue");
+    expect([sees!(outside.x, outside.y), sees!(inside.x, inside.y)]).toEqual([false, true]);
+    expect([saw!(id, 0), saw!(id, 0.05), saw!(id, 0.1)]).toEqual([true, true, false]);
+    expect(sightAt(frames, frames[1]!, null)).toEqual({ sees: undefined, saw: undefined });
   });
 
   it("eases when it walks out of sight and back", () => {

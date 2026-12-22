@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { MobaEvent, MobaFrame } from "@sim/moba/index";
 import { buildCameraRig, cameraRigViewAt, CAMERA_PX, type CameraRig, type CameraView } from "./cameraRig";
 import { drawHudOverlay2D } from "./hud-overlay-2d";
+import { fightInfo } from "./stage/fight-info";
 import type { Shown } from "./stage/fog";
 import { eventIndexAt, sampleWorld } from "./stage/sampling";
 import { createStage, viewTransform, type Stage } from "./stage/stage";
@@ -19,6 +20,8 @@ interface Props {
   mode: MobaViewMode;
   fogMode?: FogMode;
   navDebug?: boolean;
+  /** Playback speed, in match seconds per real second: what must not flicker is timed by it. */
+  speed?: number;
   /** While playing, the loop reads the exact clock from here instead of the throttled `time`. */
   playing?: boolean;
   getTime?: () => number;
@@ -51,6 +54,8 @@ function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Sh
     worldToScreen: (x, y) => ({ sx: x * ppu + view.offsetX, sy: y * ppu + view.offsetY }),
     plateHeight: (of) => (of === "champion" ? UNIT_HEIGHT.champion : "archetype" in of ? campTop(of) : structureTop(of)) * ppu + 8,
     champPositions,
+    info: fightInfo(p.frames, p.events, time, p.speed ?? 1, p.fogMode === "blue" || p.fogMode === "red" ? p.fogMode : null),
+    speed: p.speed ?? 1,
   });
 }
 
@@ -166,7 +171,7 @@ export function MobaStage(props: Props): ReactElement {
       drawnTime = time;
       resized = false;
 
-      const sample = sampleWorld(s.frames, time);
+      const sample = sampleWorld(s.frames, time, s.events, s.speed ?? 1);
       const shown = stage.render({ sample, frames: s.frames, events: s.events, time, camera, mode: s.mode, fog: s.fogMode ?? "off", navDebug: s.navDebug ?? false, playing: s.playing ?? false });
       if (!shown) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

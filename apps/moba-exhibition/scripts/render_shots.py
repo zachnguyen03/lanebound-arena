@@ -83,6 +83,8 @@ def check(out: Path) -> list[str]:
         if used[y : y + h, x : x + w].any():
             errors.append(f"{i}: overlaps another cell")
         used[y : y + h, x : x + w] = True
+        if e.get("pose") != POSES.get(i):
+            errors.append(f"{i}: pose {e.get('pose')}, expected {POSES.get(i)}")
         solid = np.nonzero(alpha[y : y + h, x : x + w] > 128)
         if not solid[0].size:
             errors.append(f"{i}: empty")

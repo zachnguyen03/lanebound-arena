@@ -1,6 +1,7 @@
 /** The stage's own drawing of champions and ruins, on bare containers with blank art. */
 import { Container, Mesh, MeshPlane, Sprite, Texture } from "pixi.js";
 import { describe, expect, it } from "vitest";
+import type { MobaEvent } from "../sim/moba/index.js";
 import type { Shown } from "../apps/moba-exhibition/src/stage/fog.js";
 import type { Layers } from "../apps/moba-exhibition/src/stage/stage.js";
 import { Structures } from "../apps/moba-exhibition/src/stage/structures.js";
@@ -78,6 +79,51 @@ describe("hit flash and dash trail on the stage", () => {
     expect(ghosts.map((g) => g.alpha)).toEqual([0.2, 0.1]);
     expect(ghosts[0]!.x).toBeGreaterThan(ghosts[1]!.x);
     expect(drawing(champion("a")).draw(1).ghosts).toEqual([]);
+  });
+});
+
+describe("poses", () => {
+  const poses: Texture[] = [0, 1, 2, 3].map(() => new Texture({ source: Texture.WHITE.source }));
+  /** Which painting stands on the stage at `time`. */
+  const poseAt = (events: MobaEvent[], time: number, more: Record<string, unknown> = {}, saw?: (id: string, t: number) => boolean) => {
+    const on = layers();
+    const units = new Units(on, { ...art, pose: (_: string, n: number) => poses[n] } as unknown as Textures);
+    const shown = { champions: [champion("a", more)], minions: [], dying: [], frame: { structures: [], camps: [] } } as unknown as Shown;
+    units.update(shown, events, time, false, saw);
+    return poses.indexOf(on.units.children.find((c): c is MeshPlane => c instanceof MeshPlane)!.texture);
+  };
+  const ev = (t: number, type: string, more: Record<string, unknown> = {}): MobaEvent => ({ t, tick: t * 10, seq: t * 10, type, unit_id: "a", ...more });
+  const cast = ev(1, "ability_cast", { release_t: 2, caster_x: 20, x: 25 });
+
+  it("holds the cast pose through the wind-up and strikes at the release", () => {
+    expect([0.9, 1, 1.9, 2, 2.2, 2.3].map((t) => poseAt([cast], t))).toEqual([0, 3, 3, 2, 2, 0]);
+  });
+
+  it("drops the pose of an interrupted cast, and no other", () => {
+    const stopped = [cast, ev(1.5, "cast_interrupted")];
+    expect([1.4, 1.6, 2.1].map((t) => poseAt(stopped, t))).toEqual([3, 0, 0]);
+    // Stopped after the release: the skill has gone off.
+    expect(poseAt([cast, ev(2.1, "cast_interrupted")], 2.2)).toBe(2);
+  });
+
+  it("raises the arm before an attack and strikes on it", () => {
+    const swing = [ev(1, "basic_attack", { target_x: 25 })];
+    expect([0.8, 0.9, 1.1, 1.3].map((t) => poseAt(swing, t))).toEqual([0, 1, 2, 0]);
+  });
+
+  it("gives an enemy that acted out of sight no pose", () => {
+    for (const events of [[cast], [ev(1, "basic_attack", { target_x: 25 })]]) {
+      expect(poseAt(events, 1.1, { fade: 0.5 }, () => false)).toBe(0);
+      expect(poseAt(events, 1.1, { fade: 0.5 }, () => true)).not.toBe(0);
+      // Own champions need no sighting.
+      expect(poseAt(events, 1.1, {}, () => false)).not.toBe(0);
+    }
+  });
+
+  it("flashes weaker and in another colour when a shield took the blow", () => {
+    const flash = (shield: boolean) => drawing(champion("a", { flash: { at: 1, alpha: 1, shield } })).draw(1).flashes[0]!;
+    expect(flash(true).alpha).toBeLessThan(flash(false).alpha);
+    expect(flash(true).tint).not.toBe(flash(false).tint);
   });
 });
 

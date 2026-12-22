@@ -1,12 +1,11 @@
 import { Application, Container, type Texture, type WebGLRenderer } from "pixi.js";
-import { pointVisible, type MobaEvent, type MobaFrame } from "@sim/moba/index";
+import type { MobaEvent, MobaFrame } from "@sim/moba/index";
 import { sightGrid } from "@sim/moba/map/grid";
 import { CAMERA_DESIGN, type CameraView } from "../cameraRig";
-import { createFog, fogged, seenBy, seenEnemies, teamSight, type Shown } from "./fog";
+import { createFog, fogged, seenBy, sightAt, type Shown } from "./fog";
 import { Effects } from "./fx-draw";
 import { createLighting } from "./lighting";
 import { createOccluders, recentFrames } from "./occluders";
-import { frameIndexAt } from "../model";
 import type { WorldSample } from "./sampling";
 import { Structures } from "./structures";
 import { Terrain } from "./terrain";
@@ -143,9 +142,7 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
       lighting.update(input);
       const shown = team ? fogged(frames, time, sample, team) : sample;
       const recent = recentFrames(frames, time, team ? seenBy(team) : undefined);
-      const sees = team ? (x: number, y: number) => pointVisible(teamSight(sample.frame, team).sources, x, y) : undefined;
-      // Effects and poses are news: they start only on an enemy the team saw at that moment.
-      const saw = team ? (id: string, t: number) => seenEnemies(frames[frameIndexAt(frames, t + 1e-6)]!, team).has(id) : undefined;
+      const { sees, saw } = sightAt(frames, sample.frame, team);
       // First: the scenery reads its shade.
       fog.update(sample.frame, team);
       structures.update(shown, recent, events, time, mode, fog.shade, sees);

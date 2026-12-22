@@ -1,4 +1,5 @@
-import type { MinionKind, MobaChampionFrame, MobaEvent, MobaFrame, MobaMinionFrame } from "@sim/moba/index";
+import type { MinionKind, MobaChampionFrame, MobaEvent, MobaFrame, MobaMinionFrame, MobaProjectileFrame } from "@sim/moba/index";
+import { KITS } from "../../../../data/champions/kits.js";
 import minionSheets from "../assets/moba/minions/manifest.json";
 import { frameIndexAt } from "../model";
 
@@ -15,7 +16,10 @@ const WALK_MAX = 7.1;
 const CLIPS = minionSheets[0]!.clips;
 /** How long a struck champion stays brightened (match seconds). */
 const FLASH_S = 0.12;
-/** At least this long between two flashes of one champion, so a stream of small hits does not strobe. */
+/**
+ * At least this long (seconds of real time) between two flashes of one champion, at any playback
+ * speed: a stream of small hits must not strobe.
+ */
 const FLASH_GAP = 1;
 /** Ghosts behind a dashing champion: how far back each looks, and how faint it is. */
 const GHOST_STEP = 0.05;
@@ -26,6 +30,10 @@ const STILL = 0.05;
 const TURN_SLACK = 0.22;
 /** Attack frame on which the blow lands: the clip starts this much early so it lands at `attackT`. */
 const STRIKE_FRAME: Record<MinionKind, number> = { melee: 3, caster: 3, siege: 2, super: 3 };
+/** A shot's flight per frame when it lived only one, so there is no earlier step to copy. */
+const SHOT_STEP = 1.4;
+/** How far beside its path a shot still ends on a unit. */
+const SHOT_REACH = 0.8;
 /** World units per walk cycle, about the rigs' stride. The cannon's is long so its spokes never seem to turn back. */
 const STRIDE: Record<MinionKind, number> = { melee: 1.2, caster: 1.1, siege: 1.6, super: 1.4 };
 
@@ -43,8 +51,8 @@ export interface ChampionSample extends UnitSample<MobaChampionFrame> {
   walked: number;
   /** World units per second, eased between frames so a stride does not start or stop in one step. */
   speed: number;
-  /** Set for a moment after losing health: when it began, and how strong it still is. */
-  flash?: { at: number; alpha: number };
+  /** Set for a moment after being hit: when, how strong it still is, and whether a shield took it all. */
+  flash?: { at: number; alpha: number; shield?: boolean };
   /** Where a dash took the champion moments ago, newest first. `t` is when it was there. */
   trail?: Array<{ x: number; y: number; t: number; alpha: number }>;
 }
@@ -62,7 +70,12 @@ export interface MinionSample {
   frame: number;
 }
 
-/** Projectiles get their own list here once the sim frames carry them. */
+export interface ProjectileSample {
+  unit: MobaProjectileFrame;
+  x: number;
+  y: number;
+}
+
 export interface WorldSample {
   /** Frame at or before `time`: the source of everything that is not interpolated. */
   frame: MobaFrame;
@@ -71,6 +84,7 @@ export interface WorldSample {
   minions: MinionSample[];
   /** Killed minions still playing their death clip, at their last position. */
   dying: MinionSample[];
+  projectiles: ProjectileSample[];
 }
 
 /** Index of the first event at or after `t` (events are in time order). */
@@ -91,8 +105,9 @@ interface Path {
   facing: Int8Array;
   walked: Float32Array;
   speed: Float32Array;
-  /** When the latest hit flash began, -Infinity for none. */
-  hit: Float32Array;
+  /** Every time health was lost, and how much: hit flashes and damage numbers. */
+  hitT: Float64Array;
+  hitHp: Float32Array;
   /** 1 where the champion dashes from this frame to the next. */
   dash: Uint8Array;
 }
@@ -166,6 +181,7 @@ interface Track {
 /** One pass over the replay: reading a frame materialises it, so it is done once. */
 export function buildReplayPaths(frames: MobaFrame[]): ReplayPaths {
   const champions = new Map<string, Path>();
+  const losses = new Map<string, { t: number[]; hp: number[] }>();
   const tracks = new Map<string, Track>();
   const deathIds: string[] = [];
   const deathT: number[] = [];
@@ -180,18 +196,24 @@ export function buildReplayPaths(frames: MobaFrame[]): ReplayPaths {
       if (!path) {
         const facing = new Int8Array(frames.length).fill(c.team === "blue" ? 1 : -1);
         const zeros = () => new Float32Array(frames.length);
-        champions.set(c.id, (path = { facing, walked: zeros(), speed: zeros(), hit: zeros().fill(-Infinity), dash: new Uint8Array(frames.length) }));
+        const none = { hitT: new Float64Array(0), hitHp: new Float32Array(0) };
+        champions.set(c.id, (path = { facing, walked: zeros(), speed: zeros(), ...none, dash: new Uint8Array(frames.length) }));
+        losses.set(c.id, { t: [], hp: [] });
       } else {
-        path.hit[i] = path.hit[i - 1]!;
         path.facing[i] = path.facing[i - 1]!;
         path.walked[i] = path.walked[i - 1]!;
       }
       const p = last.get(c.id);
       last.set(c.id, c);
       const step = p ? Math.hypot(c.x - p.x, c.y - p.y) : 0;
-      if (!p || !p.alive || !c.alive) continue;
-      if (p.hp - c.hp >= 1 && frame.t - path.hit[i]! >= FLASH_GAP - 1e-3) path.hit[i] = frame.t;
-      if (step > JUMP) continue;
+      if (!p || !p.alive) continue;
+      // Before the alive check: the killing blow is a number too.
+      if (p.hp - c.hp >= 1) {
+        const lost = losses.get(c.id)!;
+        lost.t.push(frame.t);
+        lost.hp.push(p.hp - c.hp);
+      }
+      if (!c.alive || step > JUMP) continue;
       if (Math.abs(c.x - p.x) > 0.035) path.facing[i] = c.x > p.x ? 1 : -1;
       const speed = step / dt;
       if (speed > WALK_MAX) {
@@ -218,7 +240,8 @@ export function buildReplayPaths(frames: MobaFrame[]): ReplayPaths {
         dir = heading(m.x - p!.x, m.y - p!.y, dir);
       }
       if (m.attackT !== undefined && m.attackT !== p?.attackT) {
-        const target = m.targetId ? targetOf(frame, m.targetId) : undefined;
+        // A killing blow leaves its target out of this frame.
+        const target = m.targetId ? (targetOf(frame, m.targetId) ?? (i > 0 ? targetOf(frames[i - 1]!, m.targetId) : undefined)) : undefined;
         if (target) dir = heading(target.x - m.x, target.y - m.y, dir);
         track.hits.push({ t: m.attackT, dir });
       }
@@ -237,6 +260,11 @@ export function buildReplayPaths(frames: MobaFrame[]): ReplayPaths {
     before = frame.minions;
     beforeById.clear();
     for (const m of before) beforeById.set(m.id, m);
+  }
+
+  for (const [id, path] of champions) {
+    path.hitT = Float64Array.from(losses.get(id)!.t);
+    path.hitHp = Float32Array.from(losses.get(id)!.hp);
   }
 
   const all = [...tracks.values()];
@@ -286,18 +314,19 @@ function sampleMinion(paths: ReplayPaths, a: MobaMinionFrame, b: MobaMinionFrame
   // Ids end in a counter, so this keeps a wave from marching and breathing in step.
   const offset = ((a.id.charCodeAt(a.id.length - 1) + a.id.length) % 8) / 8;
   const sample = { unit: a, x, y };
-  if (moving) {
-    const walked = paths.walked[k]! + (paths.walked[next]! - paths.walked[k]!) * alpha;
-    const frame = Math.floor((walked / STRIDE[a.kind] + offset) * CLIPS.walk.frames + 1e-6) % CLIPS.walk.frames;
-    return { ...sample, dir: row(paths.dir[alpha > 0 ? next : k]!, a.team), clip: "walk", frame };
-  }
   // The last blow whose swing has started, which may be one that has not landed yet.
   const lead = STRIKE_FRAME[a.kind] / CLIPS.attack.fps;
   let hit = paths.hitStart[n + 1]! - 1;
   while (hit >= paths.hitStart[n]! && paths.hitT[hit]! - lead > time + 1e-6) hit--;
-  if (hit >= paths.hitStart[n]!) {
-    const frame = Math.floor((time - paths.hitT[hit]! + lead) * CLIPS.attack.fps + 1e-6);
-    if (frame < CLIPS.attack.frames) return { ...sample, dir: row(paths.hitDir[hit]!, a.team), clip: "attack", frame };
+  const swing = hit >= paths.hitStart[n]! ? Math.floor((time - paths.hitT[hit]! + lead) * CLIPS.attack.fps + 1e-6) : Infinity;
+  // On the march only the strike itself shows, so a minion does not slide through its wind-up.
+  if (swing < CLIPS.attack.frames && (!moving || Math.abs(swing - STRIKE_FRAME[a.kind]) <= 1)) {
+    return { ...sample, dir: row(paths.hitDir[hit]!, a.team), clip: "attack", frame: swing };
+  }
+  if (moving) {
+    const walked = paths.walked[k]! + (paths.walked[next]! - paths.walked[k]!) * alpha;
+    const frame = Math.floor((walked / STRIDE[a.kind] + offset) * CLIPS.walk.frames + 1e-6) % CLIPS.walk.frames;
+    return { ...sample, dir: row(paths.dir[alpha > 0 ? next : k]!, a.team), clip: "walk", frame };
   }
   const frame = Math.floor(Math.max(0, time) * CLIPS.idle.fps + offset * CLIPS.idle.frames) % CLIPS.idle.frames;
   return { ...sample, dir: row(paths.dir[k]!, a.team), clip: "idle", frame };
@@ -362,8 +391,136 @@ function trailOf(frames: MobaFrame[], dash: Uint8Array, id: string, time: number
   return out.length ? out : undefined;
 }
 
-/** Interpolated champions and minions at replay time `time`. `frames` must not be empty. */
-export function sampleWorld(frames: MobaFrame[], time: number): WorldSample {
+/**
+ * How far a shot in its last frame flies on: a step like its last one, ending on the first enemy
+ * in the way, as the next frame has them.
+ */
+function lastStretch(p: MobaProjectileFrame, before: MobaProjectileFrame | undefined, b: MobaFrame): number {
+  let reach = before ? Math.hypot(p.x - before.x, p.y - before.y) || SHOT_STEP : SHOT_STEP;
+  for (const list of [b.champions, b.minions, b.structures, b.camps]) {
+    for (const u of list) {
+      if (u.team === p.team) continue;
+      const along = (u.x - p.x) * p.dx + (u.y - p.y) * p.dy;
+      if (along >= 0 && along < reach && Math.abs((u.y - p.y) * p.dx - (u.x - p.x) * p.dy) <= SHOT_REACH) reach = along;
+    }
+  }
+  return reach;
+}
+
+/**
+ * Shots of frame `a` on their way to `b`. One that is new in `b` waits for its frame, and one that
+ * is gone there flies on along its own heading, so neither is ever drawn from the origin.
+ */
+function sampleShots(prev: MobaFrame, a: MobaFrame, b: MobaFrame, alpha: number): ProjectileSample[] {
+  if (!a.projectiles?.length) return [];
+  const next = new Map((b.projectiles ?? []).map((p) => [p.id, p]));
+  return a.projectiles.map((p) => {
+    const n = next.get(p.id);
+    if (n) return { unit: p, x: p.x + (n.x - p.x) * alpha, y: p.y + (n.y - p.y) * alpha };
+    const reach = lastStretch(p, prev.projectiles?.find((q) => q.id === p.id), b) * alpha;
+    return { unit: p, x: p.x + p.dx * reach, y: p.y + p.dy * reach };
+  });
+}
+
+/**
+ * Champions struck by something, as the events tell it: melee blows, shots that arrive, damaging
+ * skills. A shield that takes a whole hit leaves no lost health, only these.
+ */
+function struck(events: MobaEvent[]): Array<{ t: number; id: string }> {
+  const out: Array<{ t: number; id: string }> = [];
+  const shots = new Set<string>();
+  /** Projectile id to the unit a homing shot follows. */
+  const aim = new Map<string, string>();
+  const cast = new Map<string, string>();
+  const hit = (t: number, id: unknown) => typeof id === "string" && out.push({ t, id });
+  for (const e of events) {
+    switch (e.type) {
+      case "projectile_spawn": {
+        shots.add(e.proj_id as string);
+        const target = e.kind === "skill" ? cast.get(`${e.unit_id}:${e.skill}`) : undefined;
+        if (target) aim.set(e.proj_id as string, target);
+        break;
+      }
+      case "projectile_end":
+        if (e.reason === "hit") hit(e.t, aim.get(e.proj_id as string));
+        break;
+      case "basic_attack":
+      case "structure_attack": {
+        const by = e.type === "basic_attack" ? `${e.unit_id}:attack` : `${e.structure_id}:tower`;
+        const id = `${e.tick}:${by}`;
+        if (shots.has(id)) aim.set(id, e.target_id as string);
+        else hit(e.t, e.target_id);
+        break;
+      }
+      case "ability_cast":
+        if (KITS[e.champ as string]?.[e.skill as "Q"]?.shape === "target") cast.set(`${e.unit_id}:${e.skill}`, e.target_id as string);
+        break;
+      case "ability_hit": {
+        const damage = KITS[e.source_champ as string]?.[e.skill as "Q"]?.damage;
+        if (damage && damage !== "none") hit(e.t, e.target_id);
+        break;
+      }
+      case "camp_attack":
+        hit(e.t, e.target_id);
+        break;
+    }
+  }
+  return out;
+}
+
+interface Flashes {
+  t: number[];
+  shield: boolean[];
+}
+
+const NO_EVENTS: MobaEvent[] = [];
+const flashCache = new WeakMap<ReplayPaths, { events: MobaEvent[]; bySpeed: Map<number, Map<string, Flashes>> }>();
+
+/** When each champion flashes at this playback speed: a function of the replay, so seeking agrees. */
+function flashesAt(paths: ReplayPaths, events: MobaEvent[], speed: number): Map<string, Flashes> {
+  let cached = flashCache.get(paths);
+  if (cached?.events !== events) flashCache.set(paths, (cached = { events, bySpeed: new Map() }));
+  let flashes = cached.bySpeed.get(speed);
+  if (flashes) return flashes;
+  cached.bySpeed.set(speed, (flashes = new Map()));
+  const hits = struck(events);
+  for (const [id, path] of paths.champions) {
+    // Times are rounded to the tick, which is how a blow and the health it took are matched.
+    const all = new Map<number, boolean>();
+    for (const h of hits) if (h.id === id) all.set(Math.round(h.t * 10), true);
+    for (const t of path.hitT) all.set(Math.round(t * 10), false);
+    const out: Flashes = { t: [], shield: [] };
+    for (const [tick, shield] of [...all].sort((a, b) => a[0] - b[0])) {
+      const t = tick / 10;
+      if (t - (out.t[out.t.length - 1] ?? -Infinity) < FLASH_GAP * speed - 1e-3) continue;
+      out.t.push(t);
+      out.shield.push(shield);
+    }
+    flashes.set(id, out);
+  }
+  return flashes;
+}
+
+function flashAt(flashes: Flashes, time: number): ChampionSample["flash"] {
+  let lo = 0;
+  let hi = flashes.t.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (flashes.t[mid]! <= time + 1e-6) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo === 0) return undefined;
+  const at = flashes.t[lo - 1]!;
+  const age = time - at;
+  if (age >= FLASH_S - 1e-3) return undefined;
+  return { at, alpha: 1 - Math.max(0, age) / FLASH_S, shield: flashes.shield[lo - 1] || undefined };
+}
+
+/**
+ * Interpolated champions, minions and shots at replay time `time`. `frames` must not be empty.
+ * `events` and the playback `speed` only matter to hit flashes.
+ */
+export function sampleWorld(frames: MobaFrame[], time: number, events: MobaEvent[] = NO_EVENTS, speed = 1): WorldSample {
   const i = frameIndexAt(frames, time);
   const a = frames[i]!;
   const j = Math.min(i + 1, frames.length - 1);
@@ -373,6 +530,7 @@ export function sampleWorld(frames: MobaFrame[], time: number): WorldSample {
   const paths = replayPaths(frames);
   const nextChampions = new Map(b.champions.map((c) => [c.id, c]));
   const nextMinions = new Map(b.minions.map((m) => [m.id, m]));
+  const flashes = flashesAt(paths, events, speed);
 
   return {
     frame: a,
@@ -380,19 +538,19 @@ export function sampleWorld(frames: MobaFrame[], time: number): WorldSample {
     champions: a.champions.map((c) => {
       // A death or respawn between the two frames is a cut, however short the distance.
       const n = nextChampions.get(c.id);
-      const { facing, walked, speed, hit, dash } = paths.champions.get(c.id)!;
+      const { facing, walked, speed: pace, dash } = paths.champions.get(c.id)!;
       const lerp = (path: Float32Array) => path[i]! + (path[j]! - path[i]!) * alpha;
       const placed = place(c, n?.alive === c.alive ? n : undefined, alpha, facing[alpha > 0 ? j : i] as 1 | -1);
-      const age = time - hit[i]!;
       return {
         ...placed,
         walked: lerp(walked),
-        speed: lerp(speed),
-        flash: c.alive && age < FLASH_S - 1e-3 ? { at: hit[i]!, alpha: 1 - Math.max(0, age) / FLASH_S } : undefined,
+        speed: lerp(pace),
+        flash: c.alive ? flashAt(flashes.get(c.id)!, time) : undefined,
         trail: c.alive ? trailOf(frames, dash, c.id, time, placed) : undefined,
       };
     }),
     minions: a.minions.map((m) => sampleMinion(paths, m, nextMinions.get(m.id), i, alpha, time)),
     dying: dyingAt(frames, paths, time),
+    projectiles: sampleShots(frames[Math.max(0, i - 1)]!, a, b, alpha),
   };
 }

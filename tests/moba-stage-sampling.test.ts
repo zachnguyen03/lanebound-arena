@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sampleWorld } from "../apps/moba-exhibition/src/stage/sampling.js";
-import type { MobaChampionFrame, MobaFrame, MobaMinionFrame } from "../sim/moba/index.js";
+import type { MobaChampionFrame, MobaEvent, MobaFrame, MobaMinionFrame, MobaProjectileFrame } from "../sim/moba/index.js";
 
 const champ = (x: number, y: number, alive = true): MobaChampionFrame =>
   ({ id: "blue:top", team: "blue", champ: "rhedan", x, y, alive }) as MobaChampionFrame;
@@ -53,6 +53,65 @@ describe("sampleWorld", () => {
     const frames = [frame(0, champ(0, 0), [minion("old", 40)]), frame(0.1, champ(0, 0), [minion("new", 50)])];
     expect(sampleWorld(frames, 0.05).minions.map((m) => [m.unit.id, m.x, m.y])).toEqual([["old", 40, 30]]);
     expect(sampleWorld(frames, 0.1).minions.map((m) => [m.unit.id, m.x, m.y])).toEqual([["new", 50, 30]]);
+  });
+
+  const shot = (id: string, x: number): MobaProjectileFrame =>
+    ({ id, team: "blue", champ: null, kind: "attack", skill: null, x, y: 30, dx: 1, dy: 0 });
+  const volley = (rows: MobaProjectileFrame[][], foes: MobaMinionFrame[] = []): MobaFrame[] =>
+    rows.map((projectiles, i) => ({ ...frame(i / 10, champ(0, 0), i ? foes : []), structures: [], camps: [], projectiles }));
+
+  it("interpolates shots, and never draws one that appears or vanishes from the origin", () => {
+    const frames = volley([[shot("a", 10)], [shot("a", 11.6), shot("b", 20)], [shot("b", 21.8)]]);
+    const drawn = (t: number) => sampleWorld(frames, t).projectiles.map((p) => [p.unit.id, +p.x.toFixed(3), p.y]);
+    expect(drawn(0.05)).toEqual([["a", 10.8, 30]]);
+    // In its last frame it flies on by the step it made before.
+    expect(drawn(0.15)).toEqual([["a", 12.4, 30], ["b", 20.9, 30]]);
+    // One that lived a single frame has no earlier step.
+    expect(sampleWorld(volley([[shot("c", 5)], []]), 0.05).projectiles[0]!.x).toBeCloseTo(5.7);
+  });
+
+  it("ends a vanishing shot on the enemy in its way", () => {
+    const foe = { ...minion("m", 10.4), y: 30.3 };
+    expect(sampleWorld(volley([[shot("a", 10)], []], [foe]), 0.099).projectiles[0]!.x).toBeCloseTo(10.4, 1);
+  });
+
+  describe("hit flash", () => {
+    const hurt = Array.from({ length: 200 }, (_, i) => ({ ...frame(i / 10, { ...champ(10, 20), hp: 1000 - i * 2 }), structures: [] }));
+    const starts = (frames: MobaFrame[], speed: number, events: MobaEvent[] = []) => {
+      const at = new Set<number>();
+      for (let t = 0; t < 19.9; t += 0.02) {
+        const flash = sampleWorld(frames, t, events, speed).champions[0]!.flash;
+        if (flash) at.add(flash.at);
+      }
+      return [...at];
+    };
+
+    it("flashes at most once a second of real time, whatever the playback speed", () => {
+      for (const speed of [1, 2, 8]) {
+        const at = starts(hurt, speed);
+        expect(at.length, `${speed}x`).toBeGreaterThan(1);
+        at.slice(1).forEach((t, i) => expect(t - at[i]!, `${speed}x`).toBeGreaterThanOrEqual(speed - 1e-3));
+      }
+    });
+
+    const still = Array.from({ length: 20 }, (_, i) => ({ ...frame(i / 10, { ...champ(10, 20), hp: 500 }), structures: [] }));
+    const at = (tick: number, type: string, more: Record<string, unknown>): MobaEvent => ({ t: tick / 10, tick, seq: tick, type, ...more });
+
+    it("flashes in the shield's way for a blow that took no health", () => {
+      const melee = [at(5, "basic_attack", { unit_id: "red:top", target_id: "blue:top" })];
+      expect(sampleWorld(still, 0.55, melee).champions[0]!.flash).toMatchObject({ at: 0.5, shield: true });
+      // A shot counts when it arrives, not as it leaves.
+      const shot = [
+        at(5, "projectile_spawn", { proj_id: "5:red:top:attack", unit_id: "red:top", kind: "attack" }),
+        at(5, "basic_attack", { unit_id: "red:top", target_id: "blue:top" }),
+        at(8, "projectile_end", { proj_id: "5:red:top:attack", reason: "hit" }),
+      ];
+      expect(sampleWorld(still, 0.55, shot).champions[0]!.flash).toBeUndefined();
+      expect(sampleWorld(still, 0.85, shot).champions[0]!.flash).toMatchObject({ at: 0.8, shield: true });
+      // Lost health is the plain flash, even with the event that caused it.
+      const lost = still.map((f, i) => ({ ...f, champions: [{ ...f.champions[0]!, hp: i < 5 ? 500 : 400 }] }));
+      expect(sampleWorld(lost, 0.55, melee).champions[0]!.flash!.shield).toBeUndefined();
+    });
   });
 
   it("faces the last horizontal movement and keeps it while standing", () => {
@@ -133,6 +192,23 @@ describe("sampleWorld minions", () => {
     expect(one(frames, 0.15).dir).toBe(6);
     expect(one(frames, 0.5)).toMatchObject({ dir: 4, clip: "attack" });
     expect(one(frames, 1.4)).toMatchObject({ dir: 4, clip: "idle" });
+  });
+
+  it("turns to the target of a killing blow, which is gone from that frame", () => {
+    const rows = [[unit(20, 20, { targetId: "red:m2" }), foe(20, 18)], [unit(20, 20, { targetId: "red:m2", attackT: 0.1 })]];
+    rows.push(rows[1]!, rows[1]!);
+    expect(one(ticks(rows), 0.1)).toMatchObject({ dir: 4, clip: "attack" });
+  });
+
+  it("shows the strike of a minion on the march, without sliding through its wind-up", () => {
+    const rows = Array.from({ length: 20 }, (_, i) => [
+      unit(20 + i * 0.2, 20, { targetId: "red:m2", ...(i >= 10 ? { attackT: 1 } : {}) }),
+      foe(25, 20),
+    ]);
+    const frames = ticks(rows);
+    expect(one(frames, 0.76).clip).toBe("walk");
+    expect(one(frames, 1.001)).toMatchObject({ clip: "attack", frame: 3 });
+    expect(one(frames, 1.2).clip).toBe("walk");
   });
 
   it("times the attack clip so the blow lands at attackT", () => {

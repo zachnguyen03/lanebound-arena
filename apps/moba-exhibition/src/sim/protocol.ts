@@ -84,7 +84,7 @@ export function packRun(run: MobaRun): PackedRun {
 
 /** The buffers that can be moved to the page instead of copied. */
 function runBuffers(paths: ReplayPaths): ArrayBuffer[] {
-  const champions = [...paths.champions.values()].flatMap((p) => [p.facing, p.walked, p.speed]);
+  const champions = [...paths.champions.values()].flatMap((p) => [p.facing, p.walked, p.speed, p.hitT, p.hitHp]);
   const { birth, start, dir, walked, hitStart, hitT, hitDir, deathT } = paths;
   return [...champions, birth, start, dir, walked, hitStart, hitT, hitDir, deathT].map((a) => a.buffer as ArrayBuffer);
 }

@@ -57,6 +57,8 @@ const PAINTED = new Set([
   "sparks", "dust", "heal-motes", "tick-mote", "sluice-ward", "trap-snap", "pin-ring", "duskburst",
   "tide-cleave-smear", "keelbreak-smear", "shell-slam-smear", "spool-cut-smear", "reeling-cut-smear",
 ]);
+/** Skills whose kit names no object of their own, flying one of the champion's. */
+const SKILL_SHOT: Record<string, string> = { "tarq:Q": "bolt" };
 /** What a basic attack looks like in the air, where a plain glow would read worse (an orb is a glow). */
 const ATTACK_SHOT: Record<string, string> = {
   calder: "cinder",
@@ -135,7 +137,7 @@ function skillRecipe(champ: string, skill: "Q" | "W" | "R"): FxRecipe {
   if (flies) {
     const size = ab.width ?? BODY * 2;
     const speed = ab.tidal_wave?.speed ?? ab.ballistic_missile?.speed;
-    layers.push({ primitive: "projectile", phase: "flight", ...object(fx.projectile), color: primary, size, width: size, durationS: speed ? ab.range / speed : FLIGHT_S });
+    layers.push({ primitive: "projectile", phase: "flight", ...object(SKILL_SHOT[`${champ}:${skill}`] ?? fx.projectile), color: primary, size, width: size, durationS: speed ? ab.range / speed : FLIGHT_S });
   }
   layers.push({ primitive: damaging ? "burst" : "particles", phase: "impact", ...object(hit), color: damaging ? rgb(THEME_MID[prof.theme]) : secondary, size: area, durationS: dur });
   if (fx.emphasis) layers.push({ primitive: "ring", phase: "impact", color: secondary, size: area, durationS: dur * 1.3 });
@@ -148,8 +150,8 @@ function skillRecipe(champ: string, skill: "Q" | "W" | "R"): FxRecipe {
 /** [primitive, phase, size, durationS] */
 type Plain = [FxPrimitive, FxPhase, number, number];
 const EVENTS: Record<Exclude<FxKind, "skill" | "attack">, Plain[]> = {
-  tower: [["projectile", "flight", BODY, FLIGHT_S], ["burst", "impact", BODY * 2, IMPACT_S]],
-  minion: [["burst", "impact", BODY / 2, 0.2]],
+  tower: [["projectile", "flight", BODY * 2, FLIGHT_S], ["burst", "impact", BODY * 2, IMPACT_S]],
+  minion: [["projectile", "flight", BODY / 2, FLIGHT_S], ["burst", "impact", BODY / 2, 0.2]],
   death: [["burst", "impact", BODY * 3, 0.5], ["particles", "impact", BODY * 3, 0.9]],
   // Wider than the champion's own recall ring, which would cover it.
   recall: [["ring", "windup", BODY * 3.5, DEFAULT_MOBA_RULES.recallS], ["particles", "windup", BODY * 3.5, DEFAULT_MOBA_RULES.recallS]],

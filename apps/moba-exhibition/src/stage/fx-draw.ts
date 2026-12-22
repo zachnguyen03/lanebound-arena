@@ -3,11 +3,13 @@
  * so a pooled sprite never carries anything from an earlier draw into the picture.
  */
 import { NineSliceSprite, Sprite, Texture, type Container } from "pixi.js";
-import { hash01, type MobaEvent, type MobaTeam } from "@sim/moba/index";
+import { hash01, MOBA_DT, type MobaEvent, type MobaTeam } from "@sim/moba/index";
+import { KITS } from "../../../../data/champions/kits.js";
+import { champProfile } from "../champ-style";
 import { CAMERA_PX } from "../cameraRig";
 import type { Shown } from "./fog";
 import { activeEffects, placeEffect, telegraphShape, WINDUP_TAIL_S, type ActiveEffect, type FxUnit, type Point } from "./fx";
-import type { FxLayer } from "./fx-recipes";
+import { recipeFor, type FxLayer } from "./fx-recipes";
 import type { Layers } from "./stage";
 import { FX_RIM, type Textures } from "./textures";
 import { TEAM_TINT, UNIT_HEIGHT } from "./units";
@@ -16,7 +18,15 @@ const PX = CAMERA_PX;
 const GOLD = 0xf2c14e;
 const MARKER_RADIUS = 0.95;
 /** An object smaller than this across is a shot's pellet: lying on a hit it says nothing. */
-const PELLET = 0.7;
+const PELLET = 0.72;
+/** How high above the ground a shot flies, and a tower's leaves its crystal. */
+const CHEST = 0.9;
+const MINION_CHEST = 0.45;
+const CRYSTAL = 2.7;
+/** The streak's head is this far along its texture. */
+const HEAD = 104 / 128;
+/** Objects with a red fletching, which a red trail swallows. */
+const ARROWS = new Set(["arrow", "skill", "bolt"]);
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const easeOut = (v: number): number => 1 - (1 - clamp01(v)) ** 3;
@@ -55,6 +65,16 @@ export function unitsOf({ champions, minions, dying, frame }: Shown): Map<string
   return out;
 }
 
+/** What a shot looks like: its recipe's flight layer. */
+function shotLayer(champ: string | null, skill: "Q" | "W" | "R" | null, kind: "skill" | "attack" | "tower" | "minion"): FxLayer {
+  const flight = recipeFor(champ, skill, kind).layers.find((l) => l.phase === "flight");
+  if (flight) return flight;
+  // A line skill too short for its recipe to fly still leaves as a shot.
+  const ab = champ && skill ? KITS[champ]?.[skill] : undefined;
+  const color = champ ? Number.parseInt(champProfile(champ).primary.slice(1), 16) : 0xffffff;
+  return { primitive: "projectile", phase: "flight", color, size: ab?.width ?? 0.5, durationS: 0 };
+}
+
 export class Effects {
   private sprites: Record<Level, Sprite[]> = { under: [], over: [] };
   private slabs: NineSliceSprite[] = [];
@@ -86,6 +106,7 @@ export class Effects {
     const effects = activeEffects(events, time);
     const units = effects.length ? unitsOf(shown) : new Map<string, FxUnit>();
     for (const effect of effects) this.draw(effect, units, fog, sees, reduced, saw);
+    this.shots(shown, time, fog, sees);
     this.end();
   }
 
@@ -193,16 +214,59 @@ export class Effects {
     }
   }
 
-  /** A shot in the air at `pos` heading along `dir`: a team-coloured wake behind the champion's own object. */
-  drawShot(layer: FxLayer, champ: string | null, pos: Point, dir: Point, team: MobaTeam | null, _age = 0): void {
+  /**
+   * A shot in the air at `pos` heading along `dir`: a team-coloured wake behind the champion's own
+   * object. `wake` is how far behind the shot the wake may reach.
+   */
+  drawShot(layer: FxLayer, champ: string | null, pos: Point, dir: Point, team: MobaTeam | null, wake = Infinity): void {
     const angle = Math.atan2(dir.y, dir.x);
     const width = Math.max(0.35, Math.min(2.4, layer.width ?? layer.size));
-    const length = Math.max(1.4, width * 1.8);
+    const length = Math.min(Math.max(1.8, width * 1.8), wake / HEAD);
     const streak = this.textures.art.fxStreak;
-    // The head of the streak (x 104 of 128) sits on the shot.
-    this.put("over", streak, pos.x, pos.y, length, width * 1.3, { tint: teamTint(team), alpha: 0.75, rotation: angle, ax: 104 / 128 });
+    const arrow = team === "red" && !!layer.sprite && ARROWS.has(layer.sprite);
+    const tint = arrow ? lighten(teamTint(team), 0.55) : teamTint(team);
+    // The head of the streak sits on the shot.
+    if (length > 0.1) this.put("over", streak, pos.x, pos.y, length, width * 1.3, { tint, alpha: arrow ? 0.6 : 0.75, rotation: angle, ax: HEAD });
     const drawn = champ && layer.sprite ? this.art("over", champ, layer.sprite, pos, angle, width * 2.2) : false;
-    if (!drawn) this.put("over", streak, pos.x, pos.y, length * 0.6, width * 0.7, { tint: lighten(layer.color, 0.35), alpha: 1, rotation: angle, ax: 104 / 128 });
+    if (!drawn) {
+      const core = Math.max(0.4, length * 0.6);
+      this.put("over", streak, pos.x, pos.y, core, width * 0.7, { tint: lighten(layer.color, 0.35), alpha: 1, rotation: angle, ax: HEAD });
+    }
+  }
+
+  /**
+   * The frame's shots. Under fog one shows only while the team sees where it is, and its wake ends
+   * where sight does, so nothing leads back to a shooter in the dark. The team's own line skill is
+   * the exception: it flies where the team sent it.
+   */
+  private shots(shown: Shown, time: number, fog: MobaTeam | null, sees?: (x: number, y: number) => boolean): void {
+    this.opacity = 1;
+    for (const { unit: p, x, y } of shown.projectiles ?? []) {
+      const ability = p.champ && p.skill ? KITS[p.champ]?.[p.skill] : undefined;
+      const free = !sees || (p.team === fog && ability?.shape === "line");
+      if (!free && !sees(x, y)) continue;
+      // The id is `tick:source:what`.
+      const age = Math.max(0, time - parseInt(p.id, 10) * MOBA_DT);
+      let wake = 0.4 + age * 14;
+      if (!free) {
+        let seen = 0;
+        while (seen < Math.min(wake, 4) && sees(x - p.dx * (seen + 0.25), y - p.dy * (seen + 0.25))) seen += 0.25;
+        wake = Math.min(wake, seen);
+      }
+      let lift = p.kind === "minion" ? MINION_CHEST : CHEST;
+      let slope = 0;
+      if (p.kind === "tower") {
+        lift = Math.max(CHEST, CRYSTAL - age * 6);
+        if (lift > CHEST) slope = 6 / 13;
+        const tower = shown.frame.structures.find((s) => p.id.includes(`:${s.id}:`));
+        if (tower && age < 0.25) this.disc(this.textures.glow, tower.x, tower.y - CRYSTAL, 0.9, { tint: teamTint(p.team), alpha: 1 - age / 0.25, add: true }, "over");
+      }
+      const layer = shotLayer(p.champ, p.skill, p.kind);
+      // Minion shots are many: small and faint, so champions' shots stand out.
+      this.opacity = p.kind === "minion" ? 0.6 : 1;
+      this.drawShot(layer, p.champ, { x, y: y - lift }, { x: p.dx, y: p.dy + slope }, p.team, wake);
+      this.opacity = 1;
+    }
   }
 
   /** A champion's rendered object, no longer than `span`. False while it is not there to draw. */
@@ -229,12 +293,6 @@ export class Effects {
     const { from, at: place, angle: heading, team, champ, lift: height, layers } = placed;
 
     this.opacity = 1;
-    if (effect.kind === "tower" && placed.all) {
-      // A flash at the tower's crystal; the shot itself arrives with the sim's projectiles.
-      const k = effect.age / 0.25;
-      if (k < 1) this.disc(this.textures.glow, from.x, from.y - 2.7, 0.9, { tint: teamTint(team), alpha: 1 - k, add: true }, "over");
-    }
-
     for (const layer of layers) {
       this.opacity = layer.alpha;
       if (layer.phase === "windup") {

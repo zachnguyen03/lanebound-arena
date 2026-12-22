@@ -24,6 +24,12 @@ const BANNER_SIZE = 1.15;
 const CHAMP_FOOT = 119 / 128;
 const CHAMP_BODY_PX = 112;
 
+/** A blow that a shield took whole flashes in the shield's colour, and weaker. */
+const SHIELD_FLASH = 0x8fd8ff;
+/** Longest wind-up plus the strike after it, so a cast in progress is found. */
+const CAST_LOOKBACK_S = 3;
+const STRIKE_S = 0.26;
+
 /** Where brush grass reaches: the outline and its southern fringe (occluders.ts). */
 function inBrush(x: number, y: number): boolean {
   return MAP_SOURCE.brush.some((z) => inside(x, y, z.points) || inside(x, y - 0.4, z.points));
@@ -126,6 +132,8 @@ interface ChampionView extends View {
   /** Timing read from events, refreshed every frame. */
   pose: number;
   aimX: number;
+  /** Release of the cast that set the pose, so that an interruption can take it back. */
+  releaseAt: number;
   spawnAge: number;
 }
 
@@ -176,6 +184,7 @@ export class Units {
           recallRing: groundMark(this.layers.rings, this.textures.ring),
           pose: 0,
           aimX: 0,
+          releaseAt: 0,
           spawnAge: 99,
           enemy: false,
         };
@@ -188,6 +197,7 @@ export class Units {
       v.y = s.y;
       v.pose = 0;
       v.aimX = 0;
+      v.releaseAt = 0;
       v.spawnAge = 99;
     }
     this.readEvents(events, time, saw);
@@ -277,7 +287,8 @@ export class Units {
       flash.pivot.copyFrom(body.pivot);
       flash.scale.copyFrom(body.scale);
       flash.zIndex = body.zIndex + 1e-7;
-      flash.alpha = s.flash!.alpha * fade;
+      flash.tint = s.flash!.shield ? SHIELD_FLASH : 0xffffff;
+      flash.alpha = s.flash!.alpha * fade * (s.flash!.shield ? 0.6 : 1);
     }
 
     const trail = body.visible ? (s.trail ?? []) : [];
@@ -296,15 +307,22 @@ export class Units {
     });
   }
 
-  /** Pose, aim and respawn timing for the champions on screen. */
+  /**
+   * Pose, aim and respawn timing for the champions on screen. A cast holds its wind-up pose until
+   * the release and then strikes; an attack is instant, so it raises its arm just before.
+   */
   private readEvents(events: MobaEvent[], time: number, saw?: (id: string, t: number) => boolean): void {
-    for (let i = eventIndexAt(events, time - 0.45); i < events.length; i++) {
+    for (let i = eventIndexAt(events, time - CAST_LOOKBACK_S); i < events.length; i++) {
       const e = events[i]!;
       const age = time - e.t;
       if (age < -0.4) break;
-      if (e.type !== "ability_cast" && e.type !== "basic_attack" && e.type !== "champion_respawn") continue;
+      if (e.type !== "ability_cast" && e.type !== "cast_interrupted" && e.type !== "basic_attack" && e.type !== "champion_respawn") continue;
       const v = this.champions.get(e.unit_id as string);
       if (!v) continue;
+      if (e.type === "cast_interrupted") {
+        if (age >= 0 && v.releaseAt > e.t) v.pose = v.aimX = v.releaseAt = 0;
+        continue;
+      }
       // An enemy that acts out of sight, while still fading, must not turn to show its aim.
       if (v.enemy && saw && !saw(e.unit_id as string, Math.min(e.t, time))) continue;
       if (e.type === "champion_respawn") {
@@ -312,9 +330,10 @@ export class Units {
         continue;
       }
       if (e.type === "ability_cast") {
-        if (age >= 0 && age < 0.26) v.pose = 2;
-        else if (age < 0) v.pose = 3;
-        else continue;
+        const release = typeof e.release_t === "number" ? e.release_t : e.t;
+        if (age < 0 || time >= release + STRIKE_S) continue;
+        v.pose = time < release - 1e-9 ? 3 : 2;
+        v.releaseAt = release;
         if (typeof e.x === "number" && typeof e.caster_x === "number") v.aimX = e.x - e.caster_x;
       } else {
         if (age >= 0 && age < 0.22) v.pose = 2;

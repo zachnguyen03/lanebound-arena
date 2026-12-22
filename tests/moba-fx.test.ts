@@ -3,9 +3,11 @@ import { KITS } from "../data/champions/kits.js";
 import { activeEffects, layersOf, placeEffect, telegraphShape, type FxUnit } from "../apps/moba-exhibition/src/stage/fx.js";
 import { Container, Texture, type Sprite } from "pixi.js";
 import { Effects, unitsOf } from "../apps/moba-exhibition/src/stage/fx-draw.js";
+import { CAMERA_PX } from "../apps/moba-exhibition/src/cameraRig.js";
+import SHOT_MANIFEST from "../apps/moba-exhibition/src/assets/moba/shots/manifest.json";
 import type { Shown } from "../apps/moba-exhibition/src/stage/fog.js";
 import type { Layers } from "../apps/moba-exhibition/src/stage/stage.js";
-import type { Textures } from "../apps/moba-exhibition/src/stage/textures.js";
+import { Textures } from "../apps/moba-exhibition/src/stage/textures.js";
 import { fogged, teamSight, seenEnemies } from "../apps/moba-exhibition/src/stage/fog.js";
 import { frameIndexAt } from "../apps/moba-exhibition/src/model.js";
 import { sampleWorld } from "../apps/moba-exhibition/src/stage/sampling.js";
@@ -26,14 +28,14 @@ const cast = (t: number, seq: number, champ: string, skill: string, more: Record
   ev(t, seq, "ability_cast", { unit_id: "blue:mid", team: "blue", champ, skill, caster_x: 10, caster_y: 10, x: 13, y: 10, ...more });
 
 /** The effect drawing on bare containers, with a blank texture for all its art. */
-function drawing() {
+function drawing(shot: () => unknown = () => null) {
   const layers = { groundFx: new Container(), foreFx: new Container() };
   const art = new Proxy({}, { get: () => Texture.WHITE });
-  const effects = new Effects(layers as unknown as Layers, { art, glow: Texture.WHITE, shot: () => null } as unknown as Textures);
+  const effects = new Effects(layers as unknown as Layers, { art, glow: Texture.WHITE, shot } as unknown as Textures);
   return {
     /** The sprites on screen after drawing `events` at `time`. */
-    draw(events: MobaEvent[], time: number, shown: Shown, fog: MobaTeam | null = null): Sprite[] {
-      effects.update(events, time, shown, fog, fog ? () => true : undefined, false);
+    draw(events: MobaEvent[], time: number, shown: Shown, fog: MobaTeam | null = null, sees: (x: number, y: number) => boolean = () => true): Sprite[] {
+      effects.update(events, time, shown, fog, fog ? sees : undefined, false);
       return [...layers.groundFx.children, ...layers.foreFx.children].filter((c) => c.visible && c.alpha > 0) as Sprite[];
     },
   };
@@ -129,7 +131,7 @@ describe("activeEffects", () => {
   });
 
   it("times the telegraph by the release when the cast has one, and the area after it", () => {
-    const events = [cast(2, 1, "isra", "R", { release_t: 3.7 })];
+    const events = [cast(2, 1, "garrow", "R", { release_t: 3.7 })];
     expect(activeEffects(events, 3).map((e) => e.part)).toEqual(["windup"]);
     const after = activeEffects(events, 3.8);
     expect(after.map((e) => e.part)).toContain("area");
@@ -137,6 +139,43 @@ describe("activeEffects", () => {
     const stopped = [...events, ev(2.5, 2, "cast_interrupted", { unit_id: "blue:mid" })];
     expect(activeEffects(stopped, 3)).toEqual([]);
     expect(activeEffects(stopped, 3.8)).toEqual([]);
+  });
+
+  it("starts the area where and when the damage lands, after the landing delay", () => {
+    const events = [cast(2, 1, "isra", "R", { release_t: 2.5 })];
+    const lands = 2.5 + KITS.isra!.R.land_delay_s!;
+    expect(activeEffects(events, lands - 0.05).map((e) => e.part)).toEqual(["windup"]);
+    expect(activeEffects(events, lands - 0.05)[0]!.dur).toBeCloseTo(lands - 2);
+    expect(activeEffects(events, lands + 0.1).find((e) => e.part === "area")!.age).toBeCloseTo(0.1);
+    // Once released, the caster being stopped does not call the landing back.
+    const late = [...events, ev(2.8, 2, "cast_interrupted", { unit_id: "blue:mid" })];
+    expect(activeEffects(late, lands + 0.1).map((e) => e.part)).toContain("area");
+  });
+
+  it("shows the blow of a shot when and where it arrives, not as it leaves", () => {
+    for (const [type, by, kind] of [["basic_attack", { unit_id: "u" }, "attack"], ["structure_attack", { structure_id: "t" }, "tower"]] as const) {
+      const id = `10:${"unit_id" in by ? "u" : "t"}:${kind}`;
+      const events = [
+        ev(1, 1, "projectile_spawn", { proj_id: id }),
+        ev(1, 2, type, { ...by, target_id: "them", team: "blue" }),
+        ev(1.4, 3, "projectile_end", { proj_id: id, reason: "hit" }),
+      ];
+      expect(activeEffects(events, 1.1), kind).toEqual([]);
+      const [hit] = activeEffects(events, 1.45);
+      expect(hit, kind).toMatchObject({ kind, seq: 3, to: { id: "them" } });
+      expect(hit!.age).toBeCloseTo(0.05);
+      // A shot that runs out hits nothing.
+      expect(activeEffects([events[0]!, events[1]!, ev(1.4, 3, "projectile_end", { proj_id: id, reason: "expired" })], 1.45)).toEqual([]);
+    }
+  });
+
+  it("lands a dash where it ends: the burst and the end of its telegraph", () => {
+    const dash = KITS.huntress!.W.dash_tiles!;
+    const short = activeEffects([cast(1, 1, "huntress", "W", { x: 11, y: 10, release_t: 1.5 })], 1.2);
+    expect(short[0]).toMatchObject({ reach: 1, to: { x: 11, y: 10 } });
+    const [long] = activeEffects([cast(1, 1, "huntress", "W", { x: 30, y: 10, release_t: 1.5 })], 1.2);
+    expect(long).toMatchObject({ reach: dash, to: { x: 10 + dash, y: 10 } });
+    expect(placeEffect(long!, new Map(), null)!.layers.find((l) => l.primitive === "beam")!.size).toBe(dash);
   });
 
   it("shows a recall until it completes or breaks", () => {
@@ -319,6 +358,12 @@ describe("fog", () => {
     }
   });
 
+  it("shows a camp's blow wherever the team looks: a camp is nobody's enemy", () => {
+    const camp = activeEffects([ev(1, 1, "camp_attack", { camp_id: "c", target_id: "them", x: 5, y: 5 })], 1.05)[0]!;
+    const both = new Map<string, FxUnit>([["c", { ...source, lift: 1 }], ["them", unit(place, "blue")]]);
+    expect(placeEffect(camp, both, "red", sees(source, place), () => false)).toMatchObject({ all: true, from: source });
+  });
+
   // Every 0.1 s of the default match, as both teams see it.
   it("starts no effect at or from a unit the team did not see at that moment", () => {
     const { renderFrames, events } = match();
@@ -404,7 +449,13 @@ describe("fog", () => {
             if (end.id && units.has(end.id) && !unseen.has(end.id)) continue;
             // A skill on its own caster names no unit at that end, but lies on the caster's place.
             const owner = effect.from.id ? units.get(effect.from.id) : undefined;
-            if (!end.id && owner && !unseen.has(effect.from.id!) && Math.hypot(point.x - owner.x, point.y - owner.y) < 0.1) continue;
+            if (!end.id && owner && !unseen.has(effect.from.id!) && Math.hypot(point.x - owner.x, point.y - owner.y) < 0.01) continue;
+            // A caster walks on after its wind-up: the spot it cast on itself from stays where the team saw it.
+            const source = bySeq.get(effect.seq)!;
+            if (
+              !end.id && effect.kind === "skill" && point.x === source.caster_x && point.y === source.caster_y &&
+              seenEnemies(frames[frameIndexAt(frames, source.t + 1e-6)]!, team).has(effect.from.id!)
+            ) continue;
             if (chosen && point.x === chosen.x && point.y === chosen.y) continue;
             const near = hidden.find((s) => Math.hypot(s.x - point.x, s.y - point.y) < 1);
             if (near) bad.push(`${team} t=${time.toFixed(2)} ${effect.kind} seq=${effect.seq} near ${near.unit.id}`);
@@ -416,5 +467,99 @@ describe("fog", () => {
     expect(castAt.size).toBeGreaterThan(100);
     expect(moved.slice(0, 8), `${moved.length} own casts off their aim point`).toEqual([]);
     expect(bad.slice(0, 8), `${bad.length} drawn near a hidden enemy`).toEqual([]);
+  }, 120_000);
+});
+
+describe("shots in flight", () => {
+  const shot = (more: Record<string, unknown> = {}) => ({ id: "10:red:adc:attack", team: "red", champ: "huntress", kind: "attack", skill: null, x: 20, y: 20, dx: 1, dy: 0, ...more });
+  const flying = (...projectiles: ReturnType<typeof shot>[]) =>
+    ({ champions: [], minions: [], dying: [], projectiles: projectiles.map((unit) => ({ unit, x: unit.x, y: unit.y })), frame: { minions: [], structures: [], camps: [] } }) as unknown as Shown;
+  /** World units a sprite reaches behind its place, along a shot heading +x. */
+  const behind = (s: Sprite) => (s.anchor.x * Math.abs(s.width)) / CAMERA_PX;
+  const line = () => shot({ kind: "skill", champ: "huntress", skill: "Q" });
+  const art = { texture: Texture.WHITE, width: 1.2, height: 0.3 };
+
+  it("draws every kind of shot, and nothing without one", () => {
+    const { draw } = drawing();
+    expect(draw([], 1.2, flying())).toEqual([]);
+    for (const more of [{}, { kind: "tower", champ: null }, { kind: "minion", champ: null }, { kind: "skill", skill: "Q" }, { kind: "skill", champ: "tarq", skill: "Q" }]) {
+      expect(draw([], 1.2, flying(shot(more))).length, JSON.stringify(more)).toBeGreaterThan(0);
+    }
+  });
+
+  it("shows an enemy's shot only where the team sees it, with no wake back into the dark", () => {
+    const { draw } = drawing();
+    expect(draw([], 1.2, flying(shot()), "blue", () => false)).toEqual([]);
+    expect(draw([], 1.2, flying(shot({ team: "blue" })), "blue", () => false)).toEqual([]);
+    // Sight ends 0.5 behind the shot.
+    const edge = draw([], 2, flying(shot()), "blue", (x) => x >= 19.5);
+    expect(edge.length).toBeGreaterThan(0);
+    for (const s of edge) expect(behind(s)).toBeLessThanOrEqual(0.5 + 1e-6);
+    expect(Math.max(...draw([], 2, flying(shot()), "blue").map(behind))).toBeGreaterThan(1);
+  });
+
+  it("shows the team's own line skill all the way", () => {
+    expect(drawing().draw([], 1.2, flying(line()), "red", () => false).length).toBeGreaterThan(0);
+    expect(drawing().draw([], 1.2, flying(line()), "blue", () => false)).toEqual([]);
+  });
+
+  it("flies the champion's object, mirrored when it points left and no longer than the shot", () => {
+    const object = (dx: number, width = 1.2) => {
+      const texture = new Texture({ source: Texture.WHITE.source });
+      return drawing(() => ({ ...art, texture, width })).draw([], 1.2, flying(shot({ dx }))).find((s) => s.texture === texture)!;
+    };
+    expect(object(1).scale.y).toBeGreaterThan(0);
+    expect(object(-1).scale.y).toBeLessThan(0);
+    expect(object(1, 0.5).width / CAMERA_PX).toBeCloseTo(0.5);
+    expect(object(1, 6).width / CAMERA_PX).toBeLessThan(1);
+  });
+
+  it("lightens the wake behind a red arrow", () => {
+    const tint = (team: string) => drawing(() => art).draw([], 1.2, flying(shot({ team })))[0]!.tint;
+    const channels = (c: number) => ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255);
+    expect(channels(tint("red"))).toBeGreaterThan(channels(0xf5477a));
+    expect(tint("blue")).toBe(0x4da3ff);
+  });
+
+  it("leaves a pellet out of a hit", () => {
+    const hit = ev(1, 1, "ability_hit", { ...at, source_champ: "helvar", skill: "Q" });
+    const uses = (width: number) => {
+      const texture = new Texture({ source: Texture.WHITE.source });
+      return drawing(() => ({ texture, width, height: 0.2 })).draw([hit], 1.05, nothing).some((s) => s.texture === texture);
+    };
+    expect(uses(0.71)).toBe(false);
+    expect(uses(0.72)).toBe(true);
+  });
+
+  it("cuts a sheet cell at its own scale, and has none for an unknown object", () => {
+    const textures = Object.assign(Object.create(Textures.prototype), { shots: new Map(), image: () => Texture.WHITE }) as Textures;
+    const cell = SHOT_MANIFEST.find((e) => e.id === "tarq/bolt")!;
+    expect(textures.shot("tarq", "bolt")).toMatchObject({ width: cell.w / cell.pxPerUnit, height: cell.h / cell.pxPerUnit });
+    expect(textures.shot("tarq", "nothing")).toBeNull();
+  });
+
+  // Every 0.1 s of the default match, as both teams see it.
+  it("draws nothing at an unseen place over the whole default match", () => {
+    const { renderFrames } = match();
+    const frames = Array.from(renderFrames);
+    let drawn = 0;
+    const bad: string[] = [];
+    const { draw } = drawing();
+    for (let i = 0; i < frames.length; i += 3) {
+      const time = frames[i]!.t + 0.05;
+      const sample = sampleWorld(frames, time);
+      for (const team of ["blue", "red"] as const) {
+        const look = (x: number, y: number) => pointVisible(teamSight(sample.frame, team).sources, x, y);
+        for (const s of sample.projectiles) {
+          const own = s.unit.team === team && s.unit.kind === "skill";
+          const only = { ...nothing, projectiles: [s] } as unknown as Shown;
+          const sprites = draw([], time, only, team, look);
+          if (sprites.length) drawn++;
+          if (sprites.length && !own && !look(s.x, s.y)) bad.push(`${team} t=${time.toFixed(2)} ${s.unit.id}`);
+        }
+      }
+    }
+    expect(drawn).toBeGreaterThan(500);
+    expect(bad.slice(0, 8), `${bad.length} shots drawn in the dark`).toEqual([]);
   }, 120_000);
 });

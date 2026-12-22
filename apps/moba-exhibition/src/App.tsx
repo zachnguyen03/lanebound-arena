@@ -779,6 +779,7 @@ export default function App(): ReactElement {
                   fogMode={fogMode}
                   navDebug={navDebug}
                   playing={playing}
+                  speed={speed}
                   getTime={() => timeRef.current}
                   cameraRig={cameraRig}
                 />

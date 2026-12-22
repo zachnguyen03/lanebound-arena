@@ -9,6 +9,11 @@ import type {
   MobaStructureFrame,
   MobaTeam,
 } from "@sim/moba/index";
+import type { Cc, FightInfo } from "./stage/fight-info";
+
+const CC_COLOR: Record<Cc, string> = { stun: "#ffe066", root: "#9be27a", silence: "#c9a2ff", slow: "#8fd0ff" };
+/** A label that has nowhere clear to go covers a face or a bar no longer than this (real seconds). */
+const COVER_S = 0.5;
 
 const TEAM_COLOR: Record<MobaTeam, string> = { blue: "#4da3ff", red: "#f5477a" };
 const GOLD = "#f2c14e";
@@ -32,6 +37,9 @@ export interface HudOverlay2DParams {
   plateHeight: (of: "champion" | MobaStructureFrame | MobaCampFrame) => number;
   /** `fade` is the sprite's opacity under fog; a champion without one is fully shown. */
   champPositions: Map<string, { x: number; y: number; fade?: number }>;
+  info?: FightInfo;
+  /** Playback speed: match seconds per real second. */
+  speed?: number;
 }
 
 function asString(v: unknown): string | null {
@@ -233,6 +241,7 @@ interface ChampionPlateItem {
   boxW: number;
   boxH: number;
   alpha: number;
+  labels: Array<{ text: string; color: string; age: number }>;
 }
 
 export function drawHudOverlay2D(params: HudOverlay2DParams): void {
@@ -249,6 +258,8 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     worldToScreen,
     plateHeight,
     champPositions,
+    info,
+    speed = 1,
   } = params;
 
   if (width <= 0 || height <= 0) return;
@@ -307,6 +318,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
   const stackGap = isCam ? 4 : 2.5;
   const headLift = isCam ? 34 : 19;
   const headRaise = raise("champion", headLift);
+  const labelH = isCam ? 11 : 9;
 
   const plates: ChampionPlateItem[] = [];
   for (const ch of frame.champions) {
@@ -318,8 +330,14 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     const p = anchor(wx, wy, headRaise);
     if (p.sx < -80 || p.sx > width + 80 || p.sy < -40 || p.sy > height + 40) continue;
 
+    const labels: ChampionPlateItem["labels"] = [];
+    const mark = info?.marks.get(ch.id);
+    if (mark) labels.push({ text: mark.kind.toUpperCase(), color: CC_COLOR[mark.kind], age: mark.age });
+    const ult = info?.ults.get(ch.id);
+    if (ult) labels.push({ text: ult.name, color: "#ffd9a0", age: ult.age });
+
     const totalW = badgeSize + barW;
-    const totalH = (isCam ? 18 : 13) + barH;
+    const totalH = (isCam ? 18 : 13) + barH + labels.length * labelH;
     plates.push({
       id: ch.id,
       team: ch.team,
@@ -336,6 +354,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
       boxW: totalW,
       boxH: totalH,
       alpha,
+      labels,
     });
   }
 
@@ -445,7 +464,66 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
 
   ctx.globalAlpha = 1;
 
-  // 4. Floating Combat / Gold Popups
+  // What a label must not sit on: every shown champion's head and health bar.
+  const ppu = worldToScreen(1, 0).sx - worldToScreen(0, 0).sx;
+  const boxes: Array<{ id: string; x0: number; x1: number; y0: number; y1: number }> = [];
+  for (const pl of plates) {
+    const half = (badgeSize + pl.barW) / 2;
+    boxes.push({ id: pl.id, x0: pl.cx - half, x1: pl.cx + half, y0: pl.cy - pl.barH / 2, y1: pl.cy + pl.barH / 2 });
+    const at = champPositions.get(pl.id);
+    if (!at) continue;
+    const foot = worldToScreen(at.x, at.y);
+    boxes.push({ id: pl.id, x0: foot.sx - 0.45 * ppu, x1: foot.sx + 0.45 * ppu, y0: foot.sy - 2.3 * ppu, y1: foot.sy - 1.3 * ppu });
+  }
+
+  // 4. Crowd-control marks and ult names: above the champion's name, or under its feet where that
+  // would cover somebody else.
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  for (const pl of plates) {
+    if (pl.labels.length === 0) continue;
+    ctx.globalAlpha = pl.alpha;
+    ctx.font = isCam ? "800 10px Tomorrow, Inter, system-ui, sans-serif" : "800 8px Tomorrow, Inter, system-ui, sans-serif";
+    const at = champPositions.get(pl.id);
+    const nameTop = pl.cy - pl.barH / 2 - 2 - (isCam ? 11 : 9);
+    let above = 0;
+    let below = 0;
+    for (const label of pl.labels) {
+      const half = ctx.measureText(label.text).width / 2;
+      const clear = (x: number, bottom: number) =>
+        !boxes.some((b) => b.id !== pl.id && x + half > b.x0 && x - half < b.x1 && bottom > b.y0 && bottom - labelH < b.y1);
+      let x = pl.cx;
+      let y = nameTop - above * labelH;
+      const under = at ? worldToScreen(at.x, at.y) : null;
+      if (clear(x, y)) above++;
+      else if (under && clear(under.sx, under.sy + 6 + (below + 1) * labelH)) {
+        x = under.sx;
+        y = under.sy + 6 + ++below * labelH;
+      } else if (label.age < COVER_S * speed) above++;
+      else continue;
+      drawTextShadowed(ctx, label.text, Math.round(x), Math.round(y), label.color);
+    }
+  }
+
+  // 5. Damage numbers: they leave the right end of the health bar and rise away from it.
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.font = isCam ? "800 12px Tomorrow, Inter, system-ui, sans-serif" : "800 9.5px Tomorrow, Inter, system-ui, sans-serif";
+  for (const n of info?.numbers ?? []) {
+    const at = champPositions.get(n.id);
+    const fade = at?.fade ?? 1;
+    if (!at || fade <= 0) continue;
+    const plate = plates.find((pl) => pl.id === n.id);
+    // The killing blow has no plate left to start from.
+    const from = plate ? { sx: plate.cx, sy: plate.cy } : anchor(at.x, at.y, headRaise + headLift);
+    const x = from.sx + (badgeSize + barW) / 2 + 3 + n.side * (isCam ? 8 : 5);
+    const y = from.sy - n.side * (isCam ? 6 : 4) - n.k * (isCam ? 26 : 17);
+    ctx.globalAlpha = fade * (n.k < 0.6 ? 1 : (1 - n.k) / 0.4);
+    drawTextShadowed(ctx, String(n.value), Math.round(x), Math.round(y), "#ffe3a8");
+  }
+  ctx.globalAlpha = 1;
+
+  // 6. Floating Combat / Gold Popups
   const popupWindow = 0.9;
   const minPopupT = time - popupWindow;
   for (let i = events.length - 1; i >= 0; i--) {

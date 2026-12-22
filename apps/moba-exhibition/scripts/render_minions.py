@@ -843,6 +843,7 @@ def render(out: Path | None, only: list[str], dirs: list[int] | None, studio: Ca
              "siege": (192, 120, 1.2, 0.630), "super": (192, 128, 1.35, 0.645)}  # fmt: skip
 
     if studio:
+        # The whole local scope goes over: render_shots.py picks the helpers it needs by name.
         studio(locals())
         return
 
