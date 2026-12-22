@@ -2,8 +2,10 @@
  * How dangerous a place is for a team, and the way out of it.
  *
  * Enemies count only where the team last saw them, towers and fountains are
- * public. The one thing to store is the route a fleeing champion was given
- * (hand it back on the next call); the grid is rebuilt from the state each tick.
+ * public. A route never enters an uncovered tower range when a way round
+ * exists; its legs that have to are marked `underTower`. The one thing to store
+ * is the route a fleeing champion was given (hand it back on the next call);
+ * the grid is rebuilt from the state each tick.
  */
 import { abilityForChampion, dist } from "../combat.js";
 import { FOUNTAIN, inFountain, MOBA_MAP } from "../map.js";
@@ -11,15 +13,20 @@ import { nearestWalkable } from "../map/grid.js";
 import { clearNavLine } from "../navigation.js";
 import { CHAMPIONS } from "../../../data/champions/defs.js";
 import { enemyOf } from "../rules.js";
-import type { MobaChampion, MobaState, MobaTeam } from "../types.js";
+import type { MobaChampion, MobaState, MobaTeam, Role } from "../types.js";
 import { towerThreatAt } from "./micro/movement.js";
 import { isHardCcKind } from "./outplay.js";
 import { knownEnemies } from "./perception.js";
-import { isArmed } from "./valuations.js";
+import { isArmed, structureRange } from "./valuations.js";
 
 interface Point {
   x: number;
   y: number;
+}
+
+export interface Waypoint extends Point {
+  /** The leg to here passes through an uncovered enemy tower range: walk it, moveHero's side step would not. */
+  underTower?: true;
 }
 
 const TUNE = {
@@ -45,6 +52,8 @@ const TUNE = {
   avoid: 0.6,
   /** ...when a way at most this much longer than the shortest exists. */
   detour: 1.4,
+  /** moveHero keeps this far outside a tower's range; routes must too, or they cannot be walked. */
+  towerPad: 0.35,
   /** A haven is a place under this. */
   safe: 0.3,
   /** A kept route is dropped when it has this many more units of dangerous ground than a fresh one: two grid cells. */
@@ -59,6 +68,7 @@ const TUNE = {
   shelter: 2,
 } as const;
 
+const SLOTS: readonly Role[] = ["top", "jungle", "mid", "adc", "support"];
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -138,6 +148,8 @@ interface Cells {
   foe: Float64Array;
   ground: Float64Array;
   grid?: ThreatGrid;
+  /** Enemy tower ranges nothing of ours is tanking. */
+  zones: Array<{ x: number; y: number; r: number }>;
 }
 
 const cache = new WeakMap<MobaState, Partial<Record<MobaTeam, Cells>>>();
@@ -152,6 +164,11 @@ function cellsFor(state: MobaState, team: MobaTeam): Cells {
       foes: foesOf(state, team),
       foe: new Float64Array(SIZE * SIZE).fill(NaN),
       ground: new Float64Array(SIZE * SIZE),
+      // Each asked alone, so that towerThreatAt's own rules decide which are armed and uncovered.
+      zones: state.structures
+        .filter((s) => s.alive && s.team !== team)
+        .filter((s) => towerThreatAt({ ...state, structures: [s] }, team, s.x, s.y).unsafe)
+        .map((s) => ({ x: s.x, y: s.y, r: structureRange(state, s) + TUNE.towerPad })),
     };
   }
   return cells;
@@ -216,6 +233,45 @@ interface Flight {
   havens: Point[];
 }
 
+/** Units of the straight leg a-b inside uncovered tower ranges. */
+function underTower(flight: Flight, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  let total = 0;
+  for (const z of flight.cells.zones) {
+    const fx = a.x - z.x;
+    const fy = a.y - z.y;
+    const half = fx * dx + fy * dy;
+    const disc = half * half - len2 * (fx * fx + fy * fy - z.r * z.r);
+    if (disc <= 0) continue;
+    const root = Math.sqrt(disc);
+    total += Math.max(0, Math.min(1, (root - half) / len2) - Math.max(0, (-root - half) / len2)) * Math.sqrt(len2);
+  }
+  return total;
+}
+
+/** `underTower` of a whole way. */
+function crossing(flight: Flight, from: Point, route: readonly Point[]): number {
+  let total = 0;
+  let a = from;
+  for (const b of route) {
+    total += underTower(flight, a, b);
+    a = b;
+  }
+  return total;
+}
+
+/** The waypoints with the legs through tower ranges marked, as they stand now. */
+function marked(flight: Flight, route: readonly Point[]): Waypoint[] {
+  let a: Point = flight.c;
+  return route.map((b) => {
+    const through = underTower(flight, a, b) > 0;
+    a = b;
+    return through ? { x: b.x, y: b.y, underTower: true } : { x: b.x, y: b.y };
+  });
+}
+
 /** Units of the way from `from` along `route` that are over `avoid`. */
 function dangerous(flight: Flight, from: Point, route: readonly Point[]): number {
   const { state, c, cells } = flight;
@@ -246,9 +302,9 @@ function length(from: Point, route: readonly Point[]): number {
 }
 
 /**
- * Dijkstra over the cells to the cheapest haven, a unit of dangerous ground
- * costing 1 + `penalty`. Red searches the transposed grid, so ties break as
- * mirror images.
+ * Dijkstra over the cells to the cheapest haven: least way through tower ranges
+ * first, then distance, a unit of dangerous ground costing 1 + `penalty`. Red
+ * searches the transposed grid, so ties break as mirror images.
  */
 function search(flight: Flight, penalty: number): Point[] | null {
   const { state, c, cells, havens } = flight;
@@ -258,9 +314,10 @@ function search(flight: Flight, penalty: number): Point[] | null {
   const from = new Map<number, number>();
   // Kept sorted dearest first, so the cheapest (then lowest key) is popped off the end.
   const open: Array<[number, number]> = [];
-  const offer = (i: number, parent: number, base: number, len: number): void => {
+  const offer = (i: number, parent: number, base: number, a: Point, b: Point): void => {
     const over = penalty > 0 && cellDanger(state, c.team, cells, i, c.id) > TUNE.avoid;
-    const next = base + len * (over ? 1 + penalty : 1);
+    // A unit under a tower outweighs any way round.
+    const next = base + dist(a.x, a.y, b.x, b.y) * (over ? 1 + penalty : 1) + 1e6 * underTower(flight, a, b);
     if (next >= (cost.get(i) ?? Infinity) - 1e-9) return;
     cost.set(i, next);
     from.set(i, parent);
@@ -278,7 +335,7 @@ function search(flight: Flight, penalty: number): Point[] | null {
     for (let dx = -1; dx <= 1; dx++) {
       const i = cellOf(c) + dy * SIZE + dx;
       const p = nodes[i];
-      if (p && clearNavLine(c.x, c.y, p.x, p.y)) offer(i, -1, 0, dist(c.x, c.y, p.x, p.y));
+      if (p && clearNavLine(c.x, c.y, p.x, p.y)) offer(i, -1, 0, c, p);
     }
   }
   const done = new Set<number>();
@@ -293,7 +350,7 @@ function search(flight: Flight, penalty: number): Point[] | null {
       for (let at = i; at >= 0; at = from.get(at)!) route.unshift(nodes[at]!);
       return route;
     }
-    for (const e of edges[i]!) if (!done.has(e.to)) offer(e.to, i, cost.get(i)!, e.len);
+    for (const e of edges[i]!) if (!done.has(e.to)) offer(e.to, i, cost.get(i)!, p, nodes[e.to]!);
   }
   return null;
 }
@@ -308,7 +365,9 @@ function smooth(flight: Flight, route: Point[]): Point[] {
     for (; pick > i; pick--) {
       const next = route[pick]!;
       if (!clearNavLine(anchor.x, anchor.y, next.x, next.y)) continue;
-      if (dangerous(flight, anchor, [next]) <= dangerous(flight, anchor, route.slice(i, pick + 1)) + 1e-9) break;
+      const run = route.slice(i, pick + 1);
+      if (underTower(flight, anchor, next) > crossing(flight, anchor, run) + 1e-9) continue;
+      if (dangerous(flight, anchor, [next]) <= dangerous(flight, anchor, run) + 1e-9) break;
     }
     anchor = route[pick]!;
     out.push({ x: anchor.x, y: anchor.y });
@@ -357,21 +416,36 @@ function plan(flight: Flight): Point[] {
  * The way to safety for a fleeing champion, as waypoints. Hand back the last
  * answer as `previous` while the flight lasts and drop it when the flight ends:
  * it is kept, minus the waypoints reached, unless every half second a fresh one
- * is found to be clearly less dangerous. Meant to be asked every tick.
+ * is found to be clearly better. Meant to be asked every tick.
  */
-export function retreatRoute(state: MobaState, c: MobaChampion, previous: readonly Point[] = []): Point[] {
+export function retreatRoute(state: MobaState, c: MobaChampion, previous: readonly Waypoint[] = []): Waypoint[] {
+  // Built only when something has to be judged: most ticks the kept route is just handed back.
+  let built: Flight | undefined;
+  const judge = (): Flight => (built ??= { state, c, cells: cellsFor(state, c.team), havens: [] });
   const kept = previous.slice();
-  while (kept.length > 1 && dist(c.x, c.y, kept[0]!.x, kept[0]!.y) < TUNE.reached) kept.shift();
-  if (kept.length > 0 && state.tick % TUNE.rethinkTicks !== 0) return kept;
-  const flight: Flight = { state, c, cells: cellsFor(state, c.team), havens: [] };
-  const fresh = (): Point[] => {
+  // Turn for the next waypoint only where that leg is as good from here as from the one reached.
+  while (kept.length > 1) {
+    const [at, next] = [kept[0]!, kept[1]!];
+    const away = dist(c.x, c.y, at.x, at.y);
+    if (away >= TUNE.reached) break;
+    if (away > 0.1 && (!clearNavLine(c.x, c.y, next.x, next.y) || underTower(judge(), c, next) > underTower(judge(), at, next))) break;
+    kept.shift();
+  }
+  // By slot, so that a team does not all search on one tick and mirrored champions do.
+  if (kept.length > 0 && (state.tick + SLOTS.indexOf(c.slot)) % TUNE.rethinkTicks !== 0) return kept;
+  const flight = judge();
+  const fresh = (): Waypoint[] => {
     flight.havens = havensOf(state, c);
-    return plan(flight);
+    return marked(flight, plan(flight));
   };
   const end = kept[kept.length - 1];
   if (!end || dist(c.x, c.y, end.x, end.y) < TUNE.reached) return fresh();
+  const through = crossing(flight, c, kept);
   const danger = dangerous(flight, c, kept);
-  if (danger <= TUNE.rise) return kept;
+  if (through === 0 && danger <= TUNE.rise) return marked(flight, kept);
   const next = fresh();
-  return danger > dangerous(flight, c, next) + TUNE.rise ? next : kept;
+  const nextThrough = crossing(flight, c, next);
+  // A way round that has appeared, or a much shorter crossing, beats the side already taken.
+  if (through > 0 && (nextThrough === 0 || nextThrough < through - TUNE.rise)) return next;
+  return nextThrough <= through + 1e-9 && danger > dangerous(flight, c, next) + TUNE.rise ? next : marked(flight, kept);
 }

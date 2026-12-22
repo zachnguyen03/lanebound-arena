@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { fightSlots, giveUpSide, keepEngage, planEngage, planSetup, type Engage } from "../sim/moba/ai/engage.js";
 import { updateSightings } from "../sim/moba/ai/perception.js";
-import { towerSafety } from "../sim/moba/combat.js";
-import { FOUNTAIN } from "../sim/moba/map.js";
+import { towerThreatAt } from "../sim/moba/ai/micro/movement.js";
+import { FOUNTAIN, inFountain } from "../sim/moba/map.js";
 import { hasLineOfSight, isWalkable } from "../sim/moba/map/grid.js";
 import { clearNavLine } from "../sim/moba/navigation.js";
+import { hash01 } from "../sim/moba/rules.js";
 import { createInitialState, defaultMobaConfig } from "../sim/moba/simulate.js";
 import type { MobaChampion, MobaState, MobaTeam, Role } from "../sim/moba/types.js";
 
@@ -84,12 +85,46 @@ describe("planEngage", () => {
     expect(planEngage(state, "blue")).toBeNull();
   });
 
+  /** Two allies, one a little hurt, against the lone target: enough only if nobody else can matter. */
+  const marginal = () => {
+    const made = lone("blue", { top: SPOTS.top!, jungle: SPOTS.jungle! });
+    champ(made.state, "blue:jungle").hp *= 0.75;
+    return made.state;
+  };
+
   it("counts missing enemies against the call", () => {
-    const two = { top: SPOTS.top!, jungle: SPOTS.jungle! };
-    const { state } = lone("blue", two);
-    expect(planEngage(state, "blue")?.members).toHaveLength(2);
-    for (const role of ROLES.slice(1)) delete state.sightings.blue[`red:${role}`];
+    const dead = marginal();
+    for (const role of ROLES.slice(1)) champ(dead, `red:${role}`).alive = false;
+    expect(planEngage(dead, "blue")?.members).toHaveLength(2);
+    const missing = marginal();
+    for (const role of ROLES.slice(1)) delete missing.sightings.blue[`red:${role}`];
+    expect(planEngage(missing, "blue")).toBeNull();
+  });
+
+  it("counts an enemy seen far away for no less than a missing one", () => {
+    expect(planEngage(marginal(), "blue")).toBeNull();
+  });
+
+  /** All four other enemies last seen at `p`. */
+  const gathered = (p: P) => ({ jungle: p, mid: p, adc: p, support: p });
+
+  it("counts enemies who can get there before the fight ends, however far the target's sight", () => {
+    const { state } = lone("blue", SPOTS, gathered({ x: BASE.x + 9.5, y: BASE.y }));
+    expect(Object.keys(state.sightings.blue)).toHaveLength(5);
     expect(planEngage(state, "blue")).toBeNull();
+  });
+
+  it("counts enemies seen beside the target a moment ago, and forgets them by degrees", () => {
+    const { state } = lone("blue", SPOTS, gathered({ x: BASE.x, y: BASE.y - 2 }));
+    expect(Object.keys(state.sightings.blue)).toHaveLength(5);
+    for (const role of ROLES.slice(1)) place(champ(state, `red:${role}`), FAR);
+    later(state, 31);
+    updateSightings(state);
+    expect(planEngage(state, "blue")).toBeNull();
+    // 6.5 s old they still count for something, but no longer enough.
+    later(state, 34);
+    updateSightings(state);
+    expect(planEngage(state, "blue")).not.toBeNull();
   });
 
   it("weighs health and cooldowns of the allies", () => {
@@ -132,6 +167,7 @@ describe("planEngage", () => {
       place(c, { x: BASE.x + dir.x * (c.stats.range + s), y: BASE.y + dir.y * (c.stats.range + s) });
     }
     champ(state, "blue:top").hp = champ(state, "blue:top").maxHp * 0.4;
+    for (const role of ROLES.slice(1)) champ(state, `red:${role}`).alive = false;
     updateSightings(state);
     expect(planEngage(state, "blue")?.members).toEqual(members("blue", "jungle", "mid"));
   });
@@ -146,6 +182,7 @@ describe("planEngage", () => {
     for (const edit of [
       (c: MobaChampion) => (c.retreating = true),
       (c: MobaChampion) => (c.recallStartTick = 90),
+      (c: MobaChampion) => (c.job = "recall"),
       (c: MobaChampion) => (c.hp = c.maxHp * 0.2),
       (c: MobaChampion) => (c.alive = false),
       (c: MobaChampion) => c.statuses.push({ kind: "stun", until: 12, value: 1 }),
@@ -191,6 +228,20 @@ describe("planEngage", () => {
     champ(state, "red:top").hp *= 0.3;
     updateSightings(state);
     expect(planEngage(state, "blue")?.targetId).toBe("red:top");
+  });
+
+  it("breaks a tie between targets by id, not array order", () => {
+    const build = () => {
+      const { state } = lone("blue", SPOTS, { jungle: { x: 12.5, y: 52.5 } });
+      place(champ(state, "red:jungle"), { x: 12.5, y: 52.5 });
+      updateSightings(state);
+      for (const role of ["mid", "adc", "support"] as const) champ(state, `red:${role}`).alive = false;
+      return state;
+    };
+    expect(planEngage(build(), "blue")?.targetId).toBe("red:jungle");
+    const shuffled = build();
+    shuffled.champions.reverse();
+    expect(planEngage(shuffled, "blue")?.targetId).toBe("red:jungle");
   });
 
   it("measures the walk round a wall, not the straight line", () => {
@@ -297,6 +348,66 @@ describe("keepEngage", () => {
     expect(keepEngage(state, "blue", engage)).toBeNull();
   });
 
+  it("ends when the target is inside the range moveHero keeps out of", () => {
+    const { state, engage } = called();
+    const tower = state.structures.find((s) => s.id === "red:mid:outer")!;
+    Object.assign(tower, { alive: true, x: BASE.x, y: BASE.y - state.rules.towerRange - 0.3 });
+    expect(towerThreatAt(state, "blue", BASE.x, BASE.y).unsafe).toBe(true);
+    expect(keepEngage(state, "blue", engage)).toBeNull();
+  });
+
+  it("ends when the target reaches its fountain, and puts nobody in it", () => {
+    const state = fresh();
+    for (const [role, p] of Object.entries({ top: { x: 52, y: 12 }, jungle: { x: 50, y: 11 }, mid: { x: 52, y: 14 } })) {
+      place(champ(state, `blue:${role as Role}`), p);
+    }
+    const target = place(champ(state, "red:top"), { x: 52, y: 10.5 });
+    updateSightings(state);
+    for (const role of ROLES.slice(1)) champ(state, `red:${role}`).alive = false;
+    const engage = planEngage(state, "blue")!;
+    expect(engage).not.toBeNull();
+    const nearIt = { ...engage, dirX: Math.SQRT1_2, dirY: -Math.SQRT1_2 };
+    for (const p of Object.values(fightSlots(state, nearIt))) expect(inFountain("red", p.x, p.y)).toBe(false);
+    place(target, { x: 56.5, y: 7 });
+    later(state, 1);
+    updateSightings(state);
+    expect(inFountain("red", target.x, target.y)).toBe(true);
+    expect(keepEngage(state, "blue", engage)).toBeNull();
+  });
+
+  it("counts a member only for what it can still bring", () => {
+    for (const edit of [
+      (c: MobaChampion) => place(c, AWAY),
+      (c: MobaChampion) => (c.job = "recall"),
+      (c: MobaChampion) => (c.recallStartTick = 90),
+    ]) {
+      const { state, engage } = called();
+      place(champ(state, "red:jungle"), { x: 12, y: 53 });
+      updateSightings(state);
+      expect(keepEngage(state, "blue", engage)).not.toBeNull();
+      edit(champ(state, "blue:mid"));
+      expect(keepEngage(state, "blue", engage)).toBeNull();
+    }
+  });
+
+  it("weighs a member by how late it would be, and needs two who can still come", () => {
+    const { state, engage } = called();
+    place(champ(state, "red:jungle"), { x: 12, y: 53 });
+    updateSightings(state);
+    // 4.6 s from striking range: in the call still, but too little of this one is left to hold the odds.
+    const mid = champ(state, "blue:mid");
+    mid.stats = { ...mid.stats, ms: 0.5 };
+    place(mid, { x: BASE.x + (mid.stats.range + 2.3) * 0.8, y: BASE.y - (mid.stats.range + 2.3) * 0.6 });
+    expect(clearNavLine(mid.x, mid.y, BASE.x, BASE.y)).toBe(true);
+    expect(keepEngage(state, "blue", engage)).toBeNull();
+    const alone = called();
+    place(champ(alone.state, "blue:mid"), AWAY);
+    place(champ(alone.state, "blue:jungle"), AWAY);
+    alone.target.hp = 1;
+    updateSightings(alone.state);
+    expect(keepEngage(alone.state, "blue", alone.engage)).toBeNull();
+  });
+
   it("holds a call on odds that would not start one", () => {
     const { state, engage } = called();
     place(champ(state, "red:jungle"), { x: 12, y: 53 });
@@ -310,7 +421,7 @@ describe("keepEngage", () => {
     const { state, engage } = called();
     place(champ(state, "red:jungle"), { x: 12, y: 53 });
     updateSightings(state);
-    for (const id of engage.members) Object.assign(champ(state, id), { hp: champ(state, id).maxHp * 0.7, cds: { Q: 99, W: 99, R: 99 } });
+    for (const id of engage.members) Object.assign(champ(state, id), { hp: champ(state, id).maxHp * 0.8, cds: { Q: 99, W: 99, R: 99 } });
     expect(planEngage(state, "blue")).toBeNull();
     expect(keepEngage(state, "blue", engage)).not.toBeNull();
   });
@@ -364,6 +475,8 @@ describe("planSetup", () => {
     spawning(state, 31);
     expect(planSetup(state, "blue")).toBeNull();
     for (const camp of state.camps) if (camp.kind === "objective") Object.assign(camp, { alive: true, respawnAt: 1e9 });
+    expect(planSetup(state, "blue")).toBeNull();
+    for (const camp of state.camps) if (camp.kind === "objective") camp.respawnAt = state.t + 10;
     expect(planSetup(state, "blue")).toBeNull();
   });
 
@@ -424,9 +537,9 @@ function call(state: MobaState, team: MobaTeam, at: P, dir: P, roles: Role[]): E
 }
 
 /** Places are walkable, apart and in sight of the target; melee near it, ranged at their range behind. */
-function check(state: MobaState, engage: Engage, slots: Map<string, P>): void {
-  expect([...slots.keys()].sort()).toEqual(engage.members);
-  const list = [...slots.entries()];
+function check(state: MobaState, engage: Engage, slots: Record<string, P>): void {
+  expect(Object.keys(slots)).toEqual(engage.members);
+  const list = Object.entries(slots);
   for (const [id, p] of list) {
     const range = champ(state, id).stats.range;
     expect(isWalkable(p.x, p.y)).toBe(true);
@@ -453,7 +566,7 @@ describe("fightSlots", () => {
     const engage = call(state, "blue", BASE, { x: 1, y: 0 }, roles);
     const slots = fightSlots(state, engage);
     check(state, engage, slots);
-    for (const p of slots.values()) expect(p.x).toBeGreaterThan(engage.x);
+    for (const p of Object.values(slots)) expect(p.x).toBeGreaterThan(engage.x);
   });
 
   it.each(groups)("fits %s %s in at a wall", (...roles) => {
@@ -471,20 +584,72 @@ describe("fightSlots", () => {
     const engage = call(state, "blue", { x: 12, y: 48 }, { x: 0, y: -1 }, roles);
     const slots = fightSlots(state, engage);
     check(state, engage, slots);
-    for (const p of slots.values()) expect(towerSafety(state, "blue", p.x, p.y).inEnemyTowerRange).toBe(false);
+    for (const p of Object.values(slots)) expect(towerThreatAt(state, "blue", p.x, p.y).unsafe).toBe(false);
   });
 
-  it("stays put from tick to tick and moves with the target", () => {
+  it.each([
+    ["behind a wall", { x: 6, y: 24 }, { x: 1, y: 0 }],
+    ["off the walkable ground", { x: 29, y: 47 }, { x: 0, y: -1 }],
+  ] as const)("puts nobody %s", (_what, at, dir) => {
+    const state = fresh();
+    const engage = call(state, "blue", at, dir, ROLES);
+    check(state, engage, fightSlots(state, engage));
+  });
+
+  it("keeps the places it gave while they are still good", () => {
     const state = fresh();
     const engage = call(state, "blue", BASE, { x: 1, y: 0 }, ROLES);
     const slots = fightSlots(state, engage);
     later(state, 1);
     for (const c of state.champions) place(c, { x: c.x + 0.5, y: c.y });
-    expect(fightSlots(state, engage)).toEqual(slots);
-    for (const [id, p] of fightSlots(state, { ...engage, x: BASE.x + 0.2 })) {
-      expect(p.x).toBeCloseTo(slots.get(id)!.x + 0.2, 9);
-      expect(p.y).toBeCloseTo(slots.get(id)!.y, 9);
+    expect(fightSlots(state, engage, slots)).toEqual(slots);
+    expect(fightSlots(state, { ...engage, x: BASE.x + 0.1 }, slots)).toEqual(slots);
+    // The target walks off: the places follow, each by about as far as they must.
+    const after = fightSlots(state, { ...engage, x: BASE.x - 3 }, slots);
+    check(state, { ...engage, x: BASE.x - 3 }, after);
+    for (const id of engage.members) expect(d(after[id]!, slots[id]!)).toBeLessThan(4.5);
+  });
+
+  it("never moves a place that is still good, as the target weaves past walls", () => {
+    const state = fresh();
+    const good = (id: string, p: P, at: P): boolean => {
+      const range = champ(state, id).stats.range;
+      const away = d(p, at);
+      return isWalkable(p.x, p.y) && hasLineOfSight(p.x, p.y, at.x, at.y) && away <= Math.max(1.2, range) && away >= (range > 3 ? 0.6 * range : 0.9);
+    };
+    let kept = 0;
+    let moved = 0;
+    let back = 0;
+    for (let path = 0; path < 40; path++) {
+      const from = [{ x: 12, y: 20 }, { x: 22, y: 42 }, { x: 30, y: 59 }, { x: 26, y: 36 }][path % 4]!;
+      let at: P = from;
+      let engage = call(state, "blue", at, { x: 1, y: 0 }, ROLES);
+      let slots = fightSlots(state, engage);
+      const held = [slots];
+      for (let i = 0; i < 40; i++) {
+        const turn = hash01(path, i >> 3, 1, 1) * Math.PI * 2;
+        const next = { x: at.x + Math.cos(turn) * 0.28, y: at.y + Math.sin(turn) * 0.28 };
+        if (isWalkable(next.x, next.y)) at = next;
+        engage = { ...engage, x: at.x, y: at.y };
+        const after = fightSlots(state, engage, slots);
+        for (const id of engage.members) {
+          // A place shared for want of room is no good either.
+          const apart = engage.members.every((o) => o === id || d(slots[o]!, slots[id]!) >= 1.2 - 1e-9);
+          if (apart && good(id, slots[id]!, at)) {
+            kept++;
+            expect(after[id]).toEqual(slots[id]);
+          } else moved++;
+          // Far off the last place, yet back on one held within the last second.
+          if (d(after[id]!, slots[id]!) > 3 && held.slice(-10, -1).some((o) => d(o[id]!, after[id]!) < 0.8)) back++;
+        }
+        slots = after;
+        held.push(slots);
+      }
     }
+    // A wall can force a hop and, later, force it back; it must stay rare.
+    expect(back).toBeLessThanOrEqual(2);
+    expect(moved).toBeGreaterThan(100);
+    expect(kept).toBeGreaterThan(1000);
   });
 
   it("mirrors, ignores array order and leaves the state alone", () => {
@@ -494,8 +659,8 @@ describe("fightSlots", () => {
     const slots = fightSlots(state, engage);
     expect(JSON.stringify(state)).toBe(snapshot);
     const image = fightSlots(state, call(state, "red", mirror(BASE), { x: -0.6, y: 0.8 }, ROLES));
-    for (const [id, p] of slots) {
-      const q = image.get(id.replace("blue", "red"))!;
+    for (const [id, p] of Object.entries(slots)) {
+      const q = image[id.replace("blue", "red")]!;
       expect(q.x).toBeCloseTo(p.y, 9);
       expect(q.y).toBeCloseTo(p.x, 9);
     }

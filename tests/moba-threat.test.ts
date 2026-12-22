@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { moveHero, towerThreatAt } from "../sim/moba/ai/micro/movement.js";
 import { updateSightings } from "../sim/moba/ai/perception.js";
-import { missingEnemies, retreatRoute, threatAt, threatGrid } from "../sim/moba/ai/threat.js";
+import { missingEnemies, retreatRoute, threatAt, threatGrid, type Waypoint } from "../sim/moba/ai/threat.js";
 import { FOUNTAIN, structurePositions } from "../sim/moba/map.js";
 import { isWalkable } from "../sim/moba/map/grid.js";
 import { createInitialState, defaultMobaConfig } from "../sim/moba/simulate.js";
@@ -117,11 +117,20 @@ describe("threatAt", () => {
     expect(level(5) - level(4)).toBeGreaterThan(level(4) - level(3) + 0.05);
   });
 
+  it("never goes past lethal", () => {
+    const state = fresh();
+    for (const role of ["top", "jungle", "mid"] as const) glimpse(state, place(champ(state, `red:${role}`), BASE));
+    expect(threatAt(state, "blue", BASE.x, BASE.y)).toBe(1);
+  });
+
   it("is lower where allies stand near", () => {
     const state = fresh();
     glimpse(state, place(champ(state, "red:top"), BASE));
     const alone = threatAt(state, "blue", BASE.x, BASE.y + 2);
-    place(champ(state, "blue:top"), { x: BASE.x, y: BASE.y + 3 });
+    const ally = place(champ(state, "blue:top"), { x: BASE.x, y: BASE.y + 3 });
+    ally.alive = false;
+    expect(threatAt(state, "blue", BASE.x, BASE.y + 2)).toBe(alone);
+    ally.alive = true;
     expect(threatAt(state, "blue", BASE.x, BASE.y + 2)).toBeLessThan(alone);
   });
 
@@ -291,11 +300,11 @@ describe("retreatRoute", () => {
     // A route round one side of the enemy, then the enemy shifts a little: keep it.
     const route = retreatRoute(state, c);
     const snapshot = JSON.stringify(route);
-    later(state, 5);
+    later(state, 8);
     glimpse(state, place(enemy, { x: 11.4, y: 53.9 }));
     expect(retreatRoute(state, c, route)).toEqual(route);
     expect(JSON.stringify(route)).toBe(snapshot);
-    // The enemy walks onto it: take the other way, at the next half second.
+    // The enemy walks onto it: take the other way, at the champion's next half second.
     later(state, 4);
     const on = route[0]!;
     glimpse(state, place(enemy, { x: (on.x + FOUNTAIN.blue.x) / 2, y: (on.y + FOUNTAIN.blue.y) / 2 }));
@@ -305,6 +314,37 @@ describe("retreatRoute", () => {
     const next = retreatRoute(state, c, route);
     expect(next).not.toEqual(route);
     expect(walk(c, next, enemy).closest).toBeGreaterThan(walk(c, route, enemy).closest);
+  });
+
+  it("keeps a route that a fresh one would only slightly better", () => {
+    // One enemy on the bottom lane, which cannot be passed round: the kept route dawdles a little in its reach.
+    const state = fresh();
+    const c = place(champ(state, "blue:mid"), { x: 30, y: 58 });
+    for (const ally of state.champions) if (ally.team === "blue" && ally !== c) ally.alive = false;
+    glimpse(state, place(champ(state, "red:jungle"), { x: 21, y: 58 }));
+    later(state, 3);
+    updateSightings(state);
+    const fresh_ = retreatRoute(state, c);
+    const dawdle = [{ x: 23, y: 59 }, { x: 22, y: 57.6 }, { x: 21, y: 59 }, ...fresh_.filter((p) => p.x < 20)];
+    for (const p of dawdle) expect(isWalkable(p.x, p.y)).toBe(true);
+    expect(walk(c, dawdle, c).length - walk(c, fresh_, c).length).toBeGreaterThan(1.2);
+    expect(retreatRoute(state, c, dawdle)).toEqual(dawdle);
+  });
+
+  it("spreads the looking again of fleeing champions over the ticks", () => {
+    const looksAt = (team: MobaTeam, role: "top" | "mid"): number => {
+      const state = fresh();
+      const c = place(champ(state, `${team}:${role}`), BASE);
+      for (let i = 0; i < 5; i++) {
+        later(state, 1);
+        // Straight into the enemy fountain: dropped as soon as it is looked at.
+        const bad = [{ ...FOUNTAIN[other(team)] }];
+        if (retreatRoute(state, c, bad)[0]!.x !== bad[0]!.x) return state.tick;
+      }
+      return -1;
+    };
+    expect(looksAt("blue", "top")).not.toBe(looksAt("blue", "mid"));
+    expect(looksAt("red", "mid")).toBe(looksAt("blue", "mid"));
   });
 
   it("drops waypoints it has reached and replans once the whole route is done", () => {
@@ -367,37 +407,140 @@ describe("retreatRoute", () => {
     vi.resetModules();
   });
 
-  // In the blue pocket every way home crosses a tower range, which moveHero will not walk into: it waits at the
-  // edge. The mirrored terrain is not exact, and red has a way round.
-  it.each([
-    ["blue", { x: 37.2, y: 16.3 }, 3],
-    ["red", { x: 16.3, y: 37.2 }, 20],
-  ] as const)("walks %s out of the pocket between two tower ranges without shuffling", (team, start, far) => {
+  /** Every tower standing; `enemies` in sight of the other team where they stand. */
+  function flight(team: MobaTeam, start: P, enemies: readonly P[]) {
     const state = createInitialState(defaultMobaConfig(7));
     state.tick = 100;
     state.t = 10;
     for (const x of state.champions) place(x, FOUNTAIN[x.team]);
     const c = place(champ(state, `${team}:mid`), start);
     c.retreating = true;
-    expect(isWalkable(c.x, c.y)).toBe(true);
-    let route: P[] = [];
+    const seen = enemies.map((p, i) => place(champ(state, `${other(team)}:${["top", "jungle", "mid"][i]!}`), p));
+    const see = (): void => {
+      for (const e of seen) {
+        state.sightings[team][e.id] = { tick: state.tick, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, level: 1, alive: true, items: [] };
+      }
+    };
+    see();
+    return { state, c, see };
+  }
+
+  /** Which legs of the way from `from` pass through a range moveHero will not walk into. */
+  function crossed(state: MobaState, team: MobaTeam, from: P, route: readonly P[]): boolean[] {
+    let a = from;
+    return route.map((b) => {
+      const n = Math.ceil(d(a, b) / 0.05) + 1;
+      let inside = false;
+      for (let i = 0; i <= n; i++) {
+        inside ||= towerThreatAt(state, team, a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n).unsafe;
+      }
+      a = b;
+      return inside;
+    });
+  }
+
+  /** Follow the route for `ticks`, walking a leg marked `underTower` straight through, as the caller will. */
+  function follow(state: MobaState, c: MobaChampion, see: () => void, ticks: number) {
+    let route: Waypoint[] = [];
     let last: P | null = null;
     let turns = 0;
     let moved = 0;
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < ticks; i++) {
       later(state, 1);
-      updateSightings(state);
+      see();
       route = retreatRoute(state, c, route);
       const before = { x: c.x, y: c.y };
-      moveHero(state, c, route[0]!.x, route[0]!.y);
+      const to = route[0]!;
+      if (to.underTower) {
+        const u = Math.min(1, (c.stats.ms * 0.1) / (d(c, to) || 1));
+        place(c, { x: c.x + (to.x - c.x) * u, y: c.y + (to.y - c.y) * u });
+      } else moveHero(state, c, to.x, to.y);
       const step = { x: c.x - before.x, y: c.y - before.y };
       if (Math.hypot(step.x, step.y) < 0.02) continue;
       moved += Math.hypot(step.x, step.y);
       if (last && step.x * last.x + step.y * last.y < 0) turns++;
       last = step;
     }
+    return { turns, moved };
+  }
+
+  /** The same flight with the other team's structures gone: the way it would take if ranges did not count. */
+  function unguarded(team: MobaTeam, start: P): number {
+    const { state, c } = flight(team, start, []);
+    for (const s2 of state.structures) if (s2.team !== team) s2.alive = false;
+    return walk(c, retreatRoute(state, c), c).length;
+  }
+
+  it.each([
+    ["red", { x: 23, y: 30.5 }],
+    ["blue", { x: 18.5, y: 14 }],
+  ] as const)("never enters a tower range when %s has a way round, however long", (team, start) => {
+    const { state, c, see } = flight(team, start, []);
+    const route = retreatRoute(state, c);
+    expect(crossed(state, team, c, route)).toEqual(route.map(() => false));
+    expect(route.some((p) => p.underTower)).toBe(false);
+    expect(walk(c, route, c).length).toBeGreaterThan(1.4 * unguarded(team, start));
+    const { turns, moved } = follow(state, c, see, 100);
     expect(turns).toBeLessThanOrEqual(1);
-    expect(moved).toBeGreaterThan(far);
-    expect(towerThreatAt(state, team, c.x, c.y).unsafe).toBe(false);
+    expect(moved).toBeGreaterThan(20);
+  });
+
+  // In the blue pocket, and deep behind the enemy's towers, every way home crosses a range.
+  it.each([
+    ["blue", { x: 37.2, y: 16.3 }, []],
+    ["red", { x: 10.7, y: 46.6 }, [{ x: 12.7, y: 53.3 }]],
+    ["red", { x: 8.5, y: 55.8 }, [{ x: 3.5, y: 46.3 }, { x: 3.9, y: 52.5 }, { x: 3.5, y: 56.1 }]],
+  ] as const)("marks the legs that cross a range when no way goes round: %s from %o", (team, start, enemies) => {
+    const { state, c, see } = flight(team, start, enemies);
+    const route = retreatRoute(state, c);
+    const crossing = crossed(state, team, c, route);
+    expect(crossing).toContain(true);
+    expect(route.map((p) => p.underTower === true)).toEqual(crossing);
+    const { turns, moved } = follow(state, c, see, 200);
+    expect(turns).toBeLessThanOrEqual(4);
+    expect(moved).toBeGreaterThan(20);
+  });
+
+  it("leaves a range it starts in and crosses nothing after that", () => {
+    const { state, c, see } = flight("red", { x: 16.3, y: 37.2 }, []);
+    const route = retreatRoute(state, c);
+    expect(route[0]!.underTower).toBe(true);
+    expect(route.slice(1).some((p) => p.underTower)).toBe(false);
+    const { turns, moved } = follow(state, c, see, 100);
+    expect(turns).toBeLessThanOrEqual(1);
+    expect(moved).toBeGreaterThan(20);
+  });
+
+  // Cutting this corner to the next waypoint would clip a range by less than the danger samples see.
+  it("does not smooth a way round into a range", () => {
+    const { state, c } = flight("red", { x: 16, y: 36 }, []);
+    const route = retreatRoute(state, c);
+    expect(crossed(state, "red", c, route)).toEqual(route.map(() => false));
+  });
+
+  it("drops a kept route that dips into a range, however shallow, when a way round is there", () => {
+    const state = fresh((id) => id === "red:mid:outer");
+    const tower = structurePositions().find((s) => s.id === "red:mid:outer")!;
+    const c = place(champ(state, "blue:mid"), { x: tower.x, y: tower.y - 9.5 });
+    expect(isWalkable(c.x, c.y)).toBe(true);
+    state.tick = 103;
+    // Into the range and straight back, then the way it should have taken.
+    const dip = [{ x: tower.x, y: tower.y - state.rules.towerRange + 0.2 }, { x: c.x, y: c.y }, ...retreatRoute(state, c)];
+    expect(crossed(state, "blue", c, dip)).toContain(true);
+    const after = retreatRoute(state, c, dip);
+    expect(crossed(state, "blue", c, after)).toEqual(after.map(() => false));
+  });
+
+  it("takes the way round again as soon as a range is uncovered across the kept route", () => {
+    const { state, c, see } = flight("red", { x: 23, y: 30.5 }, []);
+    state.minions = state.structures.filter((t) => t.team === "blue").map((t, i) => ({ ...minion("red", { x: t.x + 1, y: t.y }), id: `red:m${i}` }));
+    const covered = retreatRoute(state, c);
+    state.minions = [];
+    expect(crossed(state, "red", c, covered)).toContain(true);
+    later(state, 1);
+    while ((state.tick + 2) % 5 !== 0) later(state, 1);
+    see();
+    const after = retreatRoute(state, c, covered);
+    expect(crossed(state, "red", c, after)).toEqual(after.map(() => false));
   });
 });

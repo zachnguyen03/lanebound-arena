@@ -3,7 +3,7 @@
  * stand in a fight. A call is plain JSON the caller keeps; enemies are read
  * only as the team knows them.
  */
-import { dist, isStunned, towerSafety } from "../combat.js";
+import { dist, isStunned } from "../combat.js";
 import { FOUNTAIN, inFountain, MOBA_MAP, NEXUS_POS } from "../map.js";
 import { hasLineOfSight, isWalkable, nearestWalkable } from "../map/grid.js";
 import { clearNavLine, findNavPath } from "../navigation.js";
@@ -48,10 +48,15 @@ const TUNE = {
   togetherS: 1.5,
   /** Allies under this health share are not asked. */
   minHp: 0.35,
-  /** Enemies this close to the target join the fight: their champion vision radius. */
-  joinRadius: 9,
-  /** Share of an unseen enemy's power expected to turn up: less than one in five, or no one-man pick would ever be called early. */
-  missing: 0.15,
+  /** A champion who can be in the fight this soon counts in full, and from `tooLateS` for nothing: a call lasts 4 s. */
+  joinS: 3,
+  tooLateS: 5,
+  /** A sighting this old says nothing more about where an enemy is (as on the danger map). */
+  fadeS: 8,
+  /** Least share of any other enemy's power expected to turn up: low enough that two can still call on a lone one. */
+  missing: 0.12,
+  /** moveHero keeps this far outside a tower's range; fights and places do too. */
+  towerPad: 0.35,
   /** No call on a target this close outside a tower's range: it would be called and dropped every second. */
   towerMargin: 1,
   /** A target out of sight longer than this is gone: longer than a step through brush. */
@@ -70,6 +75,9 @@ const TUNE = {
   minGap: 1.2,
   /** Ranged stand at this share of their range, so a small step back keeps them in it. */
   rangedAt: 0.9,
+  /** A given place is kept until it is nearer the target than this: melee a body's width, ranged this share of range. */
+  body: 0.9,
+  tooNear: 0.6,
 } as const;
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -80,32 +88,43 @@ const strength = (c: MobaChampion, t: number): number => championPower(c, t) * (
 /** A champion with its abilities ready, for judging a fight already under way. */
 const rested = (c: MobaChampion): MobaChampion => ({ ...c, cds: { Q: 0, W: 0, R: 0 }, castLockUntil: 0 });
 
-/** Our members' combat power over that of the enemies expected at the fight. Cooldowns of unseen enemies count as ready. */
-function odds(
-  state: MobaState,
-  team: MobaTeam,
-  members: readonly MobaChampion[],
-  targetId: string,
-  at: Point,
-  ready: (c: MobaChampion) => MobaChampion = (c) => c,
-): number {
-  const located = new Set(knownEnemies(state, team, LOCATION_S).map((e) => e.id));
-  const ours = members.slice().sort(byId).reduce((n, c) => n + strength(ready(c), state.t), 0);
+/** Share of a champion's power that reaches a fight it is `s` seconds from. */
+const inTime = (s: number): number => Math.max(0, Math.min(1, (TUNE.tooLateS - s) / (TUNE.tooLateS - TUNE.joinS)));
+
+/**
+ * Our members' combat power over that of the enemies expected at the fight.
+ * Cooldowns of unseen enemies count as ready. An enemy counts by how soon it
+ * could get there from where it was seen, trusted less as the sighting ages,
+ * and never for less than a missing one. A fight under way (`keeping`) counts
+ * cast abilities as ready and members by what they can still bring.
+ */
+function odds(state: MobaState, team: MobaTeam, members: readonly MobaChampion[], targetId: string, at: Point, keeping = false): number {
+  const ready = keeping ? rested : (c: MobaChampion) => c;
+  const seen = new Map(knownEnemies(state, team, TUNE.fadeS).map((e) => [e.id, e]));
+  const ours = members
+    .slice()
+    .sort(byId)
+    .reduce((n, c) => n + strength(ready(c), state.t) * (keeping ? inTime(arrival(c, at, TUNE.tooLateS)) : 1), 0);
   let theirs = 0;
   for (const e of championsAsKnown(state, team).filter((c) => c.alive && c.team !== team).sort(byId)) {
-    const near = e.id === targetId || (located.has(e.id) && dist(e.x, e.y, at.x, at.y) <= TUNE.joinRadius);
-    if (near) theirs += strength(ready(e), state.t);
-    else if (!located.has(e.id)) theirs += strength(ready(e), state.t) * TUNE.missing;
+    let share = e.id === targetId ? 1 : TUNE.missing;
+    const last = seen.get(e.id);
+    if (share < 1 && last) {
+      const fresh = 1 - last.ageS / TUNE.fadeS;
+      const there = inTime(Math.max(0, dist(last.x, last.y, at.x, at.y) - e.stats.range) / Math.max(0.1, e.stats.ms));
+      share = Math.max(share, there * fresh + TUNE.missing * (1 - fresh));
+    }
+    theirs += strength(ready(e), state.t) * share;
   }
   return ours / Math.max(1, theirs);
 }
 
 /** Seconds until `c` has `at` in attack range. The walk round walls is only searched for those near enough to matter. */
-function arrival(c: MobaChampion, at: Point): number {
+function arrival(c: MobaChampion, at: Point, within: number = TUNE.arriveS): number {
   const speed = Math.max(0.1, c.stats.ms);
   const seconds = (way: number): number => Math.max(0, way - c.stats.range) / speed;
   const straight = seconds(dist(c.x, c.y, at.x, at.y));
-  if (straight > TUNE.arriveS || clearNavLine(c.x, c.y, at.x, at.y)) return straight;
+  if (straight > within || clearNavLine(c.x, c.y, at.x, at.y)) return straight;
   let from: Point = c;
   let way = 0;
   for (const p of findNavPath(c, at)) {
@@ -115,14 +134,17 @@ function arrival(c: MobaChampion, at: Point): number {
   return seconds(way);
 }
 
-const free = (state: MobaState, c: MobaChampion): boolean =>
-  c.alive && !c.retreating && c.job !== "recall" && c.recallStartTick === null && !isStunned(c, state.t) && hpRatio(c) >= TUNE.minHp;
+const recalling = (c: MobaChampion): boolean => c.job === "recall" || c.recallStartTick !== null;
 
-const byTower = (state: MobaState, team: MobaTeam, at: Point): boolean =>
+const free = (state: MobaState, c: MobaChampion): boolean =>
+  c.alive && !c.retreating && !recalling(c) && !isStunned(c, state.t) && hpRatio(c) >= TUNE.minHp;
+
+/** Within `pad` of an enemy tower's range. Minions do not count: hitting a champion there draws the tower. */
+const byTower = (state: MobaState, team: MobaTeam, at: Point, pad: number): boolean =>
   state.structures.some(
     (s) =>
       s.alive && s.team !== team && isArmed(s) && (s.structureKind !== "nexus" || s.exposed) &&
-      dist(at.x, at.y, s.x, s.y) <= structureRange(state, s) + TUNE.towerMargin,
+      dist(at.x, at.y, s.x, s.y) <= structureRange(state, s) + pad,
   );
 
 /** A call to fight one visible target, or null when none is worth it. Meant to run about once a second. */
@@ -130,7 +152,7 @@ export function planEngage(state: MobaState, team: MobaTeam): Engage | null {
   let best: Engage | null = null;
   let bestScore = 0;
   for (const target of visibleEnemyChampions(state, team)) {
-    if (byTower(state, team, target) || inFountain(enemyOf(team), target.x, target.y)) continue;
+    if (byTower(state, team, target, TUNE.towerMargin) || inFountain(enemyOf(team), target.x, target.y)) continue;
     const coming = state.champions
       .filter((c) => c.team === team && free(state, c))
       .map((c) => ({ c, s: arrival(c, target) }))
@@ -181,10 +203,12 @@ export function keepEngage(state: MobaState, team: MobaTeam, engage: Engage | nu
   const seen = isChampionVisibleTo(state, team, target);
   if (!seen && (!last || state.tick - last.tick > TUNE.goneS * MOBA_TICK_RATE)) return null;
   const at = seen ? target : last!;
-  if (towerSafety(state, team, at.x, at.y).inEnemyTowerRange) return null;
-  const left = state.champions.filter((c) => engage.members.includes(c.id) && c.alive && !c.retreating);
+  if (byTower(state, team, at, TUNE.towerPad) || inFountain(enemyOf(team), at.x, at.y)) return null;
+  const left = state.champions.filter(
+    (c) => engage.members.includes(c.id) && c.alive && !c.retreating && !recalling(c) && inTime(arrival(c, at, TUNE.tooLateS)) > 0,
+  );
   // What has been cast went into this fight: counted as lost, it would call the fight off as it starts.
-  if (left.length < 2 || odds(state, team, left, target.id, at, rested) < TUNE.keepOdds) return null;
+  if (left.length < 2 || odds(state, team, left, target.id, at, true) < TUNE.keepOdds) return null;
   return { ...engage, x: at.x, y: at.y };
 }
 
@@ -250,44 +274,66 @@ const TURNS = [0, ...Array.from({ length: 12 }, (_, i) => [i + 1, -i - 1]).flat(
 
 /**
  * A place around the target for each member, fanned out on the side they came
- * from: melee at the target, ranged behind at their own range. Depends only on
- * the call and the members' ranges, so it holds still until the target moves.
+ * from: melee at the target, ranged behind at their own range. Hand back the
+ * last answer as `previous`: a place is kept while it is walkable, in sight of
+ * the target, apart, in the band it is fought from and out of towers, and is
+ * otherwise replaced by the good one nearest to it.
  */
-export function fightSlots(state: MobaState, engage: Engage): Map<string, Point> {
+export function fightSlots(state: MobaState, engage: Engage, previous: Readonly<Record<string, Point>> = {}): Record<string, Point> {
   const members = state.champions.filter((c) => engage.members.includes(c.id)).sort(byId);
-  const slots = new Map<string, Point>();
   const team = members[0]?.team;
-  if (!team) return slots;
+  if (!team) return {};
   // Red turns the other way first, as the mirrored map does.
   const side = team === "blue" ? 1 : -1;
   const melee = (c: MobaChampion): boolean => c.stats.range < TUNE.meleeRange;
-  const placed: Point[] = [];
-  for (const c of [...members.filter(melee), ...members.filter((m) => !melee(m))]) {
-    const range = melee(c) ? Math.max(TUNE.minGap, c.stats.range * TUNE.rangedAt) : c.stats.range * TUNE.rangedAt;
-    const find = (gap: number, radius: number, towers: boolean): Point | null => {
-      for (const turn of TURNS) {
-        const cos = Math.cos(turn);
-        const sin = Math.sin(turn) * side;
-        const x = engage.x + (engage.dirX * cos - engage.dirY * sin) * radius;
-        const y = engage.y + (engage.dirY * cos + engage.dirX * sin) * radius;
-        if (!isWalkable(x, y) || !hasLineOfSight(x, y, engage.x, engage.y)) continue;
-        if (placed.some((p) => dist(p.x, p.y, x, y) < gap)) continue;
-        if (towers && towerSafety(state, team, x, y).inEnemyTowerRange) continue;
-        return { x, y };
-      }
-      return null;
-    };
-    const near = Math.max(TUNE.minGap, range * 0.6);
-    // Give up room first, then distance, and only then stand in a tower's range.
-    const place =
-      find(TUNE.gap, range, true) ??
-      find(TUNE.minGap, range, true) ??
-      find(TUNE.minGap, near, true) ??
-      find(TUNE.minGap, range, false) ??
-      find(TUNE.minGap, near, false) ??
-      nearestWalkable(engage.x + engage.dirX * range, engage.y + engage.dirY * range);
-    placed.push(place);
-    slots.set(c.id, place);
+  const order = [...members.filter(melee), ...members.filter((m) => !melee(m))];
+  const slots = new Map<string, Point>();
+  const usable = (x: number, y: number, gap: number, towers: boolean): boolean =>
+    isWalkable(x, y) &&
+    hasLineOfSight(x, y, engage.x, engage.y) &&
+    !inFountain(enemyOf(team), x, y) &&
+    ![...slots.values()].some((p) => dist(p.x, p.y, x, y) < gap) &&
+    !(towers && byTower(state, team, { x, y }, TUNE.towerPad));
+  // Places still good are taken first, so that newcomers go round them.
+  for (const c of order) {
+    const old = previous[c.id];
+    if (!old) continue;
+    const away = dist(old.x, old.y, engage.x, engage.y);
+    const nearest = melee(c) ? TUNE.body : c.stats.range * TUNE.tooNear - 1e-6;
+    if (away >= nearest && away <= Math.max(TUNE.minGap, c.stats.range) && usable(old.x, old.y, TUNE.minGap, true)) slots.set(c.id, old);
   }
-  return slots;
+  for (const c of order) {
+    if (slots.has(c.id)) continue;
+    const old = previous[c.id];
+    const range = melee(c) ? Math.max(TUNE.minGap, c.stats.range * TUNE.rangedAt) : c.stats.range * TUNE.rangedAt;
+    const near = Math.max(TUNE.minGap, range * 0.6);
+    /** The first usable spot going round from straight ahead; with a `toward`, the usable one nearest it. */
+    const find = (gap: number, radii: readonly number[], towers: boolean, toward?: Point): Point | null => {
+      const spots = radii.flatMap((radius) =>
+        TURNS.map((turn) => {
+          const cos = Math.cos(turn);
+          const sin = Math.sin(turn) * side;
+          return {
+            x: engage.x + (engage.dirX * cos - engage.dirY * sin) * radius,
+            y: engage.y + (engage.dirY * cos + engage.dirX * sin) * radius,
+          };
+        }),
+      );
+      // Rounded, so that a tie keeps the order above on both sides of the mirror.
+      const away = (p: Point): number => Math.round(dist(p.x, p.y, toward!.x, toward!.y) * 1e6);
+      if (toward) spots.sort((a, b) => away(a) - away(b));
+      return spots.find((p) => usable(p.x, p.y, gap, towers)) ?? null;
+    };
+    // Give up room first, then distance, and only then stand in a tower's range.
+    const place = old
+      ? (find(TUNE.minGap, [range, near], true, old) ?? find(TUNE.minGap, [range, near], false, old))
+      : (find(TUNE.gap, [range], true) ??
+        find(TUNE.minGap, [range], true) ??
+        find(TUNE.minGap, [near], true) ??
+        find(TUNE.minGap, [range], false) ??
+        find(TUNE.minGap, [near], false));
+    // No room at all: share a spot, and in the last resort the target's own, but never behind a wall.
+    slots.set(c.id, place ?? find(0, [range, near], false) ?? { x: engage.x, y: engage.y });
+  }
+  return Object.fromEntries(members.map((c) => [c.id, slots.get(c.id)!]));
 }
