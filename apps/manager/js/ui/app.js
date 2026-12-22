@@ -378,6 +378,8 @@ async function advance(mode, opts = {}) {
   };
 
   state.busy = true; state.stop = false;
+  // The header isn't redrawn until the sim ends: its controls would look live but do nothing.
+  for (const b of app.querySelectorAll('.cont button')) b.disabled = true;
   let res = 'day';
   let stopInfo = { stop: false, reason: null, route: null };
 

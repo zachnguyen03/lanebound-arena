@@ -41,8 +41,8 @@ test("continuing from the autosave keeps the other career's slot", async ({ page
 test("a new career with every slot full does not replace a saved one", async ({ page }) => {
   for (const r of [0, 1, 2]) await newCareer(page, r);
   await page.goto("/#/menu");
+  await expect(page.locator(".slot-row b")).toHaveCount(3);
   const before = await page.locator(".slot-row b").allTextContents();
-  expect(before).toHaveLength(3);
   await newCareer(page, 3);
   await page.goto("/#/menu");
   await expect(page.locator(".slot-row b")).toHaveCount(4);
