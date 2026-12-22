@@ -260,9 +260,9 @@ describe("Phase 3: Post-Fight Tactical Diagnostics & Rebalanced Strategy Multipl
       const fitStarve = compFitScore(BALANCED_COMP, "starve");
       const dStarve = Math.max(-1, Math.min(1, (fitStarve - 70) / 30));
       const starveUnit = sStarve.units.find((u) => u.id === "blue:top")!;
-      expect(starveUnit.strategy?.dmg).toBeCloseTo(0.97 * (1 + dStarve * 0.06), 6);
-      expect(starveUnit.strategy?.ms).toBeCloseTo(1.06, 6);
-      expect(sStarve.strategy?.team.blue.cap).toBeCloseTo(1.20, 6);
+      expect(starveUnit.strategy?.dmg).toBeCloseTo(1 + dStarve * 0.06, 6);
+      expect(starveUnit.strategy?.ms).toBeCloseTo(1.10, 6);
+      expect(sStarve.strategy?.team.blue.cap).toBeCloseTo(1.35, 6);
     });
 
     it("applies lighter shout stat overlays while keeping behavioral overrides", () => {

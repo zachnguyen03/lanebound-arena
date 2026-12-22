@@ -58,7 +58,7 @@ Strategy spans pre-game planning, draft synergy, automated conditional pivots, a
 | :--- | :--- | :--- | :--- | :--- |
 | **Pit Fortress** | Stack & fortify the Centre Pit | `−7%` dmg taken · `+18%` cap · `−4%` MS | Skirmish Hunt | Map Starve |
 | **Skirmish Hunt** | Roaming kill-squad hunting picks & enemy points | `+9%` dmg · `+8%` MS · `+6%` dmg taken | Map Starve | Pit Fortress |
-| **Map Starve** | 2-1-2 cross-map split avoiding outnumbered fights | `+35%` cap · `+10%` MS · `−6%` dmg | Pit Fortress | Skirmish Hunt |
+| **Map Starve** | 2-1-2 cross-map split avoiding outnumbered fights | `+35%` cap · `+10%` MS | Pit Fortress | Skirmish Hunt |
 | **Siege & Scale** | Backline protection & ult combo discipline (`Hold R`) | `+20%` CD recovery · `−10%` Carry/Striker taken · `−10%` cap | Neutral | Neutral |
 
 - **Counter-Matchup Edge:** Countering the enemy's active doctrine grants `+6%` damage, `−5%` damage taken, and `+18%` capture speed.

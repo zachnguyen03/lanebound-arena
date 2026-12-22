@@ -59,7 +59,7 @@ Every full-engine match runs on `sim/simulate.ts` via `apps/manager/js/engine.ts
 |---|---|---|---|---|---|
 | **Pit Fortress** | `hold_the_pit` | Stack & fortify Centre point | `−7%` dmg taken · `+18%` cap · `−4%` MS | Skirmish Hunt | Map Starve |
 | **Skirmish Hunt** | `hunt` | Roaming kill-squad hunting picks & enemy points | `+9%` dmg · `+8%` MS · `+6%` dmg taken | Map Starve | Pit Fortress |
-| **Map Starve** | `starve` | 2-1-2 cross-map split avoiding outnumbered fights | `+35%` cap · `+10%` MS · `−6%` dmg | Pit Fortress | Skirmish Hunt |
+| **Map Starve** | `starve` | 2-1-2 cross-map split avoiding outnumbered fights | `+35%` cap · `+10%` MS | Pit Fortress | Skirmish Hunt |
 | **Siege & Scale** | `siege` | Backline protection & ult combo discipline (`Hold R`) | `+20%` CD recovery · `−10%` Carry/Striker taken · `−10%` cap · `−4%` MS | Neutral | Neutral |
 
 - **Counter-Matchup Edge:** When your active doctrine counters the opponent's (`Fortress > Hunt > Starve > Fortress`), you gain **`+6%` damage, `−5%` damage taken, and `+18%` capture speed**, while the countered side takes **`−2%` damage and `+2%` damage taken**.
