@@ -170,6 +170,7 @@ describe("MOBA combat rules", () => {
     const lane = (state: MobaState, c: MobaChampion, hooks: CombatHooks) => {
       Object.assign(c, { x: 32, y: 32, hp: c.maxHp, cds: { Q: 1e9, W: 1e9, R: 1e9 } });
       state.minions = [{ ...minion(1, 33, 32), hp: 1 }];
+      for (const other of state.champions) if (other !== c) other.alive = false; // no ally to steal the last hit
       tickMobaAi(state, config, hooks);
     };
     expect(rolls("blue:top", lane)).not.toEqual(rolls("blue:mid", lane));

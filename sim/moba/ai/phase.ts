@@ -9,6 +9,7 @@
 import { enemyOf } from "../rules.js";
 import type { MobaState, MobaTeam } from "../types.js";
 import { clamp, clamp01 } from "./decision.js";
+import { championsAsKnown, locatedEnemies } from "./perception.js";
 
 export type TeamPhase = "early" | "mid" | "late" | "closeout";
 
@@ -67,6 +68,16 @@ function teamGoldEarned(state: MobaState, team: MobaTeam): number {
   return sum;
 }
 
+/** Gold a team took from things both sides see: kills, assists and towers. */
+function scoreboardGold(state: MobaState, team: MobaTeam): number {
+  let sum = 0;
+  for (const c of state.champions) {
+    if (c.team === team) sum += c.kills * state.rules.killGold + c.assists * state.rules.assistGold;
+  }
+  const towers = state.structures.filter((s) => s.team !== team && s.structureKind === "tower" && !s.alive).length;
+  return sum + towers * state.rules.towerGold;
+}
+
 
 /**
  * Stateless phase assessment. `opts.timeOverride` allows callers to ask "what
@@ -76,11 +87,13 @@ function teamGoldEarned(state: MobaState, team: MobaTeam): number {
 export function assessPhase(state: MobaState, team: MobaTeam, opts: { timeOverride?: number } = {}): PhaseAssessment {
   const enemy = enemyOf(team);
   const t = opts.timeOverride ?? state.t;
-  const avgLevel = teamAvg(state.champions, team);
-  const enemyAvgLevel = teamAvg(state.champions, enemy);
+  const champions = championsAsKnown(state, team);
+  const avgLevel = teamAvg(champions, team);
+  const enemyAvgLevel = teamAvg(champions, enemy);
   const levelLead = avgLevel - enemyAvgLevel;
   const ourGold = teamGoldEarned(state, team);
-  const enemyGold = teamGoldEarned(state, enemy);
+  // Enemy gold is private: assume they farmed as we did and add the difference everyone can see.
+  const enemyGold = ourGold - scoreboardGold(state, team) + scoreboardGold(state, enemy);
   const goldLead = (ourGold - enemyGold) / Math.max(1, enemyGold);
 
   let towersDown = 0;
@@ -112,7 +125,7 @@ export function assessPhase(state: MobaState, team: MobaTeam, opts: { timeOverri
   let aliveEnemies = 0;
   let allyDead = 0;
   let enemyDead = 0;
-  for (const c of state.champions) {
+  for (const c of champions) {
     if (c.team === team) {
       if (c.alive) aliveAllies += 1;
       else allyDead += 1;
@@ -129,7 +142,7 @@ export function assessPhase(state: MobaState, team: MobaTeam, opts: { timeOverri
   let enemyUltReady = 0;
   let ourItems = 0;
   let enemyItems = 0;
-  for (const c of state.champions) {
+  for (const c of champions) {
     const ults = c.level >= 5;
     if (c.team === team) {
       if (ults) ultUnlocked += 1;
@@ -188,8 +201,8 @@ export function assessPhase(state: MobaState, team: MobaTeam, opts: { timeOverri
     phase = "closeout";
     path.push("phase.closeout.race");
     // If our nexus is materially lower and enemies are actually in our base, defend first.
-    const enemyThreatensBase = state.champions.some(
-      (c) => c.alive && c.team === enemy && ownNexus && Math.hypot(c.x - ownNexus.x, c.y - ownNexus.y) <= 13,
+    const enemyThreatensBase = locatedEnemies(state, team).some(
+      (c) => ownNexus && Math.hypot(c.x - ownNexus.x, c.y - ownNexus.y) <= 13,
     );
     closeoutMode = ownNexusHp < enemyNexusHp * 0.78 && enemyThreatensBase ? "defend" : "race";
     reason = `both nexuses exposed (ours ${(ownNexusHp * 100).toFixed(0)}%, enemy ${(enemyNexusHp * 100).toFixed(0)}%)`;

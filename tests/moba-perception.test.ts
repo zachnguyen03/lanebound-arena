@@ -1,22 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { laneAnchor } from "../sim/moba/ai/anchors.js";
-import { towerThreatAt } from "../sim/moba/ai/micro.js";
-import { diveSafety, evaluateTrade } from "../sim/moba/ai/outplay.js";
+import { assessPhase, buildTeamPlan, evaluateSurvival, tickChampion, tickTeamPlanning } from "../sim/moba/ai/index.js";
+import { computeDirective } from "../sim/moba/ai/jobs.js";
+import { runChampionMicro, towerThreatAt } from "../sim/moba/ai/micro.js";
+import { diveSafety, evaluateTrade, focusScore } from "../sim/moba/ai/outplay.js";
 import { knownEnemies, updateSightings } from "../sim/moba/ai/perception.js";
-import { buildTeamView } from "../sim/moba/ai/valuations.js";
+import { buildTeamView, localFight } from "../sim/moba/ai/valuations.js";
 import {
   createInitialState,
   createMobaCheckpoint,
   defaultMobaConfig,
+  isNavWalkable,
+  ITEMS,
+  JUNGLE_OBJECTIVE_HOOK,
   lanePoint,
   resumeMoba,
   runMoba,
   towerSafety,
+  visionSources,
+  type CombatHooks,
+  type MobaAiTrace,
   type MobaChampion,
   type MobaConfig,
   type MobaMinion,
   type MobaState,
+  type MobaTeam,
 } from "../sim/moba/index.js";
+import { statsFor } from "../sim/moba/rules.js";
 
 function champ(state: MobaState, id: string): MobaChampion {
   const c = state.champions.find((x) => x.id === id);
@@ -195,6 +205,21 @@ describe("MOBA perception — tower rules and checkpoints", () => {
     }
   });
 
+  it("does not treat an inhibitor as a shooting tower", () => {
+    const state = fresh();
+    state.minions = [];
+    const inhibitor = state.structures.find((s) => s.id === "red:mid:inhibitor")!;
+    for (const s of state.structures) if (s.team === "red" && s !== inhibitor) s.alive = false;
+    const attacker = place(champ(state, "blue:mid"), inhibitor.x - 2, inhibitor.y);
+    const target = place(champ(state, "red:mid"), inhibitor.x, inhibitor.y);
+    expect(towerThreatAt(state, "blue", attacker.x, attacker.y).unsafe).toBe(false);
+    expect(towerSafety(state, "blue", attacker.x, attacker.y).inEnemyTowerRange).toBe(false);
+    expect(diveSafety(state, attacker, target).willDrawTowerAggro).toBe(false);
+    expect(evaluateTrade(state, attacker, target).node).not.toBe("trade.tower_risk");
+    const fight = localFight(state, "blue", attacker.x, attacker.y);
+    expect([fight.underEnemyTower, fight.towerUnsafe]).toEqual([false, false]);
+  });
+
   it("keeps sightings byte-identical across a checkpoint resume", () => {
     const config = defaultMobaConfig(3);
     const full = runMoba(config, { noFrames: true, untilTick: 1400 });
@@ -203,5 +228,193 @@ describe("MOBA perception — tower rules and checkpoints", () => {
     const resumed = resumeMoba(config, checkpoint, { untilTick: 1400, noFrames: true });
     expect(JSON.stringify(resumed.state.sightings)).toBe(JSON.stringify(full.state.sightings));
     expect(JSON.stringify(resumed.state)).toBe(JSON.stringify(full.state));
+  });
+});
+
+/** Where hidden enemies are moved, to stress a different kind of decision each. */
+const HIDING = ["near our champions", "near our exposed nexus", "beside enemies we see"] as const;
+
+/**
+ * Change everything private about the enemies `team` cannot see, and move the
+ * living ones to another unseen spot. The nearest champion of ours "remembers"
+ * each one as its target, as if it had just walked into the fog.
+ */
+function scramble(state: MobaState, team: MobaTeam, hiding: (typeof HIDING)[number]): { base: MobaState; other: MobaState; count: number } {
+  const sources = visionSources(state, team);
+  const unseen = (x: number, y: number) => sources.every((s) => Math.hypot(x - s.x, y - s.y) > s.radius + 1.5);
+  const spots: Array<{ x: number; y: number }> = [];
+  for (let x = 2; x <= 62; x += 1.5) {
+    for (let y = 2; y <= 62; y += 1.5) if (unseen(x, y) && isNavWalkable(x, y)) spots.push({ x, y });
+  }
+  const allies = state.champions.filter((c) => c.team === team && c.alive);
+  const seen = state.champions.filter((c) => c.team !== team && c.alive && !unseen(c.x, c.y));
+  const nexus = state.structures.find((x) => x.team === team && x.structureKind === "nexus")!;
+  const magnets =
+    hiding === "near our exposed nexus" ? [nexus] : hiding === "beside enemies we see" && seen.length > 0 ? seen : allies;
+  const base = structuredClone(state);
+  const other = structuredClone(state);
+  let changed = 0;
+  for (const c of other.champions) {
+    if (c.team === team || (c.alive && !unseen(c.x, c.y))) continue;
+    changed += 1;
+    c.level = c.level >= 6 ? 1 : 9;
+    c.items = c.items.length > 0 ? [] : Object.keys(ITEMS).slice(0, 3);
+    c.stats = statsFor(c.champ, c.level, c.items);
+    const hpShare = c.hp > c.maxHp * 0.5 ? 0.06 : 1;
+    c.maxHp = c.stats.hp;
+    c.cds = c.cds.R > state.t ? { Q: 0, W: 0, R: 0 } : { Q: 999, W: 999, R: 999 };
+    c.statuses = [{ kind: "stun", until: state.t + 5, value: 0 }];
+    c.gold += 4000;
+    c.goldEarned += 4000;
+    if (!c.alive) continue;
+    c.hp = c.maxHp * hpShare;
+    const near = magnets[changed % Math.max(1, magnets.length)] ?? c;
+    const from = (p: { x: number; y: number }) => Math.hypot(p.x - near.x, p.y - near.y);
+    const spot = spots.filter((p) => Math.hypot(p.x - c.x, p.y - c.y) > 3).sort((a, b) => from(a) - from(b))[0];
+    if (!spot) continue;
+    place(c, spot.x, spot.y);
+    const nearest = allies.slice().sort((a, b) => Math.hypot(a.x - spot.x, a.y - spot.y) - Math.hypot(b.x - spot.x, b.y - spot.y))[0];
+    if (nearest) for (const s of [base, other]) champ(s, nearest.id).jobTargetId = c.id;
+  }
+  return { base, other, count: changed };
+}
+
+/** Everything `team` concludes and does in one AI tick. Enemies do not act. */
+function decide(state: MobaState, team: MobaTeam): Record<string, unknown> {
+  const events: unknown[] = [];
+  const emit = (type: string, payload: Record<string, unknown>) => events.push({ type, ...payload });
+  const hooks: CombatHooks = {
+    emit,
+    onChampionDeath: (victim) => void (victim.alive = false),
+    onMinionDeath: (m) => void (m.alive = false),
+    onStructureDeath: (s) => void (s.alive = false),
+    onChampionHitChampion: () => undefined,
+    onRecallInterrupted: () => undefined,
+  };
+  const trace: MobaAiTrace[] = [];
+  const own = () => state.champions.filter((c) => c.team === team && c.alive);
+  const phase = assessPhase(state, team);
+  const plan = buildTeamPlan(state, team, { hook: JUNGLE_OBJECTIVE_HOOK });
+  const survival = own().map((c) => evaluateSurvival(state, c));
+  tickTeamPlanning(state, team, trace, { objectiveHook: JUNGLE_OBJECTIVE_HOOK });
+  const directives = own().map((c) => tickChampion(state, c, hooks, trace));
+  return {
+    phase,
+    plan,
+    survival,
+    trace,
+    directives,
+    events,
+    ai: state.teams[team],
+    champions: state.champions.filter((c) => c.team === team),
+  };
+}
+
+describe("MOBA perception — fog", () => {
+  it("a team's decisions do not depend on enemy champions it cannot see", () => {
+    const differences: string[] = [];
+    let scrambled = 0;
+    for (const seed of [3, 11, 20261221]) {
+      const config = defaultMobaConfig(seed);
+      let checkpoint = createMobaCheckpoint(config, 900);
+      for (const tick of [900, 2400, 3900, 5400]) {
+        if (tick > checkpoint.tick) {
+          const { state } = resumeMoba(config, checkpoint, { untilTick: tick, noFrames: true });
+          checkpoint = { version: 1, state, tick: state.tick };
+        }
+        for (const team of ["blue", "red"] as const) {
+          for (const [due, hiding] of [false, true].flatMap((d) => HIDING.map((h) => [d, h] as const))) {
+            const state = structuredClone(checkpoint.state);
+            state.tick += 1;
+            state.t = state.tick / 10;
+            updateSightings(state);
+            state.teams[team].nextStrategyTick = state.teams[team].nextAssignmentTick = state.tick + (due ? 0 : 100);
+            if (hiding === "near our exposed nexus") {
+              for (const x of state.structures) if (x.structureKind === "nexus") x.exposed = true;
+            }
+            const { base, other, count } = scramble(state, team, hiding);
+            scrambled += count;
+            const a = decide(base, team);
+            const b = decide(other, team);
+            for (const key of Object.keys(a)) {
+              if (JSON.stringify(a[key]) !== JSON.stringify(b[key])) {
+                differences.push(`seed ${seed} tick ${tick} ${team}${due ? " reassigning" : ""}, hidden ${hiding}: ${key}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(scrambled).toBeGreaterThan(50); // guard against a vacuous pass
+    expect(differences).toEqual([]);
+  });
+});
+
+// Situations the sweep above rarely reaches.
+describe("MOBA perception — fog, specific decisions", () => {
+  it("does not treat an unseen enemy as a threat to the exposed nexus", () => {
+    const state = fresh();
+    const nexus = state.structures.find((s) => s.team === "blue" && s.structureKind === "nexus")!;
+    for (const s of state.structures) {
+      if (s.structureKind === "nexus") s.exposed = true;
+      else if (s.team === "blue") s.alive = false;
+    }
+    nexus.hp = nexus.maxHp * 0.2;
+    state.camps.find((c) => c.kind === "objective")!.alive = true;
+    const attacker = place(champ(state, "red:mid"), nexus.x + 12, nexus.y);
+    const defender = champ(state, "blue:mid");
+    defender.job = "group";
+    const enemyNexus = state.structures.find((s) => s.team === "red" && s.structureKind === "nexus")!;
+    const read = () => {
+      enemyNexus.exposed = true;
+      const mode = assessPhase(state, "blue").closeoutMode;
+      enemyNexus.exposed = false; // otherwise a group job heads straight for it
+      return [mode, computeDirective(state, defender).node];
+    };
+    expect(read()).toEqual(["race", "jobs.group.objective"]);
+    glimpse(state, attacker);
+    expect(read()).toEqual(["defend", "jobs.group.rally"]);
+  });
+
+  it("scores a target as isolated until its hidden escort is seen", () => {
+    const state = fresh();
+    const c = place(champ(state, "blue:mid"), 24, 32);
+    const target = place(champ(state, "red:mid"), 31, 32);
+    const escort = champ(state, "red:adc");
+    const alone = focusScore(state, c, target).score;
+    place(escort, 36, 32);
+    expect(focusScore(state, c, target).score).toBe(alone);
+    glimpse(state, escort);
+    expect(focusScore(state, c, target).score).toBeLessThan(alone);
+  });
+
+  it("does not spend an ultimate because of enemies it cannot see", () => {
+    for (const seen of [false, true]) {
+      const state = fresh();
+      state.minions = [];
+      const c = place(champ(state, "blue:mid"), 24, 32);
+      const target = place(champ(state, "red:mid"), 31, 32);
+      const escort = place(champ(state, "red:adc"), 36, 32);
+      c.level = target.level = 5;
+      c.cds = { Q: 999, W: 999, R: 0 };
+      if (seen) glimpse(state, escort);
+      const casts: unknown[] = [];
+      const hooks: CombatHooks = {
+        emit: (type, payload) => void (type === "ability_cast" && casts.push(payload.skill)),
+        onChampionDeath: () => undefined,
+        onMinionDeath: () => undefined,
+        onStructureDeath: () => undefined,
+        onChampionHitChampion: () => undefined,
+        onRecallInterrupted: () => undefined,
+      };
+      c.job = "push";
+      c.jobLane = "mid";
+      const directive = {
+        anchorX: c.x, anchorY: c.y, mode: "push" as const, allowStructure: false,
+        holdStill: false, startedRecall: false, lane: "mid" as const,
+      };
+      runChampionMicro(state, c, directive, hooks);
+      expect(casts).toEqual(seen ? ["R"] : []);
+    }
   });
 });

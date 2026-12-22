@@ -6,6 +6,7 @@
 import { critRoll, dist } from "./combat.js";
 import { MOBA_MAP } from "./map.js";
 import { damageCamp, findCamp, type CampEmitHooks } from "./camps.js";
+import { locatedEnemies } from "./ai/perception.js";
 import type { CampArchetype, MobaCamp, MobaChampion, MobaState, MobaTeam } from "./types.js";
 import type { ExtraObjective, ObjectiveScoringHook } from "./ai/objectives.js";
 
@@ -176,9 +177,7 @@ export const JUNGLE_OBJECTIVE_HOOK: ObjectiveScoringHook = {
     const ownNexus = state.structures.find((s) => s.team === team && s.structureKind === "nexus");
     const ownThreat =
       !!ownNexus?.exposed &&
-      state.champions.some(
-        (e) => e.alive && e.team !== team && Math.hypot(e.x - ownNexus.x, e.y - ownNexus.y) <= 16,
-      );
+      locatedEnemies(state, team).some((e) => Math.hypot(e.x - ownNexus.x, e.y - ownNexus.y) <= 16);
     if (!ownThreat && aliveMine.length >= 2) {
       const centroid = teamCentroid(state.champions, team) ?? { x: ownNexus?.x ?? MOBA_MAP.width / 2, y: ownNexus?.y ?? MOBA_MAP.height / 2 };
       let objective: MobaCamp | null = null;

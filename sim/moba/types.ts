@@ -383,6 +383,7 @@ export interface Sighting {
   maxHp: number;
   level: number;
   alive: boolean;
+  items: string[];
 }
 
 export interface MobaState {

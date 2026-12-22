@@ -1,7 +1,7 @@
 import { closestLanePoint, lanePoint, MOBA_MAP, NEXUS_POS } from "../map.js";
 import { enemyOf } from "../rules.js";
 import { LANES, type Lane, type MobaState, type MobaTeam } from "../types.js";
-import { knownEnemies } from "./perception.js";
+import { locatedEnemies } from "./perception.js";
 
 export type AnchorKind = "farm" | "push" | "defend" | "split" | "gank" | "group";
 
@@ -43,7 +43,7 @@ export function laneAnchor(state: MobaState, team: MobaTeam, lane: Lane, kind: A
   }
   if (kind === "gank") {
     // Aim at the weakest enemy recently seen in the lane; otherwise at the lane's midpoint.
-    const target = knownEnemies(state, team, 3)
+    const target = locatedEnemies(state, team)
       .filter((e) => closestLanePoint(e.x, e.y).lane === lane)
       .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     if (target) {

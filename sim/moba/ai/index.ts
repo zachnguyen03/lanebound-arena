@@ -3,7 +3,7 @@ import { orderKey } from "../rules.js";
 import { buyItemsAtBase } from "../economy.js";
 import type { MobaAiTrace, MobaChampion, MobaConfig, MobaState, MobaTeam } from "../types.js";
 import { updateAssignments } from "./assignment.js";
-import { computeDirective } from "./jobs.js";
+import { computeDirective, type JobDirective } from "./jobs.js";
 import { runChampionMicro } from "./micro.js";
 import { assessPhase } from "./phase.js";
 import { evaluateSurvival } from "./outplay.js";
@@ -33,19 +33,8 @@ export function tickMobaAi(
   options?: MobaAiOptions,
 ): void {
   consumeCoachCalls(state, config, trace, (type, payload) => hooks.emit(type, payload));
-  const dt = 0.1;
 
-  for (const team of ["blue", "red"] as const) {
-    const ai = state.teams[team];
-    if (state.tick >= ai.nextStrategyTick) {
-      updateTeamStrategy(state, team, trace, { hook: options?.objectiveHook });
-      ai.nextStrategyTick = state.tick + 10;
-    }
-    if (state.tick >= ai.nextAssignmentTick) {
-      updateAssignments(state, team, trace, { hook: options?.objectiveHook });
-      ai.nextAssignmentTick = state.tick + 10;
-    }
-  }
+  for (const team of ["blue", "red"] as const) tickTeamPlanning(state, team, trace, options);
 
   // Resolve champion actions in a seeded, tick-varying order so neither team has first-mover advantage.
   const actionOrder = state.champions.slice().sort((a, b) => {
@@ -53,64 +42,90 @@ export function tickMobaAi(
     const kb = orderKey(state.seed, state.tick, b.id);
     return ka - kb || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   });
-  for (const c of actionOrder) {
-    if (!c.alive) continue;
+  for (const c of actionOrder) if (c.alive) tickChampion(state, c, hooks, trace);
+}
 
-    // Fountain: heal, shop, and let the assignment layer decide when to leave.
-    if (inOwnFountain(c.team, c.x, c.y)) {
-      c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.16 * dt + c.stats.regen * dt);
-      buyItemsAtBase(state, c, hooks);
-    }
+/** A team's strategy and assignment updates, when they are due. */
+export function tickTeamPlanning(
+  state: MobaState,
+  team: MobaTeam,
+  trace?: MobaAiTrace[],
+  options?: MobaAiOptions,
+): void {
+  const ai = state.teams[team];
+  if (state.tick >= ai.nextStrategyTick) {
+    updateTeamStrategy(state, team, trace, { hook: options?.objectiveHook });
+    ai.nextStrategyTick = state.tick + 10;
+  }
+  if (state.tick >= ai.nextAssignmentTick) {
+    updateAssignments(state, team, trace, { hook: options?.objectiveHook });
+    ai.nextAssignmentTick = state.tick + 10;
+  }
+}
 
-    // Survival override (retreat/bait decision tree). Recall channels always finish unless damaged.
-    if (c.recallStartTick === null) {
-      const survival = evaluateSurvival(state, c);
-      if (survival.started) {
-        c.retreating = true;
-        pushAiTrace(trace, {
-          tick: state.tick,
-          t: state.t,
-          team: c.team,
-          type: "retreat",
-          actor: c.id,
-          chosen: "retreat",
-          reason: survival.reason,
-          scores: survival.scores,
-          node: survival.node,
-          path: ["survival", survival.node],
-          layer: "survival",
-          phase: assessPhase(state, c.team).phase,
-          confidence: 0.7,
-        });
-      } else if (survival.cleared) {
-        c.retreating = false;
-      }
-    }
+/** One living champion's turn: fountain, survival override, directive, then micro. */
+export function tickChampion(
+  state: MobaState,
+  c: MobaChampion,
+  hooks: CombatHooks,
+  trace?: MobaAiTrace[],
+): JobDirective {
+  const dt = 0.1;
+  // Fountain: heal, shop, and let the assignment layer decide when to leave.
+  if (inOwnFountain(c.team, c.x, c.y)) {
+    c.hp = Math.min(c.maxHp, c.hp + c.maxHp * 0.16 * dt + c.stats.regen * dt);
+    buyItemsAtBase(state, c, hooks);
+  }
 
-    const wasRecalling = c.recallStartTick !== null;
-    const directive = computeDirective(state, c);
-    if (!wasRecalling && c.recallStartTick !== null) {
+  // Survival override (retreat/bait decision tree). Recall channels always finish unless damaged.
+  if (c.recallStartTick === null) {
+    const survival = evaluateSurvival(state, c);
+    if (survival.started) {
+      c.retreating = true;
       pushAiTrace(trace, {
         tick: state.tick,
         t: state.t,
         team: c.team,
-        type: "recall",
+        type: "retreat",
         actor: c.id,
-        chosen: "recall",
-        reason: directive.reason ?? `safe recall window at ${(hpRatio(c) * 100).toFixed(0)}% HP`,
-        scores: [
-          { id: "hp", score: Number(hpRatio(c).toFixed(2)) },
-          { id: "gold", score: Math.round(c.gold) },
-        ],
-        node: directive.node ?? "jobs.recall.start",
-        path: ["jobs", directive.node ?? "jobs.recall.start"],
-        layer: "jobs",
+        chosen: "retreat",
+        reason: survival.reason,
+        scores: survival.scores,
+        node: survival.node,
+        path: ["survival", survival.node],
+        layer: "survival",
         phase: assessPhase(state, c.team).phase,
-        confidence: 0.8,
+        confidence: 0.7,
       });
+    } else if (survival.cleared) {
+      c.retreating = false;
     }
-    runChampionMicro(state, c, directive, hooks);
   }
+
+  const wasRecalling = c.recallStartTick !== null;
+  const directive = computeDirective(state, c);
+  if (!wasRecalling && c.recallStartTick !== null) {
+    pushAiTrace(trace, {
+      tick: state.tick,
+      t: state.t,
+      team: c.team,
+      type: "recall",
+      actor: c.id,
+      chosen: "recall",
+      reason: directive.reason ?? `safe recall window at ${(hpRatio(c) * 100).toFixed(0)}% HP`,
+      scores: [
+        { id: "hp", score: Number(hpRatio(c).toFixed(2)) },
+        { id: "gold", score: Math.round(c.gold) },
+      ],
+      node: directive.node ?? "jobs.recall.start",
+      path: ["jobs", directive.node ?? "jobs.recall.start"],
+      layer: "jobs",
+      phase: assessPhase(state, c.team).phase,
+      confidence: 0.8,
+    });
+  }
+  runChampionMicro(state, c, directive, hooks);
+  return directive;
 }
 
 export function teamById(state: MobaState, team: MobaTeam): MobaState["teams"]["blue"] {

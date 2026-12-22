@@ -39,7 +39,6 @@ import {
   readCombat,
   type RecallContext,
 } from "../sim/moba/ai/outplay.js";
-import { updateSightings } from "../sim/moba/ai/perception.js";
 import { assessPhase } from "../sim/moba/ai/phase.js";
 import {
   activeCallBias,
@@ -454,7 +453,6 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     const rj = champ(open, "red:jungle");
     rj.x = 26;
     rj.y = 32.5;
-    updateSightings(open); // dive checks only count enemies that have been seen
     const outnumbered = diveSafety(open, bm, rm);
     expect(outnumbered.safe).toBe(false);
     expect(outnumbered.node).toBe("dive.numbers_down");

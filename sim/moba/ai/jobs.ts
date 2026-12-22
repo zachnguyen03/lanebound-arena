@@ -6,6 +6,7 @@ import { championClass, enemyOf, ROLE_HOME_LANE } from "../rules.js";
 import type { Lane, MobaChampion, MobaState, MobaTeam } from "../types.js";
 import { groupAnchor, laneAnchor } from "./anchors.js";
 import { decisionDue } from "./decision.js";
+import { locatedEnemies } from "./perception.js";
 import { canAffordNextItem, hpRatio, inOwnFountain, safeToRecall } from "./valuations.js";
 
 export type DirectiveMode = "farm" | "push" | "defend" | "fight" | "retreat" | "recall" | "idle";
@@ -351,9 +352,7 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
     const ownNexus = state.structures.find((s) => s.team === team && s.structureKind === "nexus");
     const ownThreat =
       !!ownNexus?.exposed &&
-      state.champions.some(
-        (e) => e.alive && e.team === enemy && Math.hypot(e.x - ownNexus.x, e.y - ownNexus.y) <= 16,
-      );
+      locatedEnemies(state, team).some((e) => Math.hypot(e.x - ownNexus.x, e.y - ownNexus.y) <= 16);
     const obj = ownThreat ? null : groupObjective(state, team);
     if (obj) {
       const dx = obj.x - (NEXUS_POS[team].x + NEXUS_POS[enemy].x) / 2;

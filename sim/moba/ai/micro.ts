@@ -30,8 +30,9 @@ import type {
 } from "../types.js";
 import type { JobDirective } from "./jobs.js";
 import { clearNavLine, findNavPath, isNavWalkable } from "../navigation.js";
-import { hpRatio, inOwnFountain, localFight, structureRange } from "./valuations.js";
+import { hpRatio, inOwnFountain, isArmed, localFight, structureRange } from "./valuations.js";
 import { decisionDue } from "./decision.js";
+import { locatedEnemies } from "./perception.js";
 import {
   championPersonality,
   diveSafety,
@@ -53,7 +54,7 @@ export { structureTargetable } from "../combat.js";
 export function towerThreatAt(state: MobaState, team: MobaTeam, x: number, y: number): { unsafe: boolean; structure: MobaStructure | null } {
   const enemy = enemyOf(team);
   for (const s of state.structures) {
-    if (s.team !== enemy || !s.alive) continue;
+    if (s.team !== enemy || !s.alive || !isArmed(s)) continue;
     if (s.structureKind === "nexus" && !s.exposed) continue;
     const range = structureRange(state, s);
     if (dist(x, y, s.x, s.y) > range + 0.35) continue;
@@ -272,7 +273,7 @@ function finishIntent(c: MobaChampion, text: string): void {
 
 function ownTowerNear(state: MobaState, team: MobaTeam, x: number, y: number, radius = 9.2): boolean {
   for (const s of state.structures) {
-    if (!s.alive || s.team !== team) continue;
+    if (!s.alive || s.team !== team || !isArmed(s)) continue;
     if (s.structureKind === "nexus" && !s.exposed) continue;
     if (dist(x, y, s.x, s.y) <= radius) return true;
   }
@@ -410,6 +411,7 @@ export function runChampionMicro(
             e.id === currentId &&
             e.alive &&
             e.team !== c.team &&
+            isChampionVisibleTo(state, c.team, e) && // a target lost in fog is dropped
             dist(e.x, e.y, c.x, c.y) <= Math.max(read.range + 5.5, 10),
         ) ?? null
       : null;
@@ -817,9 +819,7 @@ export function runChampionMicro(
     const hp = hpRatio(e);
     if (burst >= eff * 0.9) return true;
     if (hp <= 0.65) return true;
-    const nearEnemies = state.champions.filter(
-      (x) => x.alive && x.team !== c.team && dist(x.x, x.y, e.x, e.y) <= 5.5,
-    ).length;
+    const nearEnemies = locatedEnemies(state, c.team).filter((x) => dist(x.x, x.y, e.x, e.y) <= 5.5).length;
     if (nearEnemies >= 2) return true;
     if (job === "gank" || job === "close" || job === "group" || mode === "fight") {
       const ratioNow = targetCentricRatio(e);

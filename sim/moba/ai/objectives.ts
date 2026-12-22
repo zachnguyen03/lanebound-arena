@@ -13,7 +13,7 @@
  * default so the AI works unchanged until camps are wired by the sim layer.
  */
 import { canCastAbility } from "../combat.js";
-import { enemyOf } from "../rules.js";
+import { enemyOf, ROLE_HOME_LANE } from "../rules.js";
 import {
   LANES,
   type Goal,
@@ -25,11 +25,13 @@ import {
 } from "../types.js";
 import { clamp01 } from "./decision.js";
 import { assessPhase, type PhaseAssessment } from "./phase.js";
+import { championsAsKnown, locatedEnemies } from "./perception.js";
 import {
   buildTeamView,
   canAffordNextItem,
   championLane,
   hpRatio,
+  inOwnFountain,
   structureFor,
   type LaneView,
   type TeamView,
@@ -141,14 +143,22 @@ export interface TeamPlan {
 function laneChampions(state: MobaState, team: MobaTeam, lane: Lane): { allies: MobaChampion[]; enemies: MobaChampion[] } {
   const allies: MobaChampion[] = [];
   const enemies: MobaChampion[] = [];
-  for (const c of state.champions) {
-    if (!c.alive) continue;
+  for (const c of [...state.champions.filter((a) => a.team === team), ...locatedEnemies(state, team)]) {
+    if (!c.alive || inOwnFountain(c.team, c.x, c.y)) continue; // the fountain is in no lane
     const info = championLane(c);
     if (info.lane !== lane && info.dist > 5.5) continue;
     if (c.team === team) allies.push(c);
     else enemies.push(c);
   }
   return { allies, enemies };
+}
+
+/** Living enemies nobody can place, assumed to be defending their own lane: roles are public, absence is not. */
+function missingDefenders(state: MobaState, team: MobaTeam, lane: Lane): number {
+  const located = new Set(locatedEnemies(state, team).map((c) => c.id));
+  return state.champions.filter(
+    (c) => c.team !== team && c.alive && !located.has(c.id) && ROLE_HOME_LANE[c.slot] === lane,
+  ).length;
 }
 
 function computeLanePressure(
@@ -159,12 +169,13 @@ function computeLanePressure(
 ): LanePressure {
   const enemy = enemyOf(team);
   const { allies, enemies } = laneChampions(state, team, lane);
+  const defenders = enemies.length + missingDefenders(state, team, lane);
   const targetTower = lv.enemyOuter;
   const ownTower = lv.ownOuter;
   const enemyOuter = structureFor(state, enemy, lane, "outer");
   const enemyInner = structureFor(state, enemy, lane, "inner");
   const ourPush = clamp01(
-    lv.push * 0.72 + (lv.ourMinions - lv.enemyMinions) * 0.045 + (allies.length - enemies.length) * 0.07 + 0.06,
+    lv.push * 0.72 + (lv.ourMinions - lv.enemyMinions) * 0.045 + (allies.length - defenders) * 0.07 + 0.06,
   );
   const threat = clamp01(lv.threat);
 
@@ -200,7 +211,7 @@ function computeLanePressure(
         (1 - towerHp) * 0.35 +
         (targetTower.tier === "inner" ? 0.25 : 0.02) +
         ourPush * 0.22 +
-        (enemies.length === 0 ? 0.08 : 0),
+        (defenders === 0 ? 0.08 : 0),
     );
   }
   const enemyInnerOpen = !!enemyOuter && !enemyOuter.alive && !!enemyInner && enemyInner.alive;
@@ -218,7 +229,7 @@ function computeLanePressure(
     ownTowerHp: ownTower ? ownTower.hp / Math.max(1, ownTower.maxHp) : 0,
     ownTowerAlive: !!ownTower,
     allyChampions: allies.length,
-    enemyChampions: enemies.length,
+    enemyChampions: defenders,
     overextendedEnemyId,
     overextendedEnemyHp,
   };
@@ -234,7 +245,7 @@ function buildPowerSpikes(state: MobaState, team: MobaTeam, phase: PhaseAssessme
   let allyHpCount = 0;
   let enemyHpSum = 0;
   let enemyHpCount = 0;
-  for (const c of state.champions) {
+  for (const c of championsAsKnown(state, team)) {
     const isAlly = c.team === team;
     if (canCastAbility(c, "R", state.t)) {
       if (isAlly) allyUltsReady += 1;
@@ -368,7 +379,7 @@ export function buildTeamPlan(
   });
 
   const ownNexusNearEnemies = ownNexus
-    ? state.champions.filter((c) => c.alive && c.team === enemy && Math.hypot(c.x - ownNexus.x, c.y - ownNexus.y) <= 13).length
+    ? locatedEnemies(state, team).filter((c) => Math.hypot(c.x - ownNexus.x, c.y - ownNexus.y) <= 13).length
     : 0;
 
   // Open enemy nexus: never ignore it.
@@ -418,8 +429,8 @@ export function buildTeamPlan(
     const p = lanePressure[lane];
     const lv = view.lanes[lane];
     const ownTower = lv.ownOuter;
-    const enemyAtTower = state.champions.filter(
-      (c) => c.alive && c.team === enemy && ownTower && Math.hypot(c.x - ownTower.x, c.y - ownTower.y) <= 11.5,
+    const enemyAtTower = locatedEnemies(state, team).filter(
+      (c) => ownTower && Math.hypot(c.x - ownTower.x, c.y - ownTower.y) <= 11.5,
     ).length;
     if (!ownTower && !ownNexus?.exposed) continue;
     const base = p.threat * 0.92 + (ownTower ? (1 - p.ownTowerHp) * 0.18 + enemyAtTower * 0.1 : 0) + (phase.ownNexusExposed ? 0.12 : 0);

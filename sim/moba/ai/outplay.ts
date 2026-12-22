@@ -28,10 +28,11 @@ import {
   inOwnFountain,
   localFight,
   nextItemInfo,
+  isArmed,
   safeToRecall,
   structureRange,
 } from "./valuations.js";
-import { knownEnemies } from "./perception.js";
+import { locatedEnemies } from "./perception.js";
 
 export type SkillKey = "Q" | "W" | "R";
 const SKILLS: readonly SkillKey[] = ["Q", "W", "R"];
@@ -293,7 +294,9 @@ function nearbyAllySupport(state: MobaState, allies: readonly MobaChampion[]): {
 
 function enemyStructureList(state: MobaState, team: MobaTeam): MobaState["structures"] {
   const enemy = enemyOf(team);
-  return state.structures.filter((s) => s.alive && s.team === enemy && (s.structureKind !== "nexus" || s.exposed));
+  return state.structures.filter(
+    (s) => s.alive && s.team === enemy && isArmed(s) && (s.structureKind !== "nexus" || s.exposed),
+  );
 }
 
 /** True when champion `c` is currently being targeted/aggroed by an enemy structure in range. */
@@ -345,15 +348,12 @@ export function diveSafety(
   let enemyCount = 0;
   const alliesNear: MobaChampion[] = [];
   const enemiesNear: MobaChampion[] = [];
-  // Besides the target itself, only enemies seen in the last 3 s count, where they were seen.
-  const known = new Map(knownEnemies(state, c.team, 3).map((e) => [e.id, e]));
-  const supporters: MobaChampion[] = [];
-  for (const ch of state.champions) {
+  // Besides the target itself, only enemies we can place count.
+  const enemies = [target, ...locatedEnemies(state, c.team).filter((e) => e.id !== target.id)];
+  const supporters = enemies.slice(1).filter((e) => dist(e.x, e.y, target.x, target.y) <= 8);
+  for (const ch of [...state.champions.filter((a) => a.team === c.team), ...enemies]) {
     if (!ch.alive) continue;
-    const at = ch.team === c.team || ch.id === target.id ? ch : known.get(ch.id);
-    if (!at) continue;
-    const d = dist(at.x, at.y, target.x, target.y);
-    if (ch.team !== c.team && ch.id !== target.id && d <= 8) supporters.push(ch);
+    const d = dist(ch.x, ch.y, target.x, target.y);
     if (d > radius) continue;
     if (ch.team === c.team) {
       allyCount += 1;
@@ -657,7 +657,7 @@ export function evaluateTrade(
 function nearEnemyTower(state: MobaState, c: MobaChampion, enemy: MobaChampion, read: CombatRead): boolean {
   const enemyTeam = enemyOf(c.team);
   for (const s of state.structures) {
-    if (!s.alive || s.team !== enemyTeam) continue;
+    if (!s.alive || s.team !== enemyTeam || !isArmed(s)) continue;
     if (s.structureKind === "nexus" && !s.exposed) continue;
     const range = structureRange(state, s);
     const tgtNear = dist(enemy.x, enemy.y, s.x, s.y) <= range + 0.3;
@@ -708,7 +708,8 @@ export function evaluateSurvival(state: MobaState, c: MobaChampion): SurvivalEva
   let nearestEnemyDist = Infinity;
   let enemyNear = false;
   let enemyNear12 = false;
-  for (const ch of state.champions) {
+  const enemies = locatedEnemies(state, c.team);
+  for (const ch of [...state.champions.filter((a) => a.team === c.team), ...enemies]) {
     if (!ch.alive) continue;
     if (ch.team === c.team) {
       if (ch.id !== c.id && dist(ch.x, ch.y, c.x, c.y) <= 11) allyCount += 1;
@@ -725,14 +726,13 @@ export function evaluateSurvival(state: MobaState, c: MobaChampion): SurvivalEva
   const fight = localFight(state, c.team, c.x, c.y, 9);
   const fountain = inOwnFountain(c.team, c.x, c.y);
   const nearOwnTower = state.structures.some(
-    (s) => s.team === c.team && s.alive && dist(c.x, c.y, s.x, s.y) <= structureRange(state, s) + 3,
+    (s) => s.team === c.team && s.alive && isArmed(s) && dist(c.x, c.y, s.x, s.y) <= structureRange(state, s) + 3,
   );
   const towerAggro = structureAggroOn(state, c);
 
   // Nearest enemy burst threat (only alive enemies close enough to matter).
   let enemyBurst = 0;
-  for (const e of state.champions) {
-    if (!e.alive || e.team === c.team) continue;
+  for (const e of enemies) {
     const d = dist(e.x, e.y, c.x, c.y);
     if (d > 9.5) continue;
     const burst = estimateBurst(readCombat(e, t), c);
@@ -747,7 +747,7 @@ export function evaluateSurvival(state: MobaState, c: MobaChampion): SurvivalEva
   if (nearOwnTower) threshold -= 0.05;
   if (allyCount >= 1) threshold -= 0.025;
   if (threatFrac > 0.85) threshold = Math.max(threshold, 0.5);
-  if (enemyBurst > 0 && read.hardCcReady === false && state.champions.some((e) => e.alive && e.team !== c.team && dist(e.x, e.y, c.x, c.y) <= 7)) {
+  if (enemyBurst > 0 && read.hardCcReady === false && enemies.some((e) => dist(e.x, e.y, c.x, c.y) <= 7)) {
     // enemy CC threat raises caution slightly when not under own tower
     threshold += nearOwnTower ? 0 : 0.025;
   }
@@ -1011,15 +1011,15 @@ export function focusScore(
   }
   // Out of position: enemy standing under our tower or isolated from their team.
   const nearOurTower = state.structures.some(
-    (s) => s.team === c.team && s.alive && dist(enemy.x, enemy.y, s.x, s.y) <= structureRange(state, s) + 0.5,
+    (s) => s.team === c.team && s.alive && isArmed(s) && dist(enemy.x, enemy.y, s.x, s.y) <= structureRange(state, s) + 0.5,
   );
   if (nearOurTower) {
     score += 0.28;
     reasons.push("tower punish");
   }
   let enemyAlliesNear = 0;
-  for (const e of state.champions) {
-    if (!e.alive || e.team === enemy.team || e.id === enemy.id) continue;
+  for (const e of locatedEnemies(state, c.team)) {
+    if (e.id === enemy.id) continue;
     if (dist(e.x, e.y, enemy.x, enemy.y) <= 7.5) enemyAlliesNear += 1;
   }
   if (enemyAlliesNear === 0) score += 0.1;
