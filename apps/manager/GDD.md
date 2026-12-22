@@ -93,6 +93,7 @@ While watching a live match (`ui/matchday.js` + `ui/watch.jsx`), the **Live Stra
   - **Fortify & Peel:** Full carry peel, `−20%` dmg taken, `+25%` CD recovery, `Hold R` — *tradeoff:* `−10%` dmg, `−10%` MS.
 - **Deterministic Branching:** Issuing a pivot or shout appends a `LiveOrder` to `MatchConfig.strategy.live_orders` at `currentTick + 1` and re-simulates instantly (~20 ms). All past ticks `[0..currentTick]` remain byte-identical while the future branches immediately, and every call is preserved in saved replays.
 - **AI Mid-Game Adaptation:** AI opponents run style-matched default rules and can counter-pivot mid-game (at 1:10 and 2:20, probability scaled by coach rating) when countered or trailing by 4+.
+- **Pre-Game Scouting:** Once one doctrine fills 60% of your last 8 games this season (at least 3), opponents may open with its counter if their draft reaches 58% Comp Fit for it. The chance runs from 33% to 100% with the better analytics rating of their head coach and analyst. The draft room's scouting panel warns you. Mixing doctrines hides your habit, and Siege has no counter.
 
 ### 4.5 Measured Impact (`apps/manager/test/strategy.test.mjs`)
 

@@ -77,6 +77,7 @@ During live matches, the **Live Strategy Console** surfaces your doctrine, Comp 
   - **Split & Bleed:** Forced 2-1-2 map split (`+60%` cap speed, `+18%` MS; tradeoff: `−12%` fight dmg).
   - **Fortify & Peel:** Full carry peel (`−20%` dmg taken, `+25%` CD recovery, `Hold R`; tradeoff: `−10%` dmg, `−10%` MS).
 - **Deterministic Branching & AI Adaptation:** Issuing any live order re-simulates cleanly from `currentTick + 1` in milliseconds while keeping all past ticks byte-identical and preserved in saved replays. Opposing AI coaches also counter-pivot mid-game based on their rating and game state.
+- **Adaptive Opponents:** Lean on one doctrine and well-scouted opponents may open with its counter. The draft room warns you when they have read you.
 
 ### 5 Dynamic Arenas
 

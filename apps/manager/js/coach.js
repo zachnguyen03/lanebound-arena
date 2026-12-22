@@ -5,6 +5,7 @@ import { aiChoice } from './draft.js';
 import { makeStaff, STAFF_ROLES, roleRating, coachAttr, ensureCoach } from './world.js';
 import { newsCoach } from './news.js';
 import { DRAFT_CFG, readMeta } from './draftmeta.js';
+import { DOCTRINES, compFit, doctrineOfPlan } from './strategy.js';
 
 export const PLAN_KEYS = ['standard', 'early', 'scale', 'split', 'objective'];
 export const DRAFT_STYLES = ['comfort', 'meta', 'counter', 'wildcard'];
@@ -33,6 +34,42 @@ export const styleScale = r => 1 / 3 + (2 / 3) * clamp((r - 3) / 17, 0, 1);
 export const planKeyOf = plan => PLAN_KEYS.find(k => PLAN_PRESETS[k].preset === plan?.preset && PLAN_PRESETS[k].posture === plan?.posture) ?? null;
 
 export const headOf = t => t.staff?.head ?? null;
+
+// ---------- Adaptive opponents: AI clubs read the user's habits and may answer with the counter doctrine ----------
+/** The doctrine a side spent most of a game on (live pivots and rules included). */
+export function playedDoctrine(sum, side) {
+  const time = {};
+  let doc = sum.strategy.start[side], from = 0;
+  for (const e of sum.events) if (e.type === 'strategy_shift' && e.side === side) { time[doc] = (time[doc] ?? 0) + e.t - from; doc = e.doctrine; from = e.t; }
+  time[doc] = (time[doc] ?? 0) + sum.duration - from;
+  return Object.keys(time).reduce((a, b) => (time[b] > time[a] ? b : a));
+}
+/** The doctrine a club leans on this season: { doctrine, n, of } once it fills 60% of its last 8 games (3 or more), else null. */
+export function planHabit(W, t) {
+  const docs = W.games.filter(g => g.docs && (g.blue === t.id || g.red === t.id)).slice(-8).map(g => g.docs[g.blue === t.id ? 0 : 1]);
+  const count = d => docs.filter(x => x === d).length;
+  const doctrine = docs.find(d => count(d) >= 0.6 * docs.length);
+  return docs.length >= 3 && doctrine ? { doctrine, n: count(doctrine), of: docs.length } : null;
+}
+/** What club t reads from the user's habit, and the counter doctrine it may switch to (null: Siege has none, or it already plays it). */
+export function habitRead(W, t) {
+  const u = W.teams.find(x => x.id === W.userTeamId), habit = u && planHabit(W, u);
+  if (!habit) return null;
+  const answer = DOCTRINES[habit.doctrine].losesTo;
+  return { ...habit, answer: answer === doctrineOfPlan(t.plan) ? null : answer };
+}
+/** The plan club t takes into the next game of series s. Only the user's opponents adapt: AI clubs never change plan, so adapting to each other would erase coach styles. */
+export function matchPlan(W, s, t, picks) {
+  if (t.id === W.userTeamId || (s.a !== W.userTeamId && s.b !== W.userTeamId)) return t.plan;
+  const answer = habitRead(W, t)?.answer;
+  if (!answer || compFit(picks, answer) < 58) return t.plan; // same draft bar as the mid-game adaptation in sim/strategy.ts
+  const { head, analyst } = t.staff ?? {};
+  const chance = styleScale(Math.max(coachAttr(head, 'analytics'), coachAttr(analyst, 'analytics')));
+  // Hashed, not random: reopening the same game gives the same decision.
+  if (hash(`${W.year}:${s.id}:${s.games.length}:${t.id}:adapt`) / 2 ** 32 >= chance) return t.plan;
+  // The presets' own rules leave the doctrine when ahead or behind, which throws the counter away.
+  return { ...clonePlan(Object.values(PLAN_PRESETS).find(p => p.doctrine === answer)), rules: ['late_close_carry'] };
+}
 
 const DRAFT_DELTAS = { comfort: { comfort: 0.5 }, meta: { meta: 0.5 }, counter: { counter: 1 }, wildcard: { noise: 2 } };
 /** Draft-noise multiplier a strategy coach of this rating applies. */

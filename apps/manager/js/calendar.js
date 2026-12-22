@@ -3,7 +3,7 @@
 // and Node tests can run inline.
 import { ROLES, ATTRS, REGIONS, REGION_INFO, EVENTS, clamp, isV2 } from './data.js';
 import { autoDraft, effProf } from './draft.js';
-import { draftPrefs, headOf, moraleRules, passiveCards, sackCheck, offseasonCoaches } from './coach.js';
+import { draftPrefs, headOf, matchPlan, playedDoctrine, moraleRules, passiveCards, sackCheck, offseasonCoaches } from './coach.js';
 import {
   START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE, coachAttr, ROSTER_MIN,
 } from './world.js';
@@ -712,7 +712,7 @@ export function gameJob(W, s) {
   const cards = [cb, cr].flatMap((loadout, side) => loadout.map(c => ({ side, id: c.id, pid: c.pid, rarity: c.rarity })));
   const playoffs = c.kind === 'playoffs' || c.kind === 'intl' || isWC;
   const arena = rollArena();
-  return { s, blue: blue.id, red: red.id, draft: { picks: d.picks, bans: d.bans }, cards, arena, payload: { teamA: engineTeam(W, blue, d.picks[0], blue.plan, cb, { playoffs }), teamB: engineTeam(W, red, d.picks[1], red.plan, cr, { playoffs }), seed: Math.floor(Math.random() * 2 ** 31), fast: !full, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods, arena } } };
+  return { s, blue: blue.id, red: red.id, draft: { picks: d.picks, bans: d.bans }, cards, arena, payload: { teamA: engineTeam(W, blue, d.picks[0], matchPlan(W, s, blue, d.picks[0]), cb, { playoffs }), teamB: engineTeam(W, red, d.picks[1], matchPlan(W, s, red, d.picks[1]), cr, { playoffs }), seed: Math.floor(Math.random() * 2 ** 31), fast: !full, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods, arena } } };
 }
 
 // obj = seconds on capture points.
@@ -801,6 +801,7 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
     pl: c.tier === 0 || c.kind === 'intl' || isWC || involvesUser(W, s) ? sum.players.map(p => [p.pid, p.champ, p.k, p.d, p.a, p.obj, p.dmg, p.rating, Math.round(p.taken ?? 0), Math.round(p.heal ?? 0)]) : null, // lower tiers: result only (save size)
     fast: !!sum.fast, pt: W.patch?.id,
   };
+  if (involvesUser(W, s) && sum.strategy) g.docs = [playedDoctrine(sum, 0), playedDoctrine(sum, 1)]; // what adaptive opponents scout
   const cards = cardGameRecord(W, sum, cardLoadouts);
   if (cards) g.cards = cards;
   W.games.push(g);

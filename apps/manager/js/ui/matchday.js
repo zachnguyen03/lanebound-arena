@@ -4,7 +4,7 @@ import { ROLES, roleLabel, CHAMPS, CHAMP_IDS, fmt } from '../data.js';
 import { CHAMPIONS } from '@data/champions/defs';
 import { KITS } from '@data/champions/kits';
 import { DRAFT_ORDER, newDraft, turn, draftDone, applyDraft, aiChoice, effProf } from '../draft.js';
-import { team, userTeam, starterPlayers, engineTeam, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint, bonusPct, fmtViewers, pocketPicksOf, patchStats, metaValue, formatModSummary, ARENAS, arenaOf, rollArena, cardArenaFit, champArenaStats } from '../career.js';
+import { team, userTeam, starterPlayers, engineTeam, matchPlan, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint, bonusPct, fmtViewers, pocketPicksOf, patchStats, metaValue, formatModSummary, ARENAS, arenaOf, rollArena, cardArenaFit, champArenaStats } from '../career.js';
 import { CARDS, LOADOUT, bestLoadout, loadoutError, costOf, cardView, triggerStatus } from '../cards.js';
 import { DOCTRINES, DOCTRINE_IDS, SHOUTS, SHOUT_IDS, SHOUT_COOLDOWN_S, SHOUT_MAX_USES, compFit, counterState, doctrineOfPlan } from '../strategy.js';
 import { cardArt, cardHTML } from './cards.js';
@@ -497,6 +497,7 @@ function intel(W, t) {
   }).filter(Boolean);
   return `<div class="d-comp small"><span class="caps">Scouting</span><div>Form <b>${r.form || '–'}</b> · plan <b>${esc(r.plan)}</b> · chemistry <b>${r.chem}</b></div>
     ${r.coach ? `<div>Coach <b>${r.coach.id ? `<a href="#/coach/${r.coach.id}">${esc(r.coach.name)}</a>` : esc(r.coach.name)}</b> · ${r.coach.style.draft} drafts, ${r.coach.style.cards.risk} cards${r.tags ? ` · likes ${r.tags.join(', ')}` : ''}</div>` : ''}
+    ${r.reads ? `<div class="warn">Has scouted you: <b>${esc(DOCTRINES[r.reads.doctrine].name)}</b> in ${r.reads.n} of your last ${r.reads.of} games.${r.reads.answer ? ` May switch to <b>${esc(DOCTRINES[r.reads.answer].name)}</b>.` : ''}</div>` : ''}
     ${r.bans.length ? `<div>Likely bans ${r.bans.map(id => esc(CHAMPS[id].name)).join(', ')}</div>` : ''}
     ${!W.classic ? `<div>Resting cards ${Object.entries(restOf(t)).map(([k, n]) => `${esc(CARDS[k.split(':')[1]]?.name ?? k.split(':')[1])} (${n})`).join(', ') || 'none'}</div>` : ''}
     ${r.recent.length ? `<div>Recent picks ${r.recent.map(x => `${esc(CHAMPS[x.id].name)}×${x.n}`).join(', ')}</div>` : ''}
@@ -550,8 +551,8 @@ async function startLive(app) {
   const W = state.W, s = W.series[md.sid];
   const [b, r] = [md.blue, md.red].map(id => team(W, id));
   md.load.forEach((cs, side) => loadCards(s, team(W, side ? md.red : md.blue), cs));
-  md.teamA = engineTeam(W, b, md.draft.picks[0], b.plan, md.load[0]);
-  md.teamB = engineTeam(W, r, md.draft.picks[1], r.plan, md.load[1]);
+  md.teamA = engineTeam(W, b, md.draft.picks[0], matchPlan(W, s, b, md.draft.picks[0]), md.load[0]);
+  md.teamB = engineTeam(W, r, md.draft.picks[1], matchPlan(W, s, r, md.draft.picks[1]), md.load[1]);
   const [sum] = await run([{ teamA: md.teamA, teamB: md.teamB, seed: Math.floor(Math.random() * 2 ** 31), fast: false, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods, arena: md.arena } }]);
   if (!md || !location.hash.startsWith('#/match')) return;
   md.sum = sum;

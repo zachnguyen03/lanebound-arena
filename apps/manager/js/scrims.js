@@ -3,7 +3,7 @@ import { CHAMPS, ROLES } from './data.js';
 import { team, userTeam, mail, clamp, overall, coachAttr } from './world.js';
 import { comfortPool } from './meta.js';
 import { newDraft, aiChoice } from './draft.js';
-import { draftPrefs } from './coach.js';
+import { draftPrefs, habitRead } from './coach.js';
 import { chemAfterGame, teamChem } from './people.js';
 import { pocketPicksOf } from './soloq.js';
 import { absDay, grind } from './mastery.js';
@@ -48,6 +48,7 @@ export function scoutReport(W, t) {
     ...(analystAnalytics >= 12 && head ? { tags: head.style.cards.tags } : {}),
     form: series.map(s => (s.winner === t.id ? 'W' : 'L')).join(''),
     plan: t.plan?.name ?? 'Standard', chem: Math.round(teamChem(t)),
+    reads: habitRead(W, t),
     recent: Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, n]) => ({ id, n })),
     known: known(W, t),
     players: t.starters.map((id, i) => {
