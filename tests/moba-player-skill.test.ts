@@ -15,9 +15,12 @@ import {
   type ShotProjectile,
   type SkillKey,
 } from "../sim/moba/ai/skill.js";
-import { createInitialState, defaultMobaConfig, isNavWalkable, lanePoint, type MobaChampion, type MobaState } from "../sim/moba/index.js";
+import { createInitialState, defaultMobaConfig, FOUNTAIN, isNavWalkable, lanePoint, type MobaChampion, type MobaState } from "../sim/moba/index.js";
 import { clearNavLine } from "../sim/moba/navigation.js";
 import { towerThreatAt } from "../sim/moba/ai/micro/movement.js";
+import { abilityForChampion } from "../sim/moba/combat.js";
+import { hasLineOfSight } from "../sim/moba/map/grid.js";
+import { isPointVisible } from "../sim/moba/vision.js";
 import type { PlayerAttrs } from "../sim/types.js";
 
 type Point = { x: number; y: number };
@@ -44,6 +47,24 @@ interface Setup {
   /** Distance from the shot's origin, and how far it has flown. */
   from?: number;
   flown?: number;
+}
+
+/** A cast as task 8 lists it: windup from `startedAt`, damage at `landAt`. */
+function pending(caster: Player, skill: "Q" | "W" | "R", aim: Point, releaseAt: number): ShotCast {
+  const ab = abilityForChampion(caster.champ, skill)!;
+  return {
+    id: `cast:${caster.id}:${skill}`,
+    team: caster.team,
+    sourceId: caster.id,
+    champ: caster.champ,
+    skill,
+    startedAt: releaseAt - ab.cast_s,
+    releaseAt,
+    landAt: releaseAt + (ab.land_delay_s ?? 0),
+    aimX: aim.x,
+    aimY: aim.y,
+    targetId: null,
+  };
 }
 
 /** A victim at `at` and an enemy caster `from` units up the line, at tick 100. */
@@ -88,6 +109,7 @@ function flying(o: Setup = {}) {
     width: 0.5,
     remaining: 8 - flown,
     targetId: null,
+    hitIds: [],
   });
   return s;
 }
@@ -97,7 +119,7 @@ function circle(o: Setup & { releaseIn?: number; champ?: string; skill?: "Q" | "
   const s = scene({ from: 6, ...o });
   s.caster.champ = o.champ ?? "isra";
   const centre = { x: s.caster.x + s.u.x * s.from, y: s.caster.y + s.u.y * s.from };
-  s.state.pendingCasts.push({ sourceId: s.caster.id, skill: o.skill ?? "Q", aimX: centre.x, aimY: centre.y, releaseAt: 10 + (o.releaseIn ?? -0.3) });
+  s.state.pendingCasts.push(pending(s.caster, o.skill ?? "Q", centre, 10 + (o.releaseIn ?? -0.3)));
   return { ...s, centre };
 }
 
@@ -132,6 +154,8 @@ describe("dodging a line shot", () => {
     expect(planWith((s) => (s.state.projectiles[0]!.team = s.victim.team))).toBeNull();
     expect(planWith((s) => (s.state.projectiles[0]!.targetId = s.victim.id))).toBeNull();
     expect(planWith((s) => (s.state.projectiles[0]!.kind = "attack"))).toBeNull();
+    // It has already hit this champion.
+    expect(planWith((s) => s.state.projectiles[0]!.hitIds.push(s.victim.id))).toBeNull();
     // Passing wide, already past, and out of range.
     expect(planWith(() => undefined, { off: 0.8 })).toBeNull();
     expect(planWith(() => undefined, { flown: 7.5 })).toBeNull();
@@ -162,13 +186,7 @@ describe("dodging a line shot", () => {
     s.caster.champ = "huntress";
     // Long since reacted, so only the geometry can say no.
     s.state.tick = 200;
-    const cast = (sign: number) => ({
-      sourceId: s.caster.id,
-      skill: "Q" as const,
-      aimX: s.caster.x + sign * s.u.x * 7,
-      aimY: s.caster.y + sign * s.u.y * 7,
-      releaseAt: 10.3,
-    });
+    const cast = (sign: number) => pending(s.caster, "Q", { x: s.caster.x + sign * s.u.x * 7, y: s.caster.y + sign * s.u.y * 7 }, 10.3);
     s.state.pendingCasts = [cast(1)];
     expect(dodgePlan(s.state, s.victim)).not.toBeNull();
     s.state.pendingCasts = [cast(-1)];
@@ -185,6 +203,110 @@ describe("dodging a line shot", () => {
     expect(dodgePlan(s.state, s.victim)).toBeNull();
     s.state.tick += 1;
     expect(dodgePlan(s.state, s.victim)).toBeNull();
+  });
+
+  it("does not forget a shot when its caster dies or leaves view", () => {
+    for (const reflexes of [85, 99]) {
+      const s = flying({ reflexes, off: 0.2 });
+      const step = dodgePlan(s.state, s.victim);
+      expect(step).not.toBeNull();
+      s.caster.alive = false;
+      expect(dodgePlan(s.state, s.victim)).toEqual(step);
+      s.caster.alive = true;
+      s.caster.x -= 20;
+      expect(dodgePlan(s.state, s.victim)).toEqual(step);
+    }
+  });
+
+  it("does not swing back and forth between two shots", () => {
+    for (const apart of [0.9, 1.0, 1.2]) {
+      for (const off of [0.3, 0.45, apart / 2]) {
+        const s = flying({ off, from: 7.8, flown: 0, reflexes: 99 });
+        const first = s.state.projectiles[0]!;
+        // A second shot alongside, `apart` to the victim's left.
+        s.state.projectiles.push({ ...first, sourceId: "red:mid", x: first.x - s.u.y * apart, y: first.y + s.u.x * apart });
+        const ways: number[] = [];
+        for (let k = 0; k < 6; k++) {
+          // Long since reacted, so only the geometry decides.
+          s.state.tick = 200 + k;
+          const step = dodgePlan(s.state, s.victim);
+          if (step) {
+            ways.push(Math.sign(across(s, step) - across(s, s.victim)));
+            const d = gap(step, s.victim);
+            const move = Math.min(d, s.victim.stats.ms * 0.1);
+            s.victim.x += ((step.x - s.victim.x) / d) * move;
+            s.victim.y += ((step.y - s.victim.y) / d) * move;
+          }
+          for (const p of s.state.projectiles) {
+            p.x += p.dx * 1.6;
+            p.y += p.dy * 1.6;
+            p.remaining -= 1.6;
+          }
+        }
+        expect(new Set(ways).size, `apart ${apart}, off ${off}: ${ways}`).toBe(1);
+        // Out of both lanes, not just out of one, when five steps (1.3 units) are enough for that.
+        // Midway between lanes 1.2 apart they are not, and then it only has to keep its side.
+        const at = across(s, s.victim);
+        if (Math.min(off + 0.75, apart + 0.75 - off) <= 1.29) {
+          expect(Math.min(Math.abs(at), Math.abs(at - apart))).toBeGreaterThan(0.65);
+        }
+      }
+    }
+  });
+
+  it("does not cross a sooner shot it cannot get through in time", () => {
+    // A narrow shot almost here, and a wide one on the victim behind it. Out of both to the left means
+    // still standing in the narrow one when it lands, so the step goes right.
+    const s = flying({ off: -0.2, reflexes: 99 });
+    s.state.projectiles.push({
+      ...s.state.projectiles[0]!,
+      sourceId: "red:mid",
+      champ: "helvar",
+      skill: "R",
+      x: s.victim.x - s.u.x * 7.8,
+      y: s.victim.y - s.u.y * 7.8,
+      width: 2.2,
+      remaining: 8,
+    });
+    // Right of the narrow shot's line by the wide one's half width and the margin.
+    expect(across(s, dodgePlan(s.state, s.victim)!)).toBeCloseTo(-1.4, 6);
+  });
+
+  it("ignores a shot that stops at a wall before it arrives", () => {
+    const side = (p: Point, d: number): Point => ({ x: p.x - DOWN.y * d, y: p.y + DOWN.x * d });
+    const back = (p: Point, d: number): Point => ({ x: p.x - DOWN.x * d, y: p.y - DOWN.y * d });
+    // A spot with a wall between it and the shot, and room to step either way.
+    let spot: Point | undefined;
+    for (let x = 8; x < 56 && !spot; x += 0.25) {
+      for (let y = 8; y < 56 && !spot; y += 0.25) {
+        const p = { x, y };
+        const from = back(p, 3.8);
+        if (!isNavWalkable(x, y) || !isNavWalkable(from.x, from.y) || hasLineOfSight(from.x, from.y, x, y)) continue;
+        if ([0.75, -0.75].every((d) => clearNavLine(x, y, side(p, d).x, side(p, d).y))) spot = p;
+      }
+    }
+    expect(spot).toBeDefined();
+    // A scout sees the shot and its caster, so only the wall can say no.
+    const watched = (s: ReturnType<typeof flying>) => {
+      const scout = s.state.champions.find((c) => c.id === "blue:top")!;
+      const shot = back(spot!, 3.8);
+      scout.x = shot.x;
+      scout.y = shot.y;
+      expect(isPointVisible(s.state, "blue", shot.x, shot.y)).toBe(true);
+      return s;
+    };
+    // Dead centre: the shot's own line is the one the wall blocks.
+    const inFlight = watched(flying({ at: spot, reflexes: 99 }));
+    inFlight.state.tick = 200;
+    expect(dodgePlan(inFlight.state, inFlight.victim)).toBeNull();
+
+    const windup = watched(flying({ at: spot, reflexes: 99, from: 3.8 }));
+    windup.caster.champ = "huntress";
+    windup.state.tick = 200;
+    windup.state.projectiles = [];
+    windup.state.pendingCasts = [pending(windup.caster, "Q", { x: spot!.x, y: spot!.y }, 10.3)];
+    expect(isPointVisible(windup.state, "blue", windup.caster.x, windup.caster.y)).toBe(true);
+    expect(dodgePlan(windup.state, windup.victim)).toBeNull();
   });
 
   it("takes the longer way round a wall", () => {
@@ -231,8 +353,8 @@ describe("dodging a line shot", () => {
   it("holds its side from the windup to the end of the flight", () => {
     for (const off of [0, 0.15, -0.15]) {
       const s = scene({ off, reflexes: 85 });
-      s.state.pendingCasts.push({ sourceId: s.caster.id, skill: "Q", aimX: s.victim.x + s.u.y * off, aimY: s.victim.y - s.u.x * off, releaseAt: 10.33 });
       s.caster.champ = "huntress";
+      s.state.pendingCasts.push(pending(s.caster, "Q", { x: s.victim.x + s.u.y * off, y: s.victim.y - s.u.x * off }, 10.33));
       const sides: number[] = [];
       let flown = 0;
       for (let k = 0; k < 14; k++) {
@@ -306,6 +428,30 @@ describe("dodging a telegraphed circle", () => {
     expect(late({ champ: "torun", skill: "W" })).toBeNull();
   });
 
+  it("does not read where a hidden caster stands", () => {
+    const goals = [[6, 0], [-6, 0], [0, 6], [0, -6]].map(([dx, dy]) => {
+      // On the centre, where the straight way out has no direction of its own.
+      const s = circle();
+      s.caster.x = s.victim.x + dx!;
+      s.caster.y = s.victim.y + dy!;
+      dim(s.state, 3);
+      return dodgePlan(s.state, s.victim);
+    });
+    expect(goals[0]).not.toBeNull();
+    for (const goal of goals) expect(goal).toEqual(goals[0]);
+  });
+
+  it("centres a self circle on the stored aim point, not on where the caster has walked to", () => {
+    const s = scene({ reflexes: 99 });
+    s.caster.champ = "brannoch";
+    s.state.tick = 200;
+    s.state.pendingCasts = [pending(s.caster, "R", { x: s.victim.x + 2.5, y: s.victim.y }, 10.1)];
+    s.caster.x = s.victim.x - 6;
+    const step = dodgePlan(s.state, s.victim)!;
+    expect(step.x).toBeCloseTo(s.victim.x - 0.2, 6);
+    expect(step.y).toBeCloseTo(s.victim.y, 6);
+  });
+
   it("goes another way when straight out is a wall, and holds it", () => {
     // Search for a spot where the straight way out of the circle is blocked.
     let found: Point | undefined;
@@ -344,27 +490,30 @@ describe("dodging a telegraphed circle", () => {
 
 describe("mirrored dodges", () => {
   it("breaks a tie between two ways round a circle by team", () => {
-    // From the centre, caster to the west, east blocked and both diagonals open. The traced walls are
-    // not exact mirrors everywhere, so the spot has to be one where they are.
-    const d = 1.5 * Math.SQRT1_2;
-    const open = (p: Point, dx: number, dy: number): boolean => clearNavLine(p.x, p.y, p.x + dx, p.y + dy);
+    // From the centre the first way out is toward the own fountain. Here that is a wall and both ways
+    // 45 degrees off are open. The traced walls are not exact mirrors everywhere, so both sides are checked.
+    const turned = (p: Point, team: Team, deg: number): Point => {
+      const a = Math.atan2(FOUNTAIN[team].y - p.y, FOUNTAIN[team].x - p.x) + (deg * Math.PI) / 180;
+      return { x: p.x + Math.cos(a) * 1.5, y: p.y + Math.sin(a) * 1.5 };
+    };
+    const open = (p: Point, team: Team, deg: number): boolean => clearNavLine(p.x, p.y, turned(p, team, deg).x, turned(p, team, deg).y);
+    const tie = (p: Point, team: Team) => isNavWalkable(p.x, p.y) && !open(p, team, 0) && open(p, team, 45) && open(p, team, -45);
     let spot: Point | undefined;
     for (let x = 8; x < 56 && !spot; x += 0.25) {
       for (let y = 8; y < 56 && !spot; y += 0.25) {
         const p = { x, y };
-        const q = mirror(p);
-        if (!isNavWalkable(x, y) || !isNavWalkable(q.x, q.y) || open(p, 1.5, 0) || open(q, 0, 1.5)) continue;
-        if (!open(p, d, d) || !open(p, d, -d) || !open(q, d, d) || !open(q, -d, d)) continue;
-        const s = circle({ at: p, u: { x: 1, y: 0 } });
+        if (!tie(p, "blue") || !tie(mirror(p), "red")) continue;
+        const s = circle({ at: p });
         if (dodgePlan(s.state, s.victim)) spot = p;
       }
     }
     expect(spot).toBeDefined();
-    const blue = circle({ at: spot, u: { x: 1, y: 0 } });
-    const red = circle({ team: "red", at: mirror(spot!), u: { x: 0, y: 1 } });
+    const blue = circle({ at: spot });
+    const red = circle({ team: "red", at: mirror(spot!), u: mirror(DOWN) });
     const a = dodgePlan(blue.state, blue.victim)!;
     const b = dodgePlan(red.state, red.victim)!;
-    expect(Math.abs(a.y - spot!.y)).toBeCloseTo(d, 6);
+    // One of the two diagonals, and the mirrored champion takes the mirrored one.
+    expect(Math.min(gap(a, turned(spot!, "blue", 45)), gap(a, turned(spot!, "blue", -45)))).toBeLessThan(1e-6);
     expect(b.x).toBeCloseTo(a.y, 6);
     expect(b.y).toBeCloseTo(a.x, 6);
   });

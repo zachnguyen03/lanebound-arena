@@ -20,7 +20,7 @@ import { towerThreatAt } from "./micro/movement.js";
 type Curve = readonly [number, number, number];
 
 const TUNE = {
-  /** Aim-point spread in units before the aim factor: base, per unit of distance, per unit/s of target speed. On a 0.5-wide line from 3 to 8 units at a target that does not dodge, 35 lands about half, 50 three in four, 60 nine in ten, 70 and up all. */
+  /** Aim-point spread in units before the aim factor: base, per unit of distance, per unit/s of target speed. On a 0.5-wide line from 3 to 8 units at a target that does not dodge, a walking target led perfectly is hit about half the time at 35, three in four at 50, nine in ten at 60 and always from 70; a still one about 80% at 35, over 95% at 50 and always from 60. */
   aimSpread: { base: 0.15, perUnit: 0.09, perSpeed: 0.17 },
   /** How aim scales that spread: ((100 - aim) / 50) ^ this. 1 at 50, 0.16 at 85, 1.5 at 35. */
   aimPower: 1.5,
@@ -55,15 +55,22 @@ export interface ShotProjectile {
   width: number;
   remaining: number;
   targetId: string | null;
+  hitIds: string[];
 }
 
-/** A cast in windup (or a circle waiting to land). 10b replaces this with the real type. */
+/** Task 8's `MobaPendingCast`: a windup, or a circle waiting to land. 10b replaces this with the real type. */
 export interface ShotCast {
+  id: string;
+  team: MobaTeam;
   sourceId: string;
+  champ: string;
   skill: "Q" | "W" | "R";
+  startedAt: number;
+  releaseAt: number;
+  landAt: number;
   aimX: number;
   aimY: number;
-  releaseAt: number;
+  targetId: string | null;
 }
 
 type Point = { x: number; y: number };
@@ -155,13 +162,16 @@ export function followDelayS(teamwork: number): number {
   return curve(TUNE.followS, teamwork);
 }
 
-interface Threat {
-  /** Seconds until it hits. */
-  eta: number;
-  /** Ways out, best first. */
-  exits: Point[];
-  /** First tick the team could see it. */
-  seenTick: number;
+/** A shot that can hurt, reduced to what a sidestep needs. */
+interface Shot {
+  /** Whether it would hit a champion standing at `p`. */
+  covers(p: Point): boolean;
+  /** Seconds until it arrives abreast of `p`. */
+  when(p: Point): number;
+  /** Ways out for a champion it covers, best first. */
+  exits(): Point[];
+  /** First tick the team could see it, or null while it cannot. */
+  seen(): number | null;
   dither: number;
   /** Equal arrival times must not fall back to array order. */
   order: string;
@@ -175,33 +185,37 @@ function ditherFor(state: MobaState, c: Player, sourceId: string, skill: Skill, 
   return hash01(state.seed, who, Math.round((v.x + v.y) * 50));
 }
 
-/** Both sidesteps out of a straight shot from `o` along the unit vector `u`, the shorter first. */
-function lineExits(c: Player, o: Point, u: Point, reach: number, halfWidth: number): { along: number; exits: Point[] } | null {
-  const along = (c.x - o.x) * u.x + (c.y - o.y) * u.y;
-  const perp = (c.y - o.y) * u.x - (c.x - o.x) * u.y;
+/** A straight shot from `o` along the unit vector `u`, `delay` seconds from setting off. */
+function lineShape(c: Player, o: Point, u: Point, length: number, halfWidth: number, speed: number, delay: number) {
   const clear = halfWidth + TUNE.exitMargin;
-  if (along < 0 || along > reach || Math.abs(perp) >= clear) return null;
-  // Stepping out only widens `perp` on the chosen side, so the next tick picks it again.
-  const near = Math.abs(perp) > 1e-6 ? Math.sign(perp) : turnOf(c.team);
-  const exits = [near, -near].map((side) => {
-    const step = side * (clear - side * perp);
-    return { x: c.x - u.y * step, y: c.y + u.x * step };
-  });
-  return { along, exits };
+  const along = (p: Point): number => (p.x - o.x) * u.x + (p.y - o.y) * u.y;
+  const perp = (p: Point): number => (p.y - o.y) * u.x - (p.x - o.x) * u.y;
+  return {
+    covers(p: Point): boolean {
+      const a = along(p);
+      // The last test is the wall that stops the shot short.
+      return a >= 0 && a <= length && Math.abs(perp(p)) < clear - 1e-6 && hasLineOfSight(o.x, o.y, o.x + u.x * a, o.y + u.y * a);
+    },
+    when: (p: Point): number => delay + along(p) / speed,
+    /** Both sidesteps, the shorter first. */
+    exits(): Point[] {
+      // Stepping out only widens `perp` on the chosen side, so the next tick picks it again.
+      const off = perp(c);
+      const near = Math.abs(off) > 1e-6 ? Math.sign(off) : turnOf(c.team);
+      return [near, -near].map((side) => {
+        const step = side * (clear - side * off);
+        return { x: c.x - u.y * step, y: c.y + u.x * step };
+      });
+    },
+  };
 }
 
 /** Ways out of a circle: straight out, then fixed points on the rim, nearest first. */
-function circleExits(c: Player, centre: Point, caster: Point, radius: number): Point[] {
+function circleExits(c: Player, centre: Point, radius: number): Point[] {
   const out = radius + TUNE.exitMargin;
   const d = Math.hypot(c.x - centre.x, c.y - centre.y);
-  let ax = centre.x - caster.x;
-  let ay = centre.y - caster.y;
-  if (Math.hypot(ax, ay) < 1e-6) {
-    ax = FOUNTAIN[c.team].x - centre.x;
-    ay = FOUNTAIN[c.team].y - centre.y;
-  }
-  // The rim points do not move with the champion, so a detour round a wall keeps its side.
-  const base = Math.atan2(ay, ax);
+  // The rim starts toward the own fountain: known to the team, and it moves with nobody, so a detour keeps its side.
+  const base = Math.atan2(FOUNTAIN[c.team].y - centre.y, FOUNTAIN[c.team].x - centre.x);
   const rim = [0, 1, -1, 2, -2, 3, -3, 4].map((k) => {
     const a = base + (k * turnOf(c.team) * Math.PI) / 4;
     return { x: centre.x + Math.cos(a) * out, y: centre.y + Math.sin(a) * out };
@@ -212,104 +226,118 @@ function circleExits(c: Player, centre: Point, caster: Point, radius: number): P
   return [{ x: centre.x + ((c.x - centre.x) / d) * out, y: centre.y + ((c.y - centre.y) / d) * out }, ...rim];
 }
 
-function projectileThreat(state: MobaState, c: Player, p: ShotProjectile): Threat | null {
-  if (p.team === c.team || p.kind !== "skill" || p.targetId !== null || !p.skill || !p.champ) return null;
+function projectileShot(state: MobaState, c: Player, p: ShotProjectile): Shot | null {
+  if (p.team === c.team || p.kind !== "skill" || p.targetId !== null || !p.skill || !p.champ || p.hitIds.includes(c.id)) return null;
   const ab = abilityForChampion(p.champ, p.skill);
-  const line = lineExits(c, p, { x: p.dx, y: p.dy }, p.remaining, Math.max(TUNE.minHitHalfWidth, p.width / 2));
-  if (!ab || !line) return null;
-  if (!isPointVisible(state, c.team, p.x, p.y) || !hasLineOfSight(p.x, p.y, c.x, c.y)) return null;
-  const travelled = Math.max(0, (ab.length ?? ab.range) - p.remaining);
-  const releaseT = state.t - travelled / p.speed;
-  const source = state.champions.find((s) => s.id === p.sourceId);
-  let seenT = releaseT - ab.cast_s;
-  if (!source?.alive || !isPointVisible(state, c.team, source.x, source.y)) {
-    // Fired from fog: seen from the first point of its path the team can see now.
-    let d = 0;
-    while (d < travelled && !isPointVisible(state, c.team, p.x - p.dx * (travelled - d), p.y - p.dy * (travelled - d))) {
-      d += p.speed * MOBA_DT;
-    }
-    seenT = releaseT + Math.min(d, travelled) / p.speed;
-  }
+  if (!ab) return null;
+  const u = { x: p.dx, y: p.dy };
+  const sees = (back: number): boolean => isPointVisible(state, c.team, p.x - u.x * back, p.y - u.y * back);
   return {
-    eta: line.along / p.speed,
-    exits: line.exits,
-    seenTick: tickAt(seenT),
-    dither: ditherFor(state, c, p.sourceId, p.skill, { x: p.dx, y: p.dy }),
+    ...lineShape(c, p, u, p.remaining, Math.max(TUNE.minHitHalfWidth, p.width / 2), p.speed, 0),
+    seen() {
+      if (!sees(0)) return null;
+      const travelled = Math.max(0, (ab.length ?? ab.range) - p.remaining);
+      // Seen from the first point of its path the team can see now. Where it set off stands for the windup.
+      // Not the caster's place today: dying or walking off must not make the player forget the shot.
+      let d = 0;
+      while (d < travelled && !sees(travelled - d)) d += p.speed * MOBA_DT;
+      const releaseT = state.t - travelled / p.speed;
+      return tickAt(d === 0 ? releaseT - ab.cast_s : releaseT + Math.min(d, travelled) / p.speed);
+    },
+    dither: ditherFor(state, c, p.sourceId, p.skill, u),
     order: `${p.sourceId}${p.skill}`,
   };
 }
 
 // ponytail: a windup or telegraph now in view counts as seen since the cast began; a seen-at field on the cast if that shows.
-function castThreat(state: MobaState, c: Player, cast: ShotCast): Threat | null {
-  const source = state.champions.find((s) => s.id === cast.sourceId);
-  if (!source || source.team === c.team) return null;
-  const ab = abilityForChampion(source.champ, cast.skill);
-  if (!ab) return null;
+function castShot(state: MobaState, c: Player, cast: ShotCast): Shot | null {
+  if (cast.team === c.team) return null;
+  const ab = abilityForChampion(cast.champ, cast.skill);
   // A heal or shield circle is nothing to step out of.
-  if (!(ab.damage && ab.damage !== "none") && !ab.cc && !ab.slow) return null;
-  const shared = {
-    seenTick: tickAt(cast.releaseAt - ab.cast_s),
-    order: `${cast.sourceId}${cast.skill}`,
-  };
+  if (!ab || (!(ab.damage && ab.damage !== "none") && !ab.cc && !ab.slow)) return null;
+  const seenAt = (p: Point): number | null => (isPointVisible(state, c.team, p.x, p.y) ? tickAt(cast.startedAt) : null);
+  const order = `${cast.sourceId}${cast.skill}`;
   const aim = { x: cast.aimX, y: cast.aimY };
 
   if (ab.shape === "line") {
+    const source = state.champions.find((s) => s.id === cast.sourceId);
+    if (!source) return null;
     const d = Math.hypot(aim.x - source.x, aim.y - source.y);
     if (d < 1e-6) return null;
     const u = { x: (aim.x - source.x) / d, y: (aim.y - source.y) / d };
     const speed = ab.ballistic_missile?.speed ?? ab.tidal_wave?.speed ?? TUNE.lineSpeed;
-    const line = lineExits(c, source, u, ab.length ?? ab.range, Math.max(TUNE.minHitHalfWidth, (ab.width ?? 1) / 2));
-    if (!line || !isPointVisible(state, c.team, source.x, source.y)) return null;
-    if (!hasLineOfSight(source.x, source.y, c.x, c.y)) return null;
+    const halfWidth = Math.max(TUNE.minHitHalfWidth, (ab.width ?? 1) / 2);
     return {
-      ...shared,
-      eta: cast.releaseAt - state.t + line.along / speed,
-      exits: line.exits,
+      ...lineShape(c, source, u, ab.length ?? ab.range, halfWidth, speed, cast.releaseAt - state.t),
+      seen: () => seenAt(source),
       dither: ditherFor(state, c, cast.sourceId, cast.skill, u),
+      order,
     };
   }
 
   if (ab.shape !== "circle_point" && ab.shape !== "circle_target" && ab.shape !== "circle_self" && ab.shape !== "circle_ally") return null;
-  const centre = ab.shape === "circle_self" ? source : aim;
+  // Every circle, a self circle too, sits on the aim point stored at windup start.
   const radius = ab.radius || (ab.shape === "circle_self" ? TUNE.circleRadius.circle_self : TUNE.circleRadius.other);
-  if (Math.hypot(c.x - centre.x, c.y - centre.y) >= radius + TUNE.exitMargin) return null;
-  if (!isPointVisible(state, c.team, centre.x, centre.y)) return null;
   return {
-    ...shared,
-    eta: cast.releaseAt + (ab.land_delay_s ?? 0) - state.t,
-    exits: circleExits(c, centre, source, radius),
-    dither: ditherFor(state, c, cast.sourceId, cast.skill, centre),
+    covers: (p) => Math.hypot(p.x - aim.x, p.y - aim.y) < radius + TUNE.exitMargin - 1e-6,
+    when: () => cast.landAt - state.t,
+    exits: () => circleExits(c, aim, radius),
+    seen: () => seenAt(aim),
+    dither: ditherFor(state, c, cast.sourceId, cast.skill, aim),
+    order,
   };
 }
 
 /** Where to step to avoid the most urgent shot that can still be avoided, or null. */
 export function dodgePlan(state: ShotState, c: Player): Point | null {
   if (!c.alive || isRooted(c, state.t)) return null;
-  const threats: Threat[] = [];
+  const shots: Shot[] = [];
   for (const p of state.projectiles ?? []) {
-    const threat = projectileThreat(state, c, p);
-    if (threat) threats.push(threat);
+    const shot = projectileShot(state, c, p);
+    if (shot) shots.push(shot);
   }
   for (const cast of state.pendingCasts ?? []) {
-    const threat = castThreat(state, c, cast);
-    if (threat) threats.push(threat);
+    const shot = castShot(state, c, cast);
+    if (shot) shots.push(shot);
   }
-  if (threats.length === 0) return null;
-  threats.sort((a, b) => a.eta - b.eta || (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
+  // Geometry first: sight costs far more, and most ticks nothing is coming.
+  if (!shots.some((s) => s.covers(c))) return null;
+
+  const reflexes = c.attrs?.reflexes ?? 50;
+  const known = shots
+    .filter((s) => {
+      const seen = s.seen();
+      return seen !== null && state.tick >= reactionTick(seen, reflexes, s.dither);
+    })
+    .sort((a, b) => tickAt(a.when(c)) - tickAt(b.when(c)) || (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
 
   const speed = c.stats.ms * (1 - slowFraction(c, state.t)) * (1 + speedBonus(c, state.t));
   // A champion still casting cannot step until the cast ends.
   const locked = Math.max(0, c.castLockUntil - state.t);
-  const reflexes = c.attrs?.reflexes ?? 50;
-  // ponytail: one shot at a time, so a step may end inside a second one; score exits against all threats if that shows.
-  for (const threat of threats) {
-    if (state.tick < reactionTick(threat.seenTick, reflexes, threat.dither)) continue;
-    const reach = tickAt(threat.eta - locked) * speed * MOBA_DT;
-    const open = threat.exits.filter((p) => clearNavLine(c.x, c.y, p.x, p.y));
-    // An enemy tower's range only when no open way avoids it.
-    const safe = open.filter((p) => !towerThreatAt(state, c.team, p.x, p.y).unsafe);
-    const exit = (safe.length > 0 ? safe : open).find((p) => Math.hypot(p.x - c.x, p.y - c.y) <= reach + 1e-9);
-    if (exit) return exit;
-  }
-  return null;
+  /** How far the champion gets before this shot arrives. */
+  const reach = known.map((s) => Math.max(0, tickAt(s.when(c) - locked)) * speed * MOBA_DT);
+  const ways = known.flatMap((s, urgency) =>
+    s.covers(c) ? s.exits().map((p) => ({ p, urgency, far: Math.hypot(p.x - c.x, p.y - c.y) })) : [],
+  );
+  type Way = (typeof ways)[number];
+  /** The way neither ends in one of the first `count` shots nor has the champion in it on arrival. */
+  const free = (w: Way, count: number): boolean =>
+    known.every((s, i) => {
+      if (i >= count) return true;
+      const k = w.far > 0 ? Math.min(1, reach[i]! / w.far) : 1;
+      return !s.covers(w.p) && !s.covers({ x: c.x + (w.p.x - c.x) * k, y: c.y + (w.p.y - c.y) * k });
+    });
+  const open = (p: Point): boolean => clearNavLine(c.x, c.y, p.x, p.y);
+  const offTower = (p: Point): boolean => !towerThreatAt(state, c.team, p.x, p.y).unsafe;
+  const pick = (allowed: (p: Point) => boolean): Point | null => {
+    // The wall and tower tests come last: they cost the most, and most ways fail on the shots first.
+    const fits = (w: Way, count: number): boolean =>
+      w.far <= reach[w.urgency]! + 1e-9 && free(w, count) && open(w.p) && allowed(w.p);
+    // Clear of every shot; failing that, out of this one without entering a sooner one. Never back into
+    // a sooner one, which is what keeps two shots from passing the champion back and forth.
+    const way = ways.find((w) => fits(w, known.length)) ?? ways.find((w) => fits(w, w.urgency));
+    return way?.p ?? null;
+  };
+  // An enemy tower's range only when no open way avoids it.
+  return pick(offTower) ?? (ways.some((w) => open(w.p) && offTower(w.p)) ? null : pick(() => true));
 }
