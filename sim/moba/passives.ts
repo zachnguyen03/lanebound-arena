@@ -88,21 +88,21 @@ export function outgoingMult(state: MobaState, source: Unit | null, target: Unit
   return mult;
 }
 
-/** Damage taken multiplier. Call next to outgoingMult; `isAttack` marks basic attacks. */
+/** Damage taken multiplier. Call next to outgoingMult; `isAttack` marks basic attacks, camp hits included (they have no source). */
 export function incomingMult(state: MobaState, target: Unit, source: Unit | null, isAttack: boolean): number {
-  if (target.kind !== "champion" || !target.alive || !source || source.kind === "structure") return 1;
+  if (target.kind !== "champion" || !target.alive || source?.kind === "structure" || (!source && !isAttack)) return 1;
   const t = state.t;
   const p = passiveOf(target, t);
   let mult = 1;
   if (isAttack && p?.straw_dr) mult *= 1 - p.straw_dr;
-  if (p?.twofaces_dr && live(target, "twofaces_until", t)) mult *= 1 - p.twofaces_dr;
+  if (live(target, "twofaces_until", t)) mult *= 1 - mem(target).twofaces_dr!;
   if (p && inField(target, t)) mult *= 1 - (p.undertow_tide_dr ?? p.salt_circle_dr ?? 0);
   if (live(target, "peace_until", t)) mult *= 1 - mem(target).peace_dr!;
   return (
     mult *
     (1 -
       best(state, (c, q) =>
-        q.breakwater_dr && c.alive && c.team === target.team && near(c, target, q.breakwater_r!) && !near(source, target, q.breakwater_far!)
+        q.breakwater_dr && c.alive && c.team === target.team && near(c, target, q.breakwater_r!) && source && !near(source, target, q.breakwater_far!)
           ? q.breakwater_dr
           : 0,
       ))
@@ -167,28 +167,38 @@ export function breakShields(state: MobaState, source: Unit, target: Unit): numb
  * it was aimed, `allies` the champions it heals, shields or wards.
  */
 export function onCast(state: MobaState, caster: MobaChampion, skill: Skill, aim: Point, allies: readonly MobaChampion[]): void {
-  const p = passiveOf(caster, state.t);
   const ab = KITS[caster.champ]?.[skill];
-  if (!caster.alive || !p || !ab) return;
+  // As in Arena, Break stops neither the armed autos (there they come from the ability) nor the
+  // Tide or salt field, whose effects return when Break ends.
+  const unbroken = passiveOf(caster, Infinity);
+  if (!caster.alive || !unbroken || !ab) return;
   const t = state.t;
   const m = mem(caster);
 
   // Fold arms on any skill, Grapple-Sure on W and R.
-  const charges = p.fold_count ?? (skill !== "Q" ? p.grapple_count : undefined);
+  const charges = unbroken.fold_count ?? (skill !== "Q" ? unbroken.grapple_count : undefined);
   if (charges) {
     m.empower_left = charges;
-    m.empower_until = t + (p.fold_dur_s ?? p.grapple_dur_s!);
+    m.empower_until = t + (unbroken.fold_dur_s ?? unbroken.grapple_dur_s!);
   }
-  if (p.twofaces_dur_s && ab.swap) m.twofaces_until = t + p.twofaces_dur_s;
 
   // A Tide or salt field is a circle: salt where it was thrown, a Tide where Vashti ends up.
   const fieldS = ab.field_duration_s ?? ab.tide_pool?.duration_s ?? ab.wave_wake?.duration_s ?? ab.tidal_wave?.corridor_duration_s;
-  if (fieldS && (p.salt_circle_dr || p.undertow_tide)) {
+  if (fieldS && (unbroken.salt_circle_dr || unbroken.undertow_tide)) {
     const at = ab.field_duration_s ? aim : caster;
+    // Arena takes half of a wake's or corridor's width on each side.
+    const width = ab.wave_wake?.width ?? ab.tidal_wave?.width;
     m.field_x = at.x;
     m.field_y = at.y;
-    m.field_r = ab.tide_pool?.radius ?? ab.wave_wake?.width ?? ab.tidal_wave?.width ?? ab.radius!;
+    m.field_r = ab.tide_pool?.radius ?? (width ? width / 2 : ab.radius!);
     m.field_until = t + fieldS;
+  }
+
+  const p = passiveOf(caster, t);
+  if (!p) return;
+  if (p.twofaces_dur_s && ab.swap) {
+    m.twofaces_dr = p.twofaces_dr!;
+    m.twofaces_until = t + p.twofaces_dur_s;
   }
 
   for (const ally of allies) {
@@ -240,6 +250,12 @@ export function onAttackHit(state: MobaState, source: Unit, target: Unit, fx: Pa
 export function onSkillHit(state: MobaState, source: Unit, target: Unit, skill: Skill, dealt: number, fx: PassiveFx): void {
   if (source.kind !== "champion" || !isFighter(target) || target.team === source.team) return;
   const t = state.t;
+  const cast = KITS[source.champ]![skill].cc ?? [];
+  // As in Arena, a hex marks even while Mirren is Broken: Break is checked when damage is dealt.
+  if (target.kind === "champion" && target.alive && passiveOf(source, Infinity)?.kiln_amp) {
+    const v = mem(target);
+    for (const cc of cast) if (cc.kind === "hex") v.kiln_until = Math.max(v.kiln_until ?? 0, t + cc.duration_s);
+  }
   const p = passiveOf(source, t);
   if (!p) return;
   if (p.undertow && dealt > 0 && source.alive) {
@@ -248,12 +264,11 @@ export function onSkillHit(state: MobaState, source: Unit, target: Unit, skill: 
   }
   if (target.kind !== "champion" || !target.alive) return;
   const v = mem(target);
-  for (const cc of KITS[source.champ]![skill].cc ?? []) {
+  for (const cc of cast) {
     if (p.wellfed_base !== undefined && source.alive && (cc.category === "Lock" || cc.category === "Bind")) {
       // Landing a Lock or Bind is combat by definition, so the combat multiplier always applies.
       fx.heal(source, (p.wellfed_base + p.wellfed_pct! * source.maxHp) * p.combat_heal_multiplier!);
     }
-    if (p.kiln_amp && cc.kind === "hex") v.kiln_until = Math.max(v.kiln_until ?? 0, t + cc.duration_s);
   }
   if (p.links_dur_s) v.links_until = t + p.links_dur_s;
   if (p.skill_anti_heal) {
@@ -280,7 +295,8 @@ export function onDamaged(state: MobaState, target: Unit, source: Unit | null, f
     mem(target).rewind_used = 1;
     fx.shield(target, p.rewind_shield * target.maxHp, p.rewind_dur_s!);
   }
-  if (source?.kind !== "champion" || source.team === target.team) return;
+  // Arena never lights a Fenwick.
+  if (source?.kind !== "champion" || source.team === target.team || source.champ === "fenwick") return;
   const litS = best(state, (c, q) =>
     q.lantern_lit_r && c.alive && c.team === target.team && near(c, target, q.lantern_lit_r) ? q.lantern_lit_dur_s! : 0,
   );

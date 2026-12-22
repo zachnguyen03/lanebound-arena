@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { KITS } from "../data/champions/kits.js";
 import {
@@ -76,6 +75,7 @@ const rows: Record<string, () => void> = {
     const h = mk("huntress");
     const s = world(h);
     expect(atkMult(h)).toBe(1);
+    h.passive.break_until = s.t + 1; // Trophies ignores Break
     expect(onTakedown(s, h)).toBe(true);
     expect(atkMult(h)).toBeCloseTo(1 + P("huntress").trophy_atk!);
     for (let i = 0; i < 20; i++) onTakedown(s, h);
@@ -89,6 +89,7 @@ const rows: Record<string, () => void> = {
     const m = mk("maelis");
     const s = world(m, foe());
     m.cds.Q = s.t + 5;
+    m.passive.break_until = s.t + 1; // Prism Charge ignores Break
     onAttackHit(s, m, minion("red"), none);
     expect(m.cds.Q).toBeCloseTo(s.t + 5 - P("maelis").prism_q_cd_s!);
     m.cds.Q = s.t + 0.1;
@@ -102,6 +103,7 @@ const rows: Record<string, () => void> = {
     const s = world(i, v);
     expect(outgoingMult(s, i, v, false)).toBeCloseTo(1 + P("isra").far_bonus!);
     expect(outgoingMult(s, i, minion("red", 10 + far), true)).toBeCloseTo(1 + P("isra").far_bonus!);
+    expect(outgoingMult(s, i, camp(10 + far), false)).toBe(1);
     v.x = 10 + far - 0.01;
     expect(outgoingMult(s, i, v, false)).toBe(1);
   },
@@ -126,6 +128,13 @@ const rows: Record<string, () => void> = {
     onSkillHit(s, a, v, "W", 0, fx); // Draw Down: a Lock with no damage
     expect(log).toEqual([["heal", a.id, one], ["heal", a.id, one]]);
     onSkillHit(s, a, minion("red"), "Q", 10, fx);
+    const cc = KITS.tolle!.Q.cc![0]!;
+    cc.category = "Handicap";
+    try {
+      onSkillHit(s, a, v, "Q", 10, fx);
+    } finally {
+      cc.category = "Lock";
+    }
     expect(log).toHaveLength(2);
   },
   helvar: () => {
@@ -160,9 +169,13 @@ const rows: Record<string, () => void> = {
     onSkillHit(s, a, v, "W", 0, none);
     const amp = 1 + P("mirren").kiln_amp!;
     for (const source of [a, mate, minion("blue")]) expect(outgoingMult(s, source, v, true)).toBeCloseTo(amp);
+    expect(outgoingMult(s, tower("blue"), v, false)).toBe(1);
     a.passive.break_until = s.t + 1;
     expect(outgoingMult(s, mate, v, true)).toBe(1);
+    v.passive = {};
+    onSkillHit(s, a, v, "W", 0, none); // the hex still marks; it counts once Break ends
     delete a.passive.break_until;
+    expect(outgoingMult(s, mate, v, true)).toBeCloseTo(amp);
     s.t += KITS.mirren!.W.cc![0]!.duration_s;
     expect(outgoingMult(s, mate, v, true)).toBe(1);
   },
@@ -171,6 +184,9 @@ const rows: Record<string, () => void> = {
     const v = foe();
     const s = world(a, v);
     expect(breakShields(s, a, v)).toBe(1);
+    v.statuses = [{ kind: "shield", until: s.t, value: 200 }];
+    expect(breakShields(s, a, v)).toBe(1);
+    expect(v.statuses[0]!.value).toBe(200);
     v.statuses = [{ kind: "shield", until: s.t + 2, value: 200 }];
     const b = P("rhedan").skill_shield_break!;
     expect(breakShields(s, a, v)).toBeCloseTo(1 + b.bonus_dmg!);
@@ -241,6 +257,36 @@ const rows: Record<string, () => void> = {
     a.x = 10;
     s.t += KITS.vashti!.Q.tide_pool!.duration_s;
     expect(incomingMult(s, a, v, false)).toBe(1);
+
+    const kit = KITS.vashti!;
+    const tides = [
+      { skill: "W", radius: kit.W.wave_wake!.width / 2, lasts: kit.W.wave_wake!.duration_s },
+      { skill: "R", radius: kit.R.tidal_wave!.width / 2, lasts: kit.R.tidal_wave!.corridor_duration_s },
+    ] as const;
+    for (const { skill, radius, lasts } of tides) {
+      const start = s.t;
+      a.x = 10;
+      onCast(s, a, skill, v, []);
+      a.x = 10 + radius;
+      expect(incomingMult(s, a, v, false)).toBeCloseTo(1 - p.undertow_tide_dr!);
+      a.x = 10 + radius + 0.1;
+      expect(incomingMult(s, a, v, false)).toBe(1);
+      a.x = 10;
+      s.t = start + lasts - 0.05;
+      expect(incomingMult(s, a, v, false)).toBeCloseTo(1 - p.undertow_tide_dr!);
+      s.t = start + lasts;
+      expect(incomingMult(s, a, v, false)).toBe(1);
+    }
+
+    a.passive.break_until = s.t + 1;
+    onCast(s, a, "Q", a, []); // the Tide is laid under Break, and counts once it ends
+    expect(incomingMult(s, a, v, false)).toBe(1);
+    delete a.passive.break_until;
+    expect(incomingMult(s, a, v, false)).toBeCloseTo(1 - p.undertow_tide_dr!);
+
+    const healed = log.length;
+    onSkillHit(s, a, mk("torun"), "Q", 100, fx);
+    expect(log).toHaveLength(healed);
   },
   ivo: () => {
     const a = mk("ivo");
@@ -250,15 +296,24 @@ const rows: Record<string, () => void> = {
     expect(incomingMult(s, a, v, false)).toBe(1);
     onCast(s, a, "R", v, []); // Turncoat swaps
     expect(incomingMult(s, a, v, false)).toBeCloseTo(1 - P("ivo").twofaces_dr!);
+    expect(incomingMult(s, a, null, true)).toBeCloseTo(1 - P("ivo").twofaces_dr!); // a camp hit
+    expect(incomingMult(s, a, null, false)).toBe(1); // the fountain burn
     s.t += P("ivo").twofaces_dur_s!;
     expect(incomingMult(s, a, v, false)).toBe(1);
+    a.passive.break_until = s.t + 1;
+    onCast(s, a, "R", v, []); // Broken: no grant
+    expect(incomingMult(s, a, v, false)).toBe(1);
+    delete a.passive.break_until;
+    onCast(s, a, "R", v, []);
+    a.passive.break_until = s.t + 1; // a running buff stays
+    expect(incomingMult(s, a, v, false)).toBeCloseTo(1 - P("ivo").twofaces_dr!);
   },
   mott: () => {
     const a = mk("mott");
     const r = P("mott").isolation_r!;
     const v = foe(20, 10);
     const friend = foe(20 + r + 0.1, 10, "calder");
-    const s = world(a, v, friend);
+    const s = world(a, v, friend, mk("torun", "blue", 20, 10));
     expect(outgoingMult(s, a, v, false)).toBeCloseTo(1 + P("mott").isolation_amp!);
     expect(outgoingMult(s, a, minion("red"), false)).toBe(1);
     friend.x = 20 + r;
@@ -287,8 +342,9 @@ const rows: Record<string, () => void> = {
     const a = mk("hobb");
     const v = foe();
     const s = world(a, v);
-    for (const source of [v, minion("red"), camp()]) expect(incomingMult(s, a, source, true)).toBeCloseTo(1 - P("hobb").straw_dr!);
+    for (const source of [v, minion("red"), null]) expect(incomingMult(s, a, source, true)).toBeCloseTo(1 - P("hobb").straw_dr!);
     expect(incomingMult(s, a, v, false)).toBe(1);
+    expect(incomingMult(s, a, null, false)).toBe(1);
     expect(incomingMult(s, a, tower("red"), true)).toBe(1);
   },
   wenna: () => {
@@ -314,6 +370,10 @@ const rows: Record<string, () => void> = {
     const s = world(a, mate, v);
     expect(incomingMult(s, mate, v, false)).toBeCloseTo(1 - p.breakwater_dr!);
     expect(incomingMult(s, a, v, true)).toBeCloseTo(1 - p.breakwater_dr!);
+    const enemy = foe(10, 11, "calder");
+    s.champions.push(enemy);
+    expect(incomingMult(s, enemy, minion("blue", 30), false)).toBe(1);
+    expect(incomingMult(s, mate, null, true)).toBe(1);
     v.x = mate.x + p.breakwater_far!;
     expect(incomingMult(s, mate, v, false)).toBe(1);
     v.x = 40;
@@ -343,12 +403,18 @@ const rows: Record<string, () => void> = {
     s.t += p.grapple_dur_s!;
     onAttackHit(s, a, v, fx);
     expect(log).toHaveLength(p.grapple_count!);
+    a.passive.break_until = s.t + 1;
+    onCast(s, a, "W", v, []);
+    onAttackHit(s, a, v, fx);
+    expect(log).toHaveLength(p.grapple_count! + 1);
   },
   corvan: () => {
     const a = mk("corvan");
     const mate = mk("torun");
     const v = foe();
     const s = world(a, mate, v);
+    onSkillHit(s, mate, v, "Q", 10, none); // only Corvan's own hits mark
+    expect(outgoingMult(s, a, v, false)).toBe(1);
     onSkillHit(s, a, v, "Q", 10, none);
     expect(outgoingMult(s, a, v, false)).toBeCloseTo(1 + P("corvan").links_amp!);
     expect(outgoingMult(s, mate, v, false)).toBe(1);
@@ -368,11 +434,16 @@ const rows: Record<string, () => void> = {
     s.t += p.fold_dur_s!;
     onAttackHit(s, a, v, fx);
     expect(log).toHaveLength(1);
+    a.passive.break_until = s.t + 1;
+    onCast(s, a, "Q", v, []);
+    onAttackHit(s, a, v, fx);
+    expect(log).toHaveLength(2);
   },
   yarrow: () => {
     const a = mk("yarrow");
     const v = foe();
     const s = world(a, v);
+    v.statuses = (["stun", "slow", "silence"] as const).map((kind) => ({ kind, until: s.t + 1, value: 0.3 }));
     expect(outgoingMult(s, a, v, false)).toBe(1);
     v.statuses = [{ kind: "root", until: s.t + 1, value: 0 }];
     expect(outgoingMult(s, a, v, false)).toBeCloseTo(1 + P("yarrow").gleaning_amp!);
@@ -393,6 +464,7 @@ const rows: Record<string, () => void> = {
     }
     s.t += p.rust_dur_s!;
     expect(asMult(s, v)).toBe(1);
+    expect(passiveResist(s, v, "physical")).toBe(30);
     onAttackHit(s, a, v, none);
     expect(asMult(s, v)).toBeCloseTo(1 - p.rust_as!);
   },
@@ -414,17 +486,27 @@ const rows: Record<string, () => void> = {
     tickPassives(s); // walking past the tether ends the field
     a.x = aim.x;
     expect(incomingMult(s, a, v, false)).toBe(1);
+    a.passive.break_until = s.t + 1;
+    onCast(s, a, "W", aim, []);
+    expect(incomingMult(s, a, v, false)).toBe(1);
+    delete a.passive.break_until;
+    expect(incomingMult(s, a, v, false)).toBeCloseTo(1 - p.salt_circle_dr!);
   },
   ves: () => {
     const p = P("ves");
     const a = mk("ves");
     const mate = mk("torun", "blue", 10 + p.updraft_r!, 10);
     const v = foe(10, 10);
-    const s = world(a, mate, v);
+    const s = world(mate, v, a); // the holder need not come first
     expect(msMult(s, mate)).toBeCloseTo(1 + p.updraft_ms!);
     expect(msMult(s, a)).toBeCloseTo(1 + p.updraft_ms!);
     expect(msMult(s, v)).toBe(1);
+    s.champions.push({ ...mk("ves"), id: "blue:ves2" });
+    expect(msMult(s, mate)).toBeCloseTo(1 + p.updraft_ms!); // two do not stack
     mate.x += 0.1;
+    expect(msMult(s, mate)).toBe(1);
+    mate.x -= 0.1;
+    for (const c of s.champions) if (c.champ === "ves") c.alive = false;
     expect(msMult(s, mate)).toBe(1);
   },
   fenwick: () => {
@@ -442,6 +524,16 @@ const rows: Record<string, () => void> = {
     expect(outgoingMult(s, a, v, false)).toBe(1);
     expect(outgoingMult(s, mate, v, true)).toBe(1);
     s.t += p.lantern_lit_dur_s!;
+    expect(outgoingMult(s, a, v, true)).toBe(1);
+    const own = mk("calder");
+    onDamaged(s, mate, own, none);
+    expect(own.passive).toEqual({});
+    const rival = foe(20, 10, "fenwick");
+    onDamaged(s, mate, rival, none);
+    expect(rival.passive).toEqual({});
+    a.alive = false;
+    onDamaged(s, mate, v, none);
+    a.alive = true;
     expect(outgoingMult(s, a, v, true)).toBe(1);
   },
 };
@@ -466,10 +558,41 @@ describe("moba champion passives", () => {
   });
 
   it("reads every numeric passive field, or says why not", () => {
-    const code = readFileSync(new URL("../sim/moba/passives.ts", import.meta.url), "utf8");
-    const paths = new Set(Object.values(KITS).flatMap((kit) => numbers(kit.passive)));
-    const unread = [...paths].filter((path) => !LEFT_OUT[path] && !path.split(".").every((key) => new RegExp(`\\.${key}\\b`).test(code)));
-    expect(unread).toEqual([]);
+    // Getters on the numbers in KITS; only reads made by passives.ts itself count, not the rows'.
+    const unread = new Set<string>();
+    const restore: Array<() => void> = [];
+    const watch = (def: Record<string, unknown>, champ: string, prefix: string): void => {
+      for (const [key, value] of Object.entries(def)) {
+        const path = prefix + key;
+        if (value && typeof value === "object" && !Array.isArray(value)) watch(value as Record<string, unknown>, champ, `${path}.`);
+        if (typeof value !== "number" || LEFT_OUT[path]) continue;
+        const name = `${champ}.${path}`;
+        unread.add(name);
+        const original = Object.getOwnPropertyDescriptor(def, key)!;
+        restore.push(() => Object.defineProperty(def, key, original));
+        Object.defineProperty(def, key, {
+          configurable: true,
+          enumerable: true,
+          get: () => {
+            if (new Error().stack!.split("\n")[2]!.includes("sim/moba/passives.ts")) unread.delete(name);
+            return value;
+          },
+        });
+      }
+    };
+    try {
+      for (const champ of Object.keys(KITS)) watch(P(champ) as unknown as Record<string, unknown>, champ, "");
+      for (const row of Object.values(rows)) {
+        try {
+          row();
+        } catch {
+          // The row's own test reports it; this one is only about reads.
+        }
+      }
+    } finally {
+      restore.forEach((undo) => undo());
+    }
+    expect([...unread]).toEqual([]);
   });
 
   it("waits for the unlock level", () => {
@@ -485,6 +608,15 @@ describe("moba champion passives", () => {
       expect(incomingMult(s, a, foe(), true)).toBeCloseTo(1 - passive.straw_dr!);
     } finally {
       passive.unlock = unlock;
+    }
+    const trophies = P("huntress");
+    trophies.unlock = "L5";
+    try {
+      const h = mk("huntress");
+      h.level = 4;
+      expect(onTakedown(world(h), h)).toBe(false);
+    } finally {
+      trophies.unlock = "L1";
     }
   });
 
