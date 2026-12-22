@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildCameraRig, cameraRigViewAt } from "../apps/moba-exhibition/src/cameraRig.js";
 import { createSimClient } from "../apps/moba-exhibition/src/sim/client.js";
-import { packRun, runBuffers, unpackRun, type SimRequest, type SimResponse } from "../apps/moba-exhibition/src/sim/protocol.js";
+import {
+  packRun,
+  runMessages,
+  unpackRun,
+  type PackedRun,
+  type SimRequest,
+  type SimResponse,
+} from "../apps/moba-exhibition/src/sim/protocol.js";
 import { buildReplayPaths, replayPaths } from "../apps/moba-exhibition/src/stage/sampling.js";
 import {
   defaultMobaConfig,
@@ -180,6 +187,44 @@ describe("createSimClient", () => {
     return { client, workers };
   };
 
+  const messages = (id: number, run = packed()) => runMessages(id, run).map(([message]) => structuredClone(message));
+
+  it("drops the pieces of a run superseded between two of them", async () => {
+    const { client, workers } = setup();
+    const first = client.run(config);
+    first.catch(() => {});
+    const old = messages(1);
+    workers[0]!.reply(old[0]!);
+    const second = client.run(config);
+    await expect(first).rejects.toMatchObject({ name: "AbortError" });
+    const fresh = messages(2);
+    // The rest of the old run arrives among the new one's pieces.
+    for (let i = 0; i < Math.max(old.length, fresh.length); i++) {
+      if (old[i + 1]) workers[0]!.reply(old[i + 1]!);
+      if (fresh[i]) workers[0]!.reply(fresh[i]!);
+    }
+    await expect(second).resolves.toEqual(expect.objectContaining({ frames: unpackRun(packed()).frames }));
+  });
+
+  it("rejects a run that fails between two pieces and keeps none of them", async () => {
+    const { client, workers } = setup();
+    const failed = client.run(config);
+    workers[0]!.reply(messages(1)[0]!);
+    workers[0]!.reply({ id: 1, ok: false, error: "could not be cloned" });
+    await expect(failed).rejects.toThrow("Simulation failed: could not be cloned");
+    const next = client.run(config);
+    for (const message of messages(2)) workers[0]!.reply(message);
+    const { frames } = await next;
+    expect(frames).toEqual(unpackRun(packed()).frames);
+  });
+
+  it("rejects when the result cannot be unpacked", async () => {
+    const { client, workers } = setup();
+    const failed = client.run(config);
+    workers[0]!.reply({ id: 1, ok: true, run: null } as unknown as SimResponse);
+    await expect(failed).rejects.toThrow("Simulation result could not be read");
+  });
+
   it("rejects a superseded run and never delivers its late result", async () => {
     const { client, workers } = setup();
     const older = vi.fn();
@@ -189,8 +234,7 @@ describe("createSimClient", () => {
     await expect(first).rejects.toMatchObject({ name: "AbortError" });
     const [worker] = workers;
     const [a, b] = worker!.sent;
-    worker!.reply({ id: a!.id, ok: true, run: packed() });
-    worker!.reply({ id: b!.id, ok: true, run: packed() });
+    for (const message of [...messages(a!.id), ...messages(b!.id)]) worker!.reply(message);
     await expect(second).resolves.toMatchObject({ tickCount: 20 });
     expect(older).not.toHaveBeenCalled();
     expect(workers).toHaveLength(1); // the worker keeps its checkpoints
@@ -202,7 +246,7 @@ describe("createSimClient", () => {
     workers[0]!.reply({ id: workers[0]!.sent[0]!.id, ok: false, error: "unknown champion: nobody" });
     await expect(failed).rejects.toThrow("Simulation failed: unknown champion: nobody");
     const next = client.run(config);
-    workers[0]!.reply({ id: workers[0]!.sent[1]!.id, ok: true, run: packed() });
+    for (const message of messages(workers[0]!.sent[1]!.id)) workers[0]!.reply(message);
     await expect(next).resolves.toMatchObject({ tickCount: 20 });
   });
 
@@ -214,7 +258,7 @@ describe("createSimClient", () => {
     expect(workers[0]!.terminate).toHaveBeenCalled();
     const next = client.run(config);
     expect(workers).toHaveLength(2);
-    workers[1]!.reply({ id: workers[1]!.sent[0]!.id, ok: true, run: packed() });
+    for (const message of messages(workers[1]!.sent[0]!.id)) workers[1]!.reply(message);
     await expect(next).resolves.toMatchObject({ tickCount: 20 });
   });
 
@@ -244,28 +288,51 @@ describe("createSimClient", () => {
 describe("walk paths built in the worker", () => {
   const none = withCalls();
   const called = withCalls(call(65, "push"));
-  /** What the worker sends and the page receives, buffers moved rather than copied. */
-  const deliver = (match: MobaRun) => {
-    const packed = packRun(match);
-    const arrived = structuredClone(packed, { transfer: runBuffers(packed) });
-    return { arrived, result: unpackRun(arrived) };
+  /** A match through the client the way the worker sends it: cloned message by message, buffers moved. */
+  const deliver = async (match: MobaRun, packed: PackedRun = packRun(match)) => {
+    const worker = new FakeWorker();
+    const client = createSimClient(() => worker as unknown as Worker);
+    const pending = client.run(match.config);
+    let paths: PackedRun["paths"] | undefined;
+    const messages = runMessages(worker.sent[0]!.id, packed);
+    for (const [message, transfer] of messages) {
+      const data = structuredClone(message, { transfer });
+      if ("run" in data) paths = data.run.paths;
+      worker.reply(data);
+    }
+    return { result: await pending, paths: paths!, messages: messages.length };
   };
 
-  it("are the ones the page would build from the frames, on a first run and after a coach call", () => {
+  it("are the ones the page would build from the frames, on a first run and after a coach call", async () => {
     const first = full(none);
     const next = rerunWithCalls(first, called);
     for (const [match, config] of [[first, none], [next, called]] as const) {
-      const { arrived, result } = deliver(match);
+      const { paths, result } = await deliver(match);
       // The stage picks up the delivered object instead of building its own.
-      expect(replayPaths(result.renderFrames)).toBe(arrived.paths);
-      expect(arrived.paths).toEqual(buildReplayPaths(full(config).renderFrames));
+      expect(replayPaths(result.renderFrames)).toBe(paths);
+      expect(paths).toEqual(buildReplayPaths(full(config).renderFrames));
     }
-    expect(deliver(next).arrived.paths).not.toEqual(deliver(first).arrived.paths);
+    expect((await deliver(next)).paths).not.toEqual((await deliver(first)).paths);
   });
 
-  it("can be sent twice: moving the buffers leaves the run in the worker whole", () => {
+  it("can be sent twice: moving the buffers leaves the run in the worker whole", async () => {
     const match = full(none);
     replayPaths(match.renderFrames);
-    expect(deliver(match).arrived.paths).toEqual(deliver(match).arrived.paths);
+    expect((await deliver(match)).paths).toEqual((await deliver(match)).paths);
+  });
+
+  it("arrive with a result in pieces that equals the result in one message", async () => {
+    const first = full(none);
+    for (const match of [first, rerunWithCalls(first, called)]) {
+      const whole = unpackRun(structuredClone(packRun(match)));
+      const { result, messages } = await deliver(match);
+      expect(messages).toBeGreaterThan(10);
+      expectSame(result, whole);
+      const { renderFrames: _a, cameraRig: rigA, ...rest } = result;
+      const { renderFrames: _b, cameraRig: rigB, ...wholeRest } = whole;
+      expect(rest).toEqual(wholeRest);
+      expect(rigA.cues).toEqual(rigB.cues);
+      expect(rigA.states).toEqual(rigB.states);
+    }
   });
 });
