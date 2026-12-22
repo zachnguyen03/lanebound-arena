@@ -1,9 +1,11 @@
-import { Sprite, Texture } from "pixi.js";
+import { MeshPlane, Sprite, Texture, type MeshGeometry } from "pixi.js";
 import type { MinionKind, MobaEvent, MobaTeam } from "@sim/moba/index";
 import { CAMERA_PX } from "../cameraRig";
+import { champProfile, type WalkRigKind } from "../fight-styles";
 import { eventIndexAt, type WorldSample } from "./sampling";
 import type { Layers } from "./stage";
-import { groundMark, placeMark, type Textures } from "./textures";
+import { depth, groundMark, placeMark, type Textures } from "./textures";
+import { walkPose } from "./walk";
 
 const PX = CAMERA_PX;
 export const TEAM_TINT: Record<MobaTeam, number> = { blue: 0x4da3ff, red: 0xf5477a };
@@ -20,16 +22,76 @@ const CHAMP_BODY_PX = 112;
 const MINION_FOOT = 82 / 96;
 const MINION_BODY_PX = 66;
 
+/** Walk mesh: 9 x 9 vertices, a 16 px grid on a pose cell (under Pixi's 100 vertex batching limit). */
+const MESH = 9;
+/** How far the legs at each column from the middle follow the stride; the edges hold wide weapons. */
+const LEG_REACH = [0, 0.7, 1, 0.8, 0.3];
+/** walkPose's swing is subtle at map size; scaled up, but under the 16 px column spacing. */
+const STRIDE_GAIN: Record<WalkRigKind, number> = { heavy: 1.8, agile: 1.3, beast: 0.95, float: 1 };
+/** Height a swinging foot leaves the ground, in body heights. */
+const FOOT_LIFT = 0.09;
+/** The paintings stand wide; walking feet are drawn in under the body, in body heights. */
+const NARROW: Record<WalkRigKind, number> = { heavy: 0.04, agile: 0.04, beast: 0, float: 0 };
+
+/**
+ * World units of ground per walk cycle. A planted foot travels back four swings
+ * per cycle relative to the body, so at this length it stays put.
+ */
+function cycleLength(rig: WalkRigKind): number {
+  const swing = walkPose(0.25, Infinity, 1, rig).legs[0] * STRIDE_GAIN[rig];
+  return swing > 0 ? 4 * swing * UNIT_HEIGHT.champion : 2.4;
+}
+
+/** Writes the rest grid, or the walking one when `walk` is given. The art faces +x. */
+function bend(geometry: MeshGeometry, w: number, h: number, walk?: { rig: WalkRigKind; walked: number; speed: number }): void {
+  const out = geometry.positions;
+  const body = (h * CHAMP_BODY_PX) / 128;
+  const foot = h * CHAMP_FOOT;
+  const phase = walk ? walk.walked / cycleLength(walk.rig) : 0;
+  const pose = walk && walkPose(phase, walk.speed, 1, walk.rig);
+  const peak = walk ? walkPose(0.25, walk.speed, 1, walk.rig).legs[0] : 0;
+  // Triangle wave from walkPose's sine, so a planted foot moves at an even pace.
+  const swing = [0, 1].map((leg) =>
+    pose && peak > 0 ? Math.asin(Math.max(-1, Math.min(1, pose.legs[leg]! / peak))) * (2 / Math.PI) * peak * STRIDE_GAIN[walk!.rig] : 0,
+  );
+  const forward = Math.cos(phase * Math.PI * 2);
+  // Reaches full stride at the same speed as walkPose.
+  const amp = walk ? Math.min(1, walk.speed / 2) : 0;
+  const lift = [Math.max(0, forward), Math.max(0, -forward)].map((v) => (peak > 0 ? v * FOOT_LIFT * amp : 0));
+  const narrow = walk ? NARROW[walk.rig] * amp : 0;
+
+  for (let row = 0; row < MESH; row++) {
+    for (let col = 0; col < MESH; col++) {
+      let x = (col / (MESH - 1)) * w;
+      let y = (row / (MESH - 1)) * h;
+      if (pose) {
+        const side = col - (MESH - 1) / 2;
+        const leg = side < 0 ? 0 : 1;
+        /** 0 at the hips, 1 from the shins down. */
+        const low = Math.max(0, Math.min(1, (y / h - 80 / 128) / (32 / 128)));
+        const reach = low * LEG_REACH[Math.abs(side)]!;
+        x += (swing[leg]! + (leg === 0 ? narrow : -narrow)) * body * reach + pose.lean * Math.max(0, foot - y);
+        // Floaters have no planted foot, so all of them rises.
+        y -= lift[leg]! * body * reach + pose.bob * body * (walk!.rig === "float" ? 1 : 1 - low);
+      }
+      const i = (row * MESH + col) * 2;
+      out[i] = x;
+      out[i + 1] = y;
+    }
+  }
+  geometry.getBuffer("aPosition").update();
+}
+
 interface View {
   shadow: Sprite;
   ring: Sprite;
-  body: Sprite;
   seen: number;
   x: number;
   y: number;
 }
 
 interface ChampionView extends View {
+  body: MeshPlane;
   recallRing: Sprite;
   /** Timing read from events, refreshed every frame. */
   pose: number;
@@ -38,6 +100,7 @@ interface ChampionView extends View {
 }
 
 interface MinionView extends View {
+  body: Sprite;
   barBack: Sprite;
   barFill: Sprite;
 }
@@ -55,7 +118,6 @@ export class Units {
     return {
       shadow: groundMark(this.layers.shadows, this.textures.shadow),
       ring: groundMark(this.layers.shadows, this.textures.ring),
-      body: this.layers.units.addChild(new Sprite()),
       seen: 0,
       x: 0,
       y: 0,
@@ -72,7 +134,14 @@ export class Units {
     for (const s of sample.champions) {
       let v = this.champions.get(s.unit.id);
       if (!v) {
-        v = { ...this.view(), recallRing: groundMark(this.layers.shadows, this.textures.ring), pose: 0, aimX: 0, spawnAge: 99 };
+        v = {
+          ...this.view(),
+          body: this.layers.units.addChild(new MeshPlane({ texture: this.textures.disc, verticesX: MESH, verticesY: MESH })),
+          recallRing: groundMark(this.layers.shadows, this.textures.ring),
+          pose: 0,
+          aimX: 0,
+          spawnAge: 99,
+        };
         v.recallRing.tint = GOLD;
         this.champions.set(s.unit.id, v);
       }
@@ -104,32 +173,41 @@ export class Units {
       }
 
       const body = v.body;
-      const texture = this.textures.pose(c.champ, recall ? 3 : alive ? v.pose : 0);
+      const pose = recall ? 3 : alive ? v.pose : 0;
+      const texture = this.textures.pose(c.champ, pose);
       body.visible = texture !== undefined;
       body.position.set(s.x * PX, s.y * PX);
       // Corpses lie under whoever walks over them.
-      body.zIndex = alive ? s.y : s.y - 1;
+      body.zIndex = depth(s.x, alive ? s.y : s.y - 1);
       body.alpha = (alive ? 1 : 0.7) * (0.35 + 0.65 * pop);
       body.rotation = alive ? 0 : -facing * 1.35;
       if (texture) {
-        body.texture = texture;
-        body.anchor.set(0.5, CHAMP_FOOT);
+        if (body.texture !== texture) body.texture = texture;
+        body.pivot.set(texture.width / 2, texture.height * CHAMP_FOOT);
         const scale = ((UNIT_HEIGHT.champion * PX) / CHAMP_BODY_PX) * (0.72 + 0.28 * pop);
         body.scale.set(facing * scale, scale);
         body.tint = alive ? 0xffffff : 0x8d97ab;
+        // Only the standing painting walks; attack and cast poses stay as painted.
+        const walking = alive && pose === 0 && s.speed > 0;
+        const walk = walking ? { rig: champProfile(c.champ).walkRig, walked: s.walked, speed: s.speed } : undefined;
+        bend(body.geometry, texture.width, texture.height, walk);
       } else if (texture === null) {
-        const size = UNIT_HEIGHT.champion * 0.6 * PX;
-        body.texture = this.textures.disc;
-        body.anchor.set(0.5, 1);
-        body.setSize(size, size);
+        const disc = this.textures.disc;
+        const scale = (UNIT_HEIGHT.champion * 0.6 * PX) / disc.width;
+        if (body.texture !== disc) body.texture = disc;
+        body.pivot.set(disc.width / 2, disc.height);
+        body.scale.set(scale);
         body.tint = alive ? TEAM_TINT[c.team] : 0x8d97ab;
+        bend(body.geometry, disc.width, disc.height);
       }
     }
 
     for (const [id, v] of this.champions) {
       if (v.seen === this.pass) continue;
       this.champions.delete(id);
-      for (const sprite of [v.shadow, v.ring, v.recallRing, v.body]) sprite.destroy();
+      const { geometry } = v.body;
+      for (const child of [v.shadow, v.ring, v.recallRing, v.body]) child.destroy();
+      geometry.destroy(true);
     }
   }
 
@@ -167,6 +245,7 @@ export class Units {
       if (!v) {
         v = this.spare.pop() ?? {
           ...this.view(),
+          body: this.layers.units.addChild(new Sprite()),
           barBack: this.layers.foreFx.addChild(new Sprite(Texture.WHITE)),
           barFill: this.layers.foreFx.addChild(new Sprite(Texture.WHITE)),
         };
@@ -213,7 +292,7 @@ export class Units {
       v.body.anchor.set(0.5, MINION_FOOT);
       v.body.position.set(x * PX, (y - bob) * PX);
       v.body.scale.set(facing * scale, scale);
-      v.body.zIndex = y;
+      v.body.zIndex = depth(x, y);
 
       const bar = m.kind === "super" || m.kind === "siege" || banner;
       v.barBack.visible = v.barFill.visible = bar;

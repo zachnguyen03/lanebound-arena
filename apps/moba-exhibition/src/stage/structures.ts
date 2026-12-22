@@ -1,8 +1,9 @@
 import { Sprite, type Texture } from "pixi.js";
-import type { CampSide, MobaCampFrame, MobaEvent, MobaFrame, MobaStructureFrame, StructureKind, WardKind } from "@sim/moba/index";
+import type { CampSide, MobaCampFrame, MobaEvent, MobaStructureFrame, StructureKind, WardKind } from "@sim/moba/index";
 import { CAMERA_PX } from "../cameraRig";
 import { campSpriteKey, mobaArtUrl, structureSpriteKey, wardSpriteKey } from "../moba-assets";
-import { eventIndexAt } from "./sampling";
+import { occluderAlpha } from "./occluders";
+import { eventIndexAt, type WorldSample } from "./sampling";
 import type { Layers } from "./stage";
 import { groundMark, placeMark, type Textures } from "./textures";
 import { TEAM_TINT } from "./units";
@@ -21,10 +22,11 @@ interface Fit {
   foot: number;
   shadow: number;
 }
-const STRUCTURE_FIT: Record<StructureKind, Fit> = {
-  tower: { box: 4.57, foot: 0.8, shadow: 1.15 },
-  inhibitor: { box: 3.9, foot: 0.7, shadow: 1.6 },
-  nexus: { box: 5.8, foot: 0.69, shadow: 2.4 },
+/** `halfW` and `top` bound the painted stone, which can hide a champion behind it. */
+const STRUCTURE_FIT: Record<StructureKind, Fit & { halfW: number; top: number }> = {
+  tower: { box: 4.57, foot: 0.8, shadow: 1.15, halfW: 1.07, top: 3.3 },
+  inhibitor: { box: 3.9, foot: 0.7, shadow: 1.6, halfW: 1.5, top: 2.3 },
+  nexus: { box: 5.8, foot: 0.69, shadow: 2.4, halfW: 2.2, top: 3.4 },
 };
 
 const WARD_FIT: Record<WardKind, Fit> = {
@@ -97,14 +99,15 @@ export class Structures {
     }
   }
 
-  update(frame: MobaFrame, events: MobaEvent[], time: number, mode: "full" | "camera"): void {
+  update({ frame, champions }: WorldSample, events: MobaEvent[], time: number, mode: "full" | "camera"): void {
     this.pass++;
     for (const s of frame.structures) {
       const v = this.view(s.id, s.x, s.y);
       const fit = STRUCTURE_FIT[s.kind];
       const windup = s.kind === "inhibitor" && !s.alive && respawnsSoon(events, time, s.id);
       this.paint(v, this.textures.image(mobaArtUrl(structureSpriteKey(s, windup))), fit, TEAM_TINT[s.team]);
-      v.body.alpha = windup ? 0.65 + 0.35 * Math.sin(time * 5) : 1;
+      const cover = s.alive ? occluderAlpha({ x: s.x, y: s.y, halfW: fit.halfW, top: fit.top }, champions) : 1;
+      v.body.alpha = (windup ? 0.65 + 0.35 * Math.sin(time * 5) : 1) * cover;
       placeMark(v.shadow, s.x, s.y, fit.shadow);
       v.shadow.visible = s.alive;
       v.ring.visible = s.alive && s.exposed;

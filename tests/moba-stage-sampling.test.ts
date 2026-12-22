@@ -59,4 +59,14 @@ describe("sampleWorld", () => {
     expect(at(back, 0.2)).toMatchObject({ facing: -1, moving: false });
     expect(at(walk, 0.05).facing).toBe(1);
   });
+
+  it("counts ground walked and speed for the walk cycle, without teleports", () => {
+    const run = [frame(0, champ(10, 20)), frame(0.1, champ(10.3, 20)), frame(0.2, champ(10.6, 20)), frame(0.3, champ(40, 40))];
+    expect(at(run, 0).walked).toBe(0);
+    expect(at(run, 0.15).walked).toBeCloseTo(0.45, 5);
+    expect(at(run, 0.1).speed).toBeCloseTo(3, 4);
+    expect(at(run, 0.05).speed).toBeCloseTo(2.25, 4);
+    expect(at(run, 0.3)).toMatchObject({ speed: 0 });
+    expect(at(run, 0.3).walked).toBeCloseTo(0.6, 5);
+  });
 });

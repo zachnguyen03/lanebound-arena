@@ -1,6 +1,8 @@
 import { Application, Container } from "pixi.js";
 import type { MobaEvent } from "@sim/moba/index";
 import { CAMERA_DESIGN, type CameraView } from "../cameraRig";
+import { createLighting } from "./lighting";
+import { createOccluders } from "./occluders";
 import type { WorldSample } from "./sampling";
 import { Structures } from "./structures";
 import { Terrain } from "./terrain";
@@ -73,7 +75,7 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
   const layers: Layers = {
     ground: new Container(),
     groundFx: new Container(),
-    shadows: new Container(),
+    shadows: new Container({ sortableChildren: true }),
     units: new Container({ sortableChildren: true }),
     foreFx: new Container(),
     fog: new Container(),
@@ -86,6 +88,8 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
   const terrain = new Terrain(layers.ground, layers.debug, textures);
   const structures = new Structures(layers, textures);
   const units = new Units(layers, textures);
+  const occluders = createOccluders(layers, textures);
+  const lighting = createLighting(layers, textures);
 
   let lost = false;
   let width = 1;
@@ -102,14 +106,17 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
     get revision() {
       return textures.revision;
     },
-    render({ sample, events, time, camera, mode, navDebug }) {
+    render(input) {
       if (lost) return;
+      const { sample, events, time, camera, mode, navDebug } = input;
       const view = viewTransform(width, height, mode, camera);
       world.scale.set(view.scale);
       world.position.set(view.offsetX, view.offsetY);
       terrain.update(navDebug);
-      structures.update(sample.frame, events, time, mode);
+      lighting.update(input);
+      structures.update(sample, events, time, mode);
       units.update(sample, events, time);
+      occluders.update(input);
       app.render();
     },
     resize(w, h, dpr) {
@@ -120,6 +127,8 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
     destroy() {
       // Before app.destroy, which drops the context on purpose.
       canvas.removeEventListener("webglcontextlost", onLost);
+      occluders.destroy();
+      lighting.destroy();
       app.destroy({ removeView: true }, { children: true });
       textures.destroy();
     },

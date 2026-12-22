@@ -31,8 +31,17 @@ export function groundMark(layer: Container, texture: Texture): Sprite {
   return layer.addChild(new Sprite({ texture, anchor: 0.5 }));
 }
 
+/**
+ * Draw order by foot y. The x term settles ties (minions march in rows), so the
+ * order never depends on which pooled sprite a unit got: a seek repaints the same pixels.
+ */
+export function depth(x: number, y: number): number {
+  return y + x * 1e-4;
+}
+
 export function placeMark(mark: Sprite, x: number, y: number, halfWidth: number): void {
   mark.position.set(x * CAMERA_PX, y * CAMERA_PX);
+  mark.zIndex = depth(x, y);
   mark.setSize(halfWidth * 2 * CAMERA_PX, halfWidth * 2 * GROUND_SQUASH * CAMERA_PX);
 }
 
@@ -67,6 +76,16 @@ export class Textures {
     ctx.stroke();
   });
 
+  /** Soft white light; tinted and added for torches, water and base glows. */
+  readonly glow = paint(128, 128, (ctx) => {
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, "rgba(255,255,255,1)");
+    g.addColorStop(0.35, "rgba(255,255,255,0.45)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  });
+
   /** Stand-in for an image that failed to load; tinted with the team colour. */
   readonly disc = paint(64, 64, (ctx) => {
     ctx.fillStyle = "#ffffff";
@@ -81,7 +100,7 @@ export class Textures {
   /** Only the textures made here; loaded images stay in the Assets cache for the next stage. */
   destroy(): void {
     const minions = [...this.minions.values()].flatMap((teams) => Object.values(teams).flat());
-    for (const t of [this.shadow, this.ring, this.disc, ...minions]) t?.destroy(true);
+    for (const t of [this.shadow, this.ring, this.disc, this.glow, ...minions]) t?.destroy(true);
     // Pose cells only: their strip is the Assets cache's, and each cell listens on it.
     for (const t of [...this.poses.values()].flat()) t.destroy(false);
   }

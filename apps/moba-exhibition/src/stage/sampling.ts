@@ -13,12 +13,19 @@ export interface UnitSample<T> {
   moving: boolean;
 }
 
+export interface ChampionSample extends UnitSample<MobaChampionFrame> {
+  /** Ground covered since the replay began, teleports excluded: drives the walk cycle, so it seeks. */
+  walked: number;
+  /** World units per second, eased between frames so a stride does not start or stop in one step. */
+  speed: number;
+}
+
 /** Projectiles get their own list here once the sim frames carry them. */
 export interface WorldSample {
   /** Frame at or before `time`: the source of everything that is not interpolated. */
   frame: MobaFrame;
   prevFrame: MobaFrame;
-  champions: UnitSample<MobaChampionFrame>[];
+  champions: ChampionSample[];
   minions: UnitSample<MobaMinionFrame>[];
 }
 
@@ -34,27 +41,45 @@ export function eventIndexAt(events: MobaEvent[], t: number): number {
   return lo;
 }
 
-/** Facing per champion per frame: the last clear horizontal step, kept while standing. Built once per replay. */
-const facingCache = new WeakMap<MobaFrame[], Map<string, Int8Array>>();
+/** Per champion, one entry per frame. Built once per replay. */
+interface Path {
+  /** The last clear horizontal step, kept while standing. */
+  facing: Int8Array;
+  walked: Float32Array;
+  speed: Float32Array;
+}
+const pathCache = new WeakMap<MobaFrame[], Map<string, Path>>();
 
-function facingPaths(frames: MobaFrame[]): Map<string, Int8Array> {
-  let paths = facingCache.get(frames);
+function championPaths(frames: MobaFrame[]): Map<string, Path> {
+  let paths = pathCache.get(frames);
   if (paths) return paths;
   paths = new Map();
   const last = new Map<string, MobaChampionFrame>();
   for (let i = 0; i < frames.length; i++) {
+    const dt = i > 0 ? frames[i]!.t - frames[i - 1]!.t : 0;
     for (const c of frames[i]!.champions) {
       let path = paths.get(c.id);
-      if (!path) paths.set(c.id, (path = new Int8Array(frames.length).fill(c.team === "blue" ? 1 : -1)));
-      else path[i] = path[i - 1]!;
-      const p = last.get(c.id);
-      if (p && c.alive && Math.abs(c.x - p.x) > 0.035 && Math.hypot(c.x - p.x, c.y - p.y) <= JUMP) {
-        path[i] = c.x > p.x ? 1 : -1;
+      if (!path) {
+        const facing = new Int8Array(frames.length).fill(c.team === "blue" ? 1 : -1);
+        paths.set(c.id, (path = { facing, walked: new Float32Array(frames.length), speed: new Float32Array(frames.length) }));
+      } else {
+        path.facing[i] = path.facing[i - 1]!;
+        path.walked[i] = path.walked[i - 1]!;
       }
+      const p = last.get(c.id);
       last.set(c.id, c);
+      const step = p ? Math.hypot(c.x - p.x, c.y - p.y) : 0;
+      if (!p || !p.alive || !c.alive || step > JUMP) continue;
+      if (Math.abs(c.x - p.x) > 0.035) path.facing[i] = c.x > p.x ? 1 : -1;
+      path.walked[i]! += step;
+      // A frame's speed is the mean of the steps on both sides of it.
+      if (dt > 0) {
+        path.speed[i - 1]! += step / dt / 2;
+        path.speed[i] = step / dt / 2;
+      }
     }
   }
-  facingCache.set(frames, paths);
+  pathCache.set(frames, paths);
   return paths;
 }
 
@@ -79,7 +104,7 @@ export function sampleWorld(frames: MobaFrame[], time: number): WorldSample {
   const b = frames[j]!;
   const span = b.t - a.t;
   const alpha = span > 1e-6 ? Math.max(0, Math.min(1, (time - a.t) / span)) : 0;
-  const paths = facingPaths(frames);
+  const paths = championPaths(frames);
   const nextChampions = new Map(b.champions.map((c) => [c.id, c]));
   const nextMinions = new Map(b.minions.map((m) => [m.id, m]));
 
@@ -89,7 +114,13 @@ export function sampleWorld(frames: MobaFrame[], time: number): WorldSample {
     champions: a.champions.map((c) => {
       // A death or respawn between the two frames is a cut, however short the distance.
       const n = nextChampions.get(c.id);
-      return place(c, n?.alive === c.alive ? n : undefined, alpha, paths.get(c.id)![alpha > 0 ? j : i] as 1 | -1);
+      const { facing, walked, speed } = paths.get(c.id)!;
+      const lerp = (path: Float32Array) => path[i]! + (path[j]! - path[i]!) * alpha;
+      return {
+        ...place(c, n?.alive === c.alive ? n : undefined, alpha, facing[alpha > 0 ? j : i] as 1 | -1),
+        walked: lerp(walked),
+        speed: lerp(speed),
+      };
     }),
     minions: a.minions.map((m) => {
       const n = nextMinions.get(m.id);
