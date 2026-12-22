@@ -73,6 +73,32 @@ export function fadedAlpha(o: Occluder, recent: Recent): number {
   return alpha;
 }
 
+/** Something drawn in the units layer: where it stands and half its width (world units). */
+export interface Standing {
+  x: number;
+  y: number;
+  halfW: number;
+}
+
+/** Grass whose foot is up to this far south of a unit still reaches the unit's ring. */
+const RING_OVER_GRASS = 1.5;
+/** The ring never sinks further than this, or the grass of a friend alongside would swallow it. */
+const RING_MIN = 0.6;
+const RING_HALF = 0.72;
+
+/**
+ * Depth of the ring a unit keeps in a brush: over all the grass that reaches it, but under anything
+ * standing more than RING_MIN further south (grass in front of that may then cover part of the ring).
+ * Anything closer only has its legs behind the ring.
+ */
+export function brushRingDepth(x: number, y: number, standing: readonly Standing[]): number {
+  let z = y + RING_OVER_GRASS;
+  for (const o of standing) {
+    if (o.y > y && Math.abs(o.x - x) < RING_HALF + o.halfW) z = Math.min(z, o.y - 1e-3);
+  }
+  return Math.max(z, y + RING_MIN);
+}
+
 /** Pines cut from the painted map: square sprites with the trunk base at `foot` of their height. */
 const PINES = Object.entries(pines);
 /** The most any pine hides. */

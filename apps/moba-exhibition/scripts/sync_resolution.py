@@ -220,26 +220,6 @@ def load_model(weights: Path) -> Callable[[np.ndarray], np.ndarray]:
     return x4
 
 
-def serrate(points: list[tuple[float, ...]], tooth: float = 9.0, depth: float = 2.6) -> list[tuple[float, float]]:
-    """Cuts needle tufts into the straight sides of a traced outline; only inward, so no background gets in."""
-    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1]))
-    out: list[tuple[float, float]] = []
-    for a, b in zip(points, points[1:] + points[:1]):
-        dx, dy = b[0] - a[0], b[1] - a[1]
-        length = float(np.hypot(dx, dy))
-        out.append((a[0], a[1]))
-        steps = int(length // tooth)
-        if steps < 2:
-            continue
-        nx, ny = (-dy / length, dx / length) if area > 0 else (dy / length, -dx / length)
-        for i in range(1, 2 * steps):
-            t = i / (2 * steps)
-            # Uneven depths, so the tufts do not look like a saw.
-            d = depth * (0.6 + 0.4 * (i * 7 % 5) / 4) if i % 2 else 0.0
-            out.append((a[0] + dx * t + nx * d, a[1] + dy * t + ny * d))
-    return out
-
-
 def cut_pine(map_art: Image.Image, foot: tuple[int, int], outline: str) -> tuple[Image.Image, dict]:
     """A square sprite centred on the trunk, and how the stage places it."""
     points = [tuple(map(float, p.split(","))) for p in outline.split()]
@@ -249,7 +229,7 @@ def cut_pine(map_art: Image.Image, foot: tuple[int, int], outline: str) -> tuple
     left, top = round(foot[0] - side / 2), int(max(ys)) + 3 - side
     ss = 4
     mask = Image.new("L", (side * ss, side * ss))
-    ImageDraw.Draw(mask).polygon([((x - left) * ss, (y - top) * ss) for x, y in serrate(points)], fill=255)
+    ImageDraw.Draw(mask).polygon([((x - left) * ss, (y - top) * ss) for x, y in points], fill=255)
     alpha = np.asarray(mask.resize((side, side), Image.BOX))
     rgb = np.array(map_art.crop((left, top, left + side, top + side)), dtype=np.float32)
     # A canopy is never redder than it is green: trunk and earth caught by the trace turn dark green.

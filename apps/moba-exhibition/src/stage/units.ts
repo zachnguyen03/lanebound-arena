@@ -3,7 +3,7 @@ import type { MobaEvent, MobaTeam } from "@sim/moba/index";
 import { MAP_SOURCE } from "@sim/moba/map/source";
 import { CAMERA_PX } from "../cameraRig";
 import { champProfile, type WalkRigKind } from "../fight-styles";
-import { inside } from "./occluders";
+import { brushRingDepth, inside, TREE, TREE_PROPS, type Standing } from "./occluders";
 import { eventIndexAt, type MinionSample, type WorldSample } from "./sampling";
 import type { Layers } from "./stage";
 import { depth, groundMark, minionSheet, placeMark, type Textures } from "./textures";
@@ -26,6 +26,19 @@ const CHAMP_BODY_PX = 112;
 /** Where brush grass reaches: the outline and its southern fringe (occluders.ts). */
 function inBrush(x: number, y: number): boolean {
   return MAP_SOURCE.brush.some((z) => inside(x, y, z.points) || inside(x, y - 0.4, z.points));
+}
+
+/** Everything a brush ring has to pass under when it stands further south. */
+function standingIn({ frame, champions, minions }: WorldSample): Standing[] {
+  const at = (halfW: number) => (p: { x: number; y: number }) => ({ x: p.x, y: p.y, halfW });
+  return [
+    ...champions.filter((c) => c.unit.alive).map(at(0.7)),
+    ...minions.map(at(0.5)),
+    ...TREE_PROPS.map(at(TREE.halfW)),
+    ...frame.structures.map(at(1.6)),
+    ...frame.camps.filter((c) => c.alive).map(at(1.2)),
+    ...(frame.wards ?? []).map(at(0.3)),
+  ];
 }
 
 /** Walk mesh: 9 x 9 vertices, a 16 px grid on a pose cell (under Pixi's 100 vertex batching limit). */
@@ -95,7 +108,7 @@ interface View {
 
 interface ChampionView extends View {
   ring: Sprite;
-  /** Drawn over the grass while in a brush. */
+  /** Drawn over the grass while in a brush, sorted among the units. */
   ringFront: Sprite;
   x: number;
   y: number;
@@ -143,7 +156,7 @@ export class Units {
         v = {
           ...this.view(),
           ring: groundMark(this.layers.rings, this.textures.ring),
-          ringFront: groundMark(this.layers.foreFx, this.textures.ringFront),
+          ringFront: groundMark(this.layers.units, this.textures.ringFront),
           x: 0,
           y: 0,
           body: this.layers.units.addChild(new MeshPlane({ texture: this.textures.disc, verticesX: MESH, verticesY: MESH })),
@@ -164,6 +177,7 @@ export class Units {
     }
     this.readEvents(events, time);
 
+    const standing = standingIn(sample);
     for (const [index, s] of sample.champions.entries()) {
       const c = s.unit;
       const v = this.champions.get(c.id)!;
@@ -180,6 +194,7 @@ export class Units {
       v.ringFront.visible = alive && inBrush(s.x, s.y);
       if (v.ringFront.visible) {
         placeMark(v.ringFront, s.x, s.y, 0.72);
+        v.ringFront.zIndex = brushRingDepth(s.x, s.y, standing);
         v.ringFront.tint = TEAM_TINT[c.team];
       }
       v.recallRing.visible = recall;

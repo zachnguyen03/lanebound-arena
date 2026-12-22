@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fadedAlpha, occluderAlpha, recentFrames, TREE, TREE_PROPS } from "../apps/moba-exhibition/src/stage/occluders.js";
+import { brushRingDepth, fadedAlpha, occluderAlpha, recentFrames, TREE, TREE_PROPS } from "../apps/moba-exhibition/src/stage/occluders.js";
 import { MAP_SOURCE, type Pt } from "../sim/moba/map/source.js";
 import type { MobaChampionFrame, MobaFrame, MobaMinionFrame } from "../sim/moba/index.js";
 
@@ -110,5 +110,30 @@ describe("occluder fade over time", () => {
 
   it("counts the first frame for the time before the replay", () => {
     expect(at(0)).toBeCloseTo(0.45, 9);
+  });
+});
+
+describe("brush ring depth", () => {
+  const at = (x: number, y: number, halfW = 0.7) => ({ x, y, halfW });
+
+  it("lies over its owner's grass", () => {
+    // Grass 1.15 tall still reaches the ring's lower edge, 0.33 south of the owner, from 1.48 south.
+    expect(brushRingDepth(10, 10, [])).toBeGreaterThan(10 + 1.48);
+  });
+
+  it("lies under a champion, tree or structure standing further south", () => {
+    for (const halfW of [0.7, TREE.halfW, 1.6]) {
+      for (const south of [0.7, 1, 1.4]) expect(brushRingDepth(10, 10, [at(10.5, 10 + south, halfW)])).toBeLessThan(10 + south);
+    }
+    // The nearest one decides.
+    expect(brushRingDepth(10, 10, [at(10, 11.2), at(10, 10.8)])).toBeLessThan(10.8);
+  });
+
+  it("goes no lower than 0.6 south of its owner for whoever stands closer", () => {
+    expect(brushRingDepth(10, 10, [at(10, 10.3)])).toBeCloseTo(10.6, 9);
+  });
+
+  it("ignores what stands north or clear to one side", () => {
+    expect(brushRingDepth(10, 10, [at(10, 9.5), at(12, 10.5)])).toBe(brushRingDepth(10, 10, []));
   });
 });
