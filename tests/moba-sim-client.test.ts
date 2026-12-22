@@ -349,15 +349,18 @@ describe("walk paths built in the worker", () => {
     expect((await deliver(match)).paths).toEqual((await deliver(match)).paths);
   });
 
-  it("leave no list of the recorder for the last message", () => {
+  it("leave no list of the recorder, and no events, for the last message", () => {
     const messages = runMessages(1, packRun(full(none)));
     const [last] = messages.at(-1)!;
     const { recorder } = (last as { run: PackedRun }).run;
     const left = Object.entries(recorder).filter(([, v]) => Array.isArray(v) && v.length > 0);
     expect(left.map(([key]) => key)).toEqual([]);
+    // A long match has megabytes of them.
+    expect((last as { run: PackedRun }).run.events).toEqual([]);
     const parts = new Set(messages.map(([m]) => ("part" in m ? m.part : "run")));
     expect(parts).toContain("shots");
     expect(parts).toContain("wards");
+    expect(parts).toContain("events");
   });
 
   it("arrive with a result in pieces that equals the result in one message", async () => {
