@@ -14,7 +14,7 @@ The map view has two camera modes at the locked on-screen 32px reference scale: 
 
 ![MOBA Exhibition — AI decisions tab](../../apps/moba-exhibition/screenshots/ai-decisions.png)
 
-The **Nav** toggle overlays the shared navigation map on the concept terrain: 128×128 walkable cells/obstacles, lane corridors, river centerline and structure footprints.
+The **Nav** toggle overlays the shared navigation map on the concept terrain: 128×128 walkable cells, lane corridors, river centerline and structure footprints.
 
 ![MOBA Exhibition — navigation debug overlay](../../apps/moba-exhibition/screenshots/nav-debug.png)
 
@@ -110,12 +110,12 @@ The MOBA presentation/engine bridge now follows the same architectural pattern a
   `basic_attack` carries source/target coordinates; `ability_hit` events carry source, target, damage, CC tags and
   target coordinates. Champion models anticipate cast/attack wind-ups using upcoming events, play the release pose
   on the event tick, and recover smoothly, with floating damage numbers and CC tags derived from hit events.
-- **Map data & navigation:** `sim/moba/navigation.ts` exports `MOBA_MAP_DEF` — walkable logic grid, obstacle ellipses,
+- **Map data & navigation:** `sim/moba/navigation.ts` exports `MOBA_MAP_DEF` — walkable logic grid,
   lane corridors, river centerline, bases and structure footprints. `getNavGrid()` builds a deterministic 128×128
   (0.5-unit cell) walkable grid; heroes use line-of-sight checks plus cached A* paths with greedy path smoothing and
   collision against blocked cells, re-pathing when goals move. Minions stay on the lane splines carved into the same
-  map definition. The top-bar **Nav** toggle renders the nav grid, lane corridors, river, obstacles and structure
-  footprints directly over the map; `lab`/tests assert connectivity and obstacle routing.
+  map definition. The top-bar **Nav** toggle renders the nav grid, lane corridors, river and structure
+  footprints directly over the map; `lab`/tests assert connectivity and wall routing.
 - **Shared combat kernel + CombatWorld pilot:** `sim/combat/kernel.ts` provides mode-neutral actor capabilities
   (ability/basic targeting, control immunity, lane-minion and match-ending flags), the shared mitigation curve (used
   by both arena `mit()` and MOBA damage), and the shared cast-timeline contract used by MOBA cast events.

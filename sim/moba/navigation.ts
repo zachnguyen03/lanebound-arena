@@ -11,15 +11,6 @@ export interface Vec2Like {
   y: number;
 }
 
-export interface MapObstacle {
-  id: string;
-  kind: "rock" | "wall" | "jungle";
-  x: number;
-  y: number;
-  rx: number;
-  ry: number;
-}
-
 export interface StructureFootprint {
   structure: string;
   team: "blue" | "red";
@@ -37,8 +28,6 @@ export interface MapDefinition {
   riverCenterline: Vec2Like[];
   walls: typeof MAP_SOURCE.walls;
   brush: typeof MAP_SOURCE.brush;
-  /** Always empty: the walls above replaced the ellipses. Stage terrain.ts still loops over it. */
-  obstacles: MapObstacle[];
   structureFootprints: StructureFootprint[];
   /** Neutral camp and river objective sites (presentation/nav metadata only). */
   camps: typeof MAP_DEF.camps;
@@ -55,7 +44,6 @@ export const MOBA_MAP_DEF: MapDefinition = {
   ],
   walls: MAP_SOURCE.walls,
   brush: MAP_SOURCE.brush,
-  obstacles: [],
   structureFootprints: structurePositions().map((s) => ({
     structure: s.id,
     team: s.team,
@@ -283,7 +271,6 @@ export function findNavPath(from: Vec2Like, to: Vec2Like, avoid: readonly NavDan
 
 export function navDebugCells(): {
   grid: NavGrid;
-  obstacles: MapObstacle[];
   structureFootprints: StructureFootprint[];
   laneCorridors: typeof MAP_DEF.lanes;
   riverCenterline: Vec2Like[];
@@ -291,7 +278,6 @@ export function navDebugCells(): {
 } {
   return {
     grid: getNavGrid(),
-    obstacles: MOBA_MAP_DEF.obstacles,
     structureFootprints: MOBA_MAP_DEF.structureFootprints,
     laneCorridors: MOBA_MAP_DEF.lanes,
     riverCenterline: MOBA_MAP_DEF.riverCenterline,
