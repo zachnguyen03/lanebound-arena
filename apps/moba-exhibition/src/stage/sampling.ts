@@ -74,7 +74,7 @@ export function eventIndexAt(events: MobaEvent[], t: number): number {
   return lo;
 }
 
-/** Per champion, one entry per frame. Built once per replay. */
+/** Per champion, one entry per frame. */
 interface Path {
   /** The last clear horizontal step, kept while standing. */
   facing: Int8Array;
@@ -82,29 +82,28 @@ interface Path {
   speed: Float32Array;
 }
 
-/** Per minion, one entry per frame it lived. */
-interface MinionPath {
-  birth: number;
-  /** Frame index it was last seen in. */
-  seen: number;
-  /** Sprite row; -1 until it first moves or strikes. */
-  dir: number[];
-  walked: number[];
-  /** Its blows: the `attackT` and the heading to the target. */
-  hits: Array<{ t: number; dir: number }>;
-}
-
-interface Death {
-  t: number;
-  unit: MobaMinionFrame;
-  dir: number;
-}
-
-interface Paths {
+/**
+ * What playback needs from the whole replay. The sim worker builds it and transfers it to the page,
+ * so it is maps of numbers and typed arrays: many small objects are slow to receive.
+ */
+export interface ReplayPaths {
   champions: Map<string, Path>;
-  minions: Map<string, MinionPath>;
-  /** In time order. */
-  deaths: Death[];
+  /** Minion id to its number n in the arrays below. */
+  minions: Map<string, number>;
+  /** Frame index each minion appeared in. */
+  birth: Int32Array;
+  /** Minion n has entries start[n] to start[n + 1] of `dir` and `walked`, one per frame it lived. */
+  start: Int32Array;
+  /** Sprite row; -1 for one that never moved or struck. */
+  dir: Int8Array;
+  walked: Float64Array;
+  /** Minion n has entries hitStart[n] to hitStart[n + 1] of its blows: `attackT` and heading to the target. */
+  hitStart: Int32Array;
+  hitT: Float64Array;
+  hitDir: Int8Array;
+  /** Killed minions and when, in time order. */
+  deathIds: string[];
+  deathT: Float64Array;
 }
 
 /**
@@ -125,15 +124,36 @@ function targetOf(frame: MobaFrame, id: string) {
   );
 }
 
-const pathCache = new WeakMap<MobaFrame[], Paths>();
+const pathCache = new WeakMap<MobaFrame[], ReplayPaths>();
+
+/** Hands over paths built elsewhere for these frames. */
+export function seedReplayPaths(frames: MobaFrame[], paths: ReplayPaths): void {
+  pathCache.set(frames, paths);
+}
+
+/** The seeded paths, else built here on first use. */
+export function replayPaths(frames: MobaFrame[]): ReplayPaths {
+  let paths = pathCache.get(frames);
+  if (!paths) pathCache.set(frames, (paths = buildReplayPaths(frames)));
+  return paths;
+}
+
+/** Per minion while building, one entry per frame it lived. */
+interface Track {
+  birth: number;
+  /** Frame index it was last seen in. */
+  seen: number;
+  dir: number[];
+  walked: number[];
+  hits: Array<{ t: number; dir: number }>;
+}
 
 /** One pass over the replay: reading a frame materialises it, so it is done once. */
-function replayPaths(frames: MobaFrame[]): Paths {
-  let paths = pathCache.get(frames);
-  if (paths) return paths;
+export function buildReplayPaths(frames: MobaFrame[]): ReplayPaths {
   const champions = new Map<string, Path>();
-  const minions = new Map<string, MinionPath>();
-  const deaths: Death[] = [];
+  const tracks = new Map<string, Track>();
+  const deathIds: string[] = [];
+  const deathT: number[] = [];
   const last = new Map<string, MobaChampionFrame>();
   let before: MobaMinionFrame[] = [];
   const beforeById = new Map<string, MobaMinionFrame>();
@@ -163,12 +183,12 @@ function replayPaths(frames: MobaFrame[]): Paths {
     }
 
     for (const m of frame.minions) {
-      let path = minions.get(m.id);
-      if (!path) minions.set(m.id, (path = { birth: i, seen: i, dir: [], walked: [], hits: [] }));
-      path.seen = i;
+      let track = tracks.get(m.id);
+      if (!track) tracks.set(m.id, (track = { birth: i, seen: i, dir: [], walked: [], hits: [] }));
+      track.seen = i;
       const p = beforeById.get(m.id);
-      let dir = path.dir[path.dir.length - 1] ?? -1;
-      let walked = path.walked[path.walked.length - 1] ?? 0;
+      let dir = track.dir[track.dir.length - 1] ?? -1;
+      let walked = track.walked[track.walked.length - 1] ?? 0;
       const step = p ? Math.hypot(m.x - p.x, m.y - p.y) : 0;
       if (step > STILL && step <= JUMP) {
         walked += step;
@@ -177,26 +197,57 @@ function replayPaths(frames: MobaFrame[]): Paths {
       if (m.attackT !== undefined && m.attackT !== p?.attackT) {
         const target = m.targetId ? targetOf(frame, m.targetId) : undefined;
         if (target) dir = heading(target.x - m.x, target.y - m.y, dir);
-        path.hits.push({ t: m.attackT, dir });
+        track.hits.push({ t: m.attackT, dir });
       }
       // Before its first step or blow a minion already faces the way it is about to.
-      if (dir >= 0 && path.dir[0] === -1) path.dir.fill(dir);
-      path.dir.push(dir);
-      path.walked.push(walked);
+      if (dir >= 0 && track.dir[0] === -1) track.dir.fill(dir);
+      track.dir.push(dir);
+      track.walked.push(walked);
     }
 
     // The recorder holds living minions only, so one that left it was killed (HP 0).
     for (const m of before) {
-      const path = minions.get(m.id)!;
-      if (path.seen !== i) deaths.push({ t: frame.t, unit: m, dir: path.dir[path.dir.length - 1]! });
+      if (tracks.get(m.id)!.seen === i) continue;
+      deathIds.push(m.id);
+      deathT.push(frame.t);
     }
     before = frame.minions;
     beforeById.clear();
     for (const m of before) beforeById.set(m.id, m);
   }
-  paths = { champions, minions, deaths };
-  pathCache.set(frames, paths);
-  return paths;
+
+  const all = [...tracks.values()];
+  const start = new Int32Array(all.length + 1);
+  const hitStart = new Int32Array(all.length + 1);
+  all.forEach((track, n) => {
+    start[n + 1] = start[n]! + track.dir.length;
+    hitStart[n + 1] = hitStart[n]! + track.hits.length;
+  });
+  const dir = new Int8Array(start[all.length]!);
+  const walked = new Float64Array(start[all.length]!);
+  const hitT = new Float64Array(hitStart[all.length]!);
+  const hitDir = new Int8Array(hitStart[all.length]!);
+  all.forEach((track, n) => {
+    dir.set(track.dir, start[n]);
+    walked.set(track.walked, start[n]);
+    track.hits.forEach((hit, k) => {
+      hitT[hitStart[n]! + k] = hit.t;
+      hitDir[hitStart[n]! + k] = hit.dir;
+    });
+  });
+  return {
+    champions,
+    minions: new Map([...tracks.keys()].map((id, n) => [id, n])),
+    birth: Int32Array.from(all, (track) => track.birth),
+    start,
+    dir,
+    walked,
+    hitStart,
+    hitT,
+    hitDir,
+    deathIds,
+    deathT: Float64Array.from(deathT),
+  };
 }
 
 /** A minion that never moved or struck faces up its lane. */
@@ -204,46 +255,51 @@ function row(dir: number, team: MobaMinionFrame["team"]): number {
   return dir >= 0 ? dir : team === "blue" ? 5 : 1;
 }
 
-function sampleMinion(path: MinionPath, a: MobaMinionFrame, b: MobaMinionFrame | undefined, i: number, alpha: number, time: number): MinionSample {
+function sampleMinion(paths: ReplayPaths, a: MobaMinionFrame, b: MobaMinionFrame | undefined, i: number, alpha: number, time: number): MinionSample {
   const { x, y, moving } = place(a, b, alpha, 1);
-  const k = i - path.birth;
+  const n = paths.minions.get(a.id)!;
+  const k = paths.start[n]! + i - paths.birth[n]!;
   const next = b ? k + 1 : k;
   // Ids end in a counter, so this keeps a wave from marching and breathing in step.
   const offset = ((a.id.charCodeAt(a.id.length - 1) + a.id.length) % 8) / 8;
   const sample = { unit: a, x, y };
   if (moving) {
-    const walked = path.walked[k]! + (path.walked[next]! - path.walked[k]!) * alpha;
+    const walked = paths.walked[k]! + (paths.walked[next]! - paths.walked[k]!) * alpha;
     const frame = Math.floor((walked / STRIDE[a.kind] + offset) * CLIPS.walk.frames + 1e-6) % CLIPS.walk.frames;
-    return { ...sample, dir: row(path.dir[alpha > 0 ? next : k]!, a.team), clip: "walk", frame };
+    return { ...sample, dir: row(paths.dir[alpha > 0 ? next : k]!, a.team), clip: "walk", frame };
   }
   // The last blow whose swing has started, which may be one that has not landed yet.
   const lead = STRIKE_FRAME[a.kind] / CLIPS.attack.fps;
-  let n = path.hits.length - 1;
-  while (n >= 0 && path.hits[n]!.t - lead > time + 1e-6) n--;
-  const hit = path.hits[n];
-  if (hit) {
-    const frame = Math.floor((time - hit.t + lead) * CLIPS.attack.fps + 1e-6);
-    if (frame < CLIPS.attack.frames) return { ...sample, dir: row(hit.dir, a.team), clip: "attack", frame };
+  let hit = paths.hitStart[n + 1]! - 1;
+  while (hit >= paths.hitStart[n]! && paths.hitT[hit]! - lead > time + 1e-6) hit--;
+  if (hit >= paths.hitStart[n]!) {
+    const frame = Math.floor((time - paths.hitT[hit]! + lead) * CLIPS.attack.fps + 1e-6);
+    if (frame < CLIPS.attack.frames) return { ...sample, dir: row(paths.hitDir[hit]!, a.team), clip: "attack", frame };
   }
   const frame = Math.floor(Math.max(0, time) * CLIPS.idle.fps + offset * CLIPS.idle.frames) % CLIPS.idle.frames;
-  return { ...sample, dir: row(path.dir[k]!, a.team), clip: "idle", frame };
+  return { ...sample, dir: row(paths.dir[k]!, a.team), clip: "idle", frame };
 }
 
 /** Death clips still running at `time`. */
-function dyingAt(deaths: Death[], time: number): MinionSample[] {
-  const { frames, fps } = CLIPS.death;
+function dyingAt(frames: MobaFrame[], paths: ReplayPaths, time: number): MinionSample[] {
+  const { deathIds, deathT } = paths;
+  const clip = CLIPS.death;
   let lo = 0;
-  let hi = deaths.length;
+  let hi = deathT.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (deaths[mid]!.t <= time - frames / fps) lo = mid + 1;
+    if (deathT[mid]! <= time - clip.frames / clip.fps) lo = mid + 1;
     else hi = mid;
   }
   const out: MinionSample[] = [];
-  for (let n = lo; n < deaths.length && deaths[n]!.t <= time; n++) {
-    const { t, unit, dir } = deaths[n]!;
-    const frame = Math.min(frames - 1, Math.floor((time - t) * fps + 1e-6));
-    out.push({ unit, x: unit.x, y: unit.y, dir: row(dir, unit.team), clip: "death", frame });
+  for (let d = lo; d < deathT.length && deathT[d]! <= time; d++) {
+    const id = deathIds[d]!;
+    const n = paths.minions.get(id)!;
+    const end = paths.start[n + 1]!;
+    // As it was in the last frame that holds it.
+    const unit = frames[paths.birth[n]! + end - paths.start[n]! - 1]!.minions.find((m) => m.id === id)!;
+    const frame = Math.min(clip.frames - 1, Math.floor((time - deathT[d]!) * clip.fps + 1e-6));
+    out.push({ unit, x: unit.x, y: unit.y, dir: row(paths.dir[end - 1]!, unit.team), clip: "death", frame });
   }
   return out;
 }
@@ -287,7 +343,7 @@ export function sampleWorld(frames: MobaFrame[], time: number): WorldSample {
         speed: lerp(speed),
       };
     }),
-    minions: a.minions.map((m) => sampleMinion(paths.minions.get(m.id)!, m, nextMinions.get(m.id), i, alpha, time)),
-    dying: dyingAt(paths.deaths, time),
+    minions: a.minions.map((m) => sampleMinion(paths, m, nextMinions.get(m.id), i, alpha, time)),
+    dying: dyingAt(frames, paths, time),
   };
 }

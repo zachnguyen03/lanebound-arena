@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildCameraRig, cameraRigViewAt } from "../apps/moba-exhibition/src/cameraRig.js";
 import { createSimClient } from "../apps/moba-exhibition/src/sim/client.js";
-import { packRun, unpackRun, type SimRequest, type SimResponse } from "../apps/moba-exhibition/src/sim/protocol.js";
+import { packRun, runBuffers, unpackRun, type SimRequest, type SimResponse } from "../apps/moba-exhibition/src/sim/protocol.js";
+import { buildReplayPaths, replayPaths } from "../apps/moba-exhibition/src/stage/sampling.js";
 import {
   defaultMobaConfig,
   rerunWithCalls,
@@ -237,5 +238,34 @@ describe("createSimClient", () => {
     client.dispose();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     expect(workers[0]!.terminate).toHaveBeenCalled();
+  });
+});
+
+describe("walk paths built in the worker", () => {
+  const none = withCalls();
+  const called = withCalls(call(65, "push"));
+  /** What the worker sends and the page receives, buffers moved rather than copied. */
+  const deliver = (match: MobaRun) => {
+    const packed = packRun(match);
+    const arrived = structuredClone(packed, { transfer: runBuffers(packed) });
+    return { arrived, result: unpackRun(arrived) };
+  };
+
+  it("are the ones the page would build from the frames, on a first run and after a coach call", () => {
+    const first = full(none);
+    const next = rerunWithCalls(first, called);
+    for (const [match, config] of [[first, none], [next, called]] as const) {
+      const { arrived, result } = deliver(match);
+      // The stage picks up the delivered object instead of building its own.
+      expect(replayPaths(result.renderFrames)).toBe(arrived.paths);
+      expect(arrived.paths).toEqual(buildReplayPaths(full(config).renderFrames));
+    }
+    expect(deliver(next).arrived.paths).not.toEqual(deliver(first).arrived.paths);
+  });
+
+  it("can be sent twice: moving the buffers leaves the run in the worker whole", () => {
+    const match = full(none);
+    replayPaths(match.renderFrames);
+    expect(deliver(match).arrived.paths).toEqual(deliver(match).arrived.paths);
   });
 });

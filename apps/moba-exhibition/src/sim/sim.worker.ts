@@ -1,11 +1,12 @@
 /** Runs matches off the main thread, resuming coach calls from the last run's checkpoints. */
 import { rerunWithCalls, runMoba, type MobaRun } from "@sim/moba/index";
-import { packRun, type SimRequest, type SimResponse } from "./protocol";
+import { packRun, runBuffers, type SimRequest, type SimResponse } from "./protocol";
 
 const CHECKPOINT_EVERY_S = 30;
 let last: MobaRun | null = null;
 
-const reply = (message: SimResponse): void => self.postMessage(message);
+const reply = (message: SimResponse): void =>
+  self.postMessage(message, { transfer: message.ok ? runBuffers(message.run) : [] });
 
 self.onmessage = ({ data: { id, config } }: MessageEvent<SimRequest>) => {
   try {
