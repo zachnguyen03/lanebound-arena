@@ -172,9 +172,9 @@ interface Shot {
   exits(): Point[];
   /** First tick the team could see it, or null while it cannot. */
   seen(): number | null;
-  dither: number;
+  dither(): number;
   /** Equal arrival times must not fall back to array order. */
-  order: string;
+  order(): string;
 }
 
 const tickAt = (t: number): number => Math.ceil(t / MOBA_DT - 1e-6);
@@ -186,7 +186,7 @@ function ditherFor(state: MobaState, c: Player, sourceId: string, skill: Skill, 
 }
 
 /** A straight shot from `o` along the unit vector `u`, `delay` seconds from setting off. */
-function lineShape(c: Player, o: Point, u: Point, length: number, halfWidth: number, speed: number, delay: number) {
+function lineShape(c: Player, o: Point, u: Point, length: number, halfWidth: number, speed: number, delay: number): Pick<Shot, "covers" | "when" | "exits"> {
   const clear = halfWidth + TUNE.exitMargin;
   const along = (p: Point): number => (p.x - o.x) * u.x + (p.y - o.y) * u.y;
   const perp = (p: Point): number => (p.y - o.y) * u.x - (p.x - o.x) * u.y;
@@ -228,14 +228,18 @@ function circleExits(c: Player, centre: Point, radius: number): Point[] {
 
 function projectileShot(state: MobaState, c: Player, p: ShotProjectile): Shot | null {
   if (p.team === c.team || p.kind !== "skill" || p.targetId !== null || !p.skill || !p.champ || p.hitIds.includes(c.id)) return null;
-  const ab = abilityForChampion(p.champ, p.skill);
-  if (!ab) return null;
+  const { champ, skill } = p;
   const u = { x: p.dx, y: p.dy };
-  const sees = (back: number): boolean => isPointVisible(state, c.team, p.x - u.x * back, p.y - u.y * back);
+  // Named one by one: spreading the shape costs more than every other test on a shot that misses.
+  const { covers, when, exits } = lineShape(c, p, u, p.remaining, Math.max(TUNE.minHitHalfWidth, p.width / 2), p.speed, 0);
   return {
-    ...lineShape(c, p, u, p.remaining, Math.max(TUNE.minHitHalfWidth, p.width / 2), p.speed, 0),
+    covers,
+    when,
+    exits,
     seen() {
-      if (!sees(0)) return null;
+      const ab = abilityForChampion(champ, skill);
+      const sees = (back: number): boolean => isPointVisible(state, c.team, p.x - u.x * back, p.y - u.y * back);
+      if (!ab || !sees(0)) return null;
       const travelled = Math.max(0, (ab.length ?? ab.range) - p.remaining);
       // Seen from the first point of its path the team can see now. Where it set off stands for the windup.
       // Not the caster's place today: dying or walking off must not make the player forget the shot.
@@ -244,8 +248,8 @@ function projectileShot(state: MobaState, c: Player, p: ShotProjectile): Shot | 
       const releaseT = state.t - travelled / p.speed;
       return tickAt(d === 0 ? releaseT - ab.cast_s : releaseT + Math.min(d, travelled) / p.speed);
     },
-    dither: ditherFor(state, c, p.sourceId, p.skill, u),
-    order: `${p.sourceId}${p.skill}`,
+    dither: () => ditherFor(state, c, p.sourceId, skill, u),
+    order: () => `${p.sourceId}${skill}`,
   };
 }
 
@@ -256,7 +260,7 @@ function castShot(state: MobaState, c: Player, cast: ShotCast): Shot | null {
   // A heal or shield circle is nothing to step out of.
   if (!ab || (!(ab.damage && ab.damage !== "none") && !ab.cc && !ab.slow)) return null;
   const seenAt = (p: Point): number | null => (isPointVisible(state, c.team, p.x, p.y) ? tickAt(cast.startedAt) : null);
-  const order = `${cast.sourceId}${cast.skill}`;
+  const order = (): string => `${cast.sourceId}${cast.skill}`;
   const aim = { x: cast.aimX, y: cast.aimY };
 
   if (ab.shape === "line") {
@@ -267,10 +271,13 @@ function castShot(state: MobaState, c: Player, cast: ShotCast): Shot | null {
     const u = { x: (aim.x - source.x) / d, y: (aim.y - source.y) / d };
     const speed = ab.ballistic_missile?.speed ?? ab.tidal_wave?.speed ?? TUNE.lineSpeed;
     const halfWidth = Math.max(TUNE.minHitHalfWidth, (ab.width ?? 1) / 2);
+    const { covers, when, exits } = lineShape(c, source, u, ab.length ?? ab.range, halfWidth, speed, cast.releaseAt - state.t);
     return {
-      ...lineShape(c, source, u, ab.length ?? ab.range, halfWidth, speed, cast.releaseAt - state.t),
+      covers,
+      when,
+      exits,
       seen: () => seenAt(source),
-      dither: ditherFor(state, c, cast.sourceId, cast.skill, u),
+      dither: () => ditherFor(state, c, cast.sourceId, cast.skill, u),
       order,
     };
   }
@@ -283,7 +290,7 @@ function castShot(state: MobaState, c: Player, cast: ShotCast): Shot | null {
     when: () => cast.landAt - state.t,
     exits: () => circleExits(c, aim, radius),
     seen: () => seenAt(aim),
-    dither: ditherFor(state, c, cast.sourceId, cast.skill, aim),
+    dither: () => ditherFor(state, c, cast.sourceId, cast.skill, aim),
     order,
   };
 }
@@ -303,31 +310,40 @@ export function dodgePlan(state: ShotState, c: Player): Point | null {
   // Geometry first: sight costs far more, and most ticks nothing is coming.
   if (!shots.some((s) => s.covers(c))) return null;
 
-  const reflexes = c.attrs?.reflexes ?? 50;
-  const known = shots
-    .filter((s) => {
-      const seen = s.seen();
-      return seen !== null && state.tick >= reactionTick(seen, reflexes, s.dither);
-    })
-    .sort((a, b) => tickAt(a.when(c)) - tickAt(b.when(c)) || (a.order < b.order ? -1 : a.order > b.order ? 1 : 0));
+  // Soonest first. Shots not yet noticed stay in the list and are passed over below.
+  shots.sort((a, b) => tickAt(a.when(c)) - tickAt(b.when(c)) || (a.order() < b.order() ? -1 : a.order() > b.order() ? 1 : 0));
 
   const speed = c.stats.ms * (1 - slowFraction(c, state.t)) * (1 + speedBonus(c, state.t));
   // A champion still casting cannot step until the cast ends.
   const locked = Math.max(0, c.castLockUntil - state.t);
   /** How far the champion gets before this shot arrives. */
-  const reach = known.map((s) => Math.max(0, tickAt(s.when(c) - locked)) * speed * MOBA_DT);
-  const ways = known.flatMap((s, urgency) =>
-    s.covers(c) ? s.exits().map((p) => ({ p, urgency, far: Math.hypot(p.x - c.x, p.y - c.y) })) : [],
+  const reach = shots.map((s) => Math.max(0, tickAt(s.when(c) - locked)) * speed * MOBA_DT);
+  const reflexes = c.attrs?.reflexes ?? 50;
+  const noticedBy: (boolean | undefined)[] = [];
+  /** Sight is looked up only for a shot that covers the champion or a way under consideration, and once. */
+  const noticed = (i: number): boolean =>
+    (noticedBy[i] ??= ((seen) => seen !== null && state.tick >= reactionTick(seen, reflexes, shots[i]!.dither()))(shots[i]!.seen()));
+  const open = (p: Point): boolean => clearNavLine(c.x, c.y, p.x, p.y);
+  const far = (p: Point): number => Math.hypot(p.x - c.x, p.y - c.y);
+  const exitsOf: (Point[] | undefined)[] = [];
+  const exits = (i: number): Point[] => (exitsOf[i] ??= shots[i]!.exits());
+  const lostAt: (boolean | undefined)[] = [];
+  /** The champion is in it and no way out is near enough: it hits whatever they do, so it rules nothing out. */
+  const lost = (i: number): boolean =>
+    (lostAt[i] ??= shots[i]!.covers(c) && !exits(i).some((p) => far(p) <= reach[i]! + 1e-9 && open(p)));
+
+  const ways = shots.flatMap((s, urgency) =>
+    s.covers(c) && noticed(urgency) ? exits(urgency).map((p) => ({ p, urgency, far: far(p) })) : [],
   );
   type Way = (typeof ways)[number];
   /** The way neither ends in one of the first `count` shots nor has the champion in it on arrival. */
   const free = (w: Way, count: number): boolean =>
-    known.every((s, i) => {
+    shots.every((s, i) => {
       if (i >= count) return true;
       const k = w.far > 0 ? Math.min(1, reach[i]! / w.far) : 1;
-      return !s.covers(w.p) && !s.covers({ x: c.x + (w.p.x - c.x) * k, y: c.y + (w.p.y - c.y) * k });
+      const clear = !s.covers(w.p) && !s.covers({ x: c.x + (w.p.x - c.x) * k, y: c.y + (w.p.y - c.y) * k });
+      return clear || !noticed(i) || lost(i);
     });
-  const open = (p: Point): boolean => clearNavLine(c.x, c.y, p.x, p.y);
   const offTower = (p: Point): boolean => !towerThreatAt(state, c.team, p.x, p.y).unsafe;
   const pick = (allowed: (p: Point) => boolean): Point | null => {
     // The wall and tower tests come last: they cost the most, and most ways fail on the shots first.
@@ -335,9 +351,9 @@ export function dodgePlan(state: ShotState, c: Player): Point | null {
       w.far <= reach[w.urgency]! + 1e-9 && free(w, count) && open(w.p) && allowed(w.p);
     // Clear of every shot; failing that, out of this one without entering a sooner one. Never back into
     // a sooner one, which is what keeps two shots from passing the champion back and forth.
-    const way = ways.find((w) => fits(w, known.length)) ?? ways.find((w) => fits(w, w.urgency));
+    const way = ways.find((w) => fits(w, shots.length)) ?? ways.find((w) => fits(w, w.urgency));
     return way?.p ?? null;
   };
   // An enemy tower's range only when no open way avoids it.
-  return pick(offTower) ?? (ways.some((w) => open(w.p) && offTower(w.p)) ? null : pick(() => true));
+  return pick(offTower) ?? (ways.some((w) => !lost(w.urgency) && open(w.p) && offTower(w.p)) ? null : pick(() => true));
 }

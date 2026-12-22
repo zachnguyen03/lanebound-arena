@@ -254,6 +254,93 @@ describe("dodging a line shot", () => {
     }
   });
 
+  /** Walks the champion by the plan until it has none, moving the line shots on, and lists the step directions. */
+  const walk = (s: ReturnType<typeof flying>, ticks: number): Point[] => {
+    const ways: Point[] = [];
+    for (let k = 0; k < ticks; k++) {
+      // Long since reacted, so only the geometry decides.
+      s.state.tick = 200 + k;
+      s.state.t = 10 + k / 10;
+      s.state.pendingCasts = s.state.pendingCasts.filter((c) => c.landAt > s.state.t + 1e-6);
+      const step = dodgePlan(s.state, s.victim);
+      if (step) {
+        const d = gap(step, s.victim);
+        ways.push({ x: (step.x - s.victim.x) / d, y: (step.y - s.victim.y) / d });
+        const move = Math.min(d, s.victim.stats.ms * 0.1);
+        s.victim.x += ways.at(-1)!.x * move;
+        s.victim.y += ways.at(-1)!.y * move;
+      }
+      for (const p of s.state.projectiles) {
+        const go = Math.min(1.6, p.remaining);
+        p.x += p.dx * go;
+        p.y += p.dy * go;
+        p.remaining -= go;
+      }
+    }
+    return ways;
+  };
+  const sameWay = (ways: Point[]) => ways.every((w) => w.x * ways[0]!.x + w.y * ways[0]!.y > 0.9);
+
+  it("leaves a circle although a line it cannot avoid arrives first", () => {
+    const s = circle();
+    s.victim.x += 0.6;
+    const alone = dodgePlan(s.state, s.victim)!;
+    // Three units out: two steps, and a sidestep takes three.
+    s.state.projectiles.push({ ...flying({ from: 3, flown: 0 }).state.projectiles[0]!, x: s.victim.x - DOWN.x * 3, y: s.victim.y - DOWN.y * 3 });
+    s.state.tick = 200;
+    expect(dodgePlan(s.state, s.victim)).toEqual(alone);
+    const ways = walk(s, 8);
+    expect(ways.length).toBeGreaterThan(2);
+    expect(sameWay(ways)).toBe(true);
+    expect(gap(s.victim, s.centre)).toBeGreaterThan(1.4);
+  });
+
+  it("sidesteps a line although a circle it cannot leave lands first", () => {
+    const s = flying({ off: 0.2, from: 7.8, flown: 0, reflexes: 99 });
+    s.state.tick = 200;
+    const alone = dodgePlan(s.state, s.victim)!;
+    const isra = s.state.champions.find((c) => c.id === "red:mid")!;
+    isra.champ = "isra";
+    // Lands in 0.2 s on the champion: 1.5 units to get out, half a unit to be had.
+    s.state.pendingCasts.push(pending(isra, "Q", { x: s.victim.x, y: s.victim.y }, 9.2));
+    expect(dodgePlan(s.state, s.victim)).toEqual(alone);
+    const ways = walk(s, 6);
+    expect(ways.length).toBeGreaterThan(1);
+    expect(sameWay(ways)).toBe(true);
+    expect(Math.abs(across(s, s.victim))).toBeGreaterThan(0.65);
+  });
+
+  it("enters a tower's range when a shot has no other side, whatever another shot it cannot avoid has", () => {
+    // Six units from the red mid inner tower, inside its range on both sides of the line.
+    const toTower = { x: -Math.sqrt(0.75), y: 0.5 };
+    const at = { x: 42.496 - toTower.x * 6, y: 21.504 - toTower.y * 6 };
+    const s = flying({ at, u: { x: toTower.y, y: -toTower.x }, off: 0.2, from: 7.8, flown: 1.6, reflexes: 99 });
+    s.state.tick = 200;
+    const alone = dodgePlan(s.state, s.victim)!;
+    expect(towerThreatAt(s.state, "blue", alone.x, alone.y).unsafe).toBe(true);
+    // Isra's wide circle lands at once; its rim reaches past the tower's range, too far to walk to.
+    const isra = s.state.champions.find((c) => c.id === "red:mid")!;
+    isra.champ = "isra";
+    s.state.pendingCasts.push(pending(isra, "R" as "Q", at, 8.9));
+    expect(dodgePlan(s.state, s.victim)).toEqual(alone);
+  });
+
+  it("looks up sight only for shots that could matter", () => {
+    const s = flying({ off: 0.2 });
+    // A second shot far to one side. Reading its position is how the sight test would start.
+    const far = { ...s.state.projectiles[0]!, sourceId: "red:mid" };
+    far.x += 6;
+    far.y += 6;
+    let looked = 0;
+    s.state.rules = new Proxy(s.state.rules, { get: (rules, key) => (key === "championVision" ? (looked++, rules.championVision) : rules[key as keyof typeof rules]) });
+    dodgePlan(s.state, s.victim);
+    const one = looked;
+    s.state.projectiles.push(far);
+    looked = 0;
+    dodgePlan(s.state, s.victim);
+    expect(looked).toBe(one);
+  });
+
   it("does not cross a sooner shot it cannot get through in time", () => {
     // A narrow shot almost here, and a wide one on the victim behind it. Out of both to the left means
     // still standing in the narrow one when it lands, so the step goes right.
