@@ -17,14 +17,22 @@ const ALL = CHAMPS.flatMap((champ) =>
 const phase = (layers: FxLayer[], p: FxLayer["phase"]) => layers.filter((l) => l.phase === p);
 const damaging = (ab: AbilityDef) => (!!ab.damage && ab.damage !== "none") || !!ab.reed_ring_snap;
 
-/** Sprite keys that have bitmaps in the champion's atlas (procedural entries do not). */
+/**
+ * Sprite keys that have bitmaps in the champion's atlas (procedural entries do not). A key with no
+ * entry also counts when the atlas has it as a team pair, `projectile-<key>-blue` and `-red`.
+ */
 function bitmapKeys(champ: string): Set<string> {
   const atlas = JSON.parse(readFileSync(new URL(`../apps/watch/public/champions/${champ}/atlas.json`, import.meta.url), "utf8"));
-  return new Set(
+  const keys = new Set(
     Object.entries((atlas.vfx ?? {}) as Record<string, { file?: string; files?: unknown[]; rect?: number[] }>)
       .filter(([, e]) => e.file || e.files || e.rect)
       .map(([k]) => k),
   );
+  for (const k of [...keys]) {
+    const base = /^projectile-(.+)-blue$/.exec(k)?.[1];
+    if (base && keys.has(`projectile-${base}-red`)) keys.add(base);
+  }
+  return keys;
 }
 
 describe("skill recipes", () => {
@@ -53,6 +61,12 @@ describe("skill recipes", () => {
       expect(got, id).toEqual(want);
       expect(t.durationS, id).toBeGreaterThanOrEqual(ab.cast_s + (ab.land_delay_s ?? 0));
     }
+  });
+
+  it("marks only a wall telegraph as lying across the aim line", () => {
+    for (const { id, ab, layers } of ALL)
+      for (const l of layers) expect(l.across, id).toBe(l.phase === "windup" && ab.wall_segment && !ab.radius ? true : undefined);
+    expect(ALL.filter((s) => s.layers.some((l) => l.across)).map((s) => s.id)).toEqual(["fenwick R"]);
   });
 
   it("flies a projectile only for line and target skills beyond 2.5", () => {
@@ -116,6 +130,8 @@ describe("sprites", () => {
         }
     expect(used).toBeGreaterThan(20);
     expect(recipeFor("brannoch", "Q", "skill").layers.find((l) => l.phase === "flight")?.sprite).toBe("quarry-block");
+    // Team-coloured art keeps its base key; the renderer picks the variant.
+    expect(recipeFor("huntress", "Q", "skill").layers.find((l) => l.phase === "flight")?.sprite).toBe("skill");
   });
 });
 

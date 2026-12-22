@@ -17,6 +17,7 @@ export interface FxLayer {
   primitive: FxPrimitive;
   phase: FxPhase;
   /** Atlas VFX key in the champion's own atlas; absent = drawn from the primitive alone. */
+  // A key with no entry of its own is a team pair: the renderer picks `projectile-<key>-blue` or `-red`.
   sprite?: string;
   /** 0xRRGGBB identity colour; the renderer adds team colour separately. */
   color: number;
@@ -26,19 +27,21 @@ export interface FxLayer {
   width?: number;
   /** Degrees, for cones. */
   angle?: number;
+  /** Drawn at right angles to the aim line. */
+  across?: boolean;
   durationS: number;
 }
 export interface FxRecipe { layers: FxLayer[] }
 
 /**
- * Authored keys that have a bitmap in that champion's atlas.json (the rest are procedural
- * ids). Listed here so the bundle needs no atlas fetch; a test compares it with the files.
+ * Authored keys that have a bitmap (or a team pair) in that champion's atlas.json; the rest
+ * are procedural ids. Listed here so the bundle needs no atlas fetch; a test compares it with the files.
  */
 export const ATLAS_SPRITES: Record<string, string[]> = {
   brannoch: ["quarry-block"],
   calder: ["cinder", "heal-motes"],
   helvar: ["stoneverse", "q-splinter", "w-fissure", "r-cliff"],
-  huntress: ["bounce-bolt", "trap-snap", "pin-ring"],
+  huntress: ["skill", "bounce-bolt", "trap-snap", "pin-ring"],
   isra: ["mortar-shell"],
   kerrig: ["latch", "spool-cut-smear", "reeling-cut-smear", "sparks", "dust"],
   maelis: ["prism", "veil-shard", "duskburst"],
@@ -60,7 +63,7 @@ const FLIGHT_S = 0.25;
 const rgb = (hex: string): number => Number.parseInt(hex.slice(1), 16);
 const neutral = (): FxRecipe => ({ layers: [{ primitive: "burst", phase: "impact", color: NEUTRAL, size: BODY, durationS: IMPACT_S }] });
 
-type Shape = Pick<FxLayer, "primitive" | "size" | "width" | "angle">;
+type Shape = Pick<FxLayer, "primitive" | "size" | "width" | "angle" | "across">;
 
 /** The ability's real area. */
 function telegraph(ab: AbilityDef): Shape {
@@ -79,7 +82,7 @@ function telegraph(ab: AbilityDef): Shape {
     case "circle_ally":
       // Radius 0 kits describe their area as a wall or a dash path instead; a 0 ring would be invisible.
       if (ab.radius) return { primitive: "ring", size: ab.radius };
-      if (ab.wall_segment) return { primitive: "beam", size: ab.wall_segment.length, width: ab.wall_segment.thickness };
+      if (ab.wall_segment) return { primitive: "beam", size: ab.wall_segment.length, width: ab.wall_segment.thickness, across: true };
       return { primitive: "beam", size: ab.range, width: ab.path_width };
     case "target":
     case "ally_target":
