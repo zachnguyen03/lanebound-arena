@@ -14,8 +14,11 @@ import {
 } from "../sim/moba/index.js";
 
 const TEAMS: MobaTeam[] = ["blue", "red"];
-/** A multiple of the 0.5 s keyframe step, so the ward list of a checkpoint's frame is current. */
-const EVERY_S = 3;
+/**
+ * A multiple of the 0.5 s keyframe step, so the ward list of a checkpoint's frame is current.
+ * Close enough together that a match of 300 s or more has the 200 checkpoints sampled below.
+ */
+const EVERY_S = 1.5;
 
 let memo: MobaRun | undefined;
 const match = (): MobaRun => (memo ??= runMoba({ ...defaultMobaConfig(), maxT: 600 }, { checkpointEveryS: EVERY_S }));
@@ -54,7 +57,8 @@ describe("seenEnemies", () => {
     const differences: string[] = [];
     let hidden = 0;
     let shown = 0;
-    for (const { state, tick } of checkpoints.slice(0, 200)) {
+    // 200 spread evenly over the match, however long it ran.
+    for (const { state, tick } of Array.from({ length: 200 }, (_, i) => checkpoints[Math.floor((i * checkpoints.length) / 200)]!)) {
       const frame = renderFrames[tick]!;
       for (const team of TEAMS) {
         const seen = seenEnemies(frame, team);

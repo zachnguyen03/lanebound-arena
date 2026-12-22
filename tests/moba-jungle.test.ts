@@ -708,8 +708,10 @@ describe("MOBA Exhibition — camp checkpoint parity and no interference", () =>
   });
 
   it("wires jungle and river objective play into full AI matches with deterministic results", () => {
-    const first = runMoba(cfg(20261221), { noFrames: true });
-    const second = runMoba(cfg(20261221), { noFrames: true });
+    // A seed whose match runs long enough for both objectives; the length is asserted below.
+    const seed = 20261223;
+    const first = runMoba(cfg(seed), { noFrames: true });
+    const second = runMoba(cfg(seed), { noFrames: true });
     expect(first.digest).toBe(second.digest);
     expect(canonicalJSON(second.state)).toBe(canonicalJSON(first.state));
 
@@ -725,7 +727,7 @@ describe("MOBA Exhibition — camp checkpoint parity and no interference", () =>
     expect(first.events.some((e) => e.type === "camp_attack")).toBe(true);
 
     // Disabling neutral units removes all camp/objective events and hooks cleanly.
-    const disabled = runMoba(cfg(20261221, { jungle: { enabled: false } }), { noFrames: true });
+    const disabled = runMoba(cfg(seed, { jungle: { enabled: false } }), { noFrames: true });
     expect(disabled.state.camps).toHaveLength(0);
     expect(
       disabled.events.some((e) => e.type.startsWith("camp_") || e.type.startsWith("objective_") || e.type === "team_buff_started"),

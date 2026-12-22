@@ -165,8 +165,9 @@ function navDestination(state: MobaState, c: MobaChampion, tx: number, ty: numbe
   const goalMoved = Math.hypot(tx - c.navGoalX, ty - c.navGoalY) > 1.5;
   const hasPath = Array.isArray(c.navPath) && c.navPath.length > 0;
   const needRepath = !hasPath || goalMoved || state.tick >= c.navRepathTick;
-  // Fleeing takes the short way: a route round a tower led retreating champions deeper into enemy ground.
-  const avoid = isFleeing(c) ? [] : towerZones(state, c.team, tx, ty);
+  // Fleeing from inside a range takes the short way. Outside one it goes round: the short way led into a
+  // range the champion would not step into, and it shuffled at the edge for minutes (37,16).
+  const avoid = isFleeing(c) && towerThreatAt(state, c.team, c.x, c.y).unsafe ? [] : towerZones(state, c.team, tx, ty);
   if (needRepath) {
     c.navGoalX = tx;
     c.navGoalY = ty;

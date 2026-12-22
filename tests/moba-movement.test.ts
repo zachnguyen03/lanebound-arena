@@ -255,6 +255,25 @@ describe("steady steering", () => {
     expect(towerThreatAt(state, "blue", c.x, c.y).unsafe).toBe(false);
   });
 
+  it("does not step forward and back when fleeing between a range and a wall", () => {
+    const state = fresh();
+    const c = champ(state, "blue:top");
+    Object.assign(c, { x: 37.11, y: 15.73, job: "retreat", retreating: true });
+    let last: Point = { x: 0, y: 0 };
+    let reversals = 0;
+    for (let tick = 1; tick <= 30; tick++) {
+      state.tick = tick;
+      state.t = tick / 10;
+      const from = { x: c.x, y: c.y };
+      moveHero(state, c, FOUNTAIN.blue.x, FOUNTAIN.blue.y);
+      const step = { x: c.x - from.x, y: c.y - from.y };
+      if (step.x * last.x + step.y * last.y < -0.3 * Math.hypot(step.x, step.y) * Math.hypot(last.x, last.y)) reversals++;
+      if (step.x !== 0 || step.y !== 0) last = step;
+      expect(towerThreatAt(state, "blue", c.x, c.y).unsafe).toBe(false);
+    }
+    expect(reversals).toBeLessThan(3);
+  });
+
   it("drops a minion it could only hit from under a tower", () => {
     const state = fresh();
     const c = champ(state, "blue:adc");
