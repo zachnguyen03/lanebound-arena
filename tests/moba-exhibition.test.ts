@@ -134,7 +134,9 @@ describe("MOBA Exhibition — AI decision stack", () => {
     expect(count("wave_spawn")).toBeGreaterThan(10);
     expect(count("minion_kill")).toBeGreaterThan(50);
     expect(count("structure_destroyed")).toBeGreaterThanOrEqual(5);
-    expect(count("structure_destroyed")).toBeLessThanOrEqual(14);
+    // Inhibitors respawn and can fall again; the 12 towers and the match-ending nexus cannot.
+    const permanent = r.events.filter((e) => e.type === "structure_destroyed" && e.structure_kind !== "inhibitor");
+    expect(permanent.length).toBeLessThanOrEqual(13);
     expect(count("recall_start")).toBeGreaterThan(5);
     expect(count("item_buy")).toBeGreaterThan(10);
     expect(count("champion_killed")).toBeGreaterThan(5);

@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { KITS, type AbilityDef } from "../data/champions/kits.js";
 import {
-  basicAttackDamage,
+  attackCampWithBasic,
   castAbility,
   createInitialState,
   defaultMobaConfig,
   runMoba,
+  tickMobaAi,
   type CombatHooks,
+  type MobaChampion,
   type MobaEvent,
   type MobaMinion,
   type MobaState,
@@ -31,12 +33,7 @@ function minion(n: number, x: number, y: number): MobaMinion {
   };
 }
 
-/** A level-10 `champ` at mid-map casting `skill` at `targetId`; everyone else is still in fountain. */
-function cast(champ: string, skill: Skill, targetId: string, setup: (state: MobaState) => void) {
-  const state = createInitialState(defaultMobaConfig(7));
-  const caster = state.champions.find((c) => c.id === "blue:top")!;
-  Object.assign(caster, { champ, level: 10, x: 32, y: 32 });
-  setup(state);
+function recorder() {
   const events: MobaEvent[] = [];
   const hooks: CombatHooks = {
     emit: (type, payload) => events.push({ t: 0, tick: 0, seq: events.length, type, ...payload }),
@@ -46,6 +43,16 @@ function cast(champ: string, skill: Skill, targetId: string, setup: (state: Moba
     onChampionHitChampion: () => undefined,
     onRecallInterrupted: () => undefined,
   };
+  return { events, hooks };
+}
+
+/** A level-10 `champ` at mid-map casting `skill` at `targetId`; everyone else is still in fountain. */
+function cast(champ: string, skill: Skill, targetId: string, setup: (state: MobaState) => void) {
+  const state = createInitialState(defaultMobaConfig(7));
+  const caster = state.champions.find((c) => c.id === "blue:top")!;
+  Object.assign(caster, { champ, level: 10, x: 32, y: 32 });
+  setup(state);
+  const { events, hooks } = recorder();
   expect(castAbility(state, caster, skill, targetId, hooks)).toBe(true);
   return { state, hits: events.filter((e) => e.type === "ability_hit") };
 }
@@ -67,15 +74,17 @@ describe("MOBA combat rules", () => {
   });
 
   it("damages every minion stacked inside an area shape", () => {
-    const area = new Set(["cone", "cone_target", "circle_point", "circle_target", "circle_self", "self_dash"]);
+    const area = new Set(["cone", "cone_target", "circle_point", "circle_target", "circle_self", "circle_ally", "self_dash"]);
     const skills = damaging.filter(
       (s) => area.has(s.ab.shape) || (s.ab.shape === "line" && s.ab.pierce !== "first"),
     );
     expect(skills.length).toBeGreaterThanOrEqual(50);
     const missed: string[] = [];
     for (const { label, champ, skill, ab } of skills) {
-      const { state, hits } = cast(champ, skill, "red:m1", (s) => {
-        for (let n = 1; n <= 4; n++) s.minions.push(minion(n, 32 + reach(ab), 32));
+      const onAlly = ab.shape === "circle_ally";
+      const { state, hits } = cast(champ, skill, onAlly ? "blue:mid" : "red:m1", (s) => {
+        if (onAlly) Object.assign(s.champions.find((c) => c.id === "blue:mid")!, { x: 37, y: 32 });
+        for (let n = 1; n <= 4; n++) s.minions.push(minion(n, (onAlly ? 37 : 32) + reach(ab), 32));
       });
       const ok = state.minions.every((m) => {
         const own = hits.filter((h) => h.target_id === m.id);
@@ -98,6 +107,19 @@ describe("MOBA combat rules", () => {
         expect(hits.map((h) => h.target_id), `${label} ${expected}`).toEqual([expected]);
       }
     }
+  });
+
+  it("damages, roots and knocks back enemies around the ally a circle_ally skill lands on", () => {
+    const { state, hits } = cast("wenna", "R", "blue:mid", (s) => {
+      Object.assign(s.champions.find((c) => c.id === "blue:mid")!, { x: 37, y: 32, hp: 1 });
+      Object.assign(s.champions.find((c) => c.id === "red:top")!, { x: 38, y: 32, hp: HP, maxHp: HP });
+    });
+    const enemy = state.champions.find((c) => c.id === "red:top")!;
+    expect(hits.map((h) => h.target_id)).toEqual(["red:top"]);
+    expect(enemy.hp).toBeLessThan(HP);
+    expect(enemy.statuses.map((s) => s.kind)).toContain("root");
+    expect(enemy.x).toBeCloseTo(40);
+    expect(state.champions.find((c) => c.id === "blue:mid")!.hp).toBeGreaterThan(1);
   });
 
   it("emits structure_attack events that only ever cross teams", () => {
@@ -126,15 +148,39 @@ describe("MOBA combat rules", () => {
   });
 
   it("does not share crit rolls between champions with equal-length ids", () => {
-    const state = createInitialState(defaultMobaConfig(7));
-    const [a, b, target] = ["blue:top", "blue:mid", "red:top"].map((id) => state.champions.find((c) => c.id === id)!);
-    a!.stats.crit = 0.5;
-    b!.stats.crit = 0.5;
-    const rolls = (source: typeof a) =>
-      Array.from({ length: 200 }, (_, i) => {
+    const config = defaultMobaConfig(7);
+    /** Crit results of `id` attacking alone on each of 200 ticks, same seed and same target for every id. */
+    const rolls = (id: string, act: (state: MobaState, c: MobaChampion, hooks: CombatHooks) => void) => {
+      const state = createInitialState(config);
+      const c = state.champions.find((x) => x.id === id)!;
+      c.stats.crit = 0.5;
+      return Array.from({ length: 200 }, (_, i) => {
         state.tick = i + 1;
-        return basicAttackDamage(source!, target!, state).crit;
+        state.t = state.tick / 10;
+        const { events, hooks } = recorder();
+        c.autoCd = 0;
+        act(state, c, hooks);
+        const attack = events.find((e) => e.type === "basic_attack" && e.unit_id === id);
+        expect(attack, `${id} tick ${state.tick}`).toBeDefined();
+        return attack!.crit as boolean;
       });
-    expect(rolls(a)).not.toEqual(rolls(b));
+    };
+
+    // Lane units: the AI's own basic attack, last-hitting a 1 HP minion.
+    const lane = (state: MobaState, c: MobaChampion, hooks: CombatHooks) => {
+      Object.assign(c, { x: 32, y: 32, hp: c.maxHp, cds: { Q: 1e9, W: 1e9, R: 1e9 } });
+      state.minions = [{ ...minion(1, 33, 32), hp: 1 }];
+      tickMobaAi(state, config, hooks);
+    };
+    expect(rolls("blue:top", lane)).not.toEqual(rolls("blue:mid", lane));
+
+    // Neutral camps.
+    const jungle = (state: MobaState, c: MobaChampion, hooks: CombatHooks) => {
+      const camp = state.camps[0]!;
+      Object.assign(camp, { alive: true, hp: HP, maxHp: HP });
+      Object.assign(c, { x: camp.x, y: camp.y });
+      attackCampWithBasic(state, c, camp.id, hooks);
+    };
+    expect(rolls("blue:top", jungle)).not.toEqual(rolls("blue:mid", jungle));
   });
 });

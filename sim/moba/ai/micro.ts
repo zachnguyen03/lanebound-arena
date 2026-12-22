@@ -9,6 +9,7 @@ import {
   slowFraction,
   speedBonus,
   structureTargetable,
+  critRoll,
   type CombatHooks,
 } from "../combat.js";
 import { clampToMap, closestLanePoint, FOUNTAIN, laneDir, NEXUS_POS } from "../map.js";
@@ -17,7 +18,7 @@ import { findCamp } from "../camps.js";
 import { activeWards, damageWard, placeWard } from "../wards.js";
 import { isChampionVisibleTo, visibleEnemyWards } from "../vision.js";
 import type { MobaCamp } from "../types.js";
-import { enemyOf, hash01 } from "../rules.js";
+import { enemyOf } from "../rules.js";
 import type {
   JobKind,
   MobaActor,
@@ -189,7 +190,7 @@ function attackIfReady(
   if (dist(c.x, c.y, target.x, target.y) > c.stats.range + 0.35) return false;
   const crit =
     target.kind !== "structure" &&
-    hash01(state.seed, state.tick, c.id.length, target.id.length + purpose.length) < c.stats.crit;
+    critRoll(state, c.id, target.id) < c.stats.crit;
   let raw = c.stats.atk * (crit ? 1.75 : 1);
   if (target.kind === "structure") raw *= 1; // structures use ATK raw before their 0 resist
   const before = target.hp;

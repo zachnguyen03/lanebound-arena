@@ -171,20 +171,10 @@ export function canBasicAttackTarget(source: MobaChampion, target: MobaActor): b
 }
 
 /** Crit roll keyed on the id strings: keyed on their lengths, same-length ids rolled identically. */
-export function critRoll(state: MobaState, sourceId: string, targetId: string, salt = 0): number {
+export function critRoll(state: MobaState, sourceId: string, targetId: string): number {
   let h = 2166136261;
   for (const ch of `${sourceId}>${targetId}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  return hash01(state.seed, state.tick, salt, h);
-}
-
-export function basicAttackDamage(
-  source: MobaChampion,
-  target: MobaActor,
-  state: MobaState,
-  salt = 0,
-): { raw: number; crit: boolean } {
-  const crit = target.kind !== "structure" && critRoll(state, source.id, target.id, salt) < source.stats.crit;
-  return { raw: source.stats.atk * (crit ? 1.75 : 1), crit };
+  return hash01(state.seed, state.tick, h);
 }
 
 /**
@@ -367,6 +357,8 @@ function applyAbilityPayload(
   let hits = 0;
   const dmg = abilityDamage(ab, caster);
   const school = ab.school ?? "magic";
+  // Areas centred on an ally or the caster push everyone hit; other shapes push only the primary.
+  const pushCentre = ab.shape === "circle_ally" ? aim : ab.shape === "circle_self" ? caster : null;
   for (const enemy of enemyTargets) {
     let dealt = 0;
     const appliedCc: string[] = [];
@@ -408,9 +400,10 @@ function applyAbilityPayload(
         moveToward(enemy, caster.x, caster.y, Math.min(2.5, d - 1.2));
         void dx;
         void dy;
-      } else if (ab.knockback && primaryTarget && enemy.id === primaryTarget.id) {
-        const dx = enemy.x - caster.x;
-        const dy = enemy.y - caster.y;
+      } else if (ab.knockback && (pushCentre || enemy.id === primaryTarget?.id)) {
+        const from = pushCentre ?? caster;
+        const dx = enemy.x - from.x;
+        const dy = enemy.y - from.y;
         const d = Math.hypot(dx, dy) || 1;
         moveToward(enemy, enemy.x + (dx / d) * Math.min(2.2, ab.knockback), enemy.y + (dy / d) * Math.min(2.2, ab.knockback), 2.2);
       }
@@ -451,7 +444,6 @@ function applyAbilityPayload(
       addStatus(ally, { kind: "shield", until: state.t + ab.ally_dr.duration_s, value: ally.maxHp * Math.min(0.2, ab.ally_dr.pct) }, state.t);
     }
   }
-  void aim;
   return hits;
 }
 
@@ -592,6 +584,10 @@ export function castAbility(
     case "circle_ally": {
       const radius = ab.radius && ab.radius > 0 ? ab.radius : 2.5;
       const center = primary ?? caster;
+      aim = { x: center.x, y: center.y };
+      if (ab.damage && ab.damage !== "none") {
+        enemyHits = eachEnemyUnit(state, casterTeam).filter((c) => dist(c.x, c.y, aim.x, aim.y) <= radius);
+      }
       allyHits = eachAllyChampion(state, casterTeam).filter((c) => dist(c.x, c.y, center.x, center.y) <= radius);
       includeSelf = true;
       break;

@@ -3,10 +3,9 @@
  * Kept separate from sim/moba/ai/** so the AI layer can wire targeting later
  * without duplicating range/target-selection/event logic.
  */
-import { dist } from "./combat.js";
+import { critRoll, dist } from "./combat.js";
 import { MOBA_MAP } from "./map.js";
 import { damageCamp, findCamp, type CampEmitHooks } from "./camps.js";
-import { hash01 } from "./rules.js";
 import type { CampArchetype, MobaCamp, MobaChampion, MobaState, MobaTeam } from "./types.js";
 import type { ExtraObjective, ObjectiveScoringHook } from "./ai/objectives.js";
 
@@ -60,7 +59,7 @@ export function attackCampWithBasic(
   if (!camp || !camp.alive) return false;
   if (dist(c.x, c.y, camp.x, camp.y) > c.stats.range + 0.35) return false;
   const crit =
-    hash01(state.seed, state.tick, c.id.length, camp.id.length + purpose.length) < c.stats.crit;
+    critRoll(state, c.id, camp.id) < c.stats.crit;
   const raw = c.stats.atk * (crit ? 1.75 : 1);
   const before = camp.hp;
   damageCamp(state, camp.id, c.id, raw, "physical", hooks, { isAttack: true });
