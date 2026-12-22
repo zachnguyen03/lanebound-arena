@@ -239,7 +239,7 @@ const HIDING = ["near our champions", "near our exposed nexus", "beside enemies 
  * living ones to another unseen spot. The nearest champion of ours "remembers"
  * each one as its target, as if it had just walked into the fog.
  */
-function scramble(state: MobaState, team: MobaTeam, hiding: (typeof HIDING)[number]): { base: MobaState; other: MobaState; count: number } {
+function scramble(state: MobaState, team: MobaTeam, hiding: (typeof HIDING)[number]): { base: MobaState; other: MobaState; moved: number } {
   const sources = visionSources(state, team);
   const unseen = (x: number, y: number) => sources.every((s) => Math.hypot(x - s.x, y - s.y) > s.radius + 1.5);
   const spots: Array<{ x: number; y: number }> = [];
@@ -254,6 +254,7 @@ function scramble(state: MobaState, team: MobaTeam, hiding: (typeof HIDING)[numb
   const base = structuredClone(state);
   const other = structuredClone(state);
   let changed = 0;
+  let moved = 0;
   for (const c of other.champions) {
     if (c.team === team || (c.alive && !unseen(c.x, c.y))) continue;
     changed += 1;
@@ -266,6 +267,19 @@ function scramble(state: MobaState, team: MobaTeam, hiding: (typeof HIDING)[numb
     c.statuses = [{ kind: "stun", until: state.t + 5, value: 0 }];
     c.gold += 4000;
     c.goldEarned += 4000;
+    c.xp += 500;
+    c.cs += 50;
+    c.buffs = c.buffs.length > 0 ? [] : [
+      { kind: "ember_fervor", name: "Ember Fervor", sourceId: "x", acquiredAt: state.t, expiresAt: state.t + 90, atkMult: 1.5, powMult: 1.5, cdrBonus: 0.2, asBonus: 0.3 },
+    ];
+    const recalling = c.recallStartTick !== null;
+    c.recallStartTick = recalling ? null : state.tick;
+    c.recallEndTick = recalling ? null : state.tick + 80;
+    c.retreating = !c.retreating;
+    c.job = c.job === "push" ? "gank" : "push";
+    c.jobTargetId = c.jobTargetId ? null : (allies[0]?.id ?? null);
+    c.autoCd = state.t + 3;
+    c.lastDamagedTick = state.t - c.lastDamagedTick < 2.5 ? -1000 : state.t;
     if (!c.alive) continue;
     c.hp = c.maxHp * hpShare;
     const near = magnets[changed % Math.max(1, magnets.length)] ?? c;
@@ -273,10 +287,11 @@ function scramble(state: MobaState, team: MobaTeam, hiding: (typeof HIDING)[numb
     const spot = spots.filter((p) => Math.hypot(p.x - c.x, p.y - c.y) > 3).sort((a, b) => from(a) - from(b))[0];
     if (!spot) continue;
     place(c, spot.x, spot.y);
+    moved += 1;
     const nearest = allies.slice().sort((a, b) => Math.hypot(a.x - spot.x, a.y - spot.y) - Math.hypot(b.x - spot.x, b.y - spot.y))[0];
     if (nearest) for (const s of [base, other]) champ(s, nearest.id).jobTargetId = c.id;
   }
-  return { base, other, count: changed };
+  return { base, other, moved };
 }
 
 /** Everything `team` concludes and does in one AI tick. Enemies do not act. */
@@ -313,7 +328,7 @@ function decide(state: MobaState, team: MobaTeam): Record<string, unknown> {
 describe("MOBA perception — fog", () => {
   it("a team's decisions do not depend on enemy champions it cannot see", () => {
     const differences: string[] = [];
-    let scrambled = 0;
+    let moved = 0;
     for (const seed of [3, 11, 20261221]) {
       const config = defaultMobaConfig(seed);
       let checkpoint = createMobaCheckpoint(config, 900);
@@ -332,8 +347,8 @@ describe("MOBA perception — fog", () => {
             if (hiding === "near our exposed nexus") {
               for (const x of state.structures) if (x.structureKind === "nexus") x.exposed = true;
             }
-            const { base, other, count } = scramble(state, team, hiding);
-            scrambled += count;
+            const { base, other, moved: hidden } = scramble(state, team, hiding);
+            moved += hidden;
             const a = decide(base, team);
             const b = decide(other, team);
             for (const key of Object.keys(a)) {
@@ -345,7 +360,7 @@ describe("MOBA perception — fog", () => {
         }
       }
     }
-    expect(scrambled).toBeGreaterThan(50); // guard against a vacuous pass
+    expect(moved).toBeGreaterThan(200); // guard against a vacuous pass: living hidden enemies we relocated
     expect(differences).toEqual([]);
   });
 });
