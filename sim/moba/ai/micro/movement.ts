@@ -225,8 +225,8 @@ export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: numb
   const offsets = [0.45, 0.9, 1.4, 2.0];
   let candidates: Array<{ x: number; y: number }>;
   // Fleeing tries both sides and never waits: with both shut it walks straight through.
-  // ponytail: between a range and a wall (37,16) it can shuffle for minutes. Breaking out through the
-  // range fixes it (reversals 16 to 11) but raised tower deaths to 9.5%; needs a route out instead.
+  // ponytail: between a range and a wall it can still step back and forth; navDestination routes round
+  // most such places. Walking through the range instead raised tower deaths to 9.5%.
   const detour = tower !== null && !goalUnsafe && !isFleeing(c);
   if (detour) {
     // Go round on the side away from the tower only; trying both in turn shook the champion at the edge.
