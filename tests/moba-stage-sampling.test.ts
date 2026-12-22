@@ -69,4 +69,16 @@ describe("sampleWorld", () => {
     expect(at(run, 0.3)).toMatchObject({ speed: 0 });
     expect(at(run, 0.3).walked).toBeCloseTo(0.6, 5);
   });
+
+  it("does not walk a dash, but turns with it", () => {
+    const dash = [frame(0, champ(20, 20)), frame(0.5, champ(20, 20)), frame(1, champ(14.1, 20)), frame(1.5, champ(14.1, 20))];
+    for (const t of [0.5, 0.75, 1, 1.5]) expect(at(dash, t)).toMatchObject({ walked: 0, speed: 0 });
+    expect(at(dash, 1.5).facing).toBe(-1);
+  });
+
+  it("still walks a champion at the fastest speed the sim allows", () => {
+    // 5.2 u/s cap with the largest 35% speed buff, over one 0.5 s frame.
+    const haste = [frame(0, champ(10, 20)), frame(0.5, champ(13.51, 20))];
+    expect(at(haste, 0.5).walked).toBeCloseTo(3.51, 5);
+  });
 });

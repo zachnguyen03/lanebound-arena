@@ -3,6 +3,12 @@ import { frameIndexAt } from "../model";
 
 /** Longer steps between two frames are a recall or respawn teleport, not movement. */
 const JUMP = 6;
+/**
+ * Faster steps are dashes, pulls or knockbacks, not walking (world units per second).
+ * The fastest walk the sim allows is 7.02: the 5.2 move speed cap (rules.ts) with
+ * the largest 35% speed buff (combat.ts). Today's champions reach about 4.1.
+ */
+const WALK_MAX = 7.1;
 
 export interface UnitSample<T> {
   /** Discrete state (hp, alive, recall…) from the frame at or before `time`. */
@@ -71,12 +77,12 @@ function championPaths(frames: MobaFrame[]): Map<string, Path> {
       const step = p ? Math.hypot(c.x - p.x, c.y - p.y) : 0;
       if (!p || !p.alive || !c.alive || step > JUMP) continue;
       if (Math.abs(c.x - p.x) > 0.035) path.facing[i] = c.x > p.x ? 1 : -1;
+      const speed = step / dt;
+      if (speed > WALK_MAX) continue;
       path.walked[i]! += step;
       // A frame's speed is the mean of the steps on both sides of it.
-      if (dt > 0) {
-        path.speed[i - 1]! += step / dt / 2;
-        path.speed[i] = step / dt / 2;
-      }
+      path.speed[i - 1]! += speed / 2;
+      path.speed[i] = speed / 2;
     }
   }
   pathCache.set(frames, paths);
