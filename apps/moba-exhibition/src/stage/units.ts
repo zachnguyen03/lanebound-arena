@@ -1,7 +1,7 @@
 import { Sprite, Texture } from "pixi.js";
 import type { MinionKind, MobaEvent, MobaTeam } from "@sim/moba/index";
 import { CAMERA_PX } from "../cameraRig";
-import type { WorldSample } from "./sampling";
+import { eventIndexAt, type WorldSample } from "./sampling";
 import type { Layers } from "./stage";
 import { groundMark, placeMark, type Textures } from "./textures";
 
@@ -9,8 +9,8 @@ const PX = CAMERA_PX;
 export const TEAM_TINT: Record<MobaTeam, number> = { blue: 0x4da3ff, red: 0xf5477a };
 const GOLD = 0xf2c14e;
 
-/** Height above the ground line in world units (art-style.md; other minion kinds scaled from melee). */
-export const UNIT_HEIGHT = { champion: 2.3, melee: 1.3, caster: 1.3, siege: 1.5, super: 1.75 } as const;
+/** Height above the ground line in world units (art-style.md). */
+export const UNIT_HEIGHT = { champion: 2.3, melee: 1.0, caster: 1.0, siege: 1.2, super: 1.35 } as const;
 /** Shadow half-widths in world units (art-style.md). */
 const SHADOW_HALF = { champion: 0.55, minion: 0.34 } as const;
 /** Pose strips: 128 px cells, feet near y = 119, a standing body about 112 px tall. */
@@ -135,14 +135,7 @@ export class Units {
 
   /** Pose, aim and respawn timing for the champions on screen. */
   private readEvents(events: MobaEvent[], time: number): void {
-    let lo = 0;
-    let hi = events.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (events[mid]!.t < time - 0.45) lo = mid + 1;
-      else hi = mid;
-    }
-    for (let i = lo; i < events.length; i++) {
+    for (let i = eventIndexAt(events, time - 0.45); i < events.length; i++) {
       const e = events[i]!;
       const age = time - e.t;
       if (age < -0.4) break;
@@ -196,7 +189,9 @@ export class Units {
       // A short lunge at the target sells the swing until effects arrive with the sim events.
       const swing = m.attackT === undefined ? -1 : (time - m.attackT) / 0.25;
       if (swing >= 0 && swing < 1 && m.targetId) {
-        const target = this.minions.get(m.targetId) ?? this.champions.get(m.targetId) ?? structureById(sample, m.targetId);
+        const pooled = this.minions.get(m.targetId) ?? this.champions.get(m.targetId);
+        // A view left over from an earlier sample still holds its old position.
+        const target = pooled ? (pooled.seen === this.pass ? pooled : undefined) : structureById(sample, m.targetId);
         if (target) {
           const dx = target.x - x;
           const dy = target.y - y;

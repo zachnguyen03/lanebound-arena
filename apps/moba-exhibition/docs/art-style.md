@@ -8,7 +8,7 @@ Every unit is modelled and rendered by `scripts/render_pilot.py`, so they share 
 
 **Outline.** Dark `#15121a`, 0.028 world units (about 1.3 px at 48 px/unit), around and between parts.
 
-**Scale.** The map is 32 px per world unit; sprites are **48 px per unit** (`pxPerUnit`). Screen size at camera zoom 2–3 is 48–72 px per unit. Nominal heights: champion 2.3, melee minion 1.3, wolf pack 1.3, tower 3.3 (height above the ground line; weapons may reach higher).
+**Scale.** The map is 32 px per world unit; sprites are **48 px per unit** (`pxPerUnit`). Screen size at camera zoom 2–3 is 48–72 px per unit. Nominal heights: champion 2.3, melee and caster minion 1.0, siege minion 1.2, super minion 1.35, wolf pack 1.3, tower 3.3 (height above the ground line; weapons may reach higher).
 
 **Shadow** (drawn by the renderer at the foot point): ellipse, `rgba(3,7,12,0.44)`, half-height = 0.46 × half-width; half-width champion 0.55, minion 0.34, camp 1.1 units.
 

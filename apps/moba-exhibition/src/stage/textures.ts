@@ -82,6 +82,8 @@ export class Textures {
   destroy(): void {
     const minions = [...this.minions.values()].flatMap((teams) => Object.values(teams).flat());
     for (const t of [this.shadow, this.ring, this.disc, ...minions]) t?.destroy(true);
+    // Pose cells only: their strip is the Assets cache's, and each cell listens on it.
+    for (const t of [...this.poses.values()].flat()) t.destroy(false);
   }
 
   /** undefined while loading, null when the image cannot be had. Loads on first request only. */

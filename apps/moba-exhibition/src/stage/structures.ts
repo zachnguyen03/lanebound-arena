@@ -2,6 +2,7 @@ import { Sprite, type Texture } from "pixi.js";
 import type { CampSide, MobaCampFrame, MobaEvent, MobaFrame, MobaStructureFrame, StructureKind, WardKind } from "@sim/moba/index";
 import { CAMERA_PX } from "../cameraRig";
 import { campSpriteKey, mobaArtUrl, structureSpriteKey, wardSpriteKey } from "../moba-assets";
+import { eventIndexAt } from "./sampling";
 import type { Layers } from "./stage";
 import { groundMark, placeMark, type Textures } from "./textures";
 import { TEAM_TINT } from "./units";
@@ -53,7 +54,6 @@ interface View {
   ring: Sprite;
   body: Sprite;
   seen: number;
-  attackT: number;
 }
 
 /** Everything that stands still: structures, camps, objectives and wards. */
@@ -71,7 +71,6 @@ export class Structures {
         ring: groundMark(this.layers.shadows, this.textures.ring),
         body: this.layers.units.addChild(new Sprite({ visible: false })),
         seen: 0,
-        attackT: -99,
       };
       this.views.set(id, v);
     }
@@ -117,7 +116,7 @@ export class Structures {
       }
     }
 
-    this.readAttacks(events, time);
+    const attacks = readAttacks(events, time);
     for (const c of frame.camps) {
       const v = this.view(c.id, c.x, c.y);
       const fit = campFit(c);
@@ -129,7 +128,7 @@ export class Structures {
       v.ring.tint = objective ? GOLD : SIDE_TINT[c.side];
       v.ring.alpha = c.alive ? 0.55 : 0.3;
       if (!c.alive) continue;
-      const attacking = objective && c.hp < c.maxHp && time - v.attackT < 0.45;
+      const attacking = objective && c.hp < c.maxHp && attacks.has(c.id);
       this.paint(v, this.textures.image(mobaArtUrl(campSpriteKey(c, attacking))), fit, SIDE_TINT[c.side]);
       v.body.y += Math.sin(time * 2.5 + c.x) * 0.06 * PX;
       placeMark(v.shadow, c.x, c.y, fit.shadow);
@@ -153,20 +152,25 @@ export class Structures {
       this.views.delete(id);
     }
   }
+}
 
-  private readAttacks(events: MobaEvent[], time: number): void {
-    for (const v of this.views.values()) v.attackT = -99;
-    for (let i = events.length - 1; i >= 0; i--) {
-      const e = events[i]!;
-      if (e.t > time) continue;
-      if (time - e.t > 0.45) break;
-      const camp = e.type === "camp_attack" ? e.camp_id : e.type === "basic_attack" ? e.target_id : null;
-      const v = typeof camp === "string" ? this.views.get(camp) : undefined;
-      if (v) v.attackT = e.t;
-    }
+/** Camps that attacked or were attacked in the last moment. */
+function readAttacks(events: MobaEvent[], time: number): Set<string> {
+  const ids = new Set<string>();
+  for (let i = eventIndexAt(events, time - 0.45); i < events.length; i++) {
+    const e = events[i]!;
+    if (e.t > time) break;
+    const camp = e.type === "camp_attack" ? e.camp_id : e.type === "basic_attack" ? e.target_id : null;
+    if (typeof camp === "string") ids.add(camp);
   }
+  return ids;
 }
 
 function respawnsSoon(events: MobaEvent[], time: number, id: string): boolean {
-  return events.some((e) => e.type === "structure_respawned" && e.structure_id === id && e.t > time && e.t - time <= 5);
+  for (let i = eventIndexAt(events, time); i < events.length; i++) {
+    const e = events[i]!;
+    if (e.t - time > 5) break;
+    if (e.t > time && e.type === "structure_respawned" && e.structure_id === id) return true;
+  }
+  return false;
 }

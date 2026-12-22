@@ -1,4 +1,4 @@
-import type { MobaChampionFrame, MobaFrame, MobaMinionFrame } from "@sim/moba/index";
+import type { MobaChampionFrame, MobaEvent, MobaFrame, MobaMinionFrame } from "@sim/moba/index";
 import { frameIndexAt } from "../model";
 
 /** Longer steps between two frames are a recall or respawn teleport, not movement. */
@@ -20,6 +20,18 @@ export interface WorldSample {
   prevFrame: MobaFrame;
   champions: UnitSample<MobaChampionFrame>[];
   minions: UnitSample<MobaMinionFrame>[];
+}
+
+/** Index of the first event at or after `t` (events are in time order). */
+export function eventIndexAt(events: MobaEvent[], t: number): number {
+  let lo = 0;
+  let hi = events.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (events[mid]!.t < t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
 }
 
 /** Facing per champion per frame: the last clear horizontal step, kept while standing. Built once per replay. */
