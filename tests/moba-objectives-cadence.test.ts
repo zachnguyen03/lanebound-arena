@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   applyDamage,
   createInitialState,
+  createMobaCheckpoint,
   damageCamp,
   defaultMobaConfig,
   findCamp,
+  resumeMoba,
   runMoba,
   simulateMoba,
   statsFor,
@@ -56,7 +58,13 @@ describe("MOBA Exhibition — objective cadence", () => {
     expect(first).toHaveLength(1);
     expect(first[0]!.team === "blue" || first[0]!.team === "red").toBe(true);
     expect(r.state.firstTowerClaimed).toBe(true);
-    expect(r.state.structures.filter((s) => s.structureKind === "tower" && s.tier === "outer").every((s) => s.plates === 0)).toBe(true);
+
+    // Expiry gets its own early cut-off: a seeded match can end before 12:00, so its end state proves nothing.
+    const config = { ...defaultMobaConfig(20261221), constants: { platingExpiresAt: 240 } };
+    const before = createMobaCheckpoint(config, 2399);
+    expect(before.state.structures.some((s) => s.alive && s.tier === "outer" && s.plates > 0)).toBe(true);
+    const after = resumeMoba(config, before, { untilTick: 2401, noFrames: true });
+    expect(after.state.structures.every((s) => s.plates === 0)).toBe(true);
   });
 
   it("stacks Tide aspects, claims Tidecall at four, then grants Maelstrom", () => {
