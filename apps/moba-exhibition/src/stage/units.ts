@@ -1,10 +1,10 @@
 import { MeshPlane, Sprite, Texture, type MeshGeometry } from "pixi.js";
-import type { MinionKind, MobaEvent, MobaTeam } from "@sim/moba/index";
+import type { MobaEvent, MobaTeam } from "@sim/moba/index";
 import { CAMERA_PX } from "../cameraRig";
 import { champProfile, type WalkRigKind } from "../fight-styles";
-import { eventIndexAt, type WorldSample } from "./sampling";
+import { eventIndexAt, type MinionSample, type WorldSample } from "./sampling";
 import type { Layers } from "./stage";
-import { depth, groundMark, placeMark, type Textures } from "./textures";
+import { depth, groundMark, minionSheet, placeMark, type Textures } from "./textures";
 import { walkPose } from "./walk";
 
 const PX = CAMERA_PX;
@@ -14,13 +14,12 @@ const GOLD = 0xf2c14e;
 /** Height above the ground line in world units (art-style.md). */
 export const UNIT_HEIGHT = { champion: 2.3, melee: 1.0, caster: 1.0, siege: 1.2, super: 1.35 } as const;
 /** Shadow half-widths in world units (art-style.md). */
-const SHADOW_HALF = { champion: 0.55, minion: 0.34 } as const;
+const SHADOW_HALF = { champion: 0.55, melee: 0.34, caster: 0.34, siege: 0.55, super: 0.55 } as const;
+/** Banner-empowered minions are drawn larger. */
+const BANNER_SIZE = 1.15;
 /** Pose strips: 128 px cells, feet near y = 119, a standing body about 112 px tall. */
 const CHAMP_FOOT = 119 / 128;
 const CHAMP_BODY_PX = 112;
-/** minion-sprites.ts canvases: 96 px, feet at y = 82, the body about 66 px tall. */
-const MINION_FOOT = 82 / 96;
-const MINION_BODY_PX = 66;
 
 /** Walk mesh: 9 x 9 vertices, a 16 px grid on a pose cell (under Pixi's 100 vertex batching limit). */
 const MESH = 9;
@@ -84,13 +83,13 @@ function bend(geometry: MeshGeometry, w: number, h: number, walk?: { rig: WalkRi
 
 interface View {
   shadow: Sprite;
-  ring: Sprite;
   seen: number;
-  x: number;
-  y: number;
 }
 
 interface ChampionView extends View {
+  ring: Sprite;
+  x: number;
+  y: number;
   body: MeshPlane;
   recallRing: Sprite;
   /** Timing read from events, refreshed every frame. */
@@ -99,6 +98,7 @@ interface ChampionView extends View {
   spawnAge: number;
 }
 
+/** No team ring: the sprite carries the team colour. */
 interface MinionView extends View {
   body: Sprite;
   barBack: Sprite;
@@ -117,17 +117,14 @@ export class Units {
   private view(): View {
     return {
       shadow: groundMark(this.layers.shadows, this.textures.shadow),
-      ring: groundMark(this.layers.shadows, this.textures.ring),
       seen: 0,
-      x: 0,
-      y: 0,
     };
   }
 
   update(sample: WorldSample, events: MobaEvent[], time: number): void {
     this.pass++;
     this.updateChampions(sample, events, time);
-    this.updateMinions(sample, time);
+    this.updateMinions(sample);
   }
 
   private updateChampions(sample: WorldSample, events: MobaEvent[], time: number): void {
@@ -136,6 +133,9 @@ export class Units {
       if (!v) {
         v = {
           ...this.view(),
+          ring: groundMark(this.layers.shadows, this.textures.ring),
+          x: 0,
+          y: 0,
           body: this.layers.units.addChild(new MeshPlane({ texture: this.textures.disc, verticesX: MESH, verticesY: MESH })),
           recallRing: groundMark(this.layers.shadows, this.textures.ring),
           pose: 0,
@@ -238,90 +238,68 @@ export class Units {
     }
   }
 
-  private updateMinions(sample: WorldSample, time: number): void {
-    for (const s of sample.minions) {
-      const m = s.unit;
-      let v = this.minions.get(m.id);
-      if (!v) {
-        v = this.spare.pop() ?? {
-          ...this.view(),
-          body: this.layers.units.addChild(new Sprite()),
-          barBack: this.layers.foreFx.addChild(new Sprite(Texture.WHITE)),
-          barFill: this.layers.foreFx.addChild(new Sprite(Texture.WHITE)),
-        };
-        v.shadow.visible = v.ring.visible = v.body.visible = true;
-        this.minions.set(m.id, v);
-      }
-      v.seen = this.pass;
-      v.x = s.x;
-      v.y = s.y;
-    }
-
-    for (const s of sample.minions) {
-      const m = s.unit;
-      const v = this.minions.get(m.id)!;
-      const banner = m.banner === true;
-      const height = unitHeight(m.kind, banner);
-      let x = s.x;
-      let y = s.y;
-      let facing = s.facing;
-      // A short lunge at the target sells the swing until effects arrive with the sim events.
-      const swing = m.attackT === undefined ? -1 : (time - m.attackT) / 0.25;
-      if (swing >= 0 && swing < 1 && m.targetId) {
-        const pooled = this.minions.get(m.targetId) ?? this.champions.get(m.targetId);
-        // A view left over from an earlier sample still holds its old position.
-        const target = pooled ? (pooled.seen === this.pass ? pooled : undefined) : structureById(sample, m.targetId);
-        if (target) {
-          const dx = target.x - x;
-          const dy = target.y - y;
-          const k = (0.3 * Math.sin(swing * Math.PI)) / (Math.hypot(dx, dy) || 1);
-          x += dx * k;
-          y += dy * k;
-          if (dx !== 0) facing = dx > 0 ? 1 : -1;
-        }
-      }
-      // Ids end in a counter, so the last characters are enough to desynchronise the march.
-      const phase = m.id.charCodeAt(m.id.length - 1) + m.id.length;
-      const bob = s.moving ? Math.abs(Math.sin(time * 9 + phase)) * 0.09 : 0;
-
-      placeMark(v.shadow, x, y, SHADOW_HALF.minion);
-      placeMark(v.ring, x, y, 0.42);
-      v.ring.tint = TEAM_TINT[m.team];
-      const scale = (height * PX) / MINION_BODY_PX;
-      v.body.texture = this.textures.minion(m.kind, m.team, banner);
-      v.body.anchor.set(0.5, MINION_FOOT);
-      v.body.position.set(x * PX, (y - bob) * PX);
-      v.body.scale.set(facing * scale, scale);
-      v.body.zIndex = depth(x, y);
-
-      const bar = m.kind === "super" || m.kind === "siege" || banner;
-      v.barBack.visible = v.barFill.visible = bar;
-      if (bar) {
-        const left = (x - 0.6) * PX;
-        const top = (y - height - 0.25) * PX;
-        v.barBack.position.set(left - 1, top - 1);
-        v.barBack.setSize(1.2 * PX + 2, 0.14 * PX + 2);
-        v.barBack.tint = 0x03070c;
-        v.barFill.position.set(left, top);
-        v.barFill.setSize(1.2 * PX * Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp))), 0.14 * PX);
-        v.barFill.tint = banner ? GOLD : TEAM_TINT[m.team];
-      }
-    }
+  private updateMinions(sample: WorldSample): void {
+    for (const s of sample.minions) this.drawMinion(s, true);
+    for (const s of sample.dying) this.drawMinion(s, false);
 
     for (const [id, v] of this.minions) {
       if (v.seen === this.pass) continue;
-      v.shadow.visible = v.ring.visible = v.body.visible = v.barBack.visible = v.barFill.visible = false;
+      v.shadow.visible = v.body.visible = v.barBack.visible = v.barFill.visible = false;
       this.minions.delete(id);
       this.spare.push(v);
     }
   }
-}
 
-function structureById(sample: WorldSample, id: string) {
-  for (const s of sample.frame.structures) if (s.id === id) return s;
-  return undefined;
-}
+  private drawMinion(s: MinionSample, alive: boolean): void {
+    const m = s.unit;
+    let v = this.minions.get(m.id);
+    if (!v) {
+      v = this.spare.pop() ?? {
+        ...this.view(),
+        body: this.layers.units.addChild(new Sprite()),
+        barBack: this.layers.foreFx.addChild(new Sprite(Texture.WHITE)),
+        barFill: this.layers.foreFx.addChild(new Sprite(Texture.WHITE)),
+      };
+      this.minions.set(m.id, v);
+    }
+    v.seen = this.pass;
+    const banner = m.banner === true;
+    const size = banner ? BANNER_SIZE : 1;
 
-function unitHeight(kind: MinionKind, banner: boolean): number {
-  return UNIT_HEIGHT[kind] * (banner ? 1.15 : 1);
+    placeMark(v.shadow, s.x, s.y, SHADOW_HALF[m.kind] * size);
+    v.shadow.visible = true;
+    v.shadow.alpha = alive ? 1 : 0.5;
+
+    const sheet = minionSheet(m.kind, m.team);
+    const texture = this.textures.minion(sheet, s.clip, s.dir, s.frame);
+    const body = v.body;
+    body.visible = texture !== undefined;
+    body.position.set(s.x * PX, s.y * PX);
+    // Corpses lie under whoever walks over them.
+    body.zIndex = depth(s.x, alive ? s.y : s.y - 1);
+    if (texture) {
+      body.texture = texture;
+      body.anchor.set(0.5, sheet.footY / sheet.cell);
+      body.scale.set((size * PX) / sheet.pxPerUnit);
+      body.tint = 0xffffff;
+    } else if (texture === null) {
+      body.texture = this.textures.disc;
+      body.anchor.set(0.5, 1);
+      body.scale.set((UNIT_HEIGHT[m.kind] * 0.6 * size * PX) / this.textures.disc.width);
+      body.tint = TEAM_TINT[m.team];
+    }
+
+    const bar = alive && (m.kind === "super" || m.kind === "siege" || banner);
+    v.barBack.visible = v.barFill.visible = bar;
+    if (bar) {
+      const left = (s.x - 0.6) * PX;
+      const top = (s.y - UNIT_HEIGHT[m.kind] * size - 0.25) * PX;
+      v.barBack.position.set(left - 1, top - 1);
+      v.barBack.setSize(1.2 * PX + 2, 0.14 * PX + 2);
+      v.barBack.tint = 0x03070c;
+      v.barFill.position.set(left, top);
+      v.barFill.setSize(1.2 * PX * Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp))), 0.14 * PX);
+      v.barFill.tint = banner ? GOLD : TEAM_TINT[m.team];
+    }
+  }
 }

@@ -34,6 +34,10 @@ MINION_PPU = 64
 MINION_MAX_BYTES = 3_000_000
 MINION_CLIPS = {"idle": (2, 3), "walk": (8, 11), "attack": (6, 12), "cast": (6, 12), "death": (6, 8)}
 MINION_IDS = {f"minion-{kind}-{team}" for kind in ("melee", "caster", "siege", "super") for team in TEAM}
+# Some GPUs cannot load a longer side, and the minions would not show at all.
+MINION_MAX_SIDE = 4096
+# Where each clip's block of 8 direction rows starts (row, col): 16 x 16 cells instead of 8 x 32.
+MINION_LAYOUT = {"walk": (0, 0), "attack": (0, 8), "idle": (0, 14), "death": (8, 0)}
 
 # --------------------------------------------------------------------------- check
 
@@ -50,10 +54,13 @@ def check(out: Path, max_bytes: int = MAX_BYTES) -> list[str]:
             frames = {name: clip["frames"] for name, clip in e["clips"].items()}
             if e["pxPerUnit"] != MINION_PPU or e["directions"] != DIRS or frames != {n: c[0] for n, c in MINION_CLIPS.items()}:
                 errors.append(f"{e['id']}: wrong scale, directions or frame counts")
+            with Image.open(out / e["image"]) as im:
+                if max(im.size) > MINION_MAX_SIDE:
+                    errors.append(f"{e['id']}: sheet {im.size} exceeds {MINION_MAX_SIDE} px")
     for e in manifest:
         cell, dirs, clips = e["cell"], e["directions"], e["clips"]
         alpha = np.array(Image.open(out / e["image"]).convert("RGBA"))[..., 3]
-        cols = max(c["frames"] for c in clips.values())
+        cols = max(c.get("col", 0) + c["frames"] for c in clips.values())
         rows = max(c["row"] for c in clips.values()) + dirs
         if alpha.shape != (rows * cell, cols * cell):
             errors.append(f"{e['id']}: sheet {alpha.shape[::-1]} != {(cols * cell, rows * cell)}")
@@ -62,9 +69,9 @@ def check(out: Path, max_bytes: int = MAX_BYTES) -> list[str]:
         for name, clip in clips.items():
             for d in range(dirs):
                 for f in range(clip["frames"]):
-                    r = clip["row"] + d
-                    used.add((r, f))
-                    a = alpha[r * cell : (r + 1) * cell, f * cell : (f + 1) * cell]
+                    r, col = clip["row"] + d, clip.get("col", 0) + f
+                    used.add((r, col))
+                    a = alpha[r * cell : (r + 1) * cell, col * cell : (col + 1) * cell]
                     where = f"{e['id']} {name} dir{d} frame{f}"
                     if not (a > 128).any():
                         errors.append(f"{where}: empty")
@@ -1195,7 +1202,8 @@ def render(out: Path | None, only: list[str], dirs: list[int] | None) -> None:
 
         return lambda: unit_sheet(f"minion-{kind}-{team}", "minion", cell, foot, tall, lambda rig: build(rig, team), pose,
                                   False, folder=out or MINIONS, clips_spec=MINION_CLIPS, ppu=MINION_PPU,
-                                  drift=0.0 if kind == "siege" else 0.42 * k, finish=edged, samples=32, colors=96, balance=0.5)  # fmt: skip
+                                  drift=0.0 if kind == "siege" else 0.42 * k, finish=edged, samples=32, colors=96, balance=0.5,
+                                  layout=MINION_LAYOUT)  # fmt: skip
 
     # ---- wolves ----------------------------------------------------------
     # pack layout: (x, y, size, phase); the lead wolf stands in front (-Y)
@@ -1418,7 +1426,8 @@ def render(out: Path | None, only: list[str], dirs: list[int] | None) -> None:
                    pose: Callable[[str, int, float], tuple[dict[str, Matrix], Matrix]], own_cast: bool,
                    folder: Path = out or OUT, clips_spec: dict[str, tuple[int, int]] = CLIPS, ppu: int = PPU,
                    drift: float = 0.42, finish: Callable[[np.ndarray], np.ndarray] = downsample,
-                   samples: int = 12, colors: int = 255, balance: float = 1.0) -> dict[str, Any]:  # fmt: skip
+                   samples: int = 12, colors: int = 255, balance: float = 1.0,
+                   layout: dict[str, tuple[int, int]] | None = None) -> dict[str, Any]:  # fmt: skip
         rig = Rig()
         build(rig)
         camera_for(cell, foot, ppu)
@@ -1426,10 +1435,13 @@ def render(out: Path | None, only: list[str], dirs: list[int] | None) -> None:
         rendered = [c for c in clips_spec if own_cast or c != "cast"]
         clips = {}
         for k, name in enumerate(rendered):
-            clips[name] = {"row": k * DIRS, "frames": clips_spec[name][0], "fps": clips_spec[name][1]}
+            row, col = layout[name] if layout else (k * DIRS, 0)
+            clips[name] = {"row": row, **({"col": col} if layout else {}), "frames": clips_spec[name][0], "fps": clips_spec[name][1]}
         if not own_cast:
             clips["cast"] = dict(clips["attack"])
-        sheet = np.zeros((len(rendered) * DIRS * cell, 8 * cell, 4), np.uint8)
+        high = max(c["row"] for c in clips.values()) + DIRS
+        wide = max(c.get("col", 0) + c["frames"] for c in clips.values()) if layout else 8
+        sheet = np.zeros((high * cell, wide * cell, 4), np.uint8)
         for name in rendered:
             for d in dirs if dirs is not None else range(DIRS):
                 yaw = -d * 2 * math.pi / DIRS  # clockwise from screen-down
@@ -1437,8 +1449,8 @@ def render(out: Path | None, only: list[str], dirs: list[int] | None) -> None:
                     bones, root = pose(name, f, yaw)
                     back = drift * smooth(0, 4, f) if name == "death" else 0.0
                     rig.set(bones, T((0, back, 0)) @ R("Z", yaw) @ root)
-                    y = (clips[name]["row"] + d) * cell
-                    sheet[y : y + cell, f * cell : (f + 1) * cell] = shot(finish)
+                    y, x = (clips[name]["row"] + d) * cell, (clips[name].get("col", 0) + f) * cell
+                    sheet[y : y + cell, x : x + cell] = shot(finish)
             print(f"{uid} {name}", file=sys.stderr, flush=True)
         rig.remove()
         folder.mkdir(parents=True, exist_ok=True)

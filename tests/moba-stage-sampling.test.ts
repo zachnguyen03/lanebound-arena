@@ -82,3 +82,118 @@ describe("sampleWorld", () => {
     expect(at(haste, 0.5).walked).toBeCloseTo(3.51, 5);
   });
 });
+
+describe("sampleWorld minions", () => {
+  type Over = Partial<MobaMinionFrame>;
+  const unit = (x: number, y: number, over: Over = {}): MobaMinionFrame =>
+    ({ id: "blue:m1", team: "blue", kind: "melee", x, y, hp: 300, maxHp: 340, ...over }) as MobaMinionFrame;
+  const foe = (x: number, y: number) => unit(x, y, { id: "red:m2", team: "red" });
+  /** One frame per tick; each entry lists the minions alive on that tick. */
+  const ticks = (rows: MobaMinionFrame[][]): MobaFrame[] =>
+    rows.map((minions, i) => ({ tick: i, t: i / 10, champions: [], minions, structures: [] }) as unknown as MobaFrame);
+  const one = (frames: MobaFrame[], t: number, id = "blue:m1") =>
+    sampleWorld(frames, t).minions.find((m) => m.unit.id === id)!;
+  const march = (dx: number, dy: number, n = 30) => ticks(Array.from({ length: n }, (_, i) => [unit(20 + dx * i, 20 + dy * i)]));
+
+  it("picks the sprite row from the heading: 0 is screen-down, then clockwise", () => {
+    const headings: Array<[number, number]> = [[0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1]];
+    headings.forEach(([dx, dy], row) => {
+      expect(one(march(dx * 0.3, dy * 0.3), 1.05).dir).toBe(row);
+    });
+  });
+
+  it("keeps the last heading while standing", () => {
+    const frames = ticks([[unit(20, 20)], [unit(19.7, 20)], [unit(19.7, 20)], [unit(19.7, 20)]]);
+    expect(one(frames, 0.25)).toMatchObject({ dir: 2, clip: "idle" });
+  });
+
+  it("does not flicker on a heading that wobbles across a sector border", () => {
+    // 22.5 degrees either side of straight down is the border between rows 0 and 1.
+    let x = 20;
+    let y = 20;
+    const rows = Array.from({ length: 20 }, (_, i) => {
+      const a = ((i % 2 ? 25 : 20) * Math.PI) / 180;
+      x -= 0.3 * Math.sin(a);
+      y += 0.3 * Math.cos(a);
+      return [unit(x, y)];
+    });
+    const frames = ticks(rows);
+    const seen = new Set(Array.from({ length: 18 }, (_, i) => one(frames, (i + 1) / 10).dir));
+    expect(seen.size).toBe(1);
+  });
+
+  it("turns to the target it strikes and holds that heading until it moves", () => {
+    const target = { targetId: "red:m2" };
+    // Walks right, then strikes a foe straight above it.
+    const rows = [[unit(19.4, 20), foe(20, 18)], [unit(19.7, 20), foe(20, 18)], [unit(20, 20, target), foe(20, 18)]];
+    for (let i = 3; i < 16; i++) rows.push([unit(20, 20, { ...target, attackT: 0.5 }), foe(20, 18)]);
+    const frames = ticks(rows);
+    expect(one(frames, 0.15).dir).toBe(6);
+    expect(one(frames, 0.5)).toMatchObject({ dir: 4, clip: "attack" });
+    expect(one(frames, 1.4)).toMatchObject({ dir: 4, clip: "idle" });
+  });
+
+  it("times the attack clip so the blow lands at attackT", () => {
+    const rows = Array.from({ length: 20 }, (_, i) => [
+      unit(20, 20, { targetId: "red:m2", ...(i >= 10 ? { attackT: 1 } : {}) }),
+      unit(20, 24, { id: "blue:m3", kind: "siege", targetId: "red:m2", ...(i >= 10 ? { attackT: 1 } : {}) }),
+      foe(21, 20),
+    ]);
+    const frames = ticks(rows);
+    // 12 fps, 6 frames; melee lands on frame 3, the cannon flashes on frame 2.
+    expect(one(frames, 0.7).clip).toBe("idle");
+    expect(one(frames, 0.76)).toMatchObject({ clip: "attack", frame: 0 });
+    expect(one(frames, 1)).toMatchObject({ clip: "attack", frame: 3 });
+    expect(one(frames, 1.2)).toMatchObject({ clip: "attack", frame: 5 });
+    expect(one(frames, 1.3).clip).toBe("idle");
+    expect(one(frames, 1, "blue:m3")).toMatchObject({ clip: "attack", frame: 2 });
+  });
+
+  it("drives the walk cycle by ground covered, not by time", () => {
+    // A melee cycle is 1.2 units: 8 frames of 0.15 units each.
+    const frames = march(0.15, 0);
+    const first = one(frames, 0.1).frame;
+    for (let i = 1; i < 16; i++) {
+      expect(one(frames, (i + 1) / 10 + 0.001)).toMatchObject({ clip: "walk", frame: (first + i) % 8 });
+    }
+    // Half the speed, half the frames for the same time.
+    const slow = march(0.075, 0);
+    expect((one(slow, 1.701).frame - one(slow, 0.101).frame + 8) % 8).toBe(0);
+    expect((one(slow, 0.901).frame - one(slow, 0.101).frame + 8) % 8).toBe(4);
+  });
+
+  it("plays death once, at the last position, for a minion the replay no longer holds", () => {
+    // The recorder keeps only living minions, so leaving the record means HP reached 0.
+    const rows = [[unit(19.7, 20), foe(30, 30)], [unit(20, 20, { hp: 5 }), foe(30, 30)]];
+    for (let i = 2; i < 14; i++) rows.push([foe(30, 30)]);
+    const frames = ticks(rows);
+    expect(sampleWorld(frames, 0.19).dying).toEqual([]);
+    expect(sampleWorld(frames, 0.2).dying).toMatchObject([{ x: 20, y: 20, dir: 6, clip: "death", frame: 0 }]);
+    expect(sampleWorld(frames, 0.2).minions.map((m) => m.unit.id)).toEqual(["red:m2"]);
+    expect(sampleWorld(frames, 0.9).dying).toMatchObject([{ frame: 5 }]);
+    expect(sampleWorld(frames, 0.96).dying).toEqual([]);
+  });
+
+  it("gives no death to a living minion, however it is shown, nor at the end of the replay", () => {
+    // Fog hides minions at draw time; the record still holds them, so nothing dies.
+    const frames = march(0.3, 0, 5);
+    for (const t of [0, 0.2, 0.4, 0.41, 3]) expect(sampleWorld(frames, t).dying).toEqual([]);
+  });
+
+  it("gives the same picture after seeking backwards", () => {
+    const rows = Array.from({ length: 25 }, (_, i) => {
+      const walker = unit(20 + 0.3 * Math.min(i, 8), 20, i >= 10 ? { attackT: 1, targetId: "red:m2" } : {});
+      return i < 18 ? [walker, foe(23, 21)] : [foe(23, 21)];
+    });
+    const times = [0.05, 0.45, 0.95, 1.33, 1.85, 2.1];
+    const shot = (frames: MobaFrame[], t: number) => {
+      const s = sampleWorld(frames, t);
+      return { minions: s.minions, dying: s.dying };
+    };
+    const forward = ticks(rows);
+    const first = times.map((t) => shot(forward, t));
+    expect([...times].reverse().map((t) => shot(forward, t))).toEqual([...first].reverse());
+    // A replay that is first opened in the middle gives the same answers.
+    expect(shot(ticks(rows), times[3]!)).toEqual(first[3]);
+  });
+});

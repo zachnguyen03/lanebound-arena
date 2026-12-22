@@ -1,7 +1,16 @@
 import { Assets, Rectangle, Sprite, Texture, type Container } from "pixi.js";
 import type { MinionKind, MobaTeam } from "@sim/moba/index";
+import minionSheets from "../assets/moba/minions/manifest.json";
 import { CAMERA_PX } from "../cameraRig";
-import { getMinionSprite } from "../minion-sprites";
+import { mobaArtUrl } from "../moba-assets";
+import type { MinionClip } from "./sampling";
+
+export type MinionSheet = (typeof minionSheets)[number];
+const MINION_SHEETS = new Map(minionSheets.map((s) => [s.id, s]));
+
+export function minionSheet(kind: MinionKind, team: MobaTeam): MinionSheet {
+  return MINION_SHEETS.get(`minion-${kind}-${team}`)!;
+}
 
 function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
   const canvas = document.createElement("canvas");
@@ -51,7 +60,7 @@ export class Textures {
   private images = new Map<string, Texture | null | undefined>();
   // Keyed without building strings: units ask for these every frame.
   private poses = new Map<string, Texture[]>();
-  private minions = new Map<MinionKind, Partial<Record<MobaTeam, Texture[]>>>();
+  private minions = new Map<MinionSheet, Texture[]>();
 
   readonly shadow = paint(MARK_W, MARK_H, (ctx) => {
     ctx.scale(1, MARK_H / MARK_W);
@@ -99,10 +108,9 @@ export class Textures {
 
   /** Only the textures made here; loaded images stay in the Assets cache for the next stage. */
   destroy(): void {
-    const minions = [...this.minions.values()].flatMap((teams) => Object.values(teams).flat());
-    for (const t of [this.shadow, this.ring, this.disc, this.glow, ...minions]) t?.destroy(true);
-    // Pose cells only: their strip is the Assets cache's, and each cell listens on it.
-    for (const t of [...this.poses.values()].flat()) t.destroy(false);
+    for (const t of [this.shadow, this.ring, this.disc, this.glow]) t.destroy(true);
+    // Pose and minion cells only: their sheet is the Assets cache's, and each cell listens on it.
+    for (const t of [...this.poses.values(), ...this.minions.values()].flat()) t?.destroy(false);
   }
 
   /** undefined while loading, null when the image cannot be had. Loads on first request only. */
@@ -134,11 +142,19 @@ export class Textures {
     return cells[pose]!;
   }
 
-  /** The code-drawn minion, rasterised once per kind and team. */
-  minion(kind: MinionKind, team: MobaTeam, banner: boolean): Texture {
-    let teams = this.minions.get(kind);
-    if (!teams) this.minions.set(kind, (teams = {}));
-    const looks = (teams[team] ??= []);
-    return (looks[banner ? 1 : 0] ??= fromCanvas(getMinionSprite(kind, team, banner)));
+  /** One cell of a minion sheet: undefined while loading, null when the image cannot be had. */
+  minion(sheet: MinionSheet, clip: MinionClip, dir: number, frame: number): Texture | null | undefined {
+    const image = this.image(mobaArtUrl(`minions/${sheet.image}`));
+    if (!image) return image;
+    let cells = this.minions.get(sheet);
+    if (!cells) this.minions.set(sheet, (cells = []));
+    const block = sheet.clips[clip];
+    const row = block.row + dir;
+    const col = block.col + frame;
+    // 16 columns at most (render_pilot.py).
+    return (cells[row * 16 + col] ??= new Texture({
+      source: image.source,
+      frame: new Rectangle(col * sheet.cell, row * sheet.cell, sheet.cell, sheet.cell),
+    }));
   }
 }

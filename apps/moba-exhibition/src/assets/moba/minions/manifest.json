@@ -8,26 +8,31 @@
     "clips": {
       "idle": {
         "row": 0,
+        "col": 14,
         "frames": 2,
         "fps": 3
       },
       "walk": {
-        "row": 8,
+        "row": 0,
+        "col": 0,
         "frames": 8,
         "fps": 11
       },
       "attack": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "cast": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "death": {
-        "row": 24,
+        "row": 8,
+        "col": 0,
         "frames": 6,
         "fps": 8
       }
@@ -45,26 +50,31 @@
     "clips": {
       "idle": {
         "row": 0,
+        "col": 14,
         "frames": 2,
         "fps": 3
       },
       "walk": {
-        "row": 8,
+        "row": 0,
+        "col": 0,
         "frames": 8,
         "fps": 11
       },
       "attack": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "cast": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "death": {
-        "row": 24,
+        "row": 8,
+        "col": 0,
         "frames": 6,
         "fps": 8
       }
@@ -82,26 +92,31 @@
     "clips": {
       "idle": {
         "row": 0,
+        "col": 14,
         "frames": 2,
         "fps": 3
       },
       "walk": {
-        "row": 8,
+        "row": 0,
+        "col": 0,
         "frames": 8,
         "fps": 11
       },
       "attack": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "cast": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "death": {
-        "row": 24,
+        "row": 8,
+        "col": 0,
         "frames": 6,
         "fps": 8
       }
@@ -119,26 +134,31 @@
     "clips": {
       "idle": {
         "row": 0,
+        "col": 14,
         "frames": 2,
         "fps": 3
       },
       "walk": {
-        "row": 8,
+        "row": 0,
+        "col": 0,
         "frames": 8,
         "fps": 11
       },
       "attack": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "cast": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "death": {
-        "row": 24,
+        "row": 8,
+        "col": 0,
         "frames": 6,
         "fps": 8
       }
@@ -156,26 +176,31 @@
     "clips": {
       "idle": {
         "row": 0,
+        "col": 14,
         "frames": 2,
         "fps": 3
       },
       "walk": {
-        "row": 8,
+        "row": 0,
+        "col": 0,
         "frames": 8,
         "fps": 11
       },
       "attack": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "cast": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "death": {
-        "row": 24,
+        "row": 8,
+        "col": 0,
         "frames": 6,
         "fps": 8
       }
@@ -193,26 +218,31 @@
     "clips": {
       "idle": {
         "row": 0,
+        "col": 14,
         "frames": 2,
         "fps": 3
       },
       "walk": {
-        "row": 8,
+        "row": 0,
+        "col": 0,
         "frames": 8,
         "fps": 11
       },
       "attack": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "cast": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "death": {
-        "row": 24,
+        "row": 8,
+        "col": 0,
         "frames": 6,
         "fps": 8
       }
@@ -230,26 +260,31 @@
     "clips": {
       "idle": {
         "row": 0,
+        "col": 14,
         "frames": 2,
         "fps": 3
       },
       "walk": {
-        "row": 8,
+        "row": 0,
+        "col": 0,
         "frames": 8,
         "fps": 11
       },
       "attack": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "cast": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "death": {
-        "row": 24,
+        "row": 8,
+        "col": 0,
         "frames": 6,
         "fps": 8
       }
@@ -267,26 +302,31 @@
     "clips": {
       "idle": {
         "row": 0,
+        "col": 14,
         "frames": 2,
         "fps": 3
       },
       "walk": {
-        "row": 8,
+        "row": 0,
+        "col": 0,
         "frames": 8,
         "fps": 11
       },
       "attack": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "cast": {
-        "row": 16,
+        "row": 0,
+        "col": 8,
         "frames": 6,
         "fps": 12
       },
       "death": {
-        "row": 24,
+        "row": 8,
+        "col": 0,
         "frames": 6,
         "fps": 8
       }
