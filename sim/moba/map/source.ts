@@ -41,13 +41,20 @@ interface TiledObject {
   type: string;
   x: number;
   y: number;
+  rotation: number;
   polygon?: Pt[];
   polyline?: Pt[];
   properties?: Array<{ name: string; value: string | number }>;
 }
 
 const layers = tiled.layers as Array<{ name: string; objects?: TiledObject[] }>;
-const layer = (name: string): TiledObject[] => layers.find((l) => l.name === name)!.objects!;
+function layer(name: string): TiledObject[] {
+  const objects = layers.find((l) => l.name === name)!.objects!;
+  // Tiled stores rotation beside the outline; ignoring it would move walls off what the editor shows.
+  const turned = objects.find((o) => o.rotation !== 0);
+  if (turned) throw new Error(`sanctum.json: ${name} object "${turned.name}" is rotated; set its rotation to 0`);
+  return objects;
+}
 
 const world = (x: number, y: number): Pt => ({ x: x / tiled.tilewidth, y: y / tiled.tileheight });
 const at = (o: TiledObject): Pt => world(o.x, o.y);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MAP_SOURCE, mirrorPoint, type Pt } from "../sim/moba/map/source.js";
 import type { Lane } from "../sim/moba/types.js";
 
@@ -133,5 +133,19 @@ describe("traced map source", () => {
     ] as const) {
       expectClose(mirrorPoint(camp(b)), camp(r));
     }
+    // Shared objectives are only fair on the diagonal, where a point is its own mirror.
+    for (const id of ["objective:tide_serpent", "objective:abyssal_leviathan"]) {
+      const c = camps.find((o) => o.id === id)!;
+      expectClose(mirrorPoint(c), c);
+    }
+  });
+
+  it("refuses a rotated object, which the sim would draw unrotated", async () => {
+    const tiled = structuredClone((await import("../sim/moba/map/sanctum.json")).default);
+    tiled.layers.find((l) => l.name === "walls")!.objects![0]!.rotation = 15;
+    vi.resetModules();
+    vi.doMock("../sim/moba/map/sanctum.json", () => ({ default: tiled }));
+    await expect(import("../sim/moba/map/source.js")).rejects.toThrow('walls object "border_nw" is rotated');
+    vi.doUnmock("../sim/moba/map/sanctum.json");
   });
 });
