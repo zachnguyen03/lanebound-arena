@@ -129,8 +129,9 @@ describe("brush ring depth", () => {
     expect(brushRingDepth(10, 10, [at(10, 11.2), at(10, 10.8)])).toBeLessThan(10.8);
   });
 
-  it("goes no lower than 0.6 south of its owner for whoever stands closer", () => {
-    expect(brushRingDepth(10, 10, [at(10, 10.3)])).toBeCloseTo(10.6, 9);
+  it("is not lowered by whoever stands closer than 0.6", () => {
+    // Two units nearly level swap places all the time: from 0.01 to 0.59 south nothing may change.
+    for (const south of [0.01, 0.3, 0.59]) expect(brushRingDepth(10, 10, [at(10, 10 + south)])).toBe(brushRingDepth(10, 10, []));
   });
 
   it("ignores what stands north or clear to one side", () => {

@@ -82,21 +82,22 @@ export interface Standing {
 
 /** Grass whose foot is up to this far south of a unit still reaches the unit's ring. */
 const RING_OVER_GRASS = 1.5;
-/** The ring never sinks further than this, or the grass of a friend alongside would swallow it. */
+/** Whatever stands closer than this south of a unit does not lower its ring. */
 const RING_MIN = 0.6;
 const RING_HALF = 0.72;
 
 /**
  * Depth of the ring a unit keeps in a brush: over all the grass that reaches it, but under anything
- * standing more than RING_MIN further south (grass in front of that may then cover part of the ring).
- * Anything closer only has its legs behind the ring.
+ * standing RING_MIN or more further south (grass in front of that may then cover part of the ring).
+ * Anything closer only has its legs behind the ring, and is ignored: lowering the ring for it would
+ * not uncover it, and two units level with each other would make the ring blink.
  */
 export function brushRingDepth(x: number, y: number, standing: readonly Standing[]): number {
   let z = y + RING_OVER_GRASS;
   for (const o of standing) {
-    if (o.y > y && Math.abs(o.x - x) < RING_HALF + o.halfW) z = Math.min(z, o.y - 1e-3);
+    if (o.y >= y + RING_MIN && Math.abs(o.x - x) < RING_HALF + o.halfW) z = Math.min(z, o.y - 1e-3);
   }
-  return Math.max(z, y + RING_MIN);
+  return z;
 }
 
 /** Pines cut from the painted map: square sprites with the trunk base at `foot` of their height. */
