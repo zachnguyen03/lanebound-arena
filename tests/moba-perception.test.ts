@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { laneAnchor } from "../sim/moba/ai/anchors.js";
 import { assessPhase, buildTeamPlan, evaluateSurvival, tickChampion, tickTeamPlanning } from "../sim/moba/ai/index.js";
 import { computeDirective } from "../sim/moba/ai/jobs.js";
-import { runChampionMicro, towerThreatAt } from "../sim/moba/ai/micro.js";
+import { runChampionMicro, towerThreatAt } from "../sim/moba/ai/micro/index.js";
 import { diveSafety, evaluateTrade, focusScore } from "../sim/moba/ai/outplay.js";
 import { knownEnemies, updateSightings } from "../sim/moba/ai/perception.js";
 import { buildTeamView, localFight } from "../sim/moba/ai/valuations.js";

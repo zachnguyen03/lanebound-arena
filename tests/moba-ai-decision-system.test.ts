@@ -25,7 +25,7 @@ import {
   selectUtility,
 } from "../sim/moba/ai/decision.js";
 import { computeDirective } from "../sim/moba/ai/jobs.js";
-import { runChampionMicro } from "../sim/moba/ai/micro.js";
+import { runChampionMicro } from "../sim/moba/ai/micro/index.js";
 import {
   buildTeamPlan,
   type ObjectiveScoringHook,

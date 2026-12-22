@@ -4,7 +4,7 @@ import { buyItemsAtBase } from "../economy.js";
 import type { MobaAiTrace, MobaChampion, MobaConfig, MobaState, MobaTeam } from "../types.js";
 import { updateAssignments } from "./assignment.js";
 import { computeDirective, type JobDirective } from "./jobs.js";
-import { runChampionMicro } from "./micro.js";
+import { runChampionMicro } from "./micro/index.js";
 import { assessPhase } from "./phase.js";
 import { evaluateSurvival } from "./outplay.js";
 import type { ObjectiveScoringHook } from "./objectives.js";

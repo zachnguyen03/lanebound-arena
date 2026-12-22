@@ -251,7 +251,7 @@ sim/moba/
     anchors.ts     lane/tower/wave/group anchors
     jobs.ts        job → positional intent (farm/push/defend/gank/group/split/close/recall/retreat/jungle/objective)
     outplay.ts     combat reads, dive safety, trade evaluation, kiting/baiting/peel, recall utility, focus scoring
-    micro.ts       target choice, last-hit/trade/siege logic, casting, camp/objective attacks, spacing, movement
+    micro/         runChampionMicro phases: targeting, casting, spacing/attack execution, movement
     index.ts       deterministic AI tick + survival override + fountain logic + objective hook plumbing
 packages/match-presentation/
   src/skill-vfx-recipes.ts  authored Q/W/R VFX recipes for all 30 champions
