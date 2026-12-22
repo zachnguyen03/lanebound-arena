@@ -75,12 +75,12 @@ function build(): { walk: Uint8Array; sight: Uint8Array } {
   return { walk, sight };
 }
 
-/** Row-major, 1 = walkable for a champion body. */
+/** Row-major, 1 = walkable for a champion body. Read only: the array is cached, so copy before editing. */
 export function walkGrid(): Uint8Array {
   return (grids ??= build()).walk;
 }
 
-/** Row-major, 1 = open to sight. */
+/** Row-major, 1 = open to sight. Read only: the array is cached, so copy before editing. */
 export function sightGrid(): Uint8Array {
   return (grids ??= build()).sight;
 }
@@ -136,6 +136,7 @@ export function isWalkable(x: number, y: number): boolean {
 }
 
 export function nearestWalkable(x: number, y: number): Pt {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`nearestWalkable: non-finite point (${x}, ${y})`);
   if (isWalkable(x, y)) return { x, y };
   const grid = walkGrid();
   const clamp = (v: number): number => Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(v / CELL)));
@@ -165,11 +166,14 @@ export function nearestWalkable(x: number, y: number): Pt {
 /** The furthest walkable point reachable in a straight line from `from` towards `to`. */
 export function slideMove(from: Pt, to: Pt): Pt {
   if (!isWalkable(from.x, from.y)) return nearestWalkable(from.x, from.y);
+  // Staying put beats writing NaN into the match state.
+  if (!Number.isFinite(to.x) || !Number.isFinite(to.y)) return { x: from.x, y: from.y };
   const t = firstBlocked(walkGrid(), from.x, from.y, to.x, to.y);
   if (t === Infinity) return { x: to.x, y: to.y };
   const u = t - INSET / Math.hypot(to.x - from.x, to.y - from.y);
   if (u <= 0) return { x: from.x, y: from.y };
-  return { x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u };
+  // On a grazing crossing the back-off hardly moves across the border, so the point can round into the wall.
+  return nearestWalkable(from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u);
 }
 
 export function hasLineOfSight(ax: number, ay: number, bx: number, by: number): boolean {

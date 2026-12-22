@@ -99,6 +99,17 @@ describe("moba map grid", () => {
     expect(walkGrid().every((v, i) => v <= sightGrid()[i]!)).toBe(true);
   });
 
+  it("keeps every walkable cell centre more than the body radius from every wall", () => {
+    const wallEdges = walls.flatMap((w) => edges(w.points));
+    const close: number[] = [];
+    walkGrid().forEach((v, i) => {
+      if (!v) return;
+      const c = { x: ((i % GRID_SIZE) + 0.5) * CELL, y: (Math.floor(i / GRID_SIZE) + 0.5) * CELL };
+      if (wallEdges.some(([a, b]) => toSegment(c, a, b) <= 0.3)) close.push(i);
+    });
+    expect(close).toEqual([]);
+  });
+
   it("uses half-open cells: a border belongs to the higher cell, 64 is outside", () => {
     const bad: string[] = [];
     for (let k = 0; k < GRID_SIZE; k++) {
@@ -273,6 +284,43 @@ describe("moba map grid", () => {
     }
     expect(arrived).toBeGreaterThan(300);
     expect(stopped).toBeGreaterThan(300);
+  });
+
+  it("stays walkable when a move barely grazes a blocked cell", () => {
+    const bad: string[] = [];
+    let tried = 0;
+    for (let gy = 1; gy < GRID_SIZE - 1; gy++) {
+      for (let gx = 1; gx < GRID_SIZE - 1; gx++) {
+        if (!walkGrid()[gy * GRID_SIZE + gx]) continue;
+        const c = { x: (gx + 0.5) * CELL, y: (gy + 0.5) * CELL };
+        for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          if (walkGrid()[(gy + sy) * GRID_SIZE + gx + sx]) continue;
+          tried++;
+          // Runs almost along the shared border, from just short of it to just past it.
+          const at = (e: number, along: number): Pt => ({
+            x: c.x + sx * (CELL / 2 + e) + sy * along,
+            y: c.y + sy * (CELL / 2 + e) + sx * along,
+          });
+          const from = at(-1e-10, -0.2);
+          const end = slideMove(from, at(1e-10, 0.2));
+          if (!free(end) || Math.hypot(end.x - from.x, end.y - from.y) > 0.4) bad.push(`${gx},${gy} ${sx},${sy}`);
+        }
+      }
+    }
+    expect(tried).toBeGreaterThan(500);
+    expect(bad).toEqual([]);
+  });
+
+  it("never turns a non-finite number into a position", () => {
+    const from = { x: fountains.blue.x, y: fountains.blue.y };
+    for (const v of [NaN, Infinity, -Infinity]) {
+      expect(slideMove(from, { x: v, y: from.y })).toEqual(from);
+      expect(slideMove(from, { x: from.x, y: v })).toEqual(from);
+      expect(() => nearestWalkable(v, 10)).toThrow("nearestWalkable: non-finite point");
+      expect(() => nearestWalkable(10, v)).toThrow("nearestWalkable: non-finite point");
+      // A broken start has no right answer either.
+      expect(() => slideMove({ x: v, y: from.y }, from)).toThrow("nearestWalkable: non-finite point");
+    }
   });
 
   it("names the brush under a point", () => {
