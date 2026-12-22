@@ -58,8 +58,9 @@ function trySupportCasts({ state, c, hooks, ratio, read, enemyChampsNear }: Micr
     const ab = read.abilities[skill];
     if (!ab.ready || !ab.def) continue;
     if (!(ab.hasHeal || ab.hasShield || ab.hasDispel)) continue;
-    if (ab.hasDamage && !ab.pureSupport) continue;
     const def = ab.def;
+    // A circle on an ally is aimed at the ally even when it also hurts whoever stands there.
+    if (ab.hasDamage && !ab.pureSupport && def.shape !== "circle_ally") continue;
     const global = !!def.global_ally;
     const allyTargetShape = def.shape === "ally_target" || def.shape === "circle_ally";
     const selfOnly = (def.shape === "self" || def.shape === "circle_self") && !global;
@@ -147,7 +148,7 @@ function tryOffensiveCasts(ctx: MicroContext, castChampion: MobaChampion | null,
   for (const skill of ["R", "W", "Q"] as const) {
     const ab = read.abilities[skill];
     if (!ab.ready || !ab.def) continue;
-    if (ab.pureSupport) continue;
+    if (ab.pureSupport || ab.def.shape === "circle_ally") continue;
     if (!ab.hasDamage && !ab.hasAnyCc) continue;
     let chosen: MobaActor | null = null;
     let isWaveClear = false;

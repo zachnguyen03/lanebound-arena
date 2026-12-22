@@ -5,6 +5,7 @@
  * stay in the arena engine.
  */
 import { abilityBaseRaw } from "../formula.js";
+import { distPointToSegment } from "../geometry.js";
 import { castTimeline, capabilitiesFor, mitigation } from "../combat/kernel.js";
 import { isPilotKitAbility } from "../combat/world.js";
 import { KITS, type AbilityDef } from "../../data/champions/kits.js";
@@ -687,6 +688,16 @@ export function resolveAbility(state: MobaState, cast: MobaPendingCast, hooks: C
       break;
     }
     case "circle_point": {
+      // A path walked from the caster, or a wall across the aim: that shape and no circle.
+      const half = (ab.path_width ?? ab.wall_segment?.thickness ?? 0) / 2;
+      if (half > 0) {
+        const wall = ab.wall_segment ? ab.wall_segment.length / 2 : 0;
+        const [x0, y0, x1, y1] = ab.wall_segment
+          ? [aim.x + u.y * wall, aim.y - u.x * wall, aim.x - u.y * wall, aim.y + u.x * wall]
+          : [caster.x, caster.y, caster.x + u.x * ab.range, caster.y + u.y * ab.range];
+        enemyHits = eachEnemyUnit(state, casterTeam).filter((c) => distPointToSegment(c.x, c.y, x0, y0, x1, y1) <= half);
+        break;
+      }
       const radius = pilot ? (ab.radius ?? 0) : ab.radius && ab.radius > 0 ? ab.radius : 2;
       enemyHits = enemiesWithin(aim, radius);
       // All-ally heals/global support spells apply to allies in the circle too.
@@ -710,7 +721,6 @@ export function resolveAbility(state: MobaState, cast: MobaPendingCast, hooks: C
       const radius = ab.radius && ab.radius > 0 ? ab.radius : 2.5;
       if (ab.damage && ab.damage !== "none") enemyHits = enemiesWithin(aim, radius);
       allyHits = alliesWithin(aim, radius);
-      includeSelf = true;
       break;
     }
     case "self": {

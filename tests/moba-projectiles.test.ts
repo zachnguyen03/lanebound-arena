@@ -20,6 +20,7 @@ import {
   type MobaState,
 } from "../sim/moba/index.js";
 import { resetNav, safeDestination } from "../sim/moba/ai/micro/movement.js";
+import { updateSightings } from "../sim/moba/ai/perception.js";
 import { hasLineOfSight } from "../sim/moba/map/grid.js";
 
 type Skill = "Q" | "W" | "R";
@@ -164,6 +165,64 @@ describe("windup", () => {
     expect(caster.x).toBe(X);
     a.run(KITS.isra!.W!.cast_s + 0.1);
     expect(caster.x).toBeGreaterThan(X + 1);
+  });
+});
+
+describe("authored shapes", () => {
+  /** `champ`'s R aimed 4 east; which of the minions at these offsets from the caster it damaged. */
+  function struckBy(champ: string, offsets: Array<[number, number]>): boolean[] {
+    const a = arena("blue:top", "red:top");
+    const caster = put(a.get("blue:top"), champ, X, Y);
+    const target = put(a.get("red:top"), "torun", X + 4, Y);
+    a.state.minions = offsets.map(([dx, dy], n) => minion(n, X + dx, Y + dy));
+    expect(castAbility(a.state, caster, "R", target.id, a.hooks)).toBe(true);
+    a.run(1);
+    expect(target.hp).toBeLessThan(HP);
+    return a.state.minions.map((m) => m.hp < HP);
+  }
+
+  it("hits the 5 by 1.6 path of garrow R and nothing beside it", () => {
+    const inside: Array<[number, number]> = [[0.5, 0.75], [2, -0.75], [5.7, 0]];
+    const outside: Array<[number, number]> = [[2, 0.85], [2, -0.85], [5.9, 0], [-0.9, 0], [4, 1.5]];
+    expect(struckBy("garrow", [...inside, ...outside])).toEqual([...inside.map(() => true), ...outside.map(() => false)]);
+  });
+
+  it("hits the 6 by 0.5 wall of fenwick R, across the aim", () => {
+    const inside: Array<[number, number]> = [[4, 2.9], [4, -2.9], [4.2, 1], [3.8, -1]];
+    const outside: Array<[number, number]> = [[4, 3.3], [4, -3.3], [4.35, 1], [3.65, -1], [2, 0]];
+    expect(struckBy("fenwick", [...inside, ...outside])).toEqual([...inside.map(() => true), ...outside.map(() => false)]);
+  });
+
+  it("heals the caster of a circle_ally skill only when it stands in the circle", () => {
+    for (const [gap, healed] of [[KITS.wenna!.R!.radius! - 0.2, true], [KITS.wenna!.R!.radius! + 0.2, false]] as const) {
+      const a = arena("blue:top", "blue:mid");
+      const caster = put(a.get("blue:top"), "wenna", X, Y);
+      const ally = put(a.get("blue:mid"), "torun", X + gap, Y);
+      caster.hp = ally.hp = 100;
+      castAbility(a.state, caster, "R", ally.id, a.hooks);
+      a.run(1);
+      expect(ally.hp).toBeGreaterThan(100);
+      expect(caster.hp > 100).toBe(healed);
+    }
+  });
+
+  it("casts a circle_ally skill on the ally who gains most, and not when nobody gains", () => {
+    for (const hurt of [true, false]) {
+      const a = arena("blue:support", "blue:mid", "blue:adc", "red:mid");
+      const caster = put(a.get("blue:support"), "wenna", X, Y);
+      const lightly = put(a.get("blue:mid"), "torun", X + 2, Y + 2);
+      const badly = put(a.get("blue:adc"), "torun", X + 6, Y);
+      put(a.get("red:mid"), "torun", X + 8, Y);
+      caster.level = 10;
+      caster.cds = { Q: 999, W: 999, R: 0 };
+      if (hurt) {
+        lightly.hp = HP * 0.8;
+        badly.hp = HP * 0.3;
+      }
+      updateSightings(a.state);
+      tickChampion(a.state, caster, a.hooks);
+      expect(a.of("ability_cast").map((e) => e.target_id)).toEqual(hurt ? [badly.id] : []);
+    }
   });
 });
 
