@@ -2,6 +2,7 @@ import { Application, Container, type Texture, type WebGLRenderer } from "pixi.j
 import { pointVisible, type MobaEvent, type MobaFrame } from "@sim/moba/index";
 import { CAMERA_DESIGN, type CameraView } from "../cameraRig";
 import { createFog, fogged, seenBy, teamSight } from "./fog";
+import { Effects } from "./fx-draw";
 import { createLighting } from "./lighting";
 import { createOccluders, recentFrames } from "./occluders";
 import type { WorldSample } from "./sampling";
@@ -104,6 +105,8 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
   const structures = new Structures(layers, textures);
   const units = new Units(layers, textures);
   const occluders = createOccluders(layers, textures);
+  const effects = new Effects(layers, textures);
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const lighting = createLighting(layers, textures);
   const fog = createFog(layers.fog);
 
@@ -139,6 +142,7 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
       structures.update(shown, recent, events, time, mode, fog.shade, sees);
       units.update(shown, events, time);
       occluders.update(recent, fog.shade);
+      effects.update(events, time, shown, team, sees, motion.matches);
       app.render();
     },
     resize(w, h, dpr) {

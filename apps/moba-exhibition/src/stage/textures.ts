@@ -1,5 +1,6 @@
 import { Assets, Rectangle, Sprite, Texture, type Container } from "pixi.js";
-import type { MinionKind, MobaTeam } from "@sim/moba/index";
+import { hash01, type MinionKind, type MobaTeam } from "@sim/moba/index";
+import { KITS } from "../../../../data/champions/kits.js";
 import minionSheets from "../assets/moba/minions/manifest.json";
 import { CAMERA_PX } from "../cameraRig";
 import { mobaArtUrl } from "../moba-assets";
@@ -94,6 +95,227 @@ function ringArt(ctx: CanvasRenderingContext2D): void {
   ctx.stroke();
 }
 
+/*
+ * Effect art: white on clear, tinted at draw time. Soft, slightly uneven edges so effects sit in
+ * the painted map; the unevenness is hashed, so every build of a texture is the same.
+ */
+
+/** A dab of paint fading to nothing. */
+function dab(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alpha: number, rgb = "255,255,255"): void {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${rgb},${alpha})`);
+  g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+/** Blotches that stay inside what is already painted. */
+function mottle(ctx: CanvasRenderingContext2D, w: number, h: number, seed: number): void {
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 70; i++) {
+    dab(ctx, hash01(seed, i, 1) * w, hash01(seed, i, 2) * h, (0.05 + 0.1 * hash01(seed, i, 3)) * Math.max(w, h), 0.32, "0,0,0");
+  }
+  ctx.restore();
+}
+
+/** Curved strokes of a loaded brush, inside what is already painted: thicker paint where they fall. */
+function strokes(ctx: CanvasRenderingContext2D, count: number, seed: number, at: (u: number, v: number, len: number) => void): void {
+  ctx.save();
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.lineCap = "round";
+  for (let i = 0; i < count; i++) {
+    ctx.strokeStyle = `rgba(255,255,255,${0.12 + 0.3 * hash01(seed, i, 7)})`;
+    ctx.lineWidth = 1.5 + 5 * hash01(seed, i, 8);
+    ctx.beginPath();
+    at(hash01(seed, i, 9), hash01(seed, i, 10), hash01(seed, i, 11));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** A brushed outline: a dark soft edge under a few offset white passes of uneven strength. */
+function brush(ctx: CanvasRenderingContext2D, path: () => void, width: number, seed: number): void {
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(6,8,12,0.28)";
+  ctx.lineWidth = width * 2.4;
+  path();
+  ctx.stroke();
+  for (const [spread, alpha] of [
+    [2.2, 0.18],
+    [1.3, 0.35],
+  ] as const) {
+    ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+    ctx.lineWidth = width * spread;
+    path();
+    ctx.stroke();
+  }
+  // Dashes of different weight break the even line.
+  ctx.lineCap = "round";
+  for (let i = 0; i < 3; i++) {
+    ctx.setLineDash([width * (6 + 8 * hash01(seed, i, 4)), width * (1 + 3 * hash01(seed, i, 5))]);
+    ctx.lineDashOffset = hash01(seed, i, 6) * width * 20;
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.lineWidth = width * (0.55 + 0.35 * i);
+    path();
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+}
+
+/** Cone apertures the kits use, and the fallback. */
+const CONE_ANGLES = [...new Set([70, ...Object.values(KITS).flatMap((k) => [k.Q, k.W, k.R]).flatMap((a) => a.angle_deg ?? [])])];
+/** Designs below: the painted edge lies this far in from the centre or apex. */
+export const FX_RIM = { disc: 120 / 128, cone: 244 / 256, coneApex: 4 / 256, beam: 44 / 64, beamEnd: 10 / 64 } as const;
+
+function drawFx(ppu: number) {
+  const disc = (size: number, draw: (ctx: CanvasRenderingContext2D) => void) => generated(ppu, 256, 256, size, draw);
+  const circle = (ctx: CanvasRenderingContext2D, r: number) => () => {
+    ctx.beginPath();
+    ctx.arc(128, 128, r, 0, Math.PI * 2);
+  };
+  const cones = CONE_ANGLES.map((angle) => {
+    const half = (angle * Math.PI) / 360;
+    const h = Math.ceil(2 * 248 * Math.sin(half)) + 16;
+    const sector = (ctx: CanvasRenderingContext2D) => () => {
+      ctx.beginPath();
+      ctx.moveTo(4, h / 2);
+      ctx.arc(4, h / 2, 244, -half, half);
+      ctx.closePath();
+    };
+    const fill = generated(ppu, 256, h, 3, (ctx) => {
+      const g = ctx.createRadialGradient(4, h / 2, 0, 4, h / 2, 244);
+      g.addColorStop(0, "rgba(255,255,255,0.25)");
+      g.addColorStop(0.75, "rgba(255,255,255,0.6)");
+      g.addColorStop(1, "rgba(255,255,255,1)");
+      ctx.fillStyle = g;
+      sector(ctx)();
+      ctx.fill();
+      mottle(ctx, 256, h, angle);
+      strokes(ctx, 34, angle, (u, v, len) => ctx.arc(4, h / 2, 40 + 200 * u, (v * 2 - 1.2) * half, (v * 2 - 1.2) * half + (0.2 + 0.5 * len) * half));
+    });
+    const rim = generated(ppu, 256, h, 3, (ctx) => brush(ctx, sector(ctx), 2.2, angle));
+    return [`cone${angle}`, fill, `coneRim${angle}`, rim] as const;
+  });
+  const slab = (ctx: CanvasRenderingContext2D, inset: number) => () => {
+    ctx.beginPath();
+    ctx.roundRect(inset, inset, 192 - inset * 2, 64 - inset * 2, 20);
+  };
+
+  return {
+    fxDisc: disc(5, (ctx) => {
+      const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 122);
+      g.addColorStop(0, "rgba(255,255,255,0.22)");
+      g.addColorStop(0.6, "rgba(255,255,255,0.4)");
+      g.addColorStop(0.94, "rgba(255,255,255,0.95)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      circle(ctx, 122)();
+      ctx.fill();
+      mottle(ctx, 256, 256, 7);
+      strokes(ctx, 55, 7, (u, v, len) => ctx.arc(128, 128, 20 + 100 * Math.sqrt(u), v * 6.283, v * 6.283 + 0.3 + len));
+    }),
+    /** For small circles; `fxRingWide` keeps a large one from getting a fat edge. */
+    fxRing: disc(3, (ctx) => brush(ctx, circle(ctx, 116), 4.2, 11)),
+    fxRingWide: disc(6, (ctx) => brush(ctx, circle(ctx, 120), 1.9, 23)),
+    /** A cloud of thrown paint and grit, ragged at the edge: what a hit leaves on the ground. */
+    fxSplash: disc(3, (ctx) => {
+      dab(ctx, 128, 128, 72, 0.75);
+      for (let i = 0; i < 46; i++) {
+        const a = hash01(5, i, 1) * Math.PI * 2;
+        const far = 24 + 74 * hash01(5, i, 2);
+        dab(ctx, 128 + Math.cos(a) * far, 128 + Math.sin(a) * far, 8 + 22 * hash01(5, i, 3) * (1 - far / 140), 0.35 + 0.5 * hash01(5, i, 4));
+      }
+      ctx.lineCap = "round";
+      for (let i = 0; i < 22; i++) {
+        const a = hash01(6, i, 1) * Math.PI * 2;
+        const from = 50 + 40 * hash01(6, i, 2);
+        const to = from + 8 + 26 * hash01(6, i, 3);
+        ctx.strokeStyle = `rgba(255,255,255,${0.3 + 0.5 * hash01(6, i, 4)})`;
+        ctx.lineWidth = 1.5 + 4 * hash01(6, i, 5);
+        ctx.beginPath();
+        ctx.moveTo(128 + Math.cos(a) * from, 128 + Math.sin(a) * from);
+        ctx.lineTo(128 + Math.cos(a) * to, 128 + Math.sin(a) * to);
+        ctx.stroke();
+      }
+      mottle(ctx, 256, 256, 9);
+    }),
+    /** A crescent bulging toward +x, thin at both tips. */
+    fxSmear: generated(ppu, 128, 128, 2, (ctx) => {
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = `rgba(255,255,255,${0.22 + i * 0.2})`;
+        const inset = i * 3;
+        ctx.beginPath();
+        ctx.arc(64, 64, 60 - inset, -1.35 + i * 0.12, 1.35 - i * 0.05);
+        ctx.quadraticCurveTo(64 + 86 - inset * 4, 64, 64 + (60 - inset) * Math.cos(-1.35 + i * 0.12), 64 + (60 - inset) * Math.sin(-1.35 + i * 0.12));
+        ctx.fill();
+      }
+    }),
+    fxFleck: generated(ppu, 32, 32, 0.5, (ctx) => {
+      dab(ctx, 16, 16, 16, 0.7);
+      dab(ctx, 14, 14, 9, 1);
+      dab(ctx, 19, 18, 7, 1);
+    }),
+    /** A shot with its head at the right and a thinning tail. */
+    fxStreak: generated(ppu, 128, 48, 2, (ctx) => {
+      const g = ctx.createLinearGradient(0, 0, 128, 0);
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(1, "rgba(255,255,255,0.85)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(2, 24);
+      ctx.quadraticCurveTo(80, 14, 104, 10);
+      ctx.arc(104, 24, 14, -Math.PI / 2, Math.PI / 2);
+      ctx.quadraticCurveTo(80, 34, 2, 24);
+      ctx.fill();
+      dab(ctx, 104, 24, 22, 1);
+    }),
+    fxBeam: generated(ppu, 192, 64, 3, (ctx) => {
+      const g = ctx.createLinearGradient(0, 0, 0, 64);
+      g.addColorStop(0.1, "rgba(255,255,255,0.85)");
+      g.addColorStop(0.5, "rgba(255,255,255,0.4)");
+      g.addColorStop(0.9, "rgba(255,255,255,0.85)");
+      ctx.fillStyle = g;
+      slab(ctx, 10)();
+      ctx.fill();
+      mottle(ctx, 192, 64, 13);
+      strokes(ctx, 40, 13, (u, v, len) => {
+        const y = 12 + 40 * v;
+        ctx.moveTo(u * 170, y);
+        ctx.quadraticCurveTo(u * 170 + 16, y + (len - 0.5) * 8, u * 170 + 18 + 30 * len, y);
+      });
+    }),
+    fxBeamRim: generated(ppu, 192, 64, 3, (ctx) => brush(ctx, slab(ctx, 10), 1.8, 17)),
+    ...Object.fromEntries(cones.flatMap(([a, fill, b, rim]) => [[a, fill], [b, rim]])),
+  } as Record<"fxDisc" | "fxRing" | "fxRingWide" | "fxSplash" | "fxSmear" | "fxFleck" | "fxStreak" | "fxBeam" | "fxBeamRim" | `cone${number}` | `coneRim${number}`, Texture>;
+}
+
+interface AtlasEntry {
+  file?: string;
+  files?: (string | { file: string })[];
+  /** Huntress: a cell of her effect sheet, which also exists as a file of its own. */
+  rect?: number[];
+  cell?: number[];
+  frame_size?: number[];
+}
+
+/** The bitmaps behind a recipe sprite key; several files, or one strip of cells, are animation frames. */
+export function effectFiles(vfx: Record<string, AtlasEntry>, key: string, team: MobaTeam): { files: string[]; cell?: number[] } | null {
+  let name = key;
+  let entry = vfx[name];
+  // A key with no entry of its own is a team pair.
+  if (!entry) entry = vfx[(name = `projectile-${key}-${team}`)];
+  if (!entry) return null;
+  if (entry.rect) return { files: [`vfx/${name}.png`] };
+  let files = entry.file ? [entry.file] : (entry.files ?? []).map((f) => (typeof f === "string" ? f : f.file));
+  // Keep this team's, facing right (the drawing turns it), where the files make that difference.
+  for (const want of [team, "right"]) {
+    const some = files.filter((f) => f.includes(`-${want}`));
+    if (some.length) files = some;
+  }
+  return files.length ? { files, cell: entry.frame_size ?? entry.cell } : null;
+}
+
 /** The widths are the largest each is drawn at, in world units, so none is ever stretched. */
 function drawMarks(ppu: number) {
   return {
@@ -128,6 +350,11 @@ function drawMarks(ppu: number) {
   };
 }
 
+/** The marks and the effect art: everything that is redrawn when the pixel ratio changes. */
+function drawArt(ppu: number): ReturnType<typeof drawMarks> & ReturnType<typeof drawFx> {
+  return { ...drawMarks(ppu), ...drawFx(ppu) };
+}
+
 export class Textures {
   /** Bumps when a texture arrives, so a paused view knows to redraw. */
   revision = 0;
@@ -137,7 +364,15 @@ export class Textures {
   private minions = new Map<MinionSheet, Texture[]>();
 
   private ppu = artPpu();
-  private marks = drawMarks(this.ppu);
+  private marks = drawArt(this.ppu);
+  /** One fetch per champion; null when there is no atlas to be had. */
+  private atlases = new Map<string, Record<string, AtlasEntry> | null | undefined>();
+  private effects = new Map<string, Texture[]>();
+
+  /** The generated marks and effect art. */
+  get art() {
+    return this.marks;
+  }
 
   get shadow(): Texture {
     return this.marks.shadow;
@@ -174,9 +409,9 @@ export class Textures {
     if (ppu === this.ppu) return new Map();
     const old = this.marks;
     this.ppu = ppu;
-    this.marks = drawMarks(ppu);
+    this.marks = drawArt(ppu);
     this.revision++;
-    return new Map(Object.entries(old).map(([name, texture]) => [texture, this.marks[name as keyof typeof old]]));
+    return new Map(Object.entries(old).map(([name, texture]) => [texture, this.marks[name as keyof typeof old]!]));
   }
 
   /** Only the textures made here; loaded images stay in the Assets cache for the next stage. */
@@ -185,6 +420,44 @@ export class Textures {
     for (const t of [...made, ...[...this.poses.values()].flat()]) t.destroy(true);
     // Minion cells only: their sheet is the Assets cache's, and each cell listens on it.
     for (const t of [...this.minions.values()].flat()) t?.destroy(false);
+    for (const t of [...this.effects.values()].flat()) t.destroy(false);
+  }
+
+  /** The frames of a champion's effect sprite: undefined while loading, null when it has none. */
+  effect(champ: string, key: string, team: MobaTeam): Texture[] | null | undefined {
+    const id = `${champ}/${key}/${team}`;
+    const made = this.effects.get(id);
+    if (made) return made;
+    if (!this.atlases.has(champ)) {
+      this.atlases.set(champ, undefined);
+      const done = (vfx: Record<string, AtlasEntry> | null) => {
+        this.atlases.set(champ, vfx);
+        this.revision++;
+      };
+      fetch(`/champions/${champ}/atlas.json`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then(
+          (atlas: { vfx?: Record<string, AtlasEntry> } | null) => done(atlas?.vfx ?? null),
+          () => done(null),
+        );
+    }
+    const atlas = this.atlases.get(champ);
+    if (!atlas) return atlas;
+    const found = effectFiles(atlas, key, team);
+    if (!found) return null;
+    const images = found.files.map((f) => this.image(`/champions/${champ}/${f}`));
+    if (images.includes(undefined)) return undefined;
+    const frames = images.flatMap((image) => {
+      if (!image) return [];
+      const [w, h] = found.files.length === 1 && found.cell ? found.cell : [image.width, image.height];
+      return Array.from(
+        { length: Math.max(1, Math.floor(image.width / w!)) },
+        (_, i) => new Texture({ source: image.source, frame: new Rectangle(i * w!, 0, Math.min(w!, image.width), Math.min(h!, image.height)) }),
+      );
+    });
+    if (!frames.length) return null;
+    this.effects.set(id, frames);
+    return frames;
   }
 
   /** undefined while loading, null when the image cannot be had. Loads on first request only. */

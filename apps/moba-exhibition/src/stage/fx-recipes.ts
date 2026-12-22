@@ -55,6 +55,8 @@ export const ATLAS_SPRITES: Record<string, string[]> = {
 
 const BODY = DEFAULT_CONSTANTS.BODY_RADIUS;
 const NEUTRAL = 0xd8e4f0;
+/** Events with no champion whose neutral white looked like snow on the painted ground. */
+const EVENT_COLOR: Partial<Record<FxKind, number>> = { structure_destroyed: 0xd9a066, objective_kill: 0xf2c14e };
 const IMPACT_S = 0.35;
 const EMPHASIS = 1.6;
 /** Used when the kit authors no travel speed. */
@@ -136,7 +138,8 @@ const EVENTS: Record<Exclude<FxKind, "skill" | "attack">, Plain[]> = {
   tower: [["projectile", "flight", BODY, FLIGHT_S], ["burst", "impact", BODY * 2, IMPACT_S]],
   minion: [["burst", "impact", BODY / 2, 0.2]],
   death: [["burst", "impact", BODY * 3, 0.5], ["particles", "impact", BODY * 3, 0.9]],
-  recall: [["ring", "windup", BODY * 2.5, DEFAULT_MOBA_RULES.recallS], ["particles", "windup", BODY * 2.5, DEFAULT_MOBA_RULES.recallS]],
+  // Wider than the champion's own recall ring, which would cover it.
+  recall: [["ring", "windup", BODY * 3.5, DEFAULT_MOBA_RULES.recallS], ["particles", "windup", BODY * 3.5, DEFAULT_MOBA_RULES.recallS]],
   respawn: [["ring", "impact", BODY * 3, 0.7], ["particles", "impact", BODY * 2, 0.7]],
   level_up: [["ring", "impact", BODY * 2.5, 0.6], ["particles", "impact", BODY * 2, 0.8]],
   structure_destroyed: [["burst", "impact", 2, 0.6], ["ring", "impact", 3, 0.8], ["particles", "impact", 2.5, 1.4]],
@@ -151,7 +154,7 @@ export function recipeFor(champ: string | null, skill: "Q" | "W" | "R" | null, k
   const prof = known ? champProfile(champ) : null;
   const plain = kind === "attack" ? (prof?.ranged ? RANGED_ATTACK : MELEE_ATTACK) : Object.hasOwn(EVENTS, kind) ? EVENTS[kind] : null;
   if (!plain) return neutral();
-  const color = prof ? rgb(prof.primary) : NEUTRAL;
+  const color = prof ? rgb(prof.primary) : (EVENT_COLOR[kind] ?? NEUTRAL);
   return {
     layers: plain.map(([primitive, phase, size, durationS]) => ({
       primitive,

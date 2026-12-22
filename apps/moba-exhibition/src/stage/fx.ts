@@ -1,0 +1,195 @@
+/**
+ * Which effects are on screen at a time, read from the sim's events alone (no Pixi, no frames),
+ * so the same time always gives the same picture.
+ */
+import { KITS } from "../../../../data/champions/kits.js";
+import { DEFAULT_CONSTANTS } from "../../../../sim/constants.js";
+import type { MobaEvent, MobaTeam } from "../../../../sim/moba/types.js";
+import { recipeFor, type FxKind, type FxLayer } from "./fx-recipes.js";
+import { eventIndexAt } from "./sampling.js";
+
+export interface Point {
+  x: number;
+  y: number;
+}
+/** A unit, structure or spot named by an event; the drawing looks a unit up in the frame. */
+export interface FxRef {
+  id?: string;
+  x?: number;
+  y?: number;
+}
+
+/** `windup`: the telegraph. `area`: the skill going off. `hit`: on one struck unit, and everything else. */
+export type FxPart = "windup" | "area" | "hit";
+type Skill = "Q" | "W" | "R";
+
+export interface ActiveEffect {
+  kind: FxKind;
+  part: FxPart;
+  seq: number;
+  /** Seconds since this part began. */
+  age: number;
+  /** Windup: seconds until release. Otherwise how long the part lasts. */
+  dur: number;
+  champ: string | null;
+  skill: Skill | null;
+  team: MobaTeam | null;
+  from: FxRef;
+  to: FxRef;
+  /** The nexus falls like a tower, only larger. */
+  big?: boolean;
+}
+
+/** The telegraph outlasts the release this long, fading. */
+export const WINDUP_TAIL_S = 0.3;
+/** Longer than any effect lasts, counted from its event: a recall is the longest. */
+const LOOKBACK_S = 4.6;
+const HIT_SIZE = DEFAULT_CONSTANTS.BODY_RADIUS * 2;
+const NEXUS_SIZE = 1.8;
+
+export function layersOf(effect: Pick<ActiveEffect, "kind" | "part" | "skill" | "big">, champ: string | null): FxLayer[] {
+  const { layers } = recipeFor(champ, effect.skill, effect.kind);
+  if (effect.part === "windup") return layers.filter((l) => l.phase === "windup");
+  const impact = layers.filter((l) => l.phase === "impact");
+  // An area skill has already drawn its area; a unit inside it only gets a small spark.
+  if (effect.kind === "skill" && effect.part === "hit" && !layers.some((l) => l.phase === "flight")) {
+    return impact.slice(0, 1).map(({ sprite: _, ...l }) => ({ ...l, size: Math.min(l.size, HIT_SIZE) }));
+  }
+  return effect.big ? impact.map((l) => ({ ...l, size: l.size * NEXUS_SIZE, durationS: l.durationS * 1.5 })) : impact;
+}
+
+const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+const num = (v: unknown): number | undefined => (typeof v === "number" ? v : undefined);
+const ref = (id: unknown, x?: unknown, y?: unknown): FxRef => ({ id: str(id), x: num(x), y: num(y) });
+const team = (v: unknown): MobaTeam | null => (v === "blue" || v === "red" ? v : null);
+
+/** The effects alive at `time`, in event order. */
+export function activeEffects(events: MobaEvent[], time: number): ActiveEffect[] {
+  const out: ActiveEffect[] = [];
+  /** Recalls and casts that a later event may still call off. */
+  const open: { unit: string; type: "recall" | "cast"; effect: ActiveEffect }[] = [];
+  const called = new Set<ActiveEffect>();
+
+  const add = (e: MobaEvent, effect: Omit<ActiveEffect, "seq" | "age" | "dur">, start = e.t, windupS?: number): ActiveEffect | null => {
+    const layers = layersOf(effect, effect.champ);
+    if (layers.length === 0) return null;
+    const dur = windupS ?? Math.max(...layers.map((l) => l.durationS));
+    const age = time - start;
+    const life = effect.part === "windup" && effect.kind === "skill" ? dur + WINDUP_TAIL_S : dur;
+    if (age < -1e-9 || age >= life) return null;
+    const active = { ...effect, seq: e.seq, age: Math.max(0, age), dur };
+    out.push(active);
+    return active;
+  };
+  /** An effect with no skill. */
+  const plain = (e: MobaEvent, kind: FxKind, side: unknown, from: FxRef, to: FxRef, champ?: unknown, part: FxPart = "hit") =>
+    add(e, { kind, part, champ: str(champ) ?? null, skill: null, team: team(side), from, to });
+  const callOff = (unit: unknown, type: "recall" | "cast") => {
+    for (const o of open) if (o.unit === unit && o.type === type) called.add(o.effect);
+  };
+
+  for (let i = eventIndexAt(events, time - LOOKBACK_S); i < events.length; i++) {
+    const e = events[i]!;
+    if (e.t > time + 1e-9) break;
+    switch (e.type) {
+      case "ability_cast": {
+        const champ = str(e.champ) ?? null;
+        const skill = (e.skill === "W" || e.skill === "R" ? e.skill : "Q") as Skill;
+        const shape = champ ? KITS[champ]?.[skill]?.shape : undefined;
+        const from = ref(e.unit_id, e.caster_x, e.caster_y);
+        const to = shape === "circle_self" || shape === "self" ? ref(undefined, e.caster_x, e.caster_y) : ref(e.target_id, e.x, e.y);
+        const base = { kind: "skill" as const, champ, skill, team: team(e.team), from, to };
+        // Casts resolve at once today; with a windup the event carries the release time.
+        const release = num(e.release_t) ?? e.t;
+        const windup = layersOf({ ...base, part: "windup" }, champ)[0];
+        const telegraph = add(e, { ...base, part: "windup" }, e.t, release > e.t ? release - e.t : windup?.durationS);
+        // A shot's impact happens where it lands (ability_hit), not where it was aimed.
+        const flies = recipeFor(champ, skill, "skill").layers.some((l) => l.phase === "flight");
+        const area = flies ? null : add(e, { ...base, part: "area" }, release);
+        for (const effect of [telegraph, area]) if (effect && release > e.t) open.push({ unit: String(e.unit_id), type: "cast", effect });
+        break;
+      }
+      case "cast_interrupted":
+        callOff(e.unit_id, "cast");
+        break;
+      case "ability_hit": {
+        const skill = (e.skill === "W" || e.skill === "R" ? e.skill : "Q") as Skill;
+        add(e, {
+          kind: "skill",
+          part: "hit",
+          champ: str(e.source_champ) ?? null,
+          skill,
+          team: team(e.source_team),
+          from: ref(e.source_id),
+          to: ref(e.target_id, e.x, e.y),
+        });
+        break;
+      }
+      case "basic_attack":
+        plain(e, "attack", e.team, ref(e.unit_id, e.source_x, e.source_y), ref(e.target_id, e.target_x, e.target_y));
+        break;
+      case "structure_attack":
+        plain(e, "tower", e.team, ref(e.structure_id, e.x, e.y), ref(e.target_id, e.tx, e.ty));
+        break;
+      case "camp_attack":
+        // x, y are the camp's own.
+        plain(e, "minion", null, ref(e.camp_id, e.x, e.y), ref(e.target_id));
+        break;
+      case "champion_killed":
+        callOff(e.victim_id, "recall");
+        plain(e, "death", e.victim_team, ref(e.killer_id), ref(e.victim_id), e.victim_champ);
+        break;
+      case "recall_start": {
+        const effect = plain(e, "recall", e.team, ref(e.unit_id), ref(e.unit_id), undefined, "windup");
+        if (effect) open.push({ unit: String(e.unit_id), type: "recall", effect });
+        break;
+      }
+      case "recall_complete":
+      case "recall_interrupted":
+        callOff(e.unit_id, "recall");
+        break;
+      case "champion_respawn":
+        plain(e, "respawn", e.team, ref(e.unit_id), ref(e.unit_id));
+        break;
+      case "level_up":
+        plain(e, "level_up", e.team, ref(e.unit_id), ref(e.unit_id));
+        break;
+      // nexus_destroyed comes with this one, so it needs no case of its own.
+      case "structure_destroyed": {
+        const effect = plain(e, "structure_destroyed", e.owner, ref(e.killer_id), ref(e.structure_id));
+        if (effect && e.structure_kind === "nexus") effect.big = true;
+        break;
+      }
+      case "objective_killed":
+        plain(e, "objective_kill", e.killer_team, ref(e.killer_id), ref(undefined, e.x, e.y));
+        break;
+    }
+  }
+  return called.size ? out.filter((effect) => !called.has(effect)) : out;
+}
+
+export type TelegraphShape =
+  | { type: "ring"; x: number; y: number; radius: number }
+  | { type: "beam"; x: number; y: number; angle: number; length: number; width: number }
+  | { type: "cone"; x: number; y: number; angle: number; length: number; spread: number };
+
+/** The true ground shape of a telegraph layer; a ring sits on `aim`, the rest start at `origin`. */
+export function telegraphShape(layer: FxLayer, origin: Point, aim: Point): TelegraphShape {
+  if (layer.primitive === "ring") return { type: "ring", x: aim.x, y: aim.y, radius: layer.size };
+  const angle = Math.atan2(aim.y - origin.y, aim.x - origin.x);
+  if (layer.primitive === "cone") return { type: "cone", x: origin.x, y: origin.y, angle, length: layer.size, spread: layer.angle ?? 70 };
+  const length = layer.size;
+  const width = layer.width ?? HIT_SIZE;
+  if (!layer.across) return { type: "beam", x: origin.x, y: origin.y, angle, length, width };
+  const turned = angle + Math.PI / 2;
+  return { type: "beam", x: aim.x - (Math.cos(turned) * length) / 2, y: aim.y - (Math.sin(turned) * length) / 2, angle: turned, length, width };
+}
+
+/**
+ * What a fogged team may see of an effect: "all", only the part at the place it lands, or nothing.
+ * `sees` is absent with fog off.
+ */
+export function fogPart(own: boolean, source: Point, place: Point, sees?: (x: number, y: number) => boolean): "all" | "place" | null {
+  if (!sees || own || sees(source.x, source.y)) return "all";
+  return sees(place.x, place.y) ? "place" : null;
+}
