@@ -14,7 +14,7 @@ import {
   structureTargetable,
   type CombatHooks,
 } from "./combat.js";
-import { hasLineOfSight } from "./map/grid.js";
+import { hasLineOfSight, sightStop } from "./map/grid.js";
 import { orderKey } from "./rules.js";
 import { MOBA_DT, type MobaActor, type MobaProjectile, type MobaState } from "./types.js";
 
@@ -29,14 +29,20 @@ const TAIL = 0.4;
 const canBeHit = (state: MobaState, a: MobaActor | null): a is MobaActor =>
   !!a && a.alive && (a.kind !== "structure" || (a.structureKind === "tower" || structureTargetable(state, a)));
 
-const end = (hooks: CombatHooks, p: MobaProjectile, reason: "hit" | "expired" | "wall"): void =>
-  hooks.emit("projectile_end", { proj_id: p.id, reason });
+/** `at` is where the shot ended, `targetId` the unit that stopped it. */
+const end = (
+  hooks: CombatHooks,
+  p: MobaProjectile,
+  reason: "hit" | "expired" | "wall",
+  at: { x: number; y: number },
+  targetId: string | null = null,
+): void => hooks.emit("projectile_end", { proj_id: p.id, reason, x: at.x, y: at.y, target_id: targetId });
 
 /** Move a homing shot; on arrival, what it does. Returns true while it is still flying. */
 function fly(state: MobaState, p: MobaProjectile, hooks: CombatHooks, impacts: Impact[]): boolean {
   const target = findActor(state, p.targetId);
   if (!canBeHit(state, target)) {
-    end(hooks, p, "expired");
+    end(hooks, p, "expired", p);
     return false;
   }
   const d = dist(p.x, p.y, target.x, target.y);
@@ -51,12 +57,14 @@ function fly(state: MobaState, p: MobaProjectile, hooks: CombatHooks, impacts: I
     p.remaining = d - step;
     return true;
   }
+  // Where the target is as this tick is judged.
+  const at = { x: target.x, y: target.y };
   impacts.push({
     order: orderKey(state.seed, state.tick, p.sourceId),
     apply() {
       // Another hit of this tick may have killed it first.
-      if (!canBeHit(state, target)) return end(hooks, p, "expired");
-      end(hooks, p, "hit");
+      if (!canBeHit(state, target)) return end(hooks, p, "expired", at);
+      end(hooks, p, "hit", at, target.id);
       if (p.kind !== "skill") {
         applyDamage(state, p.sourceId, target.id, p.damage, "physical", hooks, { isAttack: true, released: true });
         return;
@@ -86,26 +94,29 @@ function sweep(state: MobaState, p: MobaProjectile, hooks: CombatHooks, impacts:
     .sort((a, b) => a.along - b.along || orderKey(state.seed, state.tick, a.u.id) - orderKey(state.seed, state.tick, b.u.id));
   const first = ab.pierce === "first";
   const struck = (first ? hits.slice(0, 1) : hits).map((h) => h.u);
-  const walled = !hasLineOfSight(p.x, p.y, p.x + p.dx * step, p.y + p.dy * step);
+  const tx = p.x + p.dx * step;
+  const ty = p.y + p.dy * step;
+  const stop = hasLineOfSight(p.x, p.y, tx, ty) ? null : sightStop(p.x, p.y, tx, ty);
   // Where the shot set off: knockback pushes away from there.
   const flown = (ab.length ?? ab.range) - p.remaining;
   const from = { x: p.x - p.dx * flown, y: p.y - p.dy * flown };
   // A pull or push moves one unit: the first the shot meets.
   const primaryId = p.hitIds.length === 0 ? (struck[0]?.id ?? null) : null;
-  p.x += p.dx * step;
-  p.y += p.dy * step;
+  p.x = tx;
+  p.y = ty;
   p.remaining -= step;
   p.hitIds.push(...struck.map((u) => u.id));
 
   const spent = first && struck.length > 0;
-  const flying = !spent && !walled && p.remaining > 1e-9;
+  const flying = !spent && !stop && p.remaining > 1e-9;
   if (struck.length > 0) {
     impacts.push({
       order: orderKey(state.seed, state.tick, p.sourceId),
       apply: () => applyAbilityPayload(state, caster, ab, p.skill!, struck, hooks, { primaryId, from, damage: p.damage }),
     });
   }
-  if (!flying) end(hooks, p, spent ? "hit" : walled ? "wall" : "expired");
+  if (spent) end(hooks, p, "hit", struck[0]!, struck[0]!.id);
+  else if (!flying) end(hooks, p, stop ? "wall" : "expired", stop ?? p);
   return flying;
 }
 

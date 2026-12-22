@@ -183,6 +183,16 @@ export function hasLineOfSight(ax: number, ay: number, bx: number, by: number): 
   return t === Infinity;
 }
 
+/** Where sight along a→b ends: the last open point before the first closed cell, or b if all are open. */
+export function sightStop(ax: number, ay: number, bx: number, by: number): Pt {
+  const t = firstBlocked(sightGrid(), ax, ay, bx, by);
+  if (t === Infinity) return { x: bx, y: by };
+  const u = t - INSET / Math.hypot(bx - ax, by - ay);
+  if (u <= 0) return { x: ax, y: ay };
+  // As in slideMove: a grazing crossing can round into the closed cell.
+  return nearestWalkable(ax + (bx - ax) * u, ay + (by - ay) * u, sightGrid());
+}
+
 /** Id of the brush containing the point. */
 export function brushAt(x: number, y: number): string | null {
   return MAP_SOURCE.brush.find((b) => inside(x, y, b.points))?.id ?? null;

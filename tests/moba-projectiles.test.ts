@@ -22,6 +22,7 @@ import {
 import { resetNav, safeDestination } from "../sim/moba/ai/micro/movement.js";
 import { updateSightings } from "../sim/moba/ai/perception.js";
 import { hasLineOfSight } from "../sim/moba/map/grid.js";
+import { MOBA_MAP } from "../sim/moba/map.js";
 
 type Skill = "Q" | "W" | "R";
 const HP = 100000;
@@ -328,6 +329,83 @@ describe("shots", () => {
     launchAttack(a.state, put(caster, "huntress", at!.x, at!.y), target, 100, a.hooks);
     a.run(1.5);
     expect(target.hp).toBeLessThan(HP);
+  });
+});
+
+describe("where a shot ends", () => {
+  /** The one `projectile_end` of the run, its point rounded past float noise. */
+  const ended = (a: ReturnType<typeof arena>) => {
+    expect(a.of("projectile_end")).toHaveLength(1);
+    const { reason, x, y, target_id } = a.of("projectile_end")[0]!;
+    return { reason, x: Number((x as number).toFixed(4)), y: Number((y as number).toFixed(4)), target_id };
+  };
+
+  it("is the struck unit for a homing hit", () => {
+    const d = duel(4);
+    launchAttack(d.state, put(d.caster, "huntress", X, Y), d.target, 100, d.hooks);
+    d.run(1);
+    expect(ended(d)).toEqual({ reason: "hit", x: X + 4, y: Y, target_id: "red:top" });
+  });
+
+  it("is the struck unit's centre, not the head of a line shot", () => {
+    const d = duel(4);
+    put(d.caster, "tarq", X, Y);
+    castAbility(d.state, d.caster, "Q", d.target.id, d.hooks);
+    d.target.y += 0.3;
+    d.run(1.5);
+    expect(ended(d)).toEqual({ reason: "hit", x: X + 4, y: Y + 0.3, target_id: "red:top" });
+  });
+
+  it("is the wall's open side", () => {
+    // The wall of the case below: cells are closed from x = 22 on this row.
+    const a = arena("blue:top", "blue:mid", "red:top");
+    const caster = put(a.get("blue:top"), "saelo", 18, 8);
+    const target = put(a.get("red:top"), "torun", 23, 8);
+    put(a.get("blue:mid"), "torun", 23, 8);
+    castAbility(a.state, caster, "Q", target.id, a.hooks);
+    a.run(1.5);
+    expect(ended(a)).toEqual({ reason: "wall", x: 22, y: 8, target_id: null });
+    const x = a.of("projectile_end")[0]!.x as number;
+    expect(hasLineOfSight(x, 8, x, 8)).toBe(true);
+  });
+
+  it("is the end of its range for a line shot, through any units on the way", () => {
+    const d = duel(4);
+    castAbility(d.state, d.caster, "Q", d.target.id, d.hooks);
+    d.run(1.5);
+    expect(d.of("ability_hit")).toHaveLength(1);
+    expect(ended(d)).toEqual({ reason: "expired", x: X + Q.range, y: Y, target_id: null });
+  });
+
+  it("is the shot's own place when a homing target is gone", () => {
+    const d = duel(4);
+    launchAttack(d.state, put(d.caster, "huntress", X, Y), d.target, 100, d.hooks);
+    d.run(0.1);
+    d.target.alive = false;
+    d.run(0.1);
+    expect(ended(d)).toEqual({ reason: "expired", x: X + 1.8, y: Y, target_id: null });
+  });
+
+  it("is on the map and within a step of the shot's last place, over a whole match", () => {
+    const { events, renderFrames } = runMoba(defaultMobaConfig());
+    const speed = new Map<unknown, number>();
+    /** The widest line shot's reach to the side; a body's is less. */
+    const reach = Math.max(0.65, ...Object.values(KITS).flatMap((kit) => Object.values(kit).map((a) => (a.width ?? 0) / 2)));
+    const bad: unknown[] = [];
+    let seen = 0;
+    for (const e of events) {
+      if (e.type === "projectile_spawn") speed.set(e.proj_id, e.speed as number);
+      if (e.type !== "projectile_end") continue;
+      seen++;
+      const [x, y] = [e.x as number, e.y as number];
+      const last = renderFrames[e.tick - 1]!.projectiles!.find((p) => p.id === e.proj_id)!;
+      const far = Math.hypot(x - last.x, y - last.y);
+      // Written as what must hold, so a missing number fails too.
+      const inside = x >= 0 && y >= 0 && x <= MOBA_MAP.width && y <= MOBA_MAP.height;
+      if (!(inside && far <= speed.get(e.proj_id)! * 0.1 + reach)) bad.push({ seq: e.seq, reason: e.reason, x, y, far });
+    }
+    expect(seen).toBeGreaterThan(1000);
+    expect(bad.slice(0, 8), `${bad.length} ends out of place`).toEqual([]);
   });
 });
 
