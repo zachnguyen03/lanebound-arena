@@ -16,8 +16,7 @@ export type FxKind =
 export interface FxLayer {
   primitive: FxPrimitive;
   phase: FxPhase;
-  /** Atlas VFX key in the champion's own atlas; absent = drawn from the primitive alone. */
-  // A key with no entry of its own is a team pair: the renderer picks `projectile-<key>-blue` or `-red`.
+  /** A rendered object of the champion (SHOT_SPRITES); absent = drawn from the primitive alone. */
   sprite?: string;
   /** 0xRRGGBB identity colour; the renderer adds team colour separately. */
   color: number;
@@ -34,23 +33,39 @@ export interface FxLayer {
 export interface FxRecipe { layers: FxLayer[] }
 
 /**
- * Authored keys that have a bitmap (or a team pair) in that champion's atlas.json; the rest
- * are procedural ids. Listed here so the bundle needs no atlas fetch; a test compares it with the files.
+ * Sprite keys that are things flying or standing on the ground, each with a picture in
+ * assets/moba/shots (scripts/render_shots.py).
  */
-export const ATLAS_SPRITES: Record<string, string[]> = {
+export const SHOT_SPRITES: Record<string, string[]> = {
   brannoch: ["quarry-block"],
-  calder: ["cinder", "heal-motes"],
+  calder: ["cinder"],
   helvar: ["stoneverse", "q-splinter", "w-fissure", "r-cliff"],
-  huntress: ["skill", "bounce-bolt", "trap-snap", "pin-ring"],
+  huntress: ["skill", "bounce-bolt"],
   isra: ["mortar-shell"],
-  kerrig: ["latch", "spool-cut-smear", "reeling-cut-smear", "sparks", "dust"],
-  maelis: ["prism", "veil-shard", "duskburst"],
+  kerrig: ["latch"],
+  maelis: ["prism", "veil-shard"],
   mirren: ["glaze-glob", "clay-lid"],
-  rhedan: ["tide-cleave-smear", "keelbreak-smear", "hook", "sparks", "dust"],
+  rhedan: ["hook"],
   saelo: ["second-hand"],
-  sedge: ["projectile-wick", "tick-mote"],
+  sedge: ["projectile-wick"],
+  tarq: ["bolt"],
   tolle: ["bucket"],
-  torun: ["shell-slam-smear", "sluice-ward", "sparks", "dust"],
+  yarrow: ["arrow"],
+};
+/** Authored keys that are only sparks, dust, smears, rings or motes: the stage paints those itself. */
+const PAINTED = new Set([
+  "sparks", "dust", "heal-motes", "tick-mote", "sluice-ward", "trap-snap", "pin-ring", "duskburst",
+  "tide-cleave-smear", "keelbreak-smear", "shell-slam-smear", "spool-cut-smear", "reeling-cut-smear",
+]);
+/** What a basic attack looks like in the air, where a plain glow would read worse (an orb is a glow). */
+const ATTACK_SHOT: Record<string, string> = {
+  calder: "cinder",
+  huntress: "skill",
+  isra: "mortar-shell",
+  maelis: "veil-shard",
+  mirren: "glaze-glob",
+  tarq: "bolt",
+  yarrow: "arrow",
 };
 
 const BODY = DEFAULT_CONSTANTS.BODY_RADIUS;
@@ -101,7 +116,7 @@ function skillRecipe(champ: string, skill: "Q" | "W" | "R"): FxRecipe {
   const ramp = THEME_RAMP[prof.theme];
   const primary = rgb(prof.primary);
   const secondary = rgb(prof.secondary);
-  const sprite = (key?: string) => (key && ATLAS_SPRITES[champ]?.includes(key) ? key : undefined);
+  const object = (key?: string) => (key && SHOT_SPRITES[champ]?.includes(key) ? { sprite: key } : undefined);
 
   const shape = telegraph(ab);
   const flies = (ab.shape === "line" || ab.shape === "target") && ab.range > 2.5;
@@ -110,10 +125,10 @@ function skillRecipe(champ: string, skill: "Q" | "W" | "R"): FxRecipe {
   const area = ab.reed_ring_snap?.radius ?? Math.max(BODY * 2, shape.primitive === "ring" ? shape.size : (ab.width ?? 0) / 2);
   const dur = fx.emphasis ? IMPACT_S * EMPHASIS : IMPACT_S;
   // Authored hit art only on skills that hit: a trap snapping shut on a harmless dash would mislead.
-  const [hit, extra] = [...(damaging ? (fx.impact ?? []) : []), fx.groundFx, flies ? undefined : fx.projectile]
-    .map(sprite)
-    .filter((key) => key !== undefined);
-  const smear = sprite(fx.smear);
+  // Keys with no art at all are only names, such as "ground-cracks".
+  const [hit, extra] = [...(damaging ? (fx.impact ?? []) : []), fx.groundFx, flies ? undefined : fx.projectile].filter(
+    (key) => key !== undefined && (PAINTED.has(key) || !!object(key)),
+  );
 
   const layers: FxLayer[] = [
     { ...shape, phase: "windup", color: primary, durationS: Math.max(0.1, ab.cast_s + (ab.land_delay_s ?? 0)) },
@@ -121,14 +136,13 @@ function skillRecipe(champ: string, skill: "Q" | "W" | "R"): FxRecipe {
   if (flies) {
     const size = ab.width ?? BODY * 2;
     const speed = ab.tidal_wave?.speed ?? ab.ballistic_missile?.speed;
-    const flight = sprite(fx.projectile);
-    layers.push({ primitive: "projectile", phase: "flight", ...(flight && { sprite: flight }), color: primary, size, width: size, durationS: speed ? ab.range / speed : FLIGHT_S });
+    layers.push({ primitive: "projectile", phase: "flight", ...object(fx.projectile), color: primary, size, width: size, durationS: speed ? ab.range / speed : FLIGHT_S });
   }
-  layers.push({ primitive: damaging ? "burst" : "particles", phase: "impact", ...(hit && { sprite: hit }), color: damaging ? rgb(ramp.mid) : secondary, size: area, durationS: dur });
+  layers.push({ primitive: damaging ? "burst" : "particles", phase: "impact", ...object(hit), color: damaging ? rgb(ramp.mid) : secondary, size: area, durationS: dur });
   if (fx.emphasis) layers.push({ primitive: "ring", phase: "impact", color: secondary, size: area, durationS: dur * 1.3 });
   // A beam's length is travel, not swing reach.
-  if (smear) layers.push({ primitive: "smear", phase: "impact", sprite: smear, color: primary, size: shape.primitive === "beam" ? BODY * 2 : shape.size, durationS: dur });
-  if (extra) layers.push({ primitive: "particles", phase: "impact", sprite: extra, color: secondary, size: area, durationS: dur });
+  if (fx.smear) layers.push({ primitive: "smear", phase: "impact", color: primary, size: shape.primitive === "beam" ? BODY * 2 : shape.size, durationS: dur });
+  if (extra) layers.push({ primitive: "particles", phase: "impact", ...object(extra), color: secondary, size: area, durationS: dur });
   return { layers: layers.slice(0, 4) };
 }
 
@@ -163,6 +177,7 @@ export function recipeFor(champ: string | null, skill: "Q" | "W" | "R" | null, k
       size,
       durationS,
       ...(primitive === "projectile" && { width: size }),
+      ...(primitive === "projectile" && kind === "attack" && ATTACK_SHOT[champ!] && { sprite: ATTACK_SHOT[champ!] }),
     })),
   };
 }

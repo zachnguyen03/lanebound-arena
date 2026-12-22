@@ -98,14 +98,14 @@ def downsample(rgba: np.ndarray) -> np.ndarray:
     return (x * 255 + 0.5).astype(np.uint8)
 
 
-def edged(rgba: np.ndarray) -> np.ndarray:
-    """Downsample with a thin dark edge (about one output pixel) around the silhouette, like the paintings."""
+def edged(rgba: np.ndarray, width: int = SS) -> np.ndarray:
+    """Downsample with a thin dark edge (`width` supersampled px) around the silhouette, like the paintings."""
     x = rgba.astype(np.float32) / 255
     a = x[..., 3]
     grown = a.copy()
-    for dy in range(-SS, SS + 1):
-        for dx in range(-SS, SS + 1):
-            if dx * dx + dy * dy <= SS * SS:
+    for dy in range(-width, width + 1):
+        for dx in range(-width, width + 1):
+            if dx * dx + dy * dy <= width * width:
                 grown = np.maximum(grown, np.roll(a, (dy, dx), (0, 1)))
     under = grown * 0.88 * (1 - a)
     total = a + under
@@ -153,7 +153,8 @@ def save_palette_png(rgba: np.ndarray, path: Path, colors: int, balance: float) 
 # --------------------------------------------------------------------------- render (bpy)
 
 
-def render(out: Path | None, only: list[str], dirs: list[int] | None) -> None:
+def render(out: Path | None, only: list[str], dirs: list[int] | None, studio: Callable[[dict[str, Any]], None] | None = None) -> None:
+    """With `studio`, set up camera, light, materials and shapes, hand them over and render no minions."""
     import bpy  # noqa: I001  (registers bmesh and mathutils)
     import bmesh
     from mathutils import Matrix, Vector
@@ -840,6 +841,10 @@ def render(out: Path | None, only: list[str], dirs: list[int] | None) -> None:
     # model units -> world units, set so the idle figure stands `tall` above its ground point
     KINDS = {"melee": (128, 90, 1.0, 0.493), "caster": (128, 90, 1.0, 0.445),
              "siege": (192, 120, 1.2, 0.630), "super": (192, 128, 1.35, 0.645)}  # fmt: skip
+
+    if studio:
+        studio(locals())
+        return
 
     # ---- render loop -----------------------------------------------------
     tmp_dir = tempfile.TemporaryDirectory(prefix="minions-")  # honours TMPDIR

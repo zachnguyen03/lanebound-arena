@@ -16,11 +16,9 @@ export const SUPPORTED: ReadonlySet<FxPrimitive> = new Set<FxPrimitive>(["projec
 
 const PX = CAMERA_PX;
 const GOLD = 0xf2c14e;
-/** World units per pixel of champion effect art, so all of it has one pixel size. */
-const ART_UNIT = 1 / 13;
 const MARKER_RADIUS = 0.95;
-/** Impact art of fewer pixels than this across is a shot's pellet: as a hit it reads as a dark block. */
-const PELLET_PX = 12;
+/** An object smaller than this across is a shot's pellet: lying on a hit it says nothing. */
+const PELLET = 0.7;
 
 const clamp01 = (v: number): number => Math.max(0, Math.min(1, v));
 const easeOut = (v: number): number => 1 - (1 - clamp01(v)) ** 3;
@@ -44,6 +42,8 @@ interface Look {
   ax?: number;
   ay?: number;
   add?: boolean;
+  /** Mirrored top to bottom. */
+  flip?: boolean;
 }
 
 export function unitsOf({ champions, minions, dying, frame }: Shown): Map<string, FxUnit> {
@@ -106,6 +106,8 @@ export class Effects {
     s.anchor.set(look.ax ?? 0.5, look.ay ?? 0.5);
     s.position.set(x * PX, y * PX);
     s.setSize(w * PX, h * PX);
+    // setSize keeps the sign a pooled sprite had.
+    s.scale.y = (look.flip ? -1 : 1) * Math.abs(s.scale.y);
     s.rotation = look.rotation ?? 0;
     s.tint = look.tint;
     s.alpha = look.alpha;
@@ -179,37 +181,26 @@ export class Effects {
     }
   }
 
-  /** A shot in the air at `pos` heading along `dir`: a team-coloured wake behind the champion's own art. */
-  drawShot(layer: FxLayer, champ: string | null, pos: Point, dir: Point, team: MobaTeam | null, age = 0): void {
+  /** A shot in the air at `pos` heading along `dir`: a team-coloured wake behind the champion's own object. */
+  drawShot(layer: FxLayer, champ: string | null, pos: Point, dir: Point, team: MobaTeam | null, _age = 0): void {
     const angle = Math.atan2(dir.y, dir.x);
     const width = Math.max(0.35, Math.min(2.4, layer.width ?? layer.size));
     const length = Math.max(1.4, width * 1.8);
     const streak = this.textures.art.fxStreak;
     // The head of the streak (x 104 of 128) sits on the shot.
     this.put("over", streak, pos.x, pos.y, length, width * 1.3, { tint: teamTint(team), alpha: 0.75, rotation: angle, ax: 104 / 128 });
-    const drawn = champ && layer.sprite ? this.art("over", champ, layer.sprite, team, pos, age, 0.3, angle, width * 2.2) : false;
+    const drawn = champ && layer.sprite ? this.art("over", champ, layer.sprite, pos, angle, width * 2.2) : false;
     if (!drawn) this.put("over", streak, pos.x, pos.y, length * 0.6, width * 0.7, { tint: lighten(layer.color, 0.35), alpha: 1, rotation: angle, ax: 104 / 128 });
   }
 
-  /** A champion's own effect art, animated once over `life`. False while it is not there to draw. */
-  private art(
-    level: Level,
-    champ: string,
-    key: string,
-    team: MobaTeam | null,
-    at: Point,
-    age: number,
-    life: number,
-    rotation: number,
-    span: number,
-    alpha = 1,
-    anchorY = 0.5,
-  ): boolean {
-    const frames = this.textures.effect(champ, key, team ?? "blue");
-    if (!frames) return false;
-    const frame = frames[Math.min(frames.length - 1, Math.floor(clamp01(age / life) * frames.length))]!;
-    const fit = Math.min(1, span / (frame.width * ART_UNIT));
-    this.put(level, frame, at.x, at.y, frame.width * ART_UNIT * fit, frame.height * ART_UNIT * fit, { tint: 0xffffff, alpha, rotation, ay: anchorY });
+  /** A champion's rendered object, no longer than `span`. False while it is not there to draw. */
+  private art(level: Level, champ: string, key: string, at: Point, rotation: number, span: number, alpha = 1, anchorY = 0.5): boolean {
+    const shot = this.textures.shot(champ, key);
+    if (!shot) return false;
+    const fit = Math.min(1, span / shot.width);
+    // Turned to point left it would be lit from below, so it is mirrored back.
+    const flip = Math.cos(rotation) < 0;
+    this.put(level, shot.texture, at.x, at.y, shot.width * fit, shot.height * fit, { tint: 0xffffff, alpha, rotation, ay: anchorY, flip });
     return true;
   }
 
@@ -264,7 +255,7 @@ export class Effects {
               rotation: hash01(effect.seq, 2, 0) * Math.PI * 2,
             });
           }
-          if (sprite) this.impactArt(champ!, sprite, team, effect, layer, place, body, heading);
+          if (sprite) this.impactArt(champ!, sprite, effect, layer, place, body, heading);
           break;
         }
         case "ring": {
@@ -281,11 +272,10 @@ export class Effects {
             alpha: 0.8 * fade,
             rotation: heading + (k - 0.5) * 1.5,
           });
-          if (sprite) this.art("over", champ!, sprite, team, at, effect.age, layer.durationS, heading, reach * 1.4, fade);
           break;
         }
         case "particles":
-          if (!reduced) this.particles(layer, effect, champ, team, place, body, k);
+          if (!reduced) this.particles(layer, effect, champ, place, body, k);
           break;
         // beam, cone and projectile only occur as telegraphs and shots.
       }
@@ -311,27 +301,24 @@ export class Effects {
     this.put("over", this.textures.glow, at.x, at.y - 1.2, 1.5, 3.6, { tint, alpha, add: true });
   }
 
-  /** The champion's own impact art: strips and tall pieces stand on the ground, the rest pop at body height. */
-  private impactArt(champ: string, key: string, team: MobaTeam | null, effect: ActiveEffect, layer: FxLayer, place: Point, body: Point, heading: number): void {
-    const frames = this.textures.effect(champ, key, team ?? "blue");
-    if (!frames) return;
-    const { width, height } = frames[0]!;
-    if (Math.max(width, height) < PELLET_PX) return;
-    const long = width >= height * 2.5;
-    // A tall piece (a rock ridge) is painted standing on its lower edge.
-    const stands = height >= 48;
+  /** The champion's own object at a hit: what is of the ground stays there, the rest pops at body height. */
+  private impactArt(champ: string, key: string, effect: ActiveEffect, layer: FxLayer, place: Point, body: Point, heading: number): void {
+    const shot = this.textures.shot(champ, key);
+    if (!shot || Math.max(shot.width, shot.height) < PELLET) return;
     const span = Math.max(1.6, Math.min(5, layer.size * 2));
     const fade = 1 - clamp01((effect.age / layer.durationS - 0.7) / 0.3);
-    if (stands) this.art("under", champ, key, team, place, effect.age, layer.durationS, 0, span, fade, 0.9);
-    else this.art(long ? "under" : "over", champ, key, team, long ? place : body, effect.age, layer.durationS, long ? heading : 0, span, fade);
+    // What is of the ground keeps its own size. A ridge is drawn standing on its lower edge.
+    if (shot.pose === "standing") this.art("under", champ, key, place, 0, shot.width, fade, 0.9);
+    else if (shot.pose === "flat") this.art("under", champ, key, place, heading, shot.width, fade);
+    else this.art("over", champ, key, body, heading, span, fade);
   }
 
   /** Motes: thrown outward from a hit, or rising around a unit for its own moments. */
-  private particles(layer: FxLayer, effect: ActiveEffect, champ: string | null, team: MobaTeam | null, place: Point, body: Point, k: number): void {
+  private particles(layer: FxLayer, effect: ActiveEffect, champ: string | null, place: Point, body: Point, k: number): void {
     const rises = effect.kind === "death" || effect.kind === "respawn" || effect.kind === "level_up";
     const big = effect.kind === "structure_destroyed" || effect.kind === "objective_kill";
     const count = Math.min(22, Math.round(6 + layer.size * (big ? 6 : 3)));
-    const frames = champ && layer.sprite ? this.textures.effect(champ, layer.sprite, team ?? "blue") : null;
+    const shot = champ && layer.sprite ? this.textures.shot(champ, layer.sprite) : null;
     for (let i = 0; i < count; i++) {
       const a = hash01(effect.seq, i, 1) * Math.PI * 2;
       const far = 0.35 + 0.65 * hash01(effect.seq, i, 2);
@@ -340,13 +327,12 @@ export class Effects {
       const x = place.x + Math.cos(a) * r;
       const y = (rises ? place.y : body.y) + Math.sin(a) * r * 0.6 - up;
       const alpha = Math.min(1, (1 - k) * 1.8);
-      // Every other mote of champion art, so the burst keeps its colour.
-      if (frames && i % 3 === 0) {
-        const frame = frames[(i + Math.floor(k * frames.length)) % frames.length]!;
-        const fit = Math.min(1, 1.4 / (frame.width * ART_UNIT));
-        // Bolts and needles point the way they fly.
-        const rotation = frame.width >= frame.height * 1.5 ? a : 0;
-        this.put("over", frame, x, y, frame.width * ART_UNIT * fit, frame.height * ART_UNIT * fit, { tint: 0xffffff, alpha, rotation });
+      // Every third mote is the champion's object, so the burst says whose it is.
+      if (shot && i % 3 === 0) {
+        const fit = Math.min(1, 1.4 / shot.width);
+        // Arrows and shards point the way they fly.
+        const rotation = shot.width >= shot.height * 1.5 ? a : 0;
+        this.put("over", shot.texture, x, y, shot.width * fit, shot.height * fit, { tint: 0xffffff, alpha, rotation, flip: Math.cos(rotation) < 0 });
         continue;
       }
       const size = (big ? 0.8 : 0.36) * (0.6 + 0.8 * hash01(effect.seq, i, 4)) * (1 - 0.5 * k);

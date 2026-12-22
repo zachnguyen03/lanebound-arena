@@ -2,6 +2,7 @@ import { Assets, Rectangle, Sprite, Texture, type Container } from "pixi.js";
 import { hash01, type MinionKind, type MobaTeam } from "@sim/moba/index";
 import { KITS } from "../../../../data/champions/kits.js";
 import minionSheets from "../assets/moba/minions/manifest.json";
+import shotCells from "../assets/moba/shots/manifest.json";
 import { CAMERA_PX } from "../cameraRig";
 import { mobaArtUrl } from "../moba-assets";
 import type { MinionClip } from "./sampling";
@@ -28,6 +29,17 @@ const MINION_SHEETS = new Map(minionSheets.map((s) => [s.id, s]));
 
 export function minionSheet(kind: MinionKind, team: MobaTeam): MinionSheet {
   return MINION_SHEETS.get(`minion-${kind}-${team}`)!;
+}
+
+const SHOT_CELLS = new Map(shotCells.map((c) => [c.id, c]));
+
+/** A rendered object of the effects (scripts/render_shots.py), sized in world units. */
+export interface Shot {
+  texture: Texture;
+  width: number;
+  height: number;
+  /** On the ground: seen from above (`flat`) or `standing`. Absent for what flies. */
+  pose?: string;
 }
 
 function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
@@ -290,32 +302,6 @@ function drawFx(ppu: number) {
   } as Record<"fxDisc" | "fxRing" | "fxRingWide" | "fxSplash" | "fxSmear" | "fxFleck" | "fxStreak" | "fxBeam" | "fxBeamRim" | `cone${number}` | `coneRim${number}`, Texture>;
 }
 
-interface AtlasEntry {
-  file?: string;
-  files?: (string | { file: string })[];
-  /** Huntress: a cell of her effect sheet, which also exists as a file of its own. */
-  rect?: number[];
-  cell?: number[];
-  frame_size?: number[];
-}
-
-/** The bitmaps behind a recipe sprite key; several files, or one strip of cells, are animation frames. */
-export function effectFiles(vfx: Record<string, AtlasEntry>, key: string, team: MobaTeam): { files: string[]; cell?: number[] } | null {
-  let name = key;
-  let entry = vfx[name];
-  // A key with no entry of its own is a team pair.
-  if (!entry) entry = vfx[(name = `projectile-${key}-${team}`)];
-  if (!entry) return null;
-  if (entry.rect) return { files: [`vfx/${name}.png`] };
-  let files = entry.file ? [entry.file] : (entry.files ?? []).map((f) => (typeof f === "string" ? f : f.file));
-  // Keep this team's, facing right (the drawing turns it), where the files make that difference.
-  for (const want of [team, "right"]) {
-    const some = files.filter((f) => f.includes(`-${want}`));
-    if (some.length) files = some;
-  }
-  return files.length ? { files, cell: entry.frame_size ?? entry.cell } : null;
-}
-
 /** The widths are the largest each is drawn at, in world units, so none is ever stretched. */
 function drawMarks(ppu: number) {
   return {
@@ -365,9 +351,7 @@ export class Textures {
 
   private ppu = artPpu();
   private marks = drawArt(this.ppu);
-  /** One fetch per champion; null when there is no atlas to be had. */
-  private atlases = new Map<string, Record<string, AtlasEntry> | null | undefined>();
-  private effects = new Map<string, Texture[]>();
+  private shots = new Map<string, Shot>();
 
   /** The generated marks and effect art. */
   get art() {
@@ -420,44 +404,26 @@ export class Textures {
     for (const t of [...made, ...[...this.poses.values()].flat()]) t.destroy(true);
     // Minion cells only: their sheet is the Assets cache's, and each cell listens on it.
     for (const t of [...this.minions.values()].flat()) t?.destroy(false);
-    for (const t of [...this.effects.values()].flat()) t.destroy(false);
+    for (const s of this.shots.values()) s.texture.destroy(false);
   }
 
-  /** The frames of a champion's effect sprite: undefined while loading, null when it has none. */
-  effect(champ: string, key: string, team: MobaTeam): Texture[] | null | undefined {
-    const id = `${champ}/${key}/${team}`;
-    const made = this.effects.get(id);
+  /** A champion's rendered object: undefined while loading, null when there is none. */
+  shot(champ: string, key: string): Shot | null | undefined {
+    const id = `${champ}/${key}`;
+    const made = this.shots.get(id);
     if (made) return made;
-    if (!this.atlases.has(champ)) {
-      this.atlases.set(champ, undefined);
-      const done = (vfx: Record<string, AtlasEntry> | null) => {
-        this.atlases.set(champ, vfx);
-        this.revision++;
-      };
-      fetch(`/champions/${champ}/atlas.json`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then(
-          (atlas: { vfx?: Record<string, AtlasEntry> } | null) => done(atlas?.vfx ?? null),
-          () => done(null),
-        );
-    }
-    const atlas = this.atlases.get(champ);
-    if (!atlas) return atlas;
-    const found = effectFiles(atlas, key, team);
-    if (!found) return null;
-    const images = found.files.map((f) => this.image(`/champions/${champ}/${f}`));
-    if (images.includes(undefined)) return undefined;
-    const frames = images.flatMap((image) => {
-      if (!image) return [];
-      const [w, h] = found.files.length === 1 && found.cell ? found.cell : [image.width, image.height];
-      return Array.from(
-        { length: Math.max(1, Math.floor(image.width / w!)) },
-        (_, i) => new Texture({ source: image.source, frame: new Rectangle(i * w!, 0, Math.min(w!, image.width), Math.min(h!, image.height)) }),
-      );
-    });
-    if (!frames.length) return null;
-    this.effects.set(id, frames);
-    return frames;
+    const cell = SHOT_CELLS.get(id);
+    if (!cell) return null;
+    const sheet = this.image(mobaArtUrl("shots/shots.png"));
+    if (!sheet) return sheet;
+    const shot: Shot = {
+      texture: new Texture({ source: sheet.source, frame: new Rectangle(cell.x, cell.y, cell.w, cell.h) }),
+      width: cell.w / cell.pxPerUnit,
+      height: cell.h / cell.pxPerUnit,
+      pose: cell.pose,
+    };
+    this.shots.set(id, shot);
+    return shot;
   }
 
   /** undefined while loading, null when the image cannot be had. Loads on first request only. */

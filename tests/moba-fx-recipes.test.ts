@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ATLAS_SPRITES, recipeFor, type FxKind, type FxLayer } from "../apps/moba-exhibition/src/stage/fx-recipes.js";
+import shots from "../apps/moba-exhibition/src/assets/moba/shots/manifest.json";
+import { recipeFor, SHOT_SPRITES, type FxKind, type FxLayer } from "../apps/moba-exhibition/src/stage/fx-recipes.js";
 import { KITS, type AbilityDef } from "../data/champions/kits.js";
 import { AUTHORED_SKILL_VFX } from "../packages/match-presentation/src/skill-vfx-recipes.js";
 import { DEFAULT_CONSTANTS } from "../sim/constants.js";
@@ -16,24 +16,6 @@ const ALL = CHAMPS.flatMap((champ) =>
 );
 const phase = (layers: FxLayer[], p: FxLayer["phase"]) => layers.filter((l) => l.phase === p);
 const damaging = (ab: AbilityDef) => (!!ab.damage && ab.damage !== "none") || !!ab.reed_ring_snap;
-
-/**
- * Sprite keys that have bitmaps in the champion's atlas (procedural entries do not). A key with no
- * entry also counts when the atlas has it as a team pair, `projectile-<key>-blue` and `-red`.
- */
-function bitmapKeys(champ: string): Set<string> {
-  const atlas = JSON.parse(readFileSync(new URL(`../apps/watch/public/champions/${champ}/atlas.json`, import.meta.url), "utf8"));
-  const keys = new Set(
-    Object.entries((atlas.vfx ?? {}) as Record<string, { file?: string; files?: unknown[]; rect?: number[] }>)
-      .filter(([, e]) => e.file || e.files || e.rect)
-      .map(([k]) => k),
-  );
-  for (const k of [...keys]) {
-    const base = /^projectile-(.+)-blue$/.exec(k)?.[1];
-    if (base && keys.has(`projectile-${base}-red`)) keys.add(base);
-  }
-  return keys;
-}
 
 describe("skill recipes", () => {
   it("covers all 30 champions and 90 skills", () => {
@@ -109,29 +91,36 @@ describe("skill recipes", () => {
 });
 
 describe("sprites", () => {
-  it("lists exactly the authored keys that have bitmaps in the real atlases", () => {
-    for (const champ of CHAMPS) {
-      const bitmaps = bitmapKeys(champ);
-      const authored = SKILLS.flatMap((s) => {
-        const fx = AUTHORED_SKILL_VFX[champ]![s];
-        return [fx.projectile, fx.smear, ...(fx.impact ?? []), fx.groundFx];
-      }).filter((k): k is string => !!k && bitmaps.has(k));
-      expect([...(ATLAS_SPRITES[champ] ?? [])].sort(), champ).toEqual([...new Set(authored)].sort());
-    }
+  const rendered = new Set(shots.map((c) => c.id));
+
+  it("has a rendered picture for every listed object, and lists every picture", () => {
+    const listed = Object.entries(SHOT_SPRITES).flatMap(([champ, keys]) => keys.map((k) => `${champ}/${k}`));
+    expect([...rendered].sort()).toEqual(listed.sort());
   });
 
-  it("only uses sprites from the champion's own atlas", () => {
-    let used = 0;
-    for (const { id, champ, layers } of ALL)
-      for (const l of layers)
-        if (l.sprite !== undefined) {
-          used++;
-          expect(bitmapKeys(champ).has(l.sprite), `${id} ${l.sprite}`).toBe(true);
-        }
-    expect(used).toBeGreaterThan(20);
-    expect(recipeFor("brannoch", "Q", "skill").layers.find((l) => l.phase === "flight")?.sprite).toBe("quarry-block");
-    // Team-coloured art keeps its base key; the renderer picks the variant.
-    expect(recipeFor("huntress", "Q", "skill").layers.find((l) => l.phase === "flight")?.sprite).toBe("skill");
+  it("finds every sprite a recipe names in the manifest, and uses every picture", () => {
+    const used = new Set<string>();
+    for (const champ of CHAMPS) {
+      const layers = [...SKILLS.flatMap((s) => recipeFor(champ, s, "skill").layers), ...recipeFor(champ, null, "attack").layers];
+      for (const l of layers) if (l.sprite !== undefined) used.add(`${champ}/${l.sprite}`);
+    }
+    expect([...used].sort()).toEqual([...rendered].sort());
+  });
+
+  it("flies the champion's own object for skills and basic attacks", () => {
+    const flight = (champ: string, skill: "Q" | null) =>
+      recipeFor(champ, skill, skill ? "skill" : "attack").layers.find((l) => l.phase === "flight")?.sprite;
+    expect(flight("brannoch", "Q")).toBe("quarry-block");
+    expect(flight("huntress", "Q")).toBe("skill");
+    expect(flight("huntress", null)).toBe("skill");
+    expect(flight("yarrow", null)).toBe("arrow");
+    // An orb is its own glow.
+    expect(flight("ysol", null)).toBeUndefined();
+  });
+
+  it("keeps the swing and the motes of hits whose art the stage paints itself", () => {
+    const layers = recipeFor("torun", "Q", "skill").layers.filter((l) => l.phase === "impact");
+    expect(layers.map((l) => [l.primitive, l.sprite])).toEqual([["burst", undefined], ["smear", undefined], ["particles", undefined]]);
   });
 });
 

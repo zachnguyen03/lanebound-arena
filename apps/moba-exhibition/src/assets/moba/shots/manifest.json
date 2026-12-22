@@ -1,0 +1,22 @@
+[
+  {"id": "huntress/skill", "x": 348, "y": 138, "w": 82, "h": 18, "pxPerUnit": 64},
+  {"id": "huntress/bounce-bolt", "x": 4, "y": 138, "w": 57, "h": 21, "pxPerUnit": 64},
+  {"id": "yarrow/arrow", "x": 4, "y": 163, "w": 79, "h": 17, "pxPerUnit": 64},
+  {"id": "tarq/bolt", "x": 204, "y": 138, "w": 63, "h": 19, "pxPerUnit": 64},
+  {"id": "brannoch/quarry-block", "x": 62, "y": 94, "w": 50, "h": 36, "pxPerUnit": 64},
+  {"id": "calder/cinder", "x": 392, "y": 94, "w": 42, "h": 24, "pxPerUnit": 64},
+  {"id": "helvar/stoneverse", "x": 65, "y": 138, "w": 89, "h": 21, "pxPerUnit": 64},
+  {"id": "helvar/q-splinter", "x": 349, "y": 4, "w": 73, "h": 47, "pxPerUnit": 64},
+  {"id": "helvar/w-fissure", "x": 4, "y": 4, "w": 194, "h": 86, "pxPerUnit": 64, "pose": "flat"},
+  {"id": "helvar/r-cliff", "x": 202, "y": 4, "w": 143, "h": 77, "pxPerUnit": 64, "pose": "standing"},
+  {"id": "isra/mortar-shell", "x": 346, "y": 94, "w": 42, "h": 26, "pxPerUnit": 64},
+  {"id": "kerrig/latch", "x": 276, "y": 94, "w": 66, "h": 28, "pxPerUnit": 64},
+  {"id": "maelis/prism", "x": 193, "y": 94, "w": 79, "h": 33, "pxPerUnit": 64},
+  {"id": "maelis/veil-shard", "x": 158, "y": 138, "w": 42, "h": 20, "pxPerUnit": 64},
+  {"id": "mirren/glaze-glob", "x": 438, "y": 94, "w": 44, "h": 24, "pxPerUnit": 64},
+  {"id": "mirren/clay-lid", "x": 426, "y": 4, "w": 36, "h": 42, "pxPerUnit": 64},
+  {"id": "rhedan/hook", "x": 116, "y": 94, "w": 73, "h": 35, "pxPerUnit": 64},
+  {"id": "saelo/second-hand", "x": 271, "y": 138, "w": 73, "h": 19, "pxPerUnit": 64},
+  {"id": "sedge/projectile-wick", "x": 434, "y": 138, "w": 60, "h": 18, "pxPerUnit": 64},
+  {"id": "tolle/bucket", "x": 4, "y": 94, "w": 54, "h": 40, "pxPerUnit": 64}
+]

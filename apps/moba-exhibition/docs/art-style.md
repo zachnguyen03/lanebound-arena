@@ -1,6 +1,6 @@
 # MOBA art style
 
-The painted champions (`hd/`), structures (`structures/`) and camps (`camps/`, `objectives/`) are the reference. Rendered 2.5D sprites are for minions only: `scripts/render_minions.py` models and renders them with one camera, one light and one shader. Numbers below were measured from `terrain/map-bare.jpg` and `structures/`.
+The painted champions (`hd/`), structures (`structures/`) and camps (`camps/`, `objectives/`) are the reference. Rendered 2.5D art is for minions and for effect objects (shots): `scripts/render_minions.py` and `scripts/render_shots.py` model and render them with one camera, one light and one shader. Numbers below were measured from `terrain/map-bare.jpg` and `structures/`.
 
 **Camera.** Orthographic, **40° above the ground**, looking north (screen-up). The painted map reads near top-down and the painted structures about 35° (base diamond height/width ≈ 0.6); 40° sits on both and keeps faces visible.
 
@@ -33,3 +33,14 @@ The painted champions (`hd/`), structures (`structures/`) and camps (`camps/`, `
 **Sheets** (`src/assets/moba/minions/manifest.json`). One block of 8 direction rows per clip from `row` and column `col` (to keep sheets within 4096 px), frames left to right; direction 0 faces screen-down, then clockwise. `idle` has 2 frames and `cast` points at the `attack` rows. The ground point is `(cell / 2, footY)`: draw at `scale = screenPxPerUnit / pxPerUnit`, top-left `(x - cell * scale / 2, y - footY * scale)`.
 
 **Rebuild** (about 1.5 minutes on a GPU): in a venv outside the repo, `pip install bpy numpy pillow`, then `python scripts/render_minions.py` (the first run on a GPU spends about 3 more minutes compiling the ray-tracing kernel); `--check` validates the committed sheets without `bpy`.
+
+## Shots (`src/assets/moba/shots/`)
+
+A thing that flies or stands on the ground (arrow, bolt, hook, bucket, block, shell, crystal, ridge, fissure) is a rendered still. Sparks, dust, smears, rings and motes are not: the stage paints those with its own textures in the champion's colour. A new one needs a model and a size in `scripts/render_shots.py` and its key in `SHOT_SPRITES` (`src/stage/fx-recipes.ts`).
+
+- **Object, champion's own.** Shape and colours follow the champion's painting and skill (the arrow has that archer's fletching). No team colour: the trail the stage draws shows the side.
+- **View.** Minion camera, pointing +x; the stage turns it into the flight direction and mirrors it when it points left, so it stays lit from above. `flat` things (the fissure) are seen from straight above; `standing` ones (the ridge) are never turned.
+- **Scale.** 64 px per unit, 128 for anything under 0.5 units. The size is the longest side at which the stage draws it; a shot may be drawn smaller, never larger. Keep parts chunky: it must read at 24 px on dark and bright ground.
+- **Edge.** The minions' dark edge, 1/64 unit at either density. Flames and glowing seams are unshaded.
+
+`python scripts/render_shots.py` rebuilds the sheet (seconds on a GPU, same venv as the minions); `--check` validates the committed one without `bpy`.
