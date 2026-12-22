@@ -236,8 +236,8 @@ export function sackCheck(W, t, reason) {
   if (t.coachSince != null && dayKey(W) - t.coachSince < SACK_GRACE) return; // missing coachSince: hired long ago
   if (reason === 'streak' ? (t.seriesLossStreak ?? 0) >= SACK_STREAK : reason === 'table' && t.tier === 0) replaceCoach(W, t, reason);
 }
-/** Replace an AI club's head coach: old coach enters free-agent pool in W.coaches with closed history spell; prefers hiring a fitting free agent from W.coaches before falling back to makeStaff. */
-export function replaceCoach(W, t, reason = 'streak') {
+/** Replace an AI club's head coach: old coach enters free-agent pool in W.coaches with closed history spell; prefers hiring a fitting free agent from W.coaches before falling back to makeStaff. When the coach has already left the job (retired, poached), pass them as `departed`. */
+export function replaceCoach(W, t, reason = 'streak', departed = null) {
   const old = t.staff.head;
   W.coaches ??= {};
   if (old) {
@@ -270,7 +270,7 @@ export function replaceCoach(W, t, reason = 'streak') {
   t.seriesLossStreak = 0;
   t.coachSince = dayKey(W);
   t.lastSackYear = W.year;
-  newsCoach(W, t, old, neu, reason);
+  newsCoach(W, t, old ?? departed, neu, reason);
 }
 
 /** Offseason coach aging, retirement (>=62), and contract expirations. */
@@ -302,7 +302,7 @@ export function offseasonCoaches(W) {
         } else if (prevRole === 'head') {
           c.retired = true; c.teamId = null; c.role = null;
           retired.push(c.id);
-          replaceCoach(W, t, 'expired');
+          replaceCoach(W, t, 'retired', c);
           continue;
         }
       }

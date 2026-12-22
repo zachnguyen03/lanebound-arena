@@ -7,7 +7,7 @@ import {
   createWorld, setUserTeam, userTeam, team, teamPlayers,
   STAFF_ROLES, COACH_ATTRS, COACH_ATTR_LABEL, COACH_TRAITS,
   roleRating, ensureCoach, makeStaff,
-  draftWeights, coachFit, devFactor, staffLines, coachInjuryMult, coachMentalMult, offseasonCoaches,
+  draftWeights, coachFit, devFactor, staffLines, coachInjuryMult, coachMentalMult, offseasonCoaches, replaceCoach,
   staffMarket, employedCoaches, buyoutOf, hireStaff, poachCoach, renewCoach, fireStaff,
   develop, scoutReport, healthWeekly, maybeReturnAsCoach,
 } from '../js/career.js';
@@ -245,6 +245,25 @@ const u = userTeam(W);
   const off = offseasonCoaches(W);
   assert.equal(elder.retired, true, 'coach reaching age 62 should retire in offseasonCoaches');
   assert.ok(off.retired.includes(elder.id));
+
+  // An AI club's head coach retiring is replaced, with one closed spell and a story that says "retire", not "sacked".
+  const club = W.teams.find(t => t.id !== W.userTeamId && t.staff.head);
+  const old = club.staff.head;
+  old.age = 61; old.contractEnd = W.year + 5; W.newsQ = [];
+  const spells = (old.history ?? []).length;
+  offseasonCoaches(W);
+  assert.equal(old.retired, true);
+  assert.equal(old.teamId, null);
+  assert.ok(club.staff.head && club.staff.head.id !== old.id, 'a new head coach takes over');
+  assert.deepEqual(old.history.slice(spells).map(h => h.how), ['retired']);
+  const tale = W.newsQ.find(n => n.type === 'coach' && n.clubs.includes(club.id));
+  assert.match(tale.body, /retire/i);
+
+  // Poaching an AI club's head coach leaves the job empty before the replacement is hired: same path.
+  club.staff.head = null; W.newsQ = [];
+  replaceCoach(W, club, 'poached', old);
+  assert.ok(club.staff.head);
+  assert.match(W.newsQ.at(-1).body, /poached/i);
 }
 
 console.log('coach-db.test.mjs ok');

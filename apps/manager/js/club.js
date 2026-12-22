@@ -620,7 +620,7 @@ export function poachCoach(W, role, cid, { years = 2 } = {}) {
   c._ratingRef = c.rating;
   u.staff[role] = c;
   if (role === 'head') u.coachSince = W.year * 400 + W.day;
-  if (oldClub && oldRole === 'head') replaceCoach(W, oldClub, 'poached');
+  if (oldClub && oldRole === 'head') replaceCoach(W, oldClub, 'poached', c);
   mail(W, `Poached ${c.name} as ${STAFF_ROLES[role]}`, `Paid ${fmtMoney(fee)} buyout to ${oldClub?.name ?? 'their former club'}. Signed until ${c.contractEnd}.`, 'news');
   return { ok: true, fee, msg: `${c.name} joins as ${STAFF_ROLES[role]} (${fmtMoney(fee)} buyout).` };
 }
