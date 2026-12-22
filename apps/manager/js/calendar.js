@@ -706,7 +706,7 @@ export function gameJob(W, s) {
   const [blue, red] = nextGameSides(s).map(id => team(W, id));
   const c = W.comps[s.comp];
   const isWC = c.kind === 'worldcup' || c.kind === 'wc-playin';
-  const d = autoDraft(starterPlayers(W, blue), starterPlayers(W, red), Math.random, { prefs: [draftPrefs(W, blue), draftPrefs(W, red)] });
+  const d = autoDraft(starterPlayers(W, blue), starterPlayers(W, red), Math.random, { prefs: [blue, red].map(t => draftPrefs(W, t, matchPlan(W, s, t))) });
   const full = involvesUser(W, s) || CFG.simDetail === 'all' || (CFG.simDetail === 'top' && (c.tier === 0 || c.kind === 'intl' || isWC));
   const [cb, cr] = [blue, red].map(t => loadCards(s, t, aiLoadout(W, s, t)));
   const cards = [cb, cr].flatMap((loadout, side) => loadout.map(c => ({ side, id: c.id, pid: c.pid, rarity: c.rarity })));

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CHAMPS, CHAMP_IDS, ROLES } from '../js/data.js';
 import { DRAFT_CFG } from '../js/draftmeta.js';
 import { newDraft, aiChoice, applyDraft, autoDraft } from '../js/draft.js';
+import { DOCTRINES, DOCTRINE_IDS, compFit } from '../js/strategy.js';
 
 const NEUTRAL = { comfort: 1, meta: 1, counter: 0, noise: 1, form: 0 };
 const half = () => 0.5;
@@ -74,3 +75,12 @@ const empty = squad({});
   assert.match(c.why, /mastery/);
 }
 console.log('draft-ai.test OK');
+
+// Plan fit: the same players draft different champions for different doctrines, and the reason says so.
+{
+  const pickFor = doctrine => aiChoice(pickDraft({}), 0, empty, empty, half, { meta: {}, w: NEUTRAL, doctrine });
+  const avgFit = (plan, scored) => { let n = 0; for (let i = 0; i < 40; i++) { let a = i + 1; const rng = () => ((a = (a * 16807) % 2147483647) / 2147483647); n += compFit(autoDraft(empty, empty, rng, { prefs: [{ w: NEUTRAL, doctrine: plan }, { w: NEUTRAL }] }).picks[0], scored); } return n / 40; };
+  for (const doc of DOCTRINE_IDS) assert.ok(DOCTRINES[doc].likes.includes(CHAMPS[pickFor(doc).id].cls), `${doc} should first-pick a class it likes`);
+  assert.match(pickFor('hunt').why, /suits Skirmish Hunt/);
+  for (const doc of DOCTRINE_IDS) assert.ok(avgFit(doc, doc) >= avgFit(undefined, doc) + 5, `${doc} drafts should suit ${doc}`);
+}

@@ -1,6 +1,6 @@
 // Adaptive opponents: AI clubs read the user's most-played doctrine and may answer with its counter before the game.
 import assert from 'node:assert/strict';
-import { createWorld, newSeason, setUserTeam, userTeam, team, planHabit, matchPlan, scoutReport, gameJob, playedDoctrine } from '../js/career.js';
+import { createWorld, newSeason, setUserTeam, userTeam, team, planHabit, matchPlan, scoutReport, draftPrefs, gameJob, playedDoctrine } from '../js/career.js';
 import { CHAMP_IDS, PLAN_PRESETS, clonePlan } from '../js/data.js';
 import { RULE_BY_ID, compFit, doctrineOfPlan } from '../js/strategy.js';
 
@@ -35,6 +35,8 @@ analytics(20);
 assert.equal(doctrineOfPlan(matchPlan(W, s, opp, suits)), 'starve');
 assert.ok(matchPlan(W, s, opp, suits).rules.every(r => !RULE_BY_ID[r].then.doctrine), 'no rule abandons the counter');
 assert.equal(matchPlan(W, s, opp, suits).name, matchPlan(W, s, opp, suits).name, 'same game, same decision');
+assert.equal(draftPrefs(W, opp, matchPlan(W, s, opp)).doctrine, 'starve', 'it drafts for the counter, not for its usual plan');
+assert.equal(draftPrefs(W, opp).doctrine, 'siege');
 assert.equal(rate(clashes), 0, 'no swap when the draft does not suit it');
 assert.equal(opp.plan.name, PLAN_PRESETS.scale.name, 'the club keeps its own plan');
 

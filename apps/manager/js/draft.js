@@ -2,6 +2,7 @@
 import { CHAMPS, CHAMP_IDS, ROLES } from './data.js';
 import { effMastery } from './mastery.js';
 import { DRAFT_CFG } from './draftmeta.js';
+import { DOCTRINES, compFit } from './strategy.js';
 
 export const DRAFT_ORDER = [
   [0, 'ban'], [1, 'ban'], [0, 'ban'], [1, 'ban'], [0, 'ban'], [1, 'ban'],
@@ -57,8 +58,8 @@ function compOf(classes, id, open) {
   return { pen, why };
 }
 
-// mine / theirs = 5 players each, in ROLES order. prefs = { meta: { id: edge }, w } — see draftPrefs.
-// Picks score in win-rate points: meta + mastery + comp fit + deny + turbulence. Bans: strongest champion first, then what the opponent gains most.
+// mine / theirs = 5 players each, in ROLES order. prefs = { meta: { id: edge }, w, doctrine } — see draftPrefs.
+// Picks score in win-rate points: meta + mastery + plan fit + comp shape + deny + turbulence. Bans: strongest champion first, then what the opponent gains most.
 // Returns { id, slot, sc, why } — why is the analyst's reason.
 export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
   const free = CHAMP_IDS.filter(id => !isTaken(d, id)), meta = prefs.meta ?? {}, C = DRAFT_CFG;
@@ -66,14 +67,16 @@ export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
   const turb = () => (rng() - 0.5) * 2 * C.TURB * noise, edge = id => meta[id] ?? 0;
   const opp = openSlots(d.picks[1 - side]), ours = openSlots(d.picks[side]);
   const classes = d.picks[side].filter(Boolean).map(id => CHAMPS[id].cls);
+  // Comp-fit points a champion adds under our doctrine, against an average class (14 of 28).
+  const plan = id => (prefs.doctrine ? C.FIT_PT * (compFit([id], prefs.doctrine) / 5 - 14) : 0);
   const gain = (id, i) => mw * edge(id) + comfort * mastPts(theirs[i], i, id);
   // Pick terms for one (slot, id); `top` = our best candidate ignoring turbulence.
   const terms = (slot, id) => {
     const deny = counter > 0 && opp.length ? counter * C.DENY * Math.max(...opp.map(i => mw * edge(id) + mastPts(theirs[i], i, id))) : 0;
     const c = compOf(classes, id, ours.length);
-    return { m: mw * edge(id), mast: comfort * mastPts(mine[slot], slot, id), comp: c.pen, why: c.why, deny };
+    return { m: mw * edge(id), mast: comfort * mastPts(mine[slot], slot, id), fit: plan(id), comp: c.pen, why: c.why, deny };
   };
-  const sum = t => t.m + t.mast + t.comp + t.deny;
+  const sum = t => t.m + t.mast + t.fit + t.comp + t.deny;
   const bestPick = (score) => {
     let best = null;
     for (const slot of ours) for (const id of free) { const t = terms(slot, id), sc = score(t); if (!best || sc > best.sc) best = { id, slot, sc, t }; }
@@ -108,7 +111,7 @@ export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
   const { t } = best, cls = CHAMPS[best.id].cls;
   const needs = best.sc - t.comp < bestNc && ours.length <= 2 && !classes.some(FRONT) && FRONT(cls) ? 'team needs a frontline'
     : best.sc - t.comp < bestNc && ours.length === 1 ? ['magic', 'physical'].filter(x => !classes.some(c => DMG[c] === x) && DMG[cls] === x).map(x => `team needs ${x} damage`)[0] : null;
-  const reason = needs ?? (t.m >= t.mast ? `staff read ${Math.round((0.5 + edge(best.id)) * 100)}%` : `${grade(effProf(mine[best.slot], best.slot, best.id))} mastery`);
+  const reason = needs ?? (t.fit > Math.max(0, t.m, t.mast) ? `suits ${DOCTRINES[prefs.doctrine].name}` : t.m >= t.mast ? `staff read ${Math.round((0.5 + edge(best.id)) * 100)}%` : `${grade(effProf(mine[best.slot], best.slot, best.id))} mastery`);
   best.why = `${CHAMPS[best.id].name} for ${mine[best.slot].name}: ${reason}.`;
   delete best.t;
   return best;

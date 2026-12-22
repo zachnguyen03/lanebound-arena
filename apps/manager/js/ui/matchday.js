@@ -483,7 +483,8 @@ function aiStep(app) {
   if (!md || md.phase !== 'draft' || !location.hash.startsWith('#/match')) return;
   const d = md.draft, cur = turn(d);
   if (!cur || cur[0] === md.userSide) return;
-  const c = aiChoice(d, cur[0], md.players[cur[0]], md.players[1 - cur[0]], Math.random, draftPrefs(state.W, team(state.W, cur[0] ? md.red : md.blue)));
+  const W = state.W, t = team(W, cur[0] ? md.red : md.blue);
+  const c = aiChoice(d, cur[0], md.players[cur[0]], md.players[1 - cur[0]], Math.random, draftPrefs(W, t, matchPlan(W, W.series[md.sid], t)));
   applyDraft(d, c.id, c.slot); md.clock = CLOCK;
   renderDraft(app);
 }

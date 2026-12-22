@@ -58,11 +58,11 @@ export function habitRead(W, t) {
   const answer = DOCTRINES[habit.doctrine].losesTo;
   return { ...habit, answer: answer === doctrineOfPlan(t.plan) ? null : answer };
 }
-/** The plan club t takes into the next game of series s. Only the user's opponents adapt: AI clubs never change plan, so adapting to each other would erase coach styles. */
+/** The plan club t takes into the next game of series s; without picks, the one it drafts for. Only the user's opponents adapt: AI clubs never change plan, so adapting to each other would erase coach styles. */
 export function matchPlan(W, s, t, picks) {
   if (t.id === W.userTeamId || (s.a !== W.userTeamId && s.b !== W.userTeamId)) return t.plan;
   const answer = habitRead(W, t)?.answer;
-  if (!answer || compFit(picks, answer) < 58) return t.plan; // same draft bar as the mid-game adaptation in sim/strategy.ts
+  if (!answer || (picks && compFit(picks, answer) < 58)) return t.plan; // same draft bar as the mid-game adaptation in sim/strategy.ts
   const { head, analyst } = t.staff ?? {};
   const chance = styleScale(Math.max(coachAttr(head, 'analytics'), coachAttr(analyst, 'analytics')));
   // Hashed, not random: reopening the same game gives the same decision.
@@ -204,9 +204,9 @@ export function strategyHint(d, side, mine, theirs, prefs, ratingOrCoach, seed =
 }
 
 // Draft preferences of a club: the staff's read of the patch's real win rates plus the club's coach-driven weights.
-export function draftPrefs(W, t) {
+export function draftPrefs(W, t, plan = t.plan) {
   const w = draftWeights(t);
-  return { meta: readMeta(W, t, w.read), w };
+  return { meta: readMeta(W, t, w.read), w, doctrine: doctrineOfPlan(plan) };
 }
 
 // ---------------- Visibility ----------------

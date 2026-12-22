@@ -115,6 +115,7 @@ On even teams (identical player attributes):
 
 - **12-Step Order:** 1 ban each (B, R), then picks `B R R B B R R B B R`. Higher seed starts Blue; sides alternate in Bo3/Bo5 series.
 - **Draft HUD:** Displays your loaded Tactic Cards (`Live` / `Dead` / `Likely %`), live **Comp Fit %** for your doctrine, Strategy Coach pick/ban suggestions, opponent scouting intel (recent picks, coach style, resting cards, comfort pools), slot swapping after draft, and a pre-game **Team Talk**.
+- **AI Drafting:** AI clubs weigh patch strength, player mastery, team shape and how well each champion's class suits their game plan. Opponents answering your habit draft for the counter plan, and the Strategy Coach's suggestions account for your own plan.
 
 ---
 
