@@ -23,11 +23,11 @@ interface Fit {
   foot: number;
   shadow: number;
 }
-/** `halfW` and `top` bound the painted stone, which can hide a champion behind it. */
-const STRUCTURE_FIT: Record<StructureKind, Fit & { halfW: number; top: number }> = {
-  tower: { box: 4.57, foot: 0.8, shadow: 1.15, halfW: 1.07, top: 3.3 },
-  inhibitor: { box: 3.9, foot: 0.7, shadow: 1.6, halfW: 1.5, top: 2.3 },
-  nexus: { box: 5.8, foot: 0.69, shadow: 2.4, halfW: 2.2, top: 3.4 },
+/** `halfW` and `top` bound the painted stone, which can hide a champion behind it; `ruin` is the top once fallen. */
+const STRUCTURE_FIT: Record<StructureKind, Fit & { halfW: number; top: number; ruin: number }> = {
+  tower: { box: 4.57, foot: 0.8, shadow: 1.15, halfW: 1.07, top: 3.3, ruin: 2.9 },
+  inhibitor: { box: 3.9, foot: 0.7, shadow: 1.6, halfW: 1.5, top: 2.3, ruin: 1.9 },
+  nexus: { box: 5.8, foot: 0.69, shadow: 2.4, halfW: 2.2, top: 3.4, ruin: 2.7 },
 };
 
 const WARD_FIT: Record<WardKind, Fit> = {
@@ -117,7 +117,7 @@ export class Structures {
       const fit = STRUCTURE_FIT[s.kind];
       const windup = s.kind === "inhibitor" && !s.alive && respawnsSoon(events, time, s.id);
       this.paint(v, this.textures.image(hdUrl(structureSpriteKey(s, windup))), fit, TEAM_TINT[s.team], shade);
-      const cover = s.alive ? fadedAlpha({ x: s.x, y: s.y, halfW: fit.halfW, top: fit.top }, recent) : 1;
+      const cover = fadedAlpha({ x: s.x, y: s.y, halfW: fit.halfW, top: s.alive ? fit.top : fit.ruin }, recent);
       v.body.alpha = (windup ? 0.65 + 0.35 * Math.sin(time * 5) : 1) * cover;
       placeMark(v.shadow, s.x, s.y, fit.shadow);
       v.shadow.visible = s.alive;

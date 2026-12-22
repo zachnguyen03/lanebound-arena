@@ -2,10 +2,11 @@ import { Application, Container, type Texture, type WebGLRenderer } from "pixi.j
 import { pointVisible, type MobaEvent, type MobaFrame } from "@sim/moba/index";
 import { sightGrid } from "@sim/moba/map/grid";
 import { CAMERA_DESIGN, type CameraView } from "../cameraRig";
-import { createFog, fogged, seenBy, teamSight, type Shown } from "./fog";
+import { createFog, fogged, seenBy, seenEnemies, teamSight, type Shown } from "./fog";
 import { Effects } from "./fx-draw";
 import { createLighting } from "./lighting";
 import { createOccluders, recentFrames } from "./occluders";
+import { frameIndexAt } from "../model";
 import type { WorldSample } from "./sampling";
 import { Structures } from "./structures";
 import { Terrain } from "./terrain";
@@ -37,6 +38,8 @@ export interface StageInput {
   mode: "full" | "camera";
   fog: "off" | "blue" | "red";
   navDebug: boolean;
+  /** Champions breathe while the replay runs. */
+  playing: boolean;
 }
 
 export interface Stage {
@@ -141,12 +144,14 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
       const shown = team ? fogged(frames, time, sample, team) : sample;
       const recent = recentFrames(frames, time, team ? seenBy(team) : undefined);
       const sees = team ? (x: number, y: number) => pointVisible(teamSight(sample.frame, team).sources, x, y) : undefined;
+      // Effects and poses are news: they start only on an enemy the team saw at that moment.
+      const saw = team ? (id: string, t: number) => seenEnemies(frames[frameIndexAt(frames, t + 1e-6)]!, team).has(id) : undefined;
       // First: the scenery reads its shade.
       fog.update(sample.frame, team);
       structures.update(shown, recent, events, time, mode, fog.shade, sees);
-      units.update(shown, events, time);
+      units.update(shown, events, time, input.playing && !motion.matches, saw);
       occluders.update(recent, fog.shade);
-      effects.update(events, time, shown, team, sees, motion.matches);
+      effects.update(events, time, shown, team, sees, motion.matches, saw);
       app.render();
       return shown;
     },

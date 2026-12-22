@@ -174,7 +174,7 @@ function isPointVisibleInFrames(frames: MobaFrame[], time: number, id: string): 
 describe("fade of an enemy champion", () => {
   /** One blue champion looks on from HOME while one red champion does what `red` says, a frame per entry. */
   const HOME = { x: 30, y: 34 };
-  const replay = (red: Array<{ x: number; y: number; alive?: boolean }>): MobaFrame[] => {
+  const replay = (red: Array<{ x: number; y: number; alive?: boolean; hp?: number }>): MobaFrame[] => {
     const base = match().renderFrames[0]!;
     const blue = base.champions.find((c) => c.team === "blue")!;
     const enemy = base.champions.find((c) => c.team === "red")!;
@@ -184,7 +184,7 @@ describe("fade of an enemy champion", () => {
       structures: [],
       minions: [],
       wards: [],
-      champions: [{ ...blue, ...HOME, alive: true }, { ...enemy, x: r.x, y: r.y, alive: r.alive ?? true }],
+      champions: [{ ...blue, ...HOME, alive: true }, { ...enemy, x: r.x, y: r.y, alive: r.alive ?? true, hp: r.hp ?? enemy.hp }],
     }));
   };
   const seen = (at: { x: number; y: number }): boolean => {
@@ -207,6 +207,29 @@ describe("fade of an enemy champion", () => {
     const time = frames[frames.length - 1]!.t + 0.05;
     return fogged(frames, time, sampleWorld(frames, time), "blue").champions[1]!.fade!;
   };
+
+  const enemyAt = (red: Parameters<typeof replay>[0], time: number) => {
+    const frames = replay(red);
+    return fogged(frames, time, sampleWorld(frames, time), "blue").champions[1]!;
+  };
+
+  it("shows a hit flash only for a blow the team saw land", () => {
+    const { inside, outside } = spots();
+    const blow = (where: { x: number; y: number }) => [{ ...where, hp: 500 }, { ...where, hp: 400 }];
+    expect(enemyAt(blow(inside), 0.1).flash).toBeDefined();
+    // Struck out of sight, still fading: the flash would be news from the fog.
+    expect(enemyAt([{ ...inside, hp: 500 }, { ...outside, hp: 400 }], 0.1).flash).toBeUndefined();
+  });
+
+  it("leaves no dash ghost on ground the team could not see", () => {
+    const { inside, outside } = spots();
+    // A dash in from the fog, 2 units in one frame.
+    const from = { x: inside.x + 2, y: inside.y };
+    expect(seen(from)).toBe(false);
+    const trail = enemyAt([from, inside, inside], 0.1).trail ?? [];
+    for (const g of trail) expect(g.x).toBeLessThan(outside.x);
+    expect(enemyAt([inside, { x: inside.x - 2, y: inside.y }, { x: inside.x - 2, y: inside.y }], 0.1).trail!.length).toBeGreaterThan(0);
+  });
 
   it("eases when it walks out of sight and back", () => {
     const { inside, outside } = spots();

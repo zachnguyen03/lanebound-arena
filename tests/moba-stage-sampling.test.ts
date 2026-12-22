@@ -43,7 +43,9 @@ describe("sampleWorld", () => {
   it("is stable before the first frame, at t = 0 and past the end", () => {
     expect(at(walk, -1)).toEqual(at(walk, 0));
     expect(at(walk, 0)).toMatchObject({ x: 10, y: 20 });
-    expect(at(walk, 99)).toEqual(at(walk, 0.3));
+    // Past the last frame nothing changes any more (the dash ghosts of 0.3 have aged out).
+    expect(at(walk, 99)).toEqual(at(walk, 9));
+    expect(at(walk, 99)).toMatchObject({ x: 12, y: 21 });
     expect(at([walk[0]!], 5)).toMatchObject({ x: 10, y: 20 });
   });
 
@@ -195,5 +197,65 @@ describe("sampleWorld minions", () => {
     expect([...times].reverse().map((t) => shot(forward, t))).toEqual([...first].reverse());
     // A replay that is first opened in the middle gives the same answers.
     expect(shot(ticks(rows), times[3]!)).toEqual(first[3]);
+  });
+});
+
+describe("hit flash", () => {
+  const hurt = (hps: number[], alive: (i: number) => boolean = () => true) =>
+    hps.map((hp, i) => frame(i / 10, { ...champ(10, 20, alive(i)), hp }));
+
+  it("flashes for a moment when health drops, and not before", () => {
+    const frames = hurt([100, 100, 80, 80, 80]);
+    expect(at(frames, 0.19).flash).toBeUndefined();
+    expect(at(frames, 0.2).flash!.alpha).toBeCloseTo(1);
+    expect(at(frames, 0.26).flash!.alpha).toBeCloseTo(0.5);
+    expect(at(frames, 0.33).flash).toBeUndefined();
+    // Scrubbing back gives the same picture.
+    expect(at(frames, 0.2).flash!.alpha).toBeCloseTo(1);
+  });
+
+  it("does not strobe under many small hits in a row", () => {
+    const frames = hurt(Array.from({ length: 31 }, (_, i) => 500 - i * 3));
+    const starts = new Set<number>();
+    for (let t = 0; t < 3; t += 1 / 60) {
+      const flash = at(frames, t).flash;
+      if (flash) starts.add(flash.at);
+    }
+    expect(starts.size).toBe(3);
+  });
+
+  it("is not set off by healing, a death or a respawn", () => {
+    expect(at(hurt([50, 80]), 0.1).flash).toBeUndefined();
+    expect(at(hurt([50, 0], (i) => i < 1), 0.1).flash).toBeUndefined();
+    expect(at(hurt([0, 80], (i) => i > 0), 0.1).flash).toBeUndefined();
+  });
+});
+
+describe("dash trail", () => {
+  const run = (xs: number[], more: (i: number) => Partial<MobaChampionFrame> = () => ({})) =>
+    xs.map((x, i) => frame(i / 10, { ...champ(x, 20), ...more(i) }));
+
+  it("leaves fading ghosts behind a dashing champion, on the way it came", () => {
+    const s = at(run([10, 12, 14, 14, 14, 14]), 0.2);
+    expect(s.trail!.length).toBe(3);
+    const xs = s.trail!.map((g) => g.x);
+    const alphas = s.trail!.map((g) => g.alpha);
+    expect(xs).toEqual([...xs].sort((a, b) => b - a));
+    expect(xs[0]).toBeLessThan(s.x);
+    expect(alphas).toEqual([...alphas].sort((a, b) => b - a));
+  });
+
+  it("is gone soon after the dash", () => {
+    expect(at(run([10, 12, 14, 14, 14, 14]), 0.4).trail).toBeUndefined();
+  });
+
+  it("is never left by walking, a teleport, a recall or a respawn", () => {
+    const none = (frames: MobaFrame[]) => {
+      for (let t = 0; t <= 0.4; t += 0.02) expect(at(frames, t).trail, `t=${t}`).toBeUndefined();
+    };
+    none(run([10, 10.4, 10.8, 11.2]));
+    none(run([10, 30, 30, 30]));
+    none(run([10, 15, 15, 15], (i) => ({ recall: i === 0 })));
+    none(run([10, 15, 15, 15], (i) => ({ alive: i > 0 })));
   });
 });

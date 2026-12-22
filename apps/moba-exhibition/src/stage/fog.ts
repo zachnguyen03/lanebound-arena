@@ -96,7 +96,10 @@ export function fogged(frames: MobaFrame[], time: number, sample: WorldSample, t
       all += w.share;
       if (seenEnemies(w.frame, team).has(s.unit.id)) seen += w.share;
     }
-    return { ...s, fade: all > 0 ? seen / all : now.has(s.unit.id) ? 1 : 0 };
+    // A blow or a dash the team did not see tells it nothing, even while the sprite still fades.
+    const flash = s.flash && seenEnemies(frames[frameIndexAt(frames, s.flash.at + 1e-3)]!, team).has(s.unit.id) ? s.flash : undefined;
+    const trail = s.trail?.filter((g) => pointVisible(teamSight(frames[frameIndexAt(frames, g.t)]!, team).sources, g.x, g.y));
+    return { ...s, flash, trail, fade: all > 0 ? seen / all : now.has(s.unit.id) ? 1 : 0 };
   });
 
   const minions: Array<Faded<MinionSample>> = [];

@@ -1,4 +1,4 @@
-import { MeshPlane, Sprite, Texture, type MeshGeometry } from "pixi.js";
+import { Mesh, MeshPlane, Sprite, Texture, type MeshGeometry } from "pixi.js";
 import type { MobaEvent, MobaTeam } from "@sim/moba/index";
 import { MAP_SOURCE } from "@sim/moba/map/source";
 import { CAMERA_PX } from "../cameraRig";
@@ -42,6 +42,9 @@ function standingIn({ frame, champions, minions }: Shown): Standing[] {
   ];
 }
 
+/** A standing champion's chest rises by up to this share of its height, once per cycle. */
+const BREATH = 0.015;
+const BREATH_S = 3.2;
 /** Walk mesh: 9 x 9 vertices, a 16 px grid on a pose cell (under Pixi's 100 vertex batching limit). */
 const MESH = 9;
 /** How far the legs at each column from the middle follow the stride; the edges hold wide weapons. */
@@ -114,7 +117,12 @@ interface ChampionView extends View {
   x: number;
   y: number;
   body: MeshPlane;
+  /** The body again, added over itself: the hit flash. It shares the walk mesh. */
+  flash: Mesh;
+  ghosts: Sprite[];
   recallRing: Sprite;
+  /** Under fog, one the viewing team has to see. */
+  enemy: boolean;
   /** Timing read from events, refreshed every frame. */
   pose: number;
   aimX: number;
@@ -144,39 +152,45 @@ export class Units {
     };
   }
 
-  update(sample: Shown, events: MobaEvent[], time: number): void {
+  /** `breathe` while the replay runs and motion is wanted; `saw` as for effects. */
+  update(sample: Shown, events: MobaEvent[], time: number, breathe = false, saw?: (id: string, t: number) => boolean): void {
     this.pass++;
-    this.updateChampions(sample, events, time);
+    this.updateChampions(sample, events, time, breathe, saw);
     this.updateMinions(sample);
   }
 
-  private updateChampions(sample: Shown, events: MobaEvent[], time: number): void {
+  private updateChampions(sample: Shown, events: MobaEvent[], time: number, breathe: boolean, saw?: (id: string, t: number) => boolean): void {
     for (const s of sample.champions) {
       let v = this.champions.get(s.unit.id);
       if (!v) {
+        const body = new MeshPlane({ texture: this.textures.disc, verticesX: MESH, verticesY: MESH });
         v = {
           ...this.view(),
           ring: groundMark(this.layers.rings, this.textures.ring),
           ringFront: groundMark(this.layers.units, this.textures.ringFront),
           x: 0,
           y: 0,
-          body: this.layers.units.addChild(new MeshPlane({ texture: this.textures.disc, verticesX: MESH, verticesY: MESH })),
+          body: this.layers.units.addChild(body),
+          flash: this.layers.units.addChild(new Mesh({ geometry: body.geometry, texture: this.textures.disc, blendMode: "add", visible: false })),
+          ghosts: [],
           recallRing: groundMark(this.layers.rings, this.textures.ring),
           pose: 0,
           aimX: 0,
           spawnAge: 99,
+          enemy: false,
         };
         v.recallRing.tint = GOLD;
         this.champions.set(s.unit.id, v);
       }
       v.seen = this.pass;
+      v.enemy = s.fade !== undefined;
       v.x = s.x;
       v.y = s.y;
       v.pose = 0;
       v.aimX = 0;
       v.spawnAge = 99;
     }
-    this.readEvents(events, time);
+    this.readEvents(events, time, saw);
 
     const standing = standingIn(sample);
     for (const [index, s] of sample.champions.entries()) {
@@ -236,19 +250,54 @@ export class Units {
         body.tint = alive ? TEAM_TINT[c.team] : 0x8d97ab;
         bend(body.geometry, disc.width, disc.height);
       }
+
+      // Feet stay put: the pivot is on the ground line. Fades out as the champion starts to walk.
+      if (breathe && alive) {
+        const wave = 0.5 + 0.5 * Math.sin((time / BREATH_S + index * 0.618) * Math.PI * 2);
+        body.scale.y *= 1 + BREATH * wave * Math.max(0, 1 - s.speed);
+      }
+      this.flashAndTrail(v, s, fade);
     }
 
     for (const [id, v] of this.champions) {
       if (v.seen === this.pass) continue;
       this.champions.delete(id);
       const { geometry } = v.body;
-      for (const child of [v.shadow, v.ring, v.ringFront, v.recallRing, v.body]) child.destroy();
+      for (const child of [v.shadow, v.ring, v.ringFront, v.recallRing, v.flash, v.body, ...v.ghosts]) child.destroy();
       geometry.destroy(true);
     }
   }
 
+  private flashAndTrail(v: ChampionView, s: Shown["champions"][number], fade: number): void {
+    const { body, flash } = v;
+    flash.visible = body.visible && s.flash !== undefined;
+    if (flash.visible) {
+      flash.texture = body.texture;
+      flash.position.copyFrom(body.position);
+      flash.pivot.copyFrom(body.pivot);
+      flash.scale.copyFrom(body.scale);
+      flash.zIndex = body.zIndex + 1e-7;
+      flash.alpha = s.flash!.alpha * fade;
+    }
+
+    const trail = body.visible ? (s.trail ?? []) : [];
+    while (v.ghosts.length < trail.length) v.ghosts.push(this.layers.units.addChild(new Sprite({ label: "ghost", blendMode: "add" })));
+    v.ghosts.forEach((ghost, n) => {
+      const at = trail[n];
+      ghost.visible = at !== undefined;
+      if (!at) return;
+      ghost.texture = body.texture;
+      ghost.position.set(at.x * PX, at.y * PX);
+      ghost.pivot.copyFrom(body.pivot);
+      ghost.scale.copyFrom(body.scale);
+      ghost.tint = TEAM_TINT[s.unit.team];
+      ghost.alpha = at.alpha * fade;
+      ghost.zIndex = depth(at.x, at.y) - 1e-3;
+    });
+  }
+
   /** Pose, aim and respawn timing for the champions on screen. */
-  private readEvents(events: MobaEvent[], time: number): void {
+  private readEvents(events: MobaEvent[], time: number, saw?: (id: string, t: number) => boolean): void {
     for (let i = eventIndexAt(events, time - 0.45); i < events.length; i++) {
       const e = events[i]!;
       const age = time - e.t;
@@ -256,6 +305,8 @@ export class Units {
       if (e.type !== "ability_cast" && e.type !== "basic_attack" && e.type !== "champion_respawn") continue;
       const v = this.champions.get(e.unit_id as string);
       if (!v) continue;
+      // An enemy that acts out of sight, while still fading, must not turn to show its aim.
+      if (v.enemy && saw && !saw(e.unit_id as string, Math.min(e.t, time))) continue;
       if (e.type === "champion_respawn") {
         if (age >= 0) v.spawnAge = age;
         continue;

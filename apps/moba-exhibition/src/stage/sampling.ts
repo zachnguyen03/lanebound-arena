@@ -13,6 +13,13 @@ const WALK_MAX = 7.1;
 
 /** Frame counts and rates of the minion clips; all eight sheets share them. */
 const CLIPS = minionSheets[0]!.clips;
+/** How long a struck champion stays brightened (match seconds). */
+const FLASH_S = 0.12;
+/** At least this long between two flashes of one champion, so a stream of small hits does not strobe. */
+const FLASH_GAP = 1;
+/** Ghosts behind a dashing champion: how far back each looks, and how faint it is. */
+const GHOST_STEP = 0.05;
+const GHOST_ALPHA = [0.55, 0.36, 0.18];
 /** A unit moving less than this per frame stands. */
 const STILL = 0.05;
 /** How far past its sector a heading must go before the sprite turns, in sectors of 45 degrees. */
@@ -36,6 +43,10 @@ export interface ChampionSample extends UnitSample<MobaChampionFrame> {
   walked: number;
   /** World units per second, eased between frames so a stride does not start or stop in one step. */
   speed: number;
+  /** Set for a moment after losing health: when it began, and how strong it still is. */
+  flash?: { at: number; alpha: number };
+  /** Where a dash took the champion moments ago, newest first. `t` is when it was there. */
+  trail?: Array<{ x: number; y: number; t: number; alpha: number }>;
 }
 
 export type MinionClip = "idle" | "walk" | "attack" | "death";
@@ -80,6 +91,10 @@ interface Path {
   facing: Int8Array;
   walked: Float32Array;
   speed: Float32Array;
+  /** When the latest hit flash began, -Infinity for none. */
+  hit: Float32Array;
+  /** 1 where the champion dashes from this frame to the next. */
+  dash: Uint8Array;
 }
 
 /**
@@ -164,18 +179,26 @@ export function buildReplayPaths(frames: MobaFrame[]): ReplayPaths {
       let path = champions.get(c.id);
       if (!path) {
         const facing = new Int8Array(frames.length).fill(c.team === "blue" ? 1 : -1);
-        champions.set(c.id, (path = { facing, walked: new Float32Array(frames.length), speed: new Float32Array(frames.length) }));
+        const zeros = () => new Float32Array(frames.length);
+        champions.set(c.id, (path = { facing, walked: zeros(), speed: zeros(), hit: zeros().fill(-Infinity), dash: new Uint8Array(frames.length) }));
       } else {
+        path.hit[i] = path.hit[i - 1]!;
         path.facing[i] = path.facing[i - 1]!;
         path.walked[i] = path.walked[i - 1]!;
       }
       const p = last.get(c.id);
       last.set(c.id, c);
       const step = p ? Math.hypot(c.x - p.x, c.y - p.y) : 0;
-      if (!p || !p.alive || !c.alive || step > JUMP) continue;
+      if (!p || !p.alive || !c.alive) continue;
+      if (p.hp - c.hp >= 1 && frame.t - path.hit[i]! >= FLASH_GAP - 1e-3) path.hit[i] = frame.t;
+      if (step > JUMP) continue;
       if (Math.abs(c.x - p.x) > 0.035) path.facing[i] = c.x > p.x ? 1 : -1;
       const speed = step / dt;
-      if (speed > WALK_MAX) continue;
+      if (speed > WALK_MAX) {
+        // A recall ends in a teleport, however near the fountain it was channelled.
+        if (!p.recall) path.dash[i - 1] = 1;
+        continue;
+      }
       path.walked[i]! += step;
       // A frame's speed is the mean of the steps on both sides of it.
       path.speed[i - 1]! += speed / 2;
@@ -317,6 +340,28 @@ function place<T extends MobaChampionFrame | MobaMinionFrame>(a: T, b: T | undef
   };
 }
 
+/** The ghosts of a champion now at `now`: read from the frames, so seeking gives the same ones. */
+function trailOf(frames: MobaFrame[], dash: Uint8Array, id: string, time: number, now: { x: number; y: number }): ChampionSample["trail"] {
+  const out: NonNullable<ChampionSample["trail"]> = [];
+  GHOST_ALPHA.forEach((alpha, n) => {
+    const t = time - (n + 1) * GHOST_STEP;
+    if (t < 0) return;
+    const i = frameIndexAt(frames, t);
+    if (!dash[i]) return;
+    const a = frames[i]!;
+    const b = frames[i + 1]!;
+    const from = a.champions.find((c) => c.id === id)!;
+    const to = b.champions.find((c) => c.id === id)!;
+    const k = (t - a.t) / (b.t - a.t);
+    const x = from.x + (to.x - from.x) * k;
+    const y = from.y + (to.y - from.y) * k;
+    // Standing where it was, or a teleport since: nothing to leave behind.
+    const away = Math.hypot(x - now.x, y - now.y);
+    if (away > STILL && away <= JUMP) out.push({ x, y, t, alpha });
+  });
+  return out.length ? out : undefined;
+}
+
 /** Interpolated champions and minions at replay time `time`. `frames` must not be empty. */
 export function sampleWorld(frames: MobaFrame[], time: number): WorldSample {
   const i = frameIndexAt(frames, time);
@@ -335,12 +380,16 @@ export function sampleWorld(frames: MobaFrame[], time: number): WorldSample {
     champions: a.champions.map((c) => {
       // A death or respawn between the two frames is a cut, however short the distance.
       const n = nextChampions.get(c.id);
-      const { facing, walked, speed } = paths.champions.get(c.id)!;
+      const { facing, walked, speed, hit, dash } = paths.champions.get(c.id)!;
       const lerp = (path: Float32Array) => path[i]! + (path[j]! - path[i]!) * alpha;
+      const placed = place(c, n?.alive === c.alive ? n : undefined, alpha, facing[alpha > 0 ? j : i] as 1 | -1);
+      const age = time - hit[i]!;
       return {
-        ...place(c, n?.alive === c.alive ? n : undefined, alpha, facing[alpha > 0 ? j : i] as 1 | -1),
+        ...placed,
         walked: lerp(walked),
         speed: lerp(speed),
+        flash: c.alive && age < FLASH_S - 1e-3 ? { at: hit[i]!, alpha: 1 - Math.max(0, age) / FLASH_S } : undefined,
+        trail: c.alive ? trailOf(frames, dash, c.id, time, placed) : undefined,
       };
     }),
     minions: a.minions.map((m) => sampleMinion(paths, m, nextMinions.get(m.id), i, alpha, time)),

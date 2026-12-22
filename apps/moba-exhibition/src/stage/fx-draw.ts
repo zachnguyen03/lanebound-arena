@@ -63,6 +63,7 @@ export class Effects {
   private order = 0;
   /** Of the layer being drawn: it fades with the unit it goes with. */
   private opacity = 1;
+  private time = 0;
   private parents: Record<Level, Container>;
 
   constructor(layers: Layers, private textures: Textures) {
@@ -70,11 +71,21 @@ export class Effects {
     layers.groundFx.sortableChildren = layers.foreFx.sortableChildren = true;
   }
 
-  update(events: MobaEvent[], time: number, shown: Shown, fog: MobaTeam | null, sees: ((x: number, y: number) => boolean) | undefined, reduced: boolean): void {
+  /** `saw` is the fogged team's sight of an enemy at an earlier time (see placeEffect). */
+  update(
+    events: MobaEvent[],
+    time: number,
+    shown: Shown,
+    fog: MobaTeam | null,
+    sees: ((x: number, y: number) => boolean) | undefined,
+    reduced: boolean,
+    saw?: (id: string, t: number) => boolean,
+  ): void {
     this.begin();
+    this.time = time;
     const effects = activeEffects(events, time);
     const units = effects.length ? unitsOf(shown) : new Map<string, FxUnit>();
-    for (const effect of effects) this.draw(effect, units, fog, sees, reduced);
+    for (const effect of effects) this.draw(effect, units, fog, sees, reduced, saw);
     this.end();
   }
 
@@ -205,8 +216,15 @@ export class Effects {
     return true;
   }
 
-  private draw(effect: ActiveEffect, units: Map<string, FxUnit>, fog: MobaTeam | null, sees: ((x: number, y: number) => boolean) | undefined, reduced: boolean): void {
-    const placed = placeEffect(effect, units, fog, sees);
+  private draw(
+    effect: ActiveEffect,
+    units: Map<string, FxUnit>,
+    fog: MobaTeam | null,
+    sees: ((x: number, y: number) => boolean) | undefined,
+    reduced: boolean,
+    saw?: (id: string, t: number) => boolean,
+  ): void {
+    const placed = placeEffect(effect, units, fog, sees, saw && ((id) => saw(id, this.time - effect.age)));
     if (!placed) return;
     const { from, at: place, angle: heading, team, champ, lift: height, layers } = placed;
 

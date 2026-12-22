@@ -212,13 +212,15 @@ export interface Placed {
 /**
  * What of an effect is drawn, where and at which angle; null when nothing. With a team chosen
  * (`sees` is absent with fog off), nothing may show a hidden enemy's place or direction, whoever
- * caused the effect. Structures stand in view through the fog.
+ * caused the effect. Structures stand in view through the fog. `saw` says whether the team saw an
+ * enemy when the effect began: a fading unit is still drawn, but gives rise to nothing new.
  */
 export function placeEffect(
   effect: ActiveEffect,
   units: ReadonlyMap<string, FxUnit>,
   fog: MobaTeam | null,
   sees?: (x: number, y: number) => boolean,
+  saw: (id: string) => boolean = () => true,
 ): Placed | null {
   const unitFrom = effect.from.id ? units.get(effect.from.id) : undefined;
   const unitTo = effect.to.id ? units.get(effect.to.id) : undefined;
@@ -235,24 +237,34 @@ export function placeEffect(
    * How far the viewer is shown a unit: 1 for own ones, structures and with fog off; an enemy as
    * far as its sprite is, so what goes with it fades with it instead of popping.
    */
-  const share = (u?: FxUnit): number =>
-    !sees || !u?.team || u.team === fog || u.structure ? 1 : (u.fade ?? (sees(u.x, u.y) ? 1 : 0));
+  const share = (u?: FxUnit, id?: string): number => {
+    if (!sees || !u?.team || u.team === fog || u.structure) return 1;
+    // Out of sight both now and when this began: the effect would be news from the fog.
+    if (id && !saw(id) && !sees(u.x, u.y)) return 0;
+    return u.fade ?? (sees(u.x, u.y) ? 1 : 0);
+  };
+  const target = share(unitTo, effect.to.id);
   // Own units and structures are marked anywhere; anyone and anything else only where the team sees.
   const landed =
     !sees ||
     (hit && (unitTo?.team === fog || !!unitTo?.structure)) ||
-    (at === unitTo && unitTo.fade !== undefined ? unitTo.fade > 0 : sees(at.x, at.y));
+    (at === unitTo && unitTo.fade !== undefined ? target > 0 : sees(at.x, at.y));
   // Someone else's cast aimed at a hidden unit would mark it or point at it. The team's own cast
   // stays: it chose that ground.
-  if (effect.team !== fog && share(unitTo) === 0) return null;
+  if (effect.team !== fog && target === 0) return null;
   /** A spot still counts as seen while the fading caster stands by it. */
   const seenFrom = (p: Point): boolean =>
     !!sees && (sees(p.x, p.y) || (!!unitFrom?.fade && Math.hypot(unitFrom.x - p.x, unitFrom.y - p.y) < 1));
-  const caster = !sees ? 1 : effect.team === fog || seenFrom(from) ? share(unitFrom) : 0;
+  /** What leads back to an enemy shows its aim, so it must have been seen when it chose it. */
+  const aimed =
+    !effect.from.id || effect.from.id === effect.to.id || !!unitFrom?.structure ||
+    // A death is the victim's effect, so the enemy here can be the other side of the viewer's own.
+    (unitFrom?.team ?? effect.team) === fog || saw(effect.from.id);
+  const caster = !sees ? 1 : aimed && (effect.team === fog || seenFrom(from)) ? share(unitFrom, effect.from.id) : 0;
   const all = caster > 0;
   if (!landed && (hit || !all)) return null;
   // The team's own cast on chosen ground stays whole, whatever its target does.
-  const onSpot = effect.team !== fog || at === unitTo ? share(unitTo) : 1;
+  const onSpot = effect.team !== fog || at === unitTo ? target : 1;
   /** Beams, cones and swings would lead back to a caster; rings and bursts stay on the spot. */
   const leadsBack = (l: FxLayer): boolean =>
     l.phase === "windup" ? l.primitive !== "ring" : l.primitive === "smear" || (effect.part === "area" && l.primitive !== "burst" && l.primitive !== "ring");

@@ -892,7 +892,14 @@ export default function App(): ReactElement {
                       {formatClock(duration)} · {result.state.champions.reduce((n, c) => n + c.kills, 0)} kills · digest {result.digest.slice(0, 10)}
                     </div>
                     <div className="end-actions">
-                      <button className="btn" onClick={onRestart}>
+                      <button
+                        className="btn"
+                        onClick={() => {
+                          // The banner goes away; keep the keyboard in the player.
+                          playRef.current?.focus();
+                          onRestart();
+                        }}
+                      >
                         Watch again
                       </button>
                       <button

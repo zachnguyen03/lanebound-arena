@@ -6,7 +6,8 @@ import { Effects, unitsOf } from "../apps/moba-exhibition/src/stage/fx-draw.js";
 import type { Shown } from "../apps/moba-exhibition/src/stage/fog.js";
 import type { Layers } from "../apps/moba-exhibition/src/stage/stage.js";
 import type { Textures } from "../apps/moba-exhibition/src/stage/textures.js";
-import { fogged, teamSight } from "../apps/moba-exhibition/src/stage/fog.js";
+import { fogged, teamSight, seenEnemies } from "../apps/moba-exhibition/src/stage/fog.js";
+import { frameIndexAt } from "../apps/moba-exhibition/src/model.js";
 import { sampleWorld } from "../apps/moba-exhibition/src/stage/sampling.js";
 import { recipeFor, type FxKind } from "../apps/moba-exhibition/src/stage/fx-recipes.js";
 import { defaultMobaConfig, pointVisible, runMoba, type MobaEvent, type MobaResult, type MobaTeam } from "../sim/moba/index.js";
@@ -319,8 +320,47 @@ describe("fog", () => {
   });
 
   // Every 0.1 s of the default match, as both teams see it.
+  it("starts no effect at or from a unit the team did not see at that moment", () => {
+    const { renderFrames, events } = match();
+    // The frames the stage draws from, copied once: the run hands them out one at a time.
+    const frames = Array.from(renderFrames);
+    const bad = new Set<string>();
+    let checked = 0;
+    for (let i = 0; i < frames.length; i++) {
+      const time = frames[i]!.t + 0.05;
+      const effects = activeEffects(events, time);
+      if (!effects.length) continue;
+      const sample = sampleWorld(frames, time);
+      for (const team of ["blue", "red"] as const) {
+        const sources = teamSight(sample.frame, team).sources;
+        const look = (x: number, y: number) => pointVisible(sources, x, y);
+        const units = unitsOf(fogged(frames, time, sample, team));
+        for (const effect of effects) {
+          const born = frames[frameIndexAt(frames, time - effect.age + 1e-6)]!;
+          /** An enemy champion or minion that was on the map, out of the team's sight, when the effect began. */
+          const unseenThen = (id?: string): boolean =>
+            !!id && [...born.champions, ...born.minions].some((u) => u.id === id && u.team !== team) && !seenEnemies(born, team).has(id);
+          const placed = placeEffect(effect, units, team, look, (id) => !unseenThen(id));
+          if (!placed) continue;
+          checked++;
+          const name = `${team} seq=${effect.seq} ${effect.kind} ${effect.part}`;
+          // From it: nothing may lead back to the caster.
+          if (effect.from.id !== effect.to.id && unseenThen(effect.from.id) && placed.all) bad.add(`${name} from ${effect.from.id}`);
+          // At it: nothing on a unit that is still out of sight. The team's own cast stays on the ground it chose.
+          const target = effect.to.id ? units.get(effect.to.id) : undefined;
+          const chosen = effect.team === team && effect.part !== "hit";
+          if (!chosen && target && unseenThen(effect.to.id) && !look(target.x, target.y)) bad.add(`${name} at ${effect.to.id}`);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(1000);
+    expect([...bad].slice(0, 8), `${bad.size} effects born at or from an unseen unit`).toEqual([]);
+  }, 120_000);
+
   it("never draws near a hidden enemy, over the whole default match", () => {
-    const { frames, events } = match();
+    const { renderFrames, events } = match();
+    // The frames the stage draws from, copied once: the run hands them out one at a time.
+    const frames = Array.from(renderFrames);
     const bySeq = new Map(events.map((e) => [e.seq, e]));
     /** Where each own cast was first drawn. */
     const castAt = new Map<string, { x: number; y: number }>();
@@ -343,7 +383,8 @@ describe("fog", () => {
         });
         const unseen = new Set(hidden.map((s) => s.unit.id));
         for (const effect of effects) {
-          const placed = placeEffect(effect, units, team, look);
+          const born = frames[frameIndexAt(frames, time - effect.age + 1e-6)]!;
+          const placed = placeEffect(effect, units, team, look, (id) => seenEnemies(born, team).has(id));
           if (!placed) continue;
           drawn++;
           // The one exemption: the team's own cast, on the ground it chose, which never moves.
@@ -363,7 +404,7 @@ describe("fog", () => {
             if (end.id && units.has(end.id) && !unseen.has(end.id)) continue;
             // A skill on its own caster names no unit at that end, but lies on the caster's place.
             const owner = effect.from.id ? units.get(effect.from.id) : undefined;
-            if (!end.id && owner && !unseen.has(effect.from.id!) && point.x === owner.x && point.y === owner.y) continue;
+            if (!end.id && owner && !unseen.has(effect.from.id!) && Math.hypot(point.x - owner.x, point.y - owner.y) < 0.1) continue;
             if (chosen && point.x === chosen.x && point.y === chosen.y) continue;
             const near = hidden.find((s) => Math.hypot(s.x - point.x, s.y - point.y) < 1);
             if (near) bad.push(`${team} t=${time.toFixed(2)} ${effect.kind} seq=${effect.seq} near ${near.unit.id}`);
