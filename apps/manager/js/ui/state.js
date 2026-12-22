@@ -4,7 +4,8 @@ import { fastMatch } from '../fastsim-core.js';
 import { loadSettings, saveSettings, writeSave } from './store.js';
 import { modal, download, toast } from './dom.js';
 
-export const state = { W: null, slot: 'slot1', settings: loadSettings(), busy: false, stop: false, rerender: () => {}, cleanupView: null };
+// slot: the manual slot this career saves to; null = none yet, so it only goes to the autosave.
+export const state = { W: null, slot: null, settings: loadSettings(), busy: false, stop: false, rerender: () => {}, cleanupView: null };
 export const applySettings = () => { CFG.simDetail = state.settings.simDetail; saveSettings(state.settings); };
 applySettings();
 
@@ -129,7 +130,7 @@ export function runResummarize(config, teamA, teamB, patchMods = null) {
 }
 
 // ---------- Saving ----------
-export async function save(slot = state.slot, { quiet = true } = {}) {
+export async function save(slot = state.slot ?? 'auto', { quiet = true } = {}) {
   if (!state.W) return;
   try {
     await writeSave(slot, state.W, userTeam(state.W));

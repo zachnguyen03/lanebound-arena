@@ -9,7 +9,7 @@ import {
   primaryContinueState, nextMilestones, calendarStripDays, simBaseline, simStopCheck, collectDayTicker,
 } from '../career.js';
 import { state, go, run, save, autosave, applySettings, applyInboxTarget } from './state.js';
-import { listSaves, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
+import { listSaves, homeSlot, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
 import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody, scoreGraph } from './dom.js';
 import * as S from './screens.js';
 import { CHAMPS, roleLabel } from '../data.js';
@@ -456,7 +456,7 @@ async function mainMenu() {
   on(app, '[data-load]', 'click', async b => {
     const r = await readSave(b.dataset.load);
     if (r.error) return modal(`<div class="ch"><h3>Can't load this save</h3></div><div class="mbody">${esc(r.error)}</div><div class="mfoot"><button class="btn btn-ghost" data-close>Close</button><a class="btn btn-primary" href="#/new" data-close>New career</a></div>`);
-    state.W = r.W; state.slot = b.dataset.load === 'auto' ? 'slot1' : b.dataset.load;
+    state.W = r.W; state.slot = b.dataset.load === 'auto' ? homeSlot(saves) : b.dataset.load;
     await ensureEsportsNames();
     if (r.fromBackup) toast('The main save was unreadable; loaded its backup.');
     go('#/home');
@@ -467,7 +467,7 @@ async function mainMenu() {
     const f = e.target.files[0]; if (!f) return;
     const r = importSave(await f.text());
     if (r.error) return toast(r.error, true);
-    state.W = r.W; state.slot = 'slot1'; await ensureEsportsNames(); toast('Save imported. Save it to a slot to keep it.'); go('#/home');
+    state.W = r.W; state.slot = null; await ensureEsportsNames(); toast('Save imported. Save it to a slot to keep it.'); go('#/home');
   };
 }
 
@@ -523,8 +523,9 @@ async function newCareer(region, mySeq) {
       setUserTeam(W, sel);
       state.W = W; pending = null;
       const saves = await listSaves();
-      state.slot = SLOTS.slice(0, 3).find(s => !saves[s]) ?? 'slot1';
+      state.slot = SLOTS.slice(0, 3).find(s => !saves[s]) ?? null;
       await save();
+      if (!state.slot) toast('All slots are full, so this career is only autosaved. Pick a slot in Settings to keep it.', true);
       go('#/home');
     };
   };
