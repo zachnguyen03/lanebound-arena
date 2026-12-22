@@ -10,6 +10,7 @@ import { castTimeline, capabilitiesFor, mitigation } from "../combat/kernel.js";
 import { isPilotKitAbility } from "../combat/world.js";
 import { KITS, type AbilityDef } from "../../data/champions/kits.js";
 import { clampToMap, lanePoint } from "./map.js";
+import { isPointVisible } from "./vision.js";
 import { slideMove } from "./map/grid.js";
 import { enemyOf, hash01 } from "./rules.js";
 import type {
@@ -21,6 +22,7 @@ import type {
   MobaState,
   MobaStatus,
   MobaStructure,
+  MobaTeam,
 } from "./types.js";
 
 export interface CombatHooks {
@@ -327,6 +329,11 @@ function eachAllyChampion(state: MobaState, team: "blue" | "red"): MobaChampion[
   return state.champions.filter((c) => c.alive && c.team === team);
 }
 
+/** Whether `team` may target `a`: buildings are public, anything else must be in sight. */
+export function canSee(state: MobaState, team: MobaTeam, a: MobaActor): boolean {
+  return a.team === team || a.kind === "structure" || isPointVisible(state, team, a.x, a.y);
+}
+
 /** A windup ends here if it has not released yet; the cooldown stays spent. */
 export function interruptCast(state: MobaState, c: MobaChampion, by: string | null, hooks: CombatHooks): void {
   const i = state.pendingCasts.findIndex((p) => p.sourceId === c.id && p.releaseAt > state.t + 1e-9);
@@ -534,6 +541,8 @@ export function castAbility(
   const wantsAlly =
     shape === "ally_target" || shape === "circle_ally" || (ab.heal !== undefined && ab.damage === "none" && (shape === "self" || shape === "circle_self"));
   let primary: MobaActor | null = targetId ? findActor(state, targetId) : null;
+  // Nothing is thrown at, or aimed by, what the team cannot see.
+  if (primary && !canSee(state, caster.team, primary)) return false;
   if (primary && (primary.team === caster.team) !== wantsAlly) {
     if (!(shape === "self" || shape === "circle_self" || shape === "self_dash" || shape === "cone" || shape === "line" || shape === "circle_point")) {
       primary = null;

@@ -17,7 +17,7 @@ import { activeTeamMinionPowerMult, championFrameBuffs, createInitialCamps, upda
 import { updateWards } from "./wards.js";
 import { isWalkable } from "./map/grid.js";
 import { separateUnits } from "./separation.js";
-import { applyDamage, dist, findActor, launchAttack, structureTargetable, type CombatHooks } from "./combat.js";
+import { applyDamage, canSee, dist, findActor, launchAttack, structureTargetable, type CombatHooks } from "./combat.js";
 import { stepCombat } from "./projectiles.js";
 import { resetNav } from "./ai/micro/movement.js";
 import { grantXp, type EconomyHooks } from "./economy.js";
@@ -787,6 +787,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
       current.alive &&
       current.team === enemy &&
       dist(m.x, m.y, current.x, current.y) <= 8 &&
+      canSee(state, m.team, current) &&
       (current.kind !== "structure" || structureTargetable(state, current))
     ) {
       const proj = current.kind === "structure" && current.lane === m.lane && current.structureKind === "tower"
@@ -799,7 +800,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
     for (const x of state.minions) {
       if (!x.alive || x.team !== enemy) continue;
       const d = dist(m.x, m.y, x.x, x.y);
-      if (d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && bestMinion && x.id < bestMinion.id)) {
+      if ((d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && bestMinion && x.id < bestMinion.id)) && canSee(state, m.team, x)) {
         bestMinion = x;
         bestD = d;
       }
@@ -812,7 +813,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
     for (const c of state.champions) {
       if (!c.alive || c.team !== enemy) continue;
       const d = dist(m.x, m.y, c.x, c.y);
-      if (d < bestC - 1e-9 || (Math.abs(d - bestC) <= 1e-9 && bestChamp && c.id < bestChamp.id)) {
+      if ((d < bestC - 1e-9 || (Math.abs(d - bestC) <= 1e-9 && bestChamp && c.id < bestChamp.id)) && canSee(state, m.team, c)) {
         bestChamp = c;
         bestC = d;
       }
@@ -935,7 +936,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
       // 1) Aggro champion, if still valid.
       if (s.aggroChampionId && state.t < s.aggroUntil) {
         const aggro = state.champions.find((c) => c.id === s.aggroChampionId);
-        if (aggro && aggro.alive && aggro.team === enemy && dist(aggro.x, aggro.y, s.x, s.y) <= range) {
+        if (aggro && aggro.alive && aggro.team === enemy && dist(aggro.x, aggro.y, s.x, s.y) <= range && canSee(state, s.team, aggro)) {
           target = aggro;
         } else {
           s.aggroChampionId = null;
@@ -948,7 +949,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
         for (const m of state.minions) {
           if (!m.alive || m.team !== enemy) continue;
           const d = dist(m.x, m.y, s.x, s.y);
-          if (d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && best && m.id < best.id)) {
+          if ((d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && best && m.id < best.id)) && canSee(state, s.team, m)) {
             best = m;
             bestD = d;
           }
@@ -964,7 +965,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
           const d = dist(c.x, c.y, s.x, s.y);
           if (d > range) continue;
           const score = c.hp / c.maxHp * 8 + d * 0.05;
-          if (score < bestScore - 1e-9 || (Math.abs(score - bestScore) <= 1e-9 && best && c.id < best.id)) {
+          if ((score < bestScore - 1e-9 || (Math.abs(score - bestScore) <= 1e-9 && best && c.id < best.id)) && canSee(state, s.team, c)) {
             best = c;
             bestScore = score;
           }

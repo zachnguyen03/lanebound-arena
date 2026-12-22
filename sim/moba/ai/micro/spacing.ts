@@ -1,5 +1,5 @@
 /** Execution phases: what the champion does with the plan once nothing was cast. */
-import { critRoll, dist, isRooted, launchAttack, type CombatHooks } from "../../combat.js";
+import { canSee, critRoll, dist, isRooted, launchAttack, type CombatHooks } from "../../combat.js";
 import { attackCampWithBasic } from "../../camp_ai_helpers.js";
 import { clampToMap, closestLanePoint, FOUNTAIN, laneDir } from "../../map.js";
 import { clearNavLine } from "../../navigation.js";
@@ -20,6 +20,7 @@ function attackIfReady(
 ): boolean {
   if (state.t < c.autoCd) return false;
   if (dist(c.x, c.y, target.x, target.y) > c.stats.range + 0.35) return false;
+  if (!canSee(state, c.team, target)) return false;
   const crit =
     target.kind !== "structure" &&
     critRoll(state, c.id, target.id) < c.stats.crit;

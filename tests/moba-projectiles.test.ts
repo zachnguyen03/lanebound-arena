@@ -316,9 +316,11 @@ describe("shots", () => {
       }
     }
     expect(at).toBeDefined();
-    const a = arena("blue:top", "red:top");
+    const a = arena("blue:top", "blue:mid", "red:top");
     const caster = put(a.get("blue:top"), "saelo", at!.x, at!.y);
     const target = put(a.get("red:top"), "torun", at!.x + 5, at!.y);
+    // An ally beside the target sees it over the wall.
+    put(a.get("blue:mid"), "torun", at!.x + 5, at!.y);
     castAbility(a.state, caster, "Q", target.id, a.hooks);
     a.run(1.5);
     expect(target.hp).toBe(HP);
