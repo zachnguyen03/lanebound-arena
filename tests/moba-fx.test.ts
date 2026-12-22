@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { KITS } from "../data/champions/kits.js";
-import { activeEffects, fogPart, layersOf, telegraphShape } from "../apps/moba-exhibition/src/stage/fx.js";
-import { SUPPORTED } from "../apps/moba-exhibition/src/stage/fx-draw.js";
+import { activeEffects, layersOf, placeEffect, telegraphShape, type FxUnit } from "../apps/moba-exhibition/src/stage/fx.js";
+import { SUPPORTED, unitsOf } from "../apps/moba-exhibition/src/stage/fx-draw.js";
+import { fogged, teamSight } from "../apps/moba-exhibition/src/stage/fog.js";
+import { sampleWorld } from "../apps/moba-exhibition/src/stage/sampling.js";
 import { recipeFor, type FxKind } from "../apps/moba-exhibition/src/stage/fx-recipes.js";
-import { defaultMobaConfig, runMoba, type MobaEvent, type MobaResult } from "../sim/moba/index.js";
+import { defaultMobaConfig, pointVisible, runMoba, type MobaEvent, type MobaResult, type MobaTeam } from "../sim/moba/index.js";
 
 const CHAMPS = Object.keys(KITS);
 const SKILLS = ["Q", "W", "R"] as const;
@@ -67,7 +69,9 @@ describe("activeEffects", () => {
 
   it("gives the same effects for the same time after jumping around, oldest event first", () => {
     const { events } = match();
-    const times = [44.3, 197.05, 250.6, 672.2];
+    // Moments taken from the match itself, so a balance change in the sim does not empty them.
+    const swings = events.filter((e) => e.type === "basic_attack");
+    const times = [0.1, 0.3, 0.6, 0.9].map((f) => swings[Math.floor(swings.length * f)]!.t + 0.05);
     const first = times.map((t) => activeEffects(events, t));
     for (const t of [...times].reverse()) activeEffects(events, t + 33);
     expect(times.map((t) => activeEffects(events, t))).toEqual(first);
@@ -158,18 +162,97 @@ describe("telegraphs", () => {
 
 describe("fog", () => {
   const source = { x: 5, y: 5 };
-  const place = { x: 40, y: 40 };
-  const sees = (spots: { x: number; y: number }[]) => (x: number, y: number) => spots.some((s) => s.x === x && s.y === y);
+  const place = { x: 40, y: 30 };
+  const sees = (...spots: { x: number; y: number }[]) => (x: number, y: number) => spots.some((s) => s.x === x && s.y === y);
+  const unit = (at: { x: number; y: number }, team: MobaTeam, more: Partial<FxUnit> = {}): FxUnit => ({ ...at, team, lift: 1, ...more });
+  /** A blue champion at `source` acting on someone of `side` at `place`. */
+  const units = (side: MobaTeam = "red", more: Partial<FxUnit> = {}) =>
+    new Map([["blue:mid", unit(source, "blue")], ["them", unit(place, side, more)]]);
+  const swing = () =>
+    activeEffects([ev(1, 1, "basic_attack", { unit_id: "blue:mid", team: "blue", target_id: "them", source_x: 5, source_y: 5, target_x: 40, target_y: 30 })], 1.05)[0]!;
+  const hit = (champ: string, skill: string) =>
+    activeEffects([ev(1, 1, "ability_hit", { source_id: "blue:mid", source_champ: champ, source_team: "blue", skill, target_id: "them", x: 40, y: 30 })], 1.05)[0]!;
+  // Kits with melee attacks swing; the champion colours the smear.
+  const melee = (effect: ReturnType<typeof swing>) => ({ ...effect, champ: "rhedan" });
+  const primitives = (p: ReturnType<typeof placeEffect>) => p!.layers.map((l) => l.primitive);
 
   it("draws nothing of a hidden source at a hidden place", () => {
-    expect(fogPart(false, source, place, sees([]))).toBeNull();
+    expect(placeEffect(swing(), units("blue"), "red", sees())).toBeNull();
   });
+
   it("draws only the part on a visible target of a hidden source", () => {
-    expect(fogPart(false, source, place, sees([place]))).toBe("place");
+    const placed = placeEffect(melee(swing()), units(), "red", sees(place))!;
+    expect(placed).toMatchObject({ all: false, at: place, from: place, angle: 0 });
+    expect(primitives(placed)).not.toContain("smear");
   });
+
   it("draws everything of the own team, a seen source, or with fog off", () => {
-    expect(fogPart(true, source, place, sees([]))).toBe("all");
-    expect(fogPart(false, source, place, sees([source]))).toBe("all");
-    expect(fogPart(false, source, place, undefined)).toBe("all");
+    for (const [fog, look] of [["blue", sees(source, place)], ["red", sees(source, place)], [null, undefined]] as const) {
+      const placed = placeEffect(melee(swing()), units(), fog, look)!;
+      expect(placed).toMatchObject({ all: true, from: source, at: place });
+      expect(placed.angle).toBeCloseTo(Math.atan2(25, 35));
+      expect(primitives(placed)).toContain("smear");
+    }
   });
+
+  it("marks no hidden enemy, whoever hit it", () => {
+    for (const effect of [melee(swing()), hit("helvar", "Q")]) {
+      expect(placeEffect(effect, units(), "blue", sees(source)), effect.kind).toBeNull();
+    }
+    // Where the unit is now counts, not where the event left it.
+    expect(placeEffect(hit("helvar", "Q"), units(), "blue", sees(source, { x: 41, y: 30 }))).toBeNull();
+    // Structures stand in view through the fog.
+    expect(placeEffect(swing(), units("red", { structure: true }), "blue", sees(source))).not.toBeNull();
+  });
+
+  it("turns nothing toward a hidden enemy", () => {
+    // Helvar W leaves a long piece of art on the ground, which used to lie along the line from the caster.
+    const fissure = placeEffect(hit("helvar", "W"), units(), "red", sees(place))!;
+    expect(fissure).toMatchObject({ all: false, from: place, at: place, angle: 0 });
+    expect(fissure.layers.map((l) => l.sprite)).toContain("w-fissure");
+    // The team's own death does not point at a killer it cannot see.
+    const death = activeEffects([ev(1, 1, "champion_killed", { victim_id: "them", victim_team: "red", killer_id: "blue:mid" })], 1.05)[0]!;
+    expect(placeEffect(death, units(), "red", sees(place))).toMatchObject({ from: place, at: place, angle: 0 });
+    // A caster who was seen casting and is now out of sight gives no beam from where it stood.
+    const gone = new Map([["blue:mid", unit({ x: 20, y: 20 }, "blue")]]);
+    const beam = activeEffects([cast(1, 1, "garrow", "R", { x: 40, y: 30 })], 1.05).find((e) => e.part === "windup")!;
+    const look = sees({ x: 10, y: 10 }, place);
+    expect(placeEffect(beam, gone, "red", look)!.layers.map((l) => l.primitive)).not.toContain("beam");
+  });
+
+  // Every 0.1 s of the default match, as both teams see it.
+  it("never draws near a hidden enemy, over the whole default match", () => {
+    const { frames, events } = match();
+    const bad: string[] = [];
+    let drawn = 0;
+    for (let i = 0; i < frames.length; i++) {
+      const time = frames[i]!.t + 0.05;
+      const effects = activeEffects(events, time);
+      if (!effects.length) continue;
+      const sample = sampleWorld(frames, time);
+      for (const team of ["blue", "red"] as const) {
+        const sources = teamSight(sample.frame, team).sources;
+        const look = (x: number, y: number) => pointVisible(sources, x, y);
+        const units = unitsOf(fogged(frames, time, sample, team));
+        const hidden = [...sample.champions, ...sample.minions].filter((s) => s.unit.team !== team && !look(s.x, s.y));
+        const unseen = new Set(hidden.map((s) => s.unit.id));
+        for (const effect of effects) {
+          const placed = placeEffect(effect, units, team, look);
+          if (!placed) continue;
+          drawn++;
+          // A cast point on the ground was fixed when the skill was cast.
+          if (effect.part !== "hit") continue;
+          const caster = placed.from === placed.at ? effect.to : effect.from;
+          for (const [end, point] of [[caster, placed.from], [effect.to, placed.at]] as const) {
+            // What belongs to a unit the team sees may stand next to one it does not.
+            if (end.id && units.has(end.id) && !unseen.has(end.id)) continue;
+            const near = hidden.find((s) => Math.hypot(s.x - point.x, s.y - point.y) < 1);
+            if (near) bad.push(`${team} t=${time.toFixed(2)} ${effect.kind} seq=${effect.seq} near ${near.unit.id}`);
+          }
+        }
+      }
+    }
+    expect(drawn).toBeGreaterThan(1000);
+    expect(bad.slice(0, 8), `${bad.length} drawn near a hidden enemy`).toEqual([]);
+  }, 120_000);
 });

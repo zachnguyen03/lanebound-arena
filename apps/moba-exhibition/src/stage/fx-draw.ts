@@ -6,7 +6,7 @@ import { NineSliceSprite, Sprite, Texture, type Container } from "pixi.js";
 import { hash01, type MobaEvent, type MobaTeam } from "@sim/moba/index";
 import { CAMERA_PX } from "../cameraRig";
 import type { Shown } from "./fog";
-import { activeEffects, fogPart, layersOf, telegraphShape, WINDUP_TAIL_S, type ActiveEffect, type FxRef, type Point } from "./fx";
+import { activeEffects, placeEffect, telegraphShape, WINDUP_TAIL_S, type ActiveEffect, type FxUnit, type Point } from "./fx";
 import type { FxLayer, FxPrimitive } from "./fx-recipes";
 import type { Layers } from "./stage";
 import { FX_RIM, type Textures } from "./textures";
@@ -46,19 +46,13 @@ interface Look {
   add?: boolean;
 }
 
-/** A thing an event can name, as the frame shown has it. */
-interface Unit extends Point {
-  team?: MobaTeam;
-  champ?: string;
-  /** World units from the foot point up to the middle of its body. */
-  lift: number;
-}
-
-function unitsOf({ champions, minions, dying, frame }: Shown): Map<string, Unit> {
-  const out = new Map<string, Unit>();
+export function unitsOf({ champions, minions, dying, frame }: Shown): Map<string, FxUnit> {
+  const out = new Map<string, FxUnit>();
   for (const s of champions) out.set(s.unit.id, { x: s.x, y: s.y, team: s.unit.team, champ: s.unit.champ, lift: s.unit.alive ? 1 : 0.3 });
   for (const list of [minions, dying]) for (const s of list) out.set(s.unit.id, { x: s.x, y: s.y, team: s.unit.team, lift: UNIT_HEIGHT[s.unit.kind] / 2 });
-  for (const s of frame.structures) out.set(s.id, { x: s.x, y: s.y, team: s.team, lift: 1.5 });
+  // Enemy minions out of sight are not shown, but effects must still know to leave them unmarked.
+  for (const m of frame.minions) if (!out.has(m.id)) out.set(m.id, { x: m.x, y: m.y, team: m.team, lift: UNIT_HEIGHT[m.kind] / 2 });
+  for (const s of frame.structures) out.set(s.id, { x: s.x, y: s.y, team: s.team, lift: 1.5, structure: true });
   for (const c of frame.camps) out.set(c.id, { x: c.x, y: c.y, lift: 0.9 });
   return out;
 }
@@ -79,7 +73,7 @@ export class Effects {
   update(events: MobaEvent[], time: number, shown: Shown, fog: MobaTeam | null, sees: ((x: number, y: number) => boolean) | undefined, reduced: boolean): void {
     this.begin();
     const effects = activeEffects(events, time);
-    const units = effects.length ? unitsOf(shown) : new Map<string, Unit>();
+    const units = effects.length ? unitsOf(shown) : new Map<string, FxUnit>();
     for (const effect of effects) this.draw(effect, units, fog, sees, reduced);
     this.end();
   }
@@ -219,44 +213,27 @@ export class Effects {
     return true;
   }
 
-  private draw(effect: ActiveEffect, units: Map<string, Unit>, fog: MobaTeam | null, sees: ((x: number, y: number) => boolean) | undefined, reduced: boolean): void {
-    const unitFrom = effect.from.id ? units.get(effect.from.id) : undefined;
-    const unitTo = effect.to.id ? units.get(effect.to.id) : undefined;
-    const spot = (ref: FxRef, unit: Unit | undefined): Point | undefined =>
-      ref.x !== undefined && ref.y !== undefined ? { x: ref.x, y: ref.y } : unit;
-    // A struck unit is followed; a telegraph or an area stays where the event put it.
-    const to = (effect.part === "hit" ? unitTo : undefined) ?? spot(effect.to, unitTo);
-    const from = spot(effect.from, unitFrom) ?? to;
-    if (!from) return;
-    const place = to ?? from;
-    const team = effect.team ?? unitFrom?.team ?? null;
-    const champ = effect.champ ?? (effect.kind === "attack" ? unitFrom?.champ : unitTo?.champ) ?? null;
-    // Structures are in view through the fog, and so is one falling.
-    const part = effect.kind === "structure_destroyed" ? "all" : fogPart(team === fog, from, place, sees);
-    if (!part) return;
+  private draw(effect: ActiveEffect, units: Map<string, FxUnit>, fog: MobaTeam | null, sees: ((x: number, y: number) => boolean) | undefined, reduced: boolean): void {
+    const placed = placeEffect(effect, units, fog, sees);
+    if (!placed) return;
+    const { from, at: place, angle: heading, team, champ, lift: height, layers } = placed;
 
-    if (effect.kind === "tower" && part === "all") {
+    if (effect.kind === "tower" && placed.all) {
       // A flash at the tower's crystal; the shot itself arrives with the sim's projectiles.
       const k = effect.age / 0.25;
       if (k < 1) this.disc(this.textures.glow, from.x, from.y - 2.7, 0.9, { tint: teamTint(team), alpha: 1 - k, add: true }, "over");
     }
 
-    const heading = Math.atan2(place.y - from.y, place.x - from.x);
-    for (const layer of layersOf(effect, champ)) {
+    for (const layer of layers) {
       if (layer.phase === "windup") {
         const k = effect.age / effect.dur;
         if (effect.kind === "recall") this.recall(layer, effect, place, k, team, reduced);
-        else {
-          // From a hidden caster only a circle on visible ground: a beam or cone would point back.
-          if (part === "place" && layer.primitive !== "ring") continue;
-          this.drawTelegraph(layer, from, place, k, team, 1 - clamp01((effect.age - effect.dur) / WINDUP_TAIL_S));
-        }
+        else this.drawTelegraph(layer, from, place, k, team, 1 - clamp01((effect.age - effect.dur) / WINDUP_TAIL_S));
         continue;
       }
-      if (effect.part === "area" && part === "place" && layer.primitive !== "burst" && layer.primitive !== "ring") continue;
       const k = effect.age / layer.durationS;
       if (k >= 1) continue;
-      const lift = effect.part === "area" ? 0 : (unitTo?.lift ?? 0);
+      const lift = effect.part === "area" ? 0 : height;
       const body = { x: place.x, y: place.y - lift };
       const fade = (1 - k) ** 1.4;
       const sprite = champ && layer.sprite ? layer.sprite : null;
@@ -297,8 +274,6 @@ export class Effects {
           break;
         }
         case "smear": {
-          // A swing starts at the attacker, so it is left out when the attacker is unseen.
-          if (part !== "all") continue;
           const reach = Math.min(1.7, layer.size);
           const at = { x: from.x + Math.cos(heading) * reach * 0.45, y: from.y - 0.9 + Math.sin(heading) * reach * 0.45 };
           this.put("over", this.textures.art.fxSmear, at.x, at.y, reach * 1.7, reach * 1.7, {

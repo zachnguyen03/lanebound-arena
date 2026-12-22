@@ -185,11 +185,59 @@ export function telegraphShape(layer: FxLayer, origin: Point, aim: Point): Teleg
   return { type: "beam", x: aim.x - (Math.cos(turned) * length) / 2, y: aim.y - (Math.sin(turned) * length) / 2, angle: turned, length, width };
 }
 
+/** A thing an event can name, as the frame shown has it. */
+export interface FxUnit extends Point {
+  team?: MobaTeam;
+  champ?: string;
+  /** World units from the foot point up to the middle of its body. */
+  lift: number;
+  structure?: boolean;
+}
+
+export interface Placed {
+  /** The caster's end is in view; if not, `from` is `at`, so nothing points back at it. */
+  all: boolean;
+  from: Point;
+  at: Point;
+  angle: number;
+  team: MobaTeam | null;
+  champ: string | null;
+  lift: number;
+  layers: FxLayer[];
+}
+
 /**
- * What a fogged team may see of an effect: "all", only the part at the place it lands, or nothing.
- * `sees` is absent with fog off.
+ * What of an effect is drawn, where and at which angle; null when nothing. With a team chosen
+ * (`sees` is absent with fog off), nothing may show a hidden enemy's place or direction, whoever
+ * caused the effect. Structures stand in view through the fog.
  */
-export function fogPart(own: boolean, source: Point, place: Point, sees?: (x: number, y: number) => boolean): "all" | "place" | null {
-  if (!sees || own || sees(source.x, source.y)) return "all";
-  return sees(place.x, place.y) ? "place" : null;
+export function placeEffect(
+  effect: ActiveEffect,
+  units: ReadonlyMap<string, FxUnit>,
+  fog: MobaTeam | null,
+  sees?: (x: number, y: number) => boolean,
+): Placed | null {
+  const unitFrom = effect.from.id ? units.get(effect.from.id) : undefined;
+  const unitTo = effect.to.id ? units.get(effect.to.id) : undefined;
+  const spot = (r: FxRef, unit: FxUnit | undefined): Point | undefined => (r.x !== undefined && r.y !== undefined ? { x: r.x, y: r.y } : unit);
+  // A struck unit is followed; a telegraph or an area stays where the event put it.
+  const to = (effect.part === "hit" ? unitTo : undefined) ?? spot(effect.to, unitTo);
+  const from = spot(effect.from, unitFrom) ?? to;
+  if (!from) return null;
+  const at = to ?? from;
+  const team = effect.team ?? unitFrom?.team ?? null;
+  const champ = effect.champ ?? (effect.kind === "attack" ? unitFrom?.champ : unitTo?.champ) ?? null;
+  const hit = effect.part === "hit";
+  // Own units and structures are marked anywhere; anyone and anything else only where the team sees.
+  const landed = !sees || (hit && (unitTo?.team === fog || !!unitTo?.structure)) || sees(at.x, at.y);
+  // Events keep where a caster stood, so ask about the caster now too.
+  const hiddenNow = !!unitFrom?.team && unitFrom.team !== fog && !unitFrom.structure && !!sees && !sees(unitFrom.x, unitFrom.y);
+  const all = !sees || (!hiddenNow && (effect.team === fog || sees(from.x, from.y)));
+  if (!landed && (hit || !all)) return null;
+  const layers = layersOf(effect, champ).filter(
+    // Unseen caster: only what stays on the spot. A beam, cone or swing would lead back to it.
+    (l) => all || (l.phase === "windup" ? l.primitive === "ring" : l.primitive !== "smear" && (effect.part !== "area" || l.primitive === "burst" || l.primitive === "ring")),
+  );
+  const origin = all ? from : at;
+  return { all, from: origin, at, angle: Math.atan2(at.y - origin.y, at.x - origin.x), team, champ, lift: unitTo?.lift ?? 0, layers };
 }
