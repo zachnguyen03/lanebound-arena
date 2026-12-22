@@ -260,6 +260,8 @@ export interface MobaMinion {
   speed: number;
   attackCd: number;
   targetId: string | null;
+  /** Sim time of the last attack; unset until the first one. */
+  attackT?: number;
   alive: boolean;
   goldValue: number;
   xpValue: number;
@@ -490,6 +492,8 @@ export interface MobaMinionFrame {
   hp: number;
   maxHp: number;
   banner?: boolean;
+  attackT?: number;
+  targetId?: string | null;
 }
 
 export interface MobaStructureFrame {

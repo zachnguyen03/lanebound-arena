@@ -170,13 +170,20 @@ export function canBasicAttackTarget(source: MobaChampion, target: MobaActor): b
   return true;
 }
 
+/** Crit roll keyed on the id strings: keyed on their lengths, same-length ids rolled identically. */
+export function critRoll(state: MobaState, sourceId: string, targetId: string, salt = 0): number {
+  let h = 2166136261;
+  for (const ch of `${sourceId}>${targetId}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return hash01(state.seed, state.tick, salt, h);
+}
+
 export function basicAttackDamage(
   source: MobaChampion,
   target: MobaActor,
   state: MobaState,
   salt = 0,
 ): { raw: number; crit: boolean } {
-  const crit = target.kind !== "structure" && hash01(state.seed, state.tick, salt, target.id.length + source.id.length) < source.stats.crit;
+  const crit = target.kind !== "structure" && critRoll(state, source.id, target.id, salt) < source.stats.crit;
   return { raw: source.stats.atk * (crit ? 1.75 : 1), crit };
 }
 
@@ -330,8 +337,17 @@ function eachEnemyChampion(state: MobaState, team: "blue" | "red"): MobaChampion
   return state.champions.filter((c) => c.alive && c.team !== team);
 }
 
+/** Enemy champions and minions: what ability shapes hit. Structures and camps are immune. */
+function eachEnemyUnit(state: MobaState, team: "blue" | "red"): Array<MobaChampion | MobaMinion> {
+  return [...eachEnemyChampion(state, team), ...state.minions.filter((m) => m.alive && m.team !== team)];
+}
+
 function eachAllyChampion(state: MobaState, team: "blue" | "red"): MobaChampion[] {
   return state.champions.filter((c) => c.alive && c.team === team);
+}
+
+function plannedUnits(state: MobaState, ids: string[]): Array<MobaChampion | MobaMinion> {
+  return ids.flatMap((id) => findChampion(state, id) ?? findMinion(state, id) ?? []);
 }
 
 function applyAbilityPayload(
@@ -341,12 +357,12 @@ function applyAbilityPayload(
   skill: "Q" | "W" | "R",
   primaryTarget: MobaActor | null,
   aim: { x: number; y: number },
-  targets: MobaChampion[],
+  targets: Array<MobaChampion | MobaMinion>,
   includeSelf: boolean,
   hooks: CombatHooks,
 ): number {
   const enemyTargets = targets.filter((c) => c.team !== caster.team);
-  const allyTargets = targets.filter((c) => c.team === caster.team);
+  const allyTargets = targets.filter((c): c is MobaChampion => c.kind === "champion" && c.team === caster.team);
   if (includeSelf && !allyTargets.includes(caster)) allyTargets.push(caster);
   let hits = 0;
   const dmg = abilityDamage(ab, caster);
@@ -360,7 +376,7 @@ function applyAbilityPayload(
       dealt = Math.max(0, Number((before - enemy.hp).toFixed(2)));
       hits += 1;
     }
-    if (enemy.alive) {
+    if (enemy.kind === "champion" && enemy.alive) {
       for (const cc of ab.cc ?? []) {
         const kind = cc.kind.toLowerCase();
         if (kind.includes("stun") || kind.includes("knock") || kind.includes("sleep") || kind.includes("fear") || kind.includes("taunt") || kind.includes("petrify") || kind.includes("suppress") || kind.includes("charm")) {
@@ -405,7 +421,7 @@ function applyAbilityPayload(
         source_champ: caster.champ,
         source_team: caster.team,
         target_id: enemy.id,
-        target_kind: "champion",
+        target_kind: enemy.kind,
         skill,
         skill_id: ab.name,
         damage: dealt,
@@ -433,27 +449,6 @@ function applyAbilityPayload(
     }
     if (ab.ally_dr) {
       addStatus(ally, { kind: "shield", until: state.t + ab.ally_dr.duration_s, value: ally.maxHp * Math.min(0.2, ab.ally_dr.pct) }, state.t);
-    }
-  }
-  if (primaryTarget && primaryTarget.kind !== "champion") {
-    // Targeted spells can damage enemy minions. Structures are immune to abilities.
-    if (dmg > 0 && primaryTarget.kind === "minion" && primaryTarget.team !== caster.team) {
-      const before = primaryTarget.hp;
-      applyDamage(state, caster.id, primaryTarget.id, dmg, school, hooks, { isAttack: false });
-      hits += 1;
-      hooks.emit("ability_hit", {
-        source_id: caster.id,
-        source_champ: caster.champ,
-        source_team: caster.team,
-        target_id: primaryTarget.id,
-        target_kind: "minion",
-        skill,
-        skill_id: ab.name,
-        damage: Math.max(0, Number((before - primaryTarget.hp).toFixed(2))),
-        cc: [],
-        x: Number(primaryTarget.x.toFixed(2)),
-        y: Number(primaryTarget.y.toFixed(2)),
-      });
     }
   }
   void aim;
@@ -520,7 +515,7 @@ export function castAbility(
     : null;
 
   // Shape targeting. Offensive targetless spells aim at the primary target if one exists.
-  let enemyHits: MobaChampion[] = [];
+  let enemyHits: Array<MobaChampion | MobaMinion> = [];
   let allyHits: MobaChampion[] = [];
   let primaryForPayload: MobaActor | null = primary;
   let includeSelf = shape === "self" || shape === "self_dash" || shape === "circle_self" || shape === "cone" || shape === "line" || shape === "circle_point";
@@ -528,8 +523,7 @@ export function castAbility(
 
   switch (shape) {
     case "target": {
-      if (primary && primary.kind === "champion" && primary.team !== casterTeam) enemyHits = [primary];
-      else if (primary && primary.kind === "minion" && primary.team !== casterTeam) enemyHits = [];
+      if (primary && primary.kind !== "structure" && primary.team !== casterTeam) enemyHits = [primary];
       break;
     }
     case "ally_target": {
@@ -539,48 +533,36 @@ export function castAbility(
     }
     case "line": {
       if (pilotPlan) {
-        enemyHits = pilotPlan.ids
-          .map((id) => findChampion(state, id))
-          .filter((x): x is MobaChampion => !!x);
-        if (enemyHits.length === 0 && primary?.kind === "minion") primaryForPayload = primary;
-        else if (ab.pierce === "first" && enemyHits.length > 0) primaryForPayload = enemyHits[0]!;
-        break;
+        enemyHits = plannedUnits(state, pilotPlan.ids);
+      } else {
+        const length = ab.length ?? ab.range;
+        const width = ab.width ?? 1;
+        const all = eachEnemyUnit(state, casterTeam)
+          .map((c) => ({ c, ...inLine({ x: caster.x, y: caster.y }, { x: ddx, y: ddy }, length, width, c) }))
+          .filter((v) => v.hit)
+          .sort((a, b) => a.along - b.along);
+        enemyHits = (ab.pierce === "first" ? all.slice(0, 1) : all).map((v) => v.c);
       }
-      const length = ab.length ?? ab.range;
-      const width = ab.width ?? 1;
-      const all = eachEnemyChampion(state, casterTeam)
-        .map((c) => ({ c, ...inLine({ x: caster.x, y: caster.y }, { x: ddx, y: ddy }, length, width, c) }))
-        .filter((v) => v.hit)
-        .sort((a, b) => a.along - b.along);
-      enemyHits = ab.pierce === "first" && all.length > 0 ? [all[0]!.c] : all.map((v) => v.c);
-      const minions = state.minions
-        .filter((m) => m.alive && m.team !== casterTeam && inLine({ x: caster.x, y: caster.y }, { x: ddx, y: ddy }, length, width, m).hit)
-        .sort((a, b) => dist(caster.x, caster.y, a.x, a.y) - dist(caster.x, caster.y, b.x, b.y));
-      if (enemyHits.length === 0 && minions.length > 0) primaryForPayload = minions[0]!;
-      else if (ab.pierce === "first" && enemyHits.length > 0 && all[0]) primaryForPayload = all[0]!.c;
+      if (ab.pierce === "first" && enemyHits.length > 0) primaryForPayload = enemyHits[0]!;
       break;
     }
     case "cone":
     case "cone_target": {
       if (pilotPlan) {
-        enemyHits = pilotPlan.ids
-          .map((id) => findChampion(state, id))
-          .filter((x): x is MobaChampion => !!x);
+        enemyHits = plannedUnits(state, pilotPlan.ids);
         allyHits = [];
         break;
       }
       const range = ab.range;
       const angle = ab.angle_deg ?? 70;
-      enemyHits = eachEnemyChampion(state, casterTeam).filter((c) => inCone(caster, { x: ddx, y: ddy }, range, angle, c));
+      enemyHits = eachEnemyUnit(state, casterTeam).filter((c) => inCone(caster, { x: ddx, y: ddy }, range, angle, c));
       allyHits = eachAllyChampion(state, casterTeam).filter((c) => inCone(caster, { x: ddx, y: ddy }, range, angle, c));
       break;
     }
     case "circle_point": {
       if (pilotPlan) {
         aim = { x: pilotPlan.landX, y: pilotPlan.landY };
-        enemyHits = pilotPlan.ids
-          .map((id) => findChampion(state, id))
-          .filter((x): x is MobaChampion => !!x);
+        enemyHits = plannedUnits(state, pilotPlan.ids);
         break;
       }
       const distToAim = Math.min(reach, Math.max(0, Math.hypot(dx, dy)));
@@ -588,7 +570,7 @@ export function castAbility(
       const cy = caster.y + ddy * distToAim;
       aim = { x: cx, y: cy };
       const radius = ab.radius && ab.radius > 0 ? ab.radius : 2;
-      enemyHits = eachEnemyChampion(state, casterTeam).filter((c) => dist(c.x, c.y, cx, cy) <= radius);
+      enemyHits = eachEnemyUnit(state, casterTeam).filter((c) => dist(c.x, c.y, cx, cy) <= radius);
       // All-ally heals/global support spells apply to allies in the circle too.
       allyHits = eachAllyChampion(state, casterTeam).filter((c) => dist(c.x, c.y, cx, cy) <= radius);
       break;
@@ -596,14 +578,14 @@ export function castAbility(
     case "circle_target": {
       const radius = ab.radius && ab.radius > 0 ? ab.radius : 2;
       if (primary) {
-        enemyHits = eachEnemyChampion(state, casterTeam).filter((c) => dist(c.x, c.y, primary!.x, primary!.y) <= radius);
+        enemyHits = eachEnemyUnit(state, casterTeam).filter((c) => dist(c.x, c.y, primary!.x, primary!.y) <= radius);
         allyHits = eachAllyChampion(state, casterTeam).filter((c) => dist(c.x, c.y, primary!.x, primary!.y) <= radius);
       }
       break;
     }
     case "circle_self": {
       const radius = ab.radius && ab.radius > 0 ? ab.radius : 2.5;
-      enemyHits = eachEnemyChampion(state, casterTeam).filter((c) => dist(c.x, c.y, caster.x, caster.y) <= radius);
+      enemyHits = eachEnemyUnit(state, casterTeam).filter((c) => dist(c.x, c.y, caster.x, caster.y) <= radius);
       allyHits = eachAllyChampion(state, casterTeam).filter((c) => dist(c.x, c.y, caster.x, caster.y) <= radius);
       break;
     }
@@ -626,7 +608,7 @@ export function castAbility(
       const limit = Math.min(dash, Math.max(0, dd));
       moveToward(caster, caster.x + ddx * (limit || dash), caster.y + ddy * (limit || dash), limit || dash);
       const radius = ab.radius && ab.radius > 0 ? ab.radius : 1.8;
-      enemyHits = eachEnemyChampion(state, casterTeam).filter((c) => dist(c.x, c.y, caster.x, caster.y) <= radius);
+      enemyHits = eachEnemyUnit(state, casterTeam).filter((c) => dist(c.x, c.y, caster.x, caster.y) <= radius);
       includeSelf = true;
       break;
     }
@@ -635,9 +617,7 @@ export function castAbility(
       if (primary && primary.kind !== "structure") {
         const gap = Math.max(0, dist(caster.x, caster.y, primary.x, primary.y) - 1.2);
         moveToward(caster, primary.x, primary.y, Math.min(dash, gap));
-        primaryForPayload = primary;
-        if (primary.kind === "champion" && primary.team !== casterTeam) enemyHits = [primary];
-        else if (primary.kind === "minion" && primary.team !== casterTeam) enemyHits = [];
+        if (primary.team !== casterTeam) enemyHits = [primary];
       }
       allyHits = eachAllyChampion(state, casterTeam).filter((c) => dist(c.x, c.y, caster.x, caster.y) <= 2.2);
       includeSelf = true;
@@ -664,12 +644,6 @@ export function castAbility(
   // For ally hit lists that include the caster, applyAbilityPayload handles includeSelf separately.
   const combined = [...enemyHits, ...allyHits];
   const hits = applyAbilityPayload(state, caster, ab, skill, primaryForPayload, aim, combined, includeSelf, hooks);
-  // A targeted minion/ally that was not a champion target still needs its payload.
-  if (shape === "target" && primary && primary.kind === "minion" && primary.team !== caster.team) {
-    const dmg = abilityDamage(ab, caster);
-    if (dmg > 0) applyDamage(state, caster.id, primary.id, dmg, ab.school ?? "magic", hooks, { isAttack: false });
-  }
-
   const cd = Math.max(0.5, ab.CD_s * (1 - caster.stats.cdr));
   caster.cds[skill] = state.t + cd;
   caster.castLockUntil = state.t + Math.max(0.1, ab.cast_s);

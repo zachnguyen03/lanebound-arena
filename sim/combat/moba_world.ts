@@ -5,7 +5,7 @@
  */
 import type { AbilityDef } from "../../data/champions/kits.js";
 import { KITS } from "../../data/champions/kits.js";
-import type { MobaActor, MobaChampion, MobaState } from "../moba/types.js";
+import type { MobaActor, MobaChampion, MobaMinion, MobaState } from "../moba/types.js";
 import type { CombatSkill, CombatWorld, WorldActorPoint, WorldOffense } from "./world.js";
 
 export class MobaCombatWorld implements CombatWorld {
@@ -24,6 +24,11 @@ export class MobaCombatWorld implements CombatWorld {
 
   private caster(actorId: string): MobaChampion | null {
     return this.state.champions.find((c) => c.id === actorId) ?? null;
+  }
+
+  /** Champions plus the caster's enemy minions; minions are never ally targets. */
+  private units(c: MobaChampion): Array<MobaChampion | MobaMinion> {
+    return [...this.state.champions, ...this.state.minions.filter((m) => m.team !== c.team)];
   }
 
   getPosition(actorId: string): WorldActorPoint | null {
@@ -51,7 +56,7 @@ export class MobaCombatWorld implements CombatWorld {
     if (!c) return [];
     const halfWidth = Math.max(0.65, width / 2);
     const hits: Array<{ id: string; along: number }> = [];
-    for (const e of this.state.champions) {
+    for (const e of this.units(c)) {
       if (!e.alive || e.team === c.team) continue;
       const dx = e.x - c.x;
       const dy = e.y - c.y;
@@ -70,7 +75,7 @@ export class MobaCombatWorld implements CombatWorld {
     if (!c) return [];
     const half = ((angleDeg * Math.PI) / 180) / 2;
     const ids: string[] = [];
-    for (const e of this.state.champions) {
+    for (const e of this.units(c)) {
       if (!e.alive || e.team === c.team) continue;
       const dx = e.x - c.x;
       const dy = e.y - c.y;
@@ -104,7 +109,7 @@ export class MobaCombatWorld implements CombatWorld {
     const c = this.caster(actorId);
     if (!c) return [];
     const ids: string[] = [];
-    for (const e of this.state.champions) {
+    for (const e of this.units(c)) {
       if (!e.alive) continue;
       if (!hitAllies && e.team === c.team) continue;
       if (Math.hypot(e.x - x, e.y - y) <= radius) ids.push(e.id);

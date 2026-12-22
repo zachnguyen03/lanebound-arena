@@ -295,6 +295,8 @@ function sampleFrame(state: MobaState): MobaFrame {
       y: round2(m.y),
       hp: round2(m.hp),
       maxHp: round2(m.maxHp),
+      attackT: m.attackT,
+      targetId: m.targetId,
     })),
     structures: state.structures.map((s) => ({
       id: s.id,
@@ -824,6 +826,7 @@ export function runMoba(config: MobaConfig, opts: MobaRunOptions = {}): MobaResu
             applyDamage(state, m.id, target.id, raw, "physical", hooks, { isAttack: true });
             const interval = m.minionKind === "caster" ? 1.35 : m.minionKind === "siege" ? 1.7 : m.minionKind === "super" ? 1.05 : 1.15;
             m.attackCd = state.t + interval;
+            m.attackT = state.t;
           }
         } else {
           // Advance along the lane toward the target's projection; stay on the lane route.
@@ -934,7 +937,19 @@ export function runMoba(config: MobaConfig, opts: MobaRunOptions = {}): MobaResu
       s.targetId = target ? target.id : null;
       if (target && state.t + 1e-9 >= s.attackCd) {
         const raw = s.atk * scale;
-        applyDamage(state, s.id, target.id, raw, "physical", hooks, { isAttack: true });
+        const damage = applyDamage(state, s.id, target.id, raw, "physical", hooks, { isAttack: true });
+        emit("structure_attack", {
+          structure_id: s.id,
+          structure_kind: s.structureKind,
+          team: s.team,
+          target_id: target.id,
+          target_kind: target.kind,
+          damage: round2(damage),
+          x: round2(s.x),
+          y: round2(s.y),
+          tx: round2(target.x),
+          ty: round2(target.y),
+        });
         const aps = s.structureKind === "nexus" ? 1.0 : state.rules.towerAttacksPerSecond;
         s.attackCd = state.t + 1 / aps;
       }

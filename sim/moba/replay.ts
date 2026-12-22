@@ -42,6 +42,8 @@ interface MinionTrack {
   x: number[];
   y: number[];
   hp: number[];
+  attackT: Array<number | undefined>;
+  targetId: Array<string | null>;
   banner: boolean;
 }
 
@@ -166,6 +168,8 @@ export class TickReplayRecorder {
           x: [],
           y: [],
           hp: [],
+          attackT: [],
+          targetId: [],
           banner: m.banner === true,
         };
         this.minionById.set(m.id, tr);
@@ -174,6 +178,8 @@ export class TickReplayRecorder {
       tr.x.push(m.x);
       tr.y.push(m.y);
       tr.hp.push(m.hp);
+      tr.attackT.push(m.attackT);
+      tr.targetId.push(m.targetId);
     }
 
     for (let i = 0; i < this.structures.length; i++) {
@@ -292,6 +298,8 @@ export class TickReplayRecorder {
         hp: tr.hp[idx]!,
         maxHp: tr.maxHp,
         ...(tr.banner ? { banner: true } : {}),
+        attackT: tr.attackT[idx],
+        targetId: tr.targetId[idx]!,
       });
     }
 
