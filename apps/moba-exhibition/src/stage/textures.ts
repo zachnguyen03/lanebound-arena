@@ -5,6 +5,24 @@ import { CAMERA_PX } from "../cameraRig";
 import { mobaArtUrl } from "../moba-assets";
 import type { MinionClip } from "./sampling";
 
+/**
+ * The 64 px per unit art (scripts/sync_resolution.py). Only this stage asks for it, so the old
+ * renderer, which loads every file in moba-assets.ts, never downloads it. no-inline: small files
+ * would otherwise ride along in the script bundle.
+ */
+const HD_ART = import.meta.glob<string>("../assets/moba/hd/**/*.webp", { eager: true, import: "default", query: "?url&no-inline" });
+
+/** The HD file that replaces the original at `key`, such as "structures/nexus-red-intact.png". */
+export function hdUrl(key: string): string | undefined {
+  return HD_ART[`../assets/moba/hd/${key.replace(/\.\w+$/, ".webp")}`];
+}
+
+/** Generated art has this many pixels per world unit: 64, times the device pixel ratio (2 at most). */
+// ponytail: read when a stage is made; a window moved to a denser screen keeps its textures until reload.
+function artPpu(): number {
+  return 64 * Math.min(2, window.devicePixelRatio || 1);
+}
+
 export type MinionSheet = (typeof minionSheets)[number];
 const MINION_SHEETS = new Map(minionSheets.map((s) => [s.id, s]));
 
@@ -18,6 +36,16 @@ function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext
   canvas.height = height;
   draw(canvas.getContext("2d")!);
   return fromCanvas(canvas);
+}
+
+/** `draw` works on a width x height design; the canvas holds it `units` world units wide. */
+function generated(width: number, height: number, units: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
+  const w = Math.round(units * artPpu());
+  const h = Math.round((w * height) / width);
+  return paint(w, h, (ctx) => {
+    ctx.scale(w / width, h / height);
+    draw(ctx);
+  });
 }
 
 /** Uncached, so destroying one stage cannot take the texture from another. */
@@ -54,6 +82,19 @@ export function placeMark(mark: Sprite, x: number, y: number, halfWidth: number)
   mark.setSize(halfWidth * 2 * CAMERA_PX, halfWidth * 2 * GROUND_SQUASH * CAMERA_PX);
 }
 
+/** White over a dark under-stroke, faintly filled: tinting colours the line and leaves the edge dark. */
+function ringArt(ctx: CanvasRenderingContext2D): void {
+  ellipse(ctx, 9);
+  ctx.fillStyle = "rgba(255,255,255,0.16)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(4,7,12,0.75)";
+  ctx.lineWidth = 17;
+  ctx.stroke();
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 11;
+  ctx.stroke();
+}
+
 export class Textures {
   /** Bumps when a texture arrives, so a paused view knows to redraw. */
   revision = 0;
@@ -62,7 +103,8 @@ export class Textures {
   private poses = new Map<string, Texture[]>();
   private minions = new Map<MinionSheet, Texture[]>();
 
-  readonly shadow = paint(MARK_W, MARK_H, (ctx) => {
+  // The widths are the largest each is drawn at, in world units, so none is ever stretched.
+  readonly shadow = generated(MARK_W, MARK_H, 4.8, (ctx) => {
     ctx.scale(1, MARK_H / MARK_W);
     const g = ctx.createRadialGradient(MARK_W / 2, MARK_W / 2, 0, MARK_W / 2, MARK_W / 2, MARK_W / 2);
     g.addColorStop(0, "rgba(3,7,12,0.56)");
@@ -72,21 +114,20 @@ export class Textures {
     ctx.fillRect(0, 0, MARK_W, MARK_W);
   });
 
-  /** White over a dark under-stroke, faintly filled: tinting colours the line and leaves the edge dark. */
-  readonly ring = paint(MARK_W, MARK_H, (ctx) => {
-    ellipse(ctx, 9);
-    ctx.fillStyle = "rgba(255,255,255,0.16)";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(4,7,12,0.75)";
-    ctx.lineWidth = 17;
-    ctx.stroke();
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 11;
-    ctx.stroke();
+  /** For champions. */
+  readonly ring = generated(MARK_W, MARK_H, 2.4, ringArt);
+
+  /** For structures, camps and wards. */
+  readonly wideRing = generated(MARK_W, MARK_H, 6, ringArt);
+
+  /** The ring without the arc behind a champion's legs, to lie over the grass of a brush. */
+  readonly ringFront = generated(MARK_W, MARK_H, 1.44, (ctx) => {
+    ringArt(ctx);
+    ctx.clearRect(MARK_W * 0.2, 0, MARK_W * 0.6, MARK_H / 2);
   });
 
   /** Soft white light; tinted and added for torches, water and base glows. */
-  readonly glow = paint(128, 128, (ctx) => {
+  readonly glow = generated(128, 128, 15, (ctx) => {
     const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
     g.addColorStop(0, "rgba(255,255,255,1)");
     g.addColorStop(0.35, "rgba(255,255,255,0.45)");
@@ -96,7 +137,7 @@ export class Textures {
   });
 
   /** Stand-in for an image that failed to load; tinted with the team colour. */
-  readonly disc = paint(64, 64, (ctx) => {
+  readonly disc = generated(64, 64, 1.4, (ctx) => {
     ctx.fillStyle = "#ffffff";
     ctx.strokeStyle = "#1a2030";
     ctx.lineWidth = 6;
@@ -108,9 +149,10 @@ export class Textures {
 
   /** Only the textures made here; loaded images stay in the Assets cache for the next stage. */
   destroy(): void {
-    for (const t of [this.shadow, this.ring, this.disc, this.glow]) t.destroy(true);
-    // Pose and minion cells only: their sheet is the Assets cache's, and each cell listens on it.
-    for (const t of [...this.poses.values(), ...this.minions.values()].flat()) t?.destroy(false);
+    const made = [this.shadow, this.ring, this.wideRing, this.ringFront, this.disc, this.glow];
+    for (const t of [...made, ...[...this.poses.values()].flat()]) t.destroy(true);
+    // Minion cells only: their sheet is the Assets cache's, and each cell listens on it.
+    for (const t of [...this.minions.values()].flat()) t?.destroy(false);
   }
 
   /** undefined while loading, null when the image cannot be had. Loads on first request only. */
@@ -129,14 +171,18 @@ export class Textures {
     return undefined;
   }
 
-  /** One of the four poses of a champion's 512 x 128 painting strip. */
+  /**
+   * One of the four poses of a champion's painting strip. Each is copied to a texture of its own:
+   * in a shared strip the smaller mip levels would bleed a weapon into the next pose.
+   */
   pose(slug: string, pose: number): Texture | null | undefined {
     let cells = this.poses.get(slug);
     if (!cells) {
-      const strip = this.image(`/champions/${slug}/mini-25d-poses.png`);
+      const strip = this.image(hdUrl(`champions/${slug}.png`));
       if (!strip) return strip;
       const w = strip.width / 4;
-      cells = [0, 1, 2, 3].map((i) => new Texture({ source: strip.source, frame: new Rectangle(i * w, 0, w, strip.height) }));
+      const art = strip.source.resource as CanvasImageSource;
+      cells = [0, 1, 2, 3].map((i) => paint(w, strip.height, (ctx) => ctx.drawImage(art, i * w, 0, w, strip.height, 0, 0, w, strip.height)));
       this.poses.set(slug, cells);
     }
     return cells[pose]!;

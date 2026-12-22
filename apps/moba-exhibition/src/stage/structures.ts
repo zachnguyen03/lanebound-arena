@@ -1,11 +1,11 @@
 import { Sprite, type Texture } from "pixi.js";
 import type { CampSide, MobaCampFrame, MobaEvent, MobaStructureFrame, StructureKind, WardKind } from "@sim/moba/index";
 import { CAMERA_PX } from "../cameraRig";
-import { campSpriteKey, mobaArtUrl, structureSpriteKey, wardSpriteKey } from "../moba-assets";
-import { occluderAlpha } from "./occluders";
+import { campSpriteKey, structureSpriteKey, wardSpriteKey } from "../moba-assets";
+import { fadedAlpha, type Recent } from "./occluders";
 import { eventIndexAt, type WorldSample } from "./sampling";
 import type { Layers } from "./stage";
-import { groundMark, placeMark, type Textures } from "./textures";
+import { groundMark, hdUrl, placeMark, type Textures } from "./textures";
 import { TEAM_TINT } from "./units";
 
 const PX = CAMERA_PX;
@@ -70,7 +70,7 @@ export class Structures {
     if (!v) {
       v = {
         shadow: groundMark(this.layers.shadows, this.textures.shadow),
-        ring: groundMark(this.layers.shadows, this.textures.ring),
+        ring: groundMark(this.layers.rings, this.textures.wideRing),
         body: this.layers.units.addChild(new Sprite({ visible: false })),
         seen: 0,
       };
@@ -99,14 +99,14 @@ export class Structures {
     }
   }
 
-  update({ frame, champions }: WorldSample, events: MobaEvent[], time: number, mode: "full" | "camera"): void {
+  update({ frame }: WorldSample, recent: Recent, events: MobaEvent[], time: number, mode: "full" | "camera"): void {
     this.pass++;
     for (const s of frame.structures) {
       const v = this.view(s.id, s.x, s.y);
       const fit = STRUCTURE_FIT[s.kind];
       const windup = s.kind === "inhibitor" && !s.alive && respawnsSoon(events, time, s.id);
-      this.paint(v, this.textures.image(mobaArtUrl(structureSpriteKey(s, windup))), fit, TEAM_TINT[s.team]);
-      const cover = s.alive ? occluderAlpha({ x: s.x, y: s.y, halfW: fit.halfW, top: fit.top }, champions) : 1;
+      this.paint(v, this.textures.image(hdUrl(structureSpriteKey(s, windup))), fit, TEAM_TINT[s.team]);
+      const cover = s.alive ? fadedAlpha({ x: s.x, y: s.y, halfW: fit.halfW, top: fit.top }, recent) : 1;
       v.body.alpha = (windup ? 0.65 + 0.35 * Math.sin(time * 5) : 1) * cover;
       placeMark(v.shadow, s.x, s.y, fit.shadow);
       v.shadow.visible = s.alive;
@@ -132,7 +132,7 @@ export class Structures {
       v.ring.alpha = c.alive ? 0.55 : 0.3;
       if (!c.alive) continue;
       const attacking = objective && c.hp < c.maxHp && attacks.has(c.id);
-      this.paint(v, this.textures.image(mobaArtUrl(campSpriteKey(c, attacking))), fit, SIDE_TINT[c.side]);
+      this.paint(v, this.textures.image(hdUrl(campSpriteKey(c, attacking))), fit, SIDE_TINT[c.side]);
       v.body.y += Math.sin(time * 2.5 + c.x) * 0.06 * PX;
       placeMark(v.shadow, c.x, c.y, fit.shadow);
       v.shadow.visible = true;
@@ -141,7 +141,7 @@ export class Structures {
     for (const w of frame.wards ?? []) {
       const v = this.view(w.id, w.x, w.y);
       const fit = WARD_FIT[w.kind];
-      this.paint(v, this.textures.image(mobaArtUrl(wardSpriteKey(w))), fit, TEAM_TINT[w.team]);
+      this.paint(v, this.textures.image(hdUrl(wardSpriteKey(w))), fit, TEAM_TINT[w.team]);
       placeMark(v.shadow, w.x, w.y, fit.shadow);
       placeMark(v.ring, w.x, w.y, fit.box * 0.37);
       v.ring.tint = TEAM_TINT[w.team];

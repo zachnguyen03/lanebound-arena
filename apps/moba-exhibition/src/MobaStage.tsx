@@ -155,7 +155,7 @@ export function MobaStage(props: Props): ReactElement {
       resized = false;
 
       const sample = sampleWorld(s.frames, time);
-      stage.render({ sample, events: s.events, time, camera, mode: s.mode, fog: s.fogMode ?? "off", navDebug: s.navDebug ?? false });
+      stage.render({ sample, frames: s.frames, events: s.events, time, camera, mode: s.mode, fog: s.fogMode ?? "off", navDebug: s.navDebug ?? false });
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
       drawHud(ctx, width, height, sample, camera, time, s);

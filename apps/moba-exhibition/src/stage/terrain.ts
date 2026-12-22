@@ -3,7 +3,7 @@ import { getNavGrid, MOBA_MAP_DEF } from "@sim/moba/index";
 import { MAP_SOURCE } from "@sim/moba/map/source";
 import { CAMERA_DESIGN, CAMERA_PX } from "../cameraRig";
 import { mobaArtUrl } from "../moba-assets";
-import type { Textures } from "./textures";
+import { hdUrl, type Textures } from "./textures";
 
 const PX = CAMERA_PX;
 
@@ -18,23 +18,26 @@ export class Terrain {
   private pending: Pending[] = [];
   private nav: Graphics | null = null;
 
-  constructor(ground: Container, private debug: Container, private textures: Textures) {
-    this.add(ground, "terrain/map-bare.jpg", CAMERA_DESIGN / 2, CAMERA_DESIGN / 2, CAMERA_DESIGN).tint = 0xededed;
+  constructor(ground: Container, private debug: Container, private textures: Textures, maxTexture: number) {
+    const key = "terrain/map-bare.jpg";
+    // The HD map is 4096 px square; a device that cannot hold it gets the 2048 px original.
+    const map = maxTexture >= 4096 ? hdUrl(key) : mobaArtUrl(key);
+    this.add(ground, map, CAMERA_DESIGN / 2, CAMERA_DESIGN / 2, CAMERA_DESIGN).tint = 0xededed;
     // Camps are mirrored for fairness, so some miss their painted clearing.
     for (const camp of MAP_SOURCE.camps) {
       const objective = camp.id.startsWith("objective:");
       const art = objective ? "terrain/decal-jungle-3.png" : "terrain/decal-jungle-1.png";
-      const decal = this.add(ground, art, camp.x * PX, camp.y * PX, (objective ? 7.5 : 4.6) * PX);
+      const decal = this.add(ground, hdUrl(art), camp.x * PX, camp.y * PX, (objective ? 7.5 : 4.6) * PX);
       // Tinted toward the map's own dirt and stone, so it reads as worn ground, not a stain.
       decal.alpha = objective ? 0.5 : 0.6;
       decal.tint = objective ? 0xb4bcb4 : 0xb0d8d8;
     }
   }
 
-  private add(layer: Container, key: string, x: number, y: number, size: number): Sprite {
+  private add(layer: Container, url: string | undefined, x: number, y: number, size: number): Sprite {
     const sprite = new Sprite({ x, y, anchor: 0.5, visible: false });
     layer.addChild(sprite);
-    this.pending.push({ sprite, url: mobaArtUrl(key), size });
+    this.pending.push({ sprite, url, size });
     return sprite;
   }
 

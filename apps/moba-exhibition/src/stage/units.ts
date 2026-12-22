@@ -1,7 +1,9 @@
 import { MeshPlane, Sprite, Texture, type MeshGeometry } from "pixi.js";
 import type { MobaEvent, MobaTeam } from "@sim/moba/index";
+import { MAP_SOURCE } from "@sim/moba/map/source";
 import { CAMERA_PX } from "../cameraRig";
 import { champProfile, type WalkRigKind } from "../fight-styles";
+import { inside } from "./occluders";
 import { eventIndexAt, type MinionSample, type WorldSample } from "./sampling";
 import type { Layers } from "./stage";
 import { depth, groundMark, minionSheet, placeMark, type Textures } from "./textures";
@@ -20,6 +22,11 @@ const BANNER_SIZE = 1.15;
 /** Pose strips: 128 px cells, feet near y = 119, a standing body about 112 px tall. */
 const CHAMP_FOOT = 119 / 128;
 const CHAMP_BODY_PX = 112;
+
+/** Where brush grass reaches: the outline and its southern fringe (occluders.ts). */
+function inBrush(x: number, y: number): boolean {
+  return MAP_SOURCE.brush.some((z) => inside(x, y, z.points) || inside(x, y - 0.4, z.points));
+}
 
 /** Walk mesh: 9 x 9 vertices, a 16 px grid on a pose cell (under Pixi's 100 vertex batching limit). */
 const MESH = 9;
@@ -88,6 +95,8 @@ interface View {
 
 interface ChampionView extends View {
   ring: Sprite;
+  /** Drawn over the grass while in a brush. */
+  ringFront: Sprite;
   x: number;
   y: number;
   body: MeshPlane;
@@ -133,11 +142,12 @@ export class Units {
       if (!v) {
         v = {
           ...this.view(),
-          ring: groundMark(this.layers.shadows, this.textures.ring),
+          ring: groundMark(this.layers.rings, this.textures.ring),
+          ringFront: groundMark(this.layers.foreFx, this.textures.ringFront),
           x: 0,
           y: 0,
           body: this.layers.units.addChild(new MeshPlane({ texture: this.textures.disc, verticesX: MESH, verticesY: MESH })),
-          recallRing: groundMark(this.layers.shadows, this.textures.ring),
+          recallRing: groundMark(this.layers.rings, this.textures.ring),
           pose: 0,
           aimX: 0,
           spawnAge: 99,
@@ -154,7 +164,7 @@ export class Units {
     }
     this.readEvents(events, time);
 
-    for (const s of sample.champions) {
+    for (const [index, s] of sample.champions.entries()) {
       const c = s.unit;
       const v = this.champions.get(c.id)!;
       const alive = c.alive;
@@ -167,6 +177,11 @@ export class Units {
       placeMark(v.ring, s.x, s.y, 0.72);
       v.ring.tint = TEAM_TINT[c.team];
       v.ring.visible = alive;
+      v.ringFront.visible = alive && inBrush(s.x, s.y);
+      if (v.ringFront.visible) {
+        placeMark(v.ringFront, s.x, s.y, 0.72);
+        v.ringFront.tint = TEAM_TINT[c.team];
+      }
       v.recallRing.visible = recall;
       if (recall) {
         placeMark(v.recallRing, s.x, s.y, 1.05 + 0.12 * Math.sin(time * 5.2));
@@ -177,14 +192,15 @@ export class Units {
       const texture = this.textures.pose(c.champ, pose);
       body.visible = texture !== undefined;
       body.position.set(s.x * PX, s.y * PX);
-      // Corpses lie under whoever walks over them.
-      body.zIndex = depth(s.x, alive ? s.y : s.y - 1);
+      // Corpses lie under whoever walks over them. The index keeps two champions on one spot in a fixed order.
+      body.zIndex = depth(s.x, alive ? s.y : s.y - 1) + index * 1e-6;
       body.alpha = (alive ? 1 : 0.7) * (0.35 + 0.65 * pop);
       body.rotation = alive ? 0 : -facing * 1.35;
       if (texture) {
         if (body.texture !== texture) body.texture = texture;
         body.pivot.set(texture.width / 2, texture.height * CHAMP_FOOT);
-        const scale = ((UNIT_HEIGHT.champion * PX) / CHAMP_BODY_PX) * (0.72 + 0.28 * pop);
+        const bodyPx = (CHAMP_BODY_PX * texture.height) / 128;
+        const scale = ((UNIT_HEIGHT.champion * PX) / bodyPx) * (0.72 + 0.28 * pop);
         body.scale.set(facing * scale, scale);
         body.tint = alive ? 0xffffff : 0x8d97ab;
         // Only the standing painting walks; attack and cast poses stay as painted.
@@ -206,7 +222,7 @@ export class Units {
       if (v.seen === this.pass) continue;
       this.champions.delete(id);
       const { geometry } = v.body;
-      for (const child of [v.shadow, v.ring, v.recallRing, v.body]) child.destroy();
+      for (const child of [v.shadow, v.ring, v.ringFront, v.recallRing, v.body]) child.destroy();
       geometry.destroy(true);
     }
   }

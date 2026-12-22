@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 APP = Path(__file__).resolve().parents[1]
 REPO = APP.parents[1]
@@ -80,7 +80,7 @@ def elements() -> list[Element]:
     out = [art("map", "terrain/map-bare.jpg", float(json.loads(SANCTUM.read_text())["width"]))]
 
     # A 128 px pose cell holds a body CHAMP_BODY_PX tall.
-    champion = number("units.ts", r"UNIT_HEIGHT = \{ champion: ([\d.]+)") * 128 / number("units.ts", r"CHAMP_BODY_PX = (\d+)")
+    champion = number("units.ts", r"UNIT_HEIGHT = \{ champion: ([\d.]+)") * 128 / number("units.ts", r"CHAMP_BODY_PX = (\d+);")
     for sheet in sorted(CHAMPIONS.glob("*/mini-25d-poses.png")):
         out.append(Element("champion", sheet, HD / "champions" / f"{sheet.parent.name}.webp", champion, cells=4))
 
@@ -220,6 +220,26 @@ def load_model(weights: Path) -> Callable[[np.ndarray], np.ndarray]:
     return x4
 
 
+def serrate(points: list[tuple[float, ...]], tooth: float = 9.0, depth: float = 2.6) -> list[tuple[float, float]]:
+    """Cuts needle tufts into the straight sides of a traced outline; only inward, so no background gets in."""
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(points, points[1:] + points[:1]))
+    out: list[tuple[float, float]] = []
+    for a, b in zip(points, points[1:] + points[:1]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = float(np.hypot(dx, dy))
+        out.append((a[0], a[1]))
+        steps = int(length // tooth)
+        if steps < 2:
+            continue
+        nx, ny = (-dy / length, dx / length) if area > 0 else (dy / length, -dx / length)
+        for i in range(1, 2 * steps):
+            t = i / (2 * steps)
+            # Uneven depths, so the tufts do not look like a saw.
+            d = depth * (0.6 + 0.4 * (i * 7 % 5) / 4) if i % 2 else 0.0
+            out.append((a[0] + dx * t + nx * d, a[1] + dy * t + ny * d))
+    return out
+
+
 def cut_pine(map_art: Image.Image, foot: tuple[int, int], outline: str) -> tuple[Image.Image, dict]:
     """A square sprite centred on the trunk, and how the stage places it."""
     points = [tuple(map(float, p.split(","))) for p in outline.split()]
@@ -229,8 +249,15 @@ def cut_pine(map_art: Image.Image, foot: tuple[int, int], outline: str) -> tuple
     left, top = round(foot[0] - side / 2), int(max(ys)) + 3 - side
     ss = 4
     mask = Image.new("L", (side * ss, side * ss))
-    ImageDraw.Draw(mask).polygon([((x - left) * ss, (y - top) * ss) for x, y in points], fill=255)
-    rgba = np.dstack([np.asarray(map_art.crop((left, top, left + side, top + side))), np.asarray(mask.resize((side, side), Image.BOX))])
+    ImageDraw.Draw(mask).polygon([((x - left) * ss, (y - top) * ss) for x, y in serrate(points)], fill=255)
+    alpha = np.asarray(mask.resize((side, side), Image.BOX))
+    rgb = np.array(map_art.crop((left, top, left + side, top + side)), dtype=np.float32)
+    # A canopy is never redder than it is green: trunk and earth caught by the trace turn dark green.
+    rgb[..., 0] = np.minimum(rgb[..., 0], rgb[..., 1] * 0.9)
+    # The painted pines carry a dark edge.
+    inner = np.asarray(Image.fromarray(alpha).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.2)), np.float32)
+    rgb *= (0.62 + 0.38 * inner / 255)[..., None]
+    rgba = np.dstack([rgb.round().astype(np.uint8), alpha])
     rgba[rgba[..., 3] == 0] = 0
     fit = {
         "box": round(side / PPU, 4),
@@ -386,12 +413,17 @@ def check() -> int:
 
     placed = HD / "terrain/pines.json"
     pines = json.loads(placed.read_text()) if placed.exists() else {}
-    if not pines:
-        failures.append("terrain/pines.json: missing")
-    for name, fit in pines.items():
-        groups.setdefault("pine", []).append((0.0, Image.open(HD / "terrain" / f"{name}.webp").height / fit["box"]))
-        if not PPU_RANGE[0] <= groups["pine"][-1][1] <= PPU_RANGE[1]:
-            failures.append(f"{name}: {groups['pine'][-1][1]:.1f} px per unit")
+    for name in PINES:
+        art_file = HD / "terrain" / f"{name}.webp"
+        if name not in pines:
+            failures.append(f"terrain/pines.json: {name} missing")
+        elif not art_file.exists():
+            failures.append(f"terrain/{name}.webp: missing")
+        else:
+            ppu = Image.open(art_file).height / pines[name]["box"]
+            groups.setdefault("pine", []).append((0.0, ppu))
+            if not PPU_RANGE[0] <= ppu <= PPU_RANGE[1]:
+                failures.append(f"{name}: {ppu:.1f} px per unit")
 
     manifest = ART / "minions/manifest.json"
     minions = json.loads(manifest.read_text()) if manifest.exists() else []
@@ -408,10 +440,6 @@ def check() -> int:
         if group == "pine":
             spans[0] = "new"
         print(f"{group:<11}{len(values):>6}{spans[0]:>17}{spans[1]:>14}")
-    tree = re.search(r"TREE = \{ box: ([\d.]+)", (APP / "src/stage/occluders.ts").read_text())
-    if tree:
-        print(f"(canopy-tree.png, which the pines replace: {Image.open(ART / 'terrain/canopy-tree.png').height / float(tree[1]):.1f})")
-
     stray = [p.name for p in HD.rglob("*") if p.suffix in (".png", ".jpg")]
     if stray:
         failures.append(f"the app's png/jpg glob would load {stray}")

@@ -1,13 +1,16 @@
 import { Sprite } from "pixi.js";
-import type { MobaChampionFrame, MobaMinionFrame } from "@sim/moba/index";
+import type { MobaChampionFrame, MobaFrame, MobaMinionFrame } from "@sim/moba/index";
 import { MAP_SOURCE, type Pt } from "@sim/moba/map/source";
 import { CAMERA_PX } from "../cameraRig";
-import { mobaArtUrl } from "../moba-assets";
-import type { Layers, StageInput } from "./stage";
-import type { Textures } from "./textures";
+import { frameIndexAt } from "../model";
+import pines from "../assets/moba/hd/terrain/pines.json";
+import type { Layers } from "./stage";
+import { hdUrl, type Textures } from "./textures";
 
 const PX = CAMERA_PX;
 const FADED = 0.45;
+/** A cover change with no walk behind it (death, respawn, blink) is spread over this long. */
+const FADE_S = 0.3;
 /** Half-width and height of a champion's body, world units. */
 const BODY_HALF = 0.45;
 const BODY_TALL = 1.9;
@@ -45,8 +48,38 @@ export function occluderAlpha(o: Occluder, units: readonly Body[]): number {
   return 1 - (1 - FADED) * cover;
 }
 
-/** canopy-tree.png: a 3.6 unit square with the trunk base at `foot` of its height. */
-export const TREE = { box: 3.6, foot: 455 / 512, halfW: 1.6, top: 2.75 };
+/** The champions on screen during the last FADE_S seconds, with each frame's share of that time. */
+export type Recent = Array<{ share: number; champions: Body[] }>;
+
+/** Read from the recorded frames, not from what was drawn last, so a seek paints the same picture. */
+export function recentFrames(frames: MobaFrame[], time: number): Recent {
+  const from = time - FADE_S;
+  const out: Recent = [];
+  let end = time;
+  for (let i = frameIndexAt(frames, time); end > from; i--) {
+    const frame = frames[i]!;
+    // The first frame also stands for the time before it.
+    const start = i === 0 ? from : Math.max(from, frame.t);
+    if (end > start) out.push({ share: (end - start) / FADE_S, champions: frame.champions.map((c) => ({ unit: c, x: c.x, y: c.y })) });
+    end = start;
+  }
+  return out;
+}
+
+/** occluderAlpha averaged over `recent`, so no change in cover snaps. */
+export function fadedAlpha(o: Occluder, recent: Recent): number {
+  let alpha = 0;
+  for (const r of recent) alpha += r.share * occluderAlpha(o, r.champions);
+  return alpha;
+}
+
+/** Pines cut from the painted map: square sprites with the trunk base at `foot` of their height. */
+const PINES = Object.entries(pines);
+/** The most any pine hides. */
+export const TREE = {
+  halfW: Math.max(...PINES.map(([, p]) => p.halfW)),
+  top: Math.max(...PINES.map(([, p]) => p.top)),
+};
 
 /**
  * Trunk bases: inside walls, just south of their north edge, so each crown rises
@@ -91,6 +124,12 @@ function brushClumps(): Pt[] {
   });
 }
 
+/** How a prop painting sits in the world (units; `foot` is a share of its height). */
+interface Art extends Omit<Occluder, "x" | "y"> {
+  box: number;
+  foot: number;
+}
+
 interface Prop extends Occluder {
   sprite: Sprite;
   url: string | undefined;
@@ -99,21 +138,24 @@ interface Prop extends Occluder {
 
 /** Trees and tall grass, sorted with the units by foot y. */
 export function createOccluders(layers: Layers, textures: Textures) {
-  const prop = (p: Pt, art: typeof TREE, key: string, tint: number, flip: boolean): Prop => {
+  const prop = (p: Pt, art: Art, key: string, tint: number, flip: boolean): Prop => {
     const sprite = new Sprite({ x: p.x * PX, y: p.y * PX, anchor: { x: 0.5, y: art.foot }, tint, zIndex: p.y, visible: false });
     // setSize keeps the sign, so a mirrored copy stays mirrored.
     if (flip) sprite.scale.x = -1;
     layers.units.addChild(sprite);
-    return { sprite, url: mobaArtUrl(key), box: art.box, x: p.x, y: p.y, halfW: art.halfW, top: art.top };
+    return { sprite, url: hdUrl(key), box: art.box, x: p.x, y: p.y, halfW: art.halfW, top: art.top };
   };
   const props = [
-    // Darkened toward the painted conifers.
-    ...TREE_PROPS.map((p, i) => prop(p, TREE, "terrain/canopy-tree.png", 0xc8d7d7, i % 2 === 1)),
+    // Three pines, every other one mirrored, tinted like the map they were cut from.
+    ...TREE_PROPS.map((p, i) => {
+      const [name, fit] = PINES[i % PINES.length]!;
+      return prop(p, fit, `terrain/${name}.png`, 0xededed, i % 2 === 1);
+    }),
     ...brushClumps().map((p, i) => prop(p, GRASS, GRASS_ART[i % GRASS_ART.length]!, 0xbcdcb4, i % 2 === 1)),
   ];
 
   return {
-    update({ sample }: StageInput): void {
+    update(recent: Recent): void {
       for (const p of props) {
         if (!p.sprite.visible) {
           const texture = textures.image(p.url);
@@ -122,7 +164,7 @@ export function createOccluders(layers: Layers, textures: Textures) {
           p.sprite.setSize(p.box * PX, p.box * PX);
           p.sprite.visible = true;
         }
-        p.sprite.alpha = occluderAlpha(p, sample.champions);
+        p.sprite.alpha = fadedAlpha(p, recent);
       }
     },
     destroy(): void {

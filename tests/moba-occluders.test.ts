@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { occluderAlpha, TREE, TREE_PROPS } from "../apps/moba-exhibition/src/stage/occluders.js";
+import { fadedAlpha, occluderAlpha, recentFrames, TREE, TREE_PROPS } from "../apps/moba-exhibition/src/stage/occluders.js";
 import { MAP_SOURCE, type Pt } from "../sim/moba/map/source.js";
-import type { MobaChampionFrame, MobaMinionFrame } from "../sim/moba/index.js";
+import type { MobaChampionFrame, MobaFrame, MobaMinionFrame } from "../sim/moba/index.js";
 
 const oak = { x: 10, y: 10, halfW: 1.5, top: 2.6 };
 const champ = (x: number, y: number, alive = true) => ({ unit: { champ: "huntress", alive } as MobaChampionFrame, x, y });
@@ -86,5 +86,29 @@ describe("tree props", () => {
         expect(clear, `tree ${tree.x},${tree.y} over ${p.x.toFixed(1)},${p.y.toFixed(1)}`).toBe(true);
       }
     }
+  });
+});
+
+describe("occluder fade over time", () => {
+  /** A champion behind the oak who is dead from t = 1 on, recorded every 0.1 s. */
+  const frames = Array.from({ length: 21 }, (_, i) => ({
+    t: i / 10,
+    champions: [{ champ: "huntress", alive: i < 10, x: 10, y: 9 }],
+  })) as unknown as MobaFrame[];
+  const at = (t: number) => fadedAlpha(oak, recentFrames(frames, t));
+
+  it("eases back over 0.3 s when the champion behind dies, instead of snapping", () => {
+    expect(at(0.95)).toBeCloseTo(0.45, 9);
+    const steps = Array.from({ length: 20 }, (_, i) => at(1 + i * 0.015));
+    for (let i = 1; i < steps.length; i++) {
+      expect(steps[i]! - steps[i - 1]!).toBeGreaterThanOrEqual(0);
+      expect(steps[i]! - steps[i - 1]!).toBeLessThan(0.05);
+    }
+    expect(at(1.15)).toBeCloseTo(0.725, 9);
+    expect(at(1.3)).toBeCloseTo(1, 9);
+  });
+
+  it("counts the first frame for the time before the replay", () => {
+    expect(at(0)).toBeCloseTo(0.45, 9);
   });
 });

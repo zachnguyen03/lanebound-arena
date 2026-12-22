@@ -1,8 +1,8 @@
-import { Application, Container } from "pixi.js";
-import type { MobaEvent } from "@sim/moba/index";
+import { Application, Container, type WebGLRenderer } from "pixi.js";
+import type { MobaEvent, MobaFrame } from "@sim/moba/index";
 import { CAMERA_DESIGN, type CameraView } from "../cameraRig";
 import { createLighting } from "./lighting";
-import { createOccluders } from "./occluders";
+import { createOccluders, recentFrames } from "./occluders";
 import type { WorldSample } from "./sampling";
 import { Structures } from "./structures";
 import { Terrain } from "./terrain";
@@ -14,6 +14,8 @@ export interface Layers {
   ground: Container;
   groundFx: Container;
   shadows: Container;
+  /** Above every shadow, so none covers a team ring. */
+  rings: Container;
   /** Sorted by foot y. */
   units: Container;
   foreFx: Container;
@@ -23,6 +25,8 @@ export interface Layers {
 
 export interface StageInput {
   sample: WorldSample;
+  /** The whole replay: occluder fades look a moment back. */
+  frames: MobaFrame[];
   events: MobaEvent[];
   time: number;
   camera: CameraView;
@@ -76,6 +80,7 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
     ground: new Container(),
     groundFx: new Container(),
     shadows: new Container({ sortableChildren: true }),
+    rings: new Container({ sortableChildren: true }),
     units: new Container({ sortableChildren: true }),
     foreFx: new Container(),
     fog: new Container(),
@@ -85,7 +90,8 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
   app.stage.addChild(world);
 
   const textures = new Textures();
-  const terrain = new Terrain(layers.ground, layers.debug, textures);
+  const gl = (app.renderer as WebGLRenderer).gl;
+  const terrain = new Terrain(layers.ground, layers.debug, textures, gl.getParameter(gl.MAX_TEXTURE_SIZE));
   const structures = new Structures(layers, textures);
   const units = new Units(layers, textures);
   const occluders = createOccluders(layers, textures);
@@ -108,15 +114,16 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
     },
     render(input) {
       if (lost) return;
-      const { sample, events, time, camera, mode, navDebug } = input;
+      const { sample, frames, events, time, camera, mode, navDebug } = input;
       const view = viewTransform(width, height, mode, camera);
       world.scale.set(view.scale);
       world.position.set(view.offsetX, view.offsetY);
       terrain.update(navDebug);
       lighting.update(input);
-      structures.update(sample, events, time, mode);
+      const recent = recentFrames(frames, time);
+      structures.update(sample, recent, events, time, mode);
       units.update(sample, events, time);
-      occluders.update(input);
+      occluders.update(recent);
       app.render();
     },
     resize(w, h, dpr) {
