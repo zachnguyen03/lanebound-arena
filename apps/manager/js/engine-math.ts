@@ -54,11 +54,11 @@ export function simPlayer(p: EnginePlayer, form: number, coach = 10): PlayerConf
 // Measured on the full engine, career config with milestones (npm run manager:refit, 2026-12-03, 3,000 games at gaps 0/4/8/16 + patched):
 // per-role per-minute means; obj = seconds on capture points. No game had a death without a killer.
 export const ROLE_MEANS: Record<string, RatingRoleMeans & { taken: number }> = {
-  Top: { k: 0.871, d: 1.684, a: 2.248, dmg: 1748.6, taken: 2827.4, heal: 20.5, obj: 7.2 },
-  Jungle: { k: 1.204, d: 1.886, a: 3.108, dmg: 2237, taken: 2989.7, heal: 47.1, obj: 15.5 },
-  Mid: { k: 1.475, d: 1.325, a: 3.532, dmg: 2552.6, taken: 2023.2, heal: 51.4, obj: 17.5 },
-  Carry: { k: 2.522, d: 1.082, a: 3.341, dmg: 3342.4, taken: 1616.6, heal: 5.7, obj: 15.3 },
-  Support: { k: 1.092, d: 1.188, a: 3.034, dmg: 1701.8, taken: 2002.5, heal: 441.3, obj: 9.3 },
+  Top: { k: 0.934, d: 1.998, a: 2.589, dmg: 1960.7, taken: 3269.8, heal: 29.5, obj: 10.3 },
+  Jungle: { k: 1.15, d: 1.898, a: 3.194, dmg: 2212.6, taken: 3003.9, heal: 46.7, obj: 12.9 },
+  Mid: { k: 1.49, d: 1.289, a: 3.653, dmg: 2683.2, taken: 1985.4, heal: 52.5, obj: 13.7 },
+  Carry: { k: 2.475, d: 0.855, a: 3.433, dmg: 3174.4, taken: 1356.9, heal: 6, obj: 9.5 },
+  Support: { k: 1.199, d: 1.207, a: 3.463, dmg: 1788, taken: 2081.1, heal: 544.7, obj: 12.9 },
 };
 // Measured on the full engine, career config (600 games across gaps 0/4/8/16, 2026-12-21, test/rating-fit.mjs):
 // per-role/class per-minute means + team shares so every role and champion class (e.g. Support/Tank vs

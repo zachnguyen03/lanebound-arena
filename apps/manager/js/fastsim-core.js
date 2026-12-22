@@ -12,36 +12,36 @@ import { rngFrom, formRoll, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM, classM
 import { modPower } from './meta.js';
 
 const KPM = Object.values(RM).reduce((n, m) => n + m.k, 0); // team kills per minute
-// Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-12-16, attr_scaling 0.5x): logit p(blue wins) =
+// Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-12-22, attr_scaling 0.5x): logit p(blue wins) =
 // c + k·d + kp·x, d = strength gap (a uniform career gap g gives d ≈ g), x = patch value gap (patchValue). Stronger side:
-//   gap 0: full 47.8%, fast 46.0% | gap 4: full 53.7%, fast 58.1% | gap 8: full 61.8%, fast 69.4% | gap 16: full 75.0%, fast 83.7%
-// (fast columns re-measured with this fit). Patched games: the more-buffed side wins full 55.7%, fast 56.8%.
-const FIT = { c: -0.1110, k: 0.0752, kp: 2.1824 };
-const LOSER = { mean: 18.6, sd: 5.5 }, P_CLOCK = 0.000, CLOCK_S = 240, PTS_PER_S = 0.3552, KILL_SHARE = [0.687, 0.784], CAPS_PER_MIN = 5.839, CAP_WIN_SHARE = 0.544;
-const SWEEP_SHARE = [0.194, 0.152]; // sweeps per objective point (winner, loser); shutdowns per game 2.25
-const ANC_PM = { Top: 0.38, Jungle: 0.01, Mid: 0.04, Carry: 0.02, Support: 0.45 }; // anchor seconds per minute
+//   gap 0: full 49.4%, fast 45.7% | gap 4: full 50.2%, fast 52.1% | gap 8: full 57.5%, fast 58.3% | gap 16: full 70.5%, fast 70.4%
+// (fast columns re-measured with this fit). Patched games: the more-buffed side wins full 53.2%, fast 54.5%.
+const FIT = { c: -0.1058, k: 0.0592, kp: 1.2565 };
+const LOSER = { mean: 18.9, sd: 5.3 }, P_CLOCK = 0.000, CLOCK_S = 240, PTS_PER_S = 0.3592, KILL_SHARE = [0.682, 0.784], CAPS_PER_MIN = 6.037, CAP_WIN_SHARE = 0.546;
+const SWEEP_SHARE = [0.209, 0.176]; // sweeps per objective point (winner, loser); shutdowns per game 2.15
+const ANC_PM = { Top: 0.00, Jungle: 0.00, Mid: 0.00, Carry: 0.00, Support: 0.03 }; // anchor seconds per minute
 // Fastsim output calibration: same role/class facet baselines as the full engine, with per-class output
 // scale/offset fitted to the fast engine's stat distribution by
 // `npx tsx apps/manager/test/rating-fit.mjs fast` (600 fast games across gaps 0/4/8/16; every class lands
 // at mean 6.0, sd 1.0).
 const FAST_RATING_OUTPUT = {
-  Carry: { output_scale: 1.925, offset: -0.193 },
-  "Carry/Marksman": { output_scale: 1.909, offset: -0.158 },
-  Jungle: { output_scale: 1.623, offset: -0.192 },
-  "Jungle/Assassin": { output_scale: 1.374, offset: -0.055 },
-  "Jungle/Fighter": { output_scale: 1.356, offset: -0.247 },
-  "Jungle/Mage": { output_scale: 1.703, offset: -0.169 },
-  "Jungle/Tank": { output_scale: 1.723, offset: -0.55 },
-  Mid: { output_scale: 1.72, offset: -0.203 },
-  "Mid/Assassin": { output_scale: 1.462, offset: -0.139 },
-  "Mid/Mage": { output_scale: 1.942, offset: -0.239 },
-  Support: { output_scale: 2.018, offset: -0.206 },
-  "Support/Enchanter": { output_scale: 2.255, offset: -0.353 },
-  "Support/Mage": { output_scale: 2.362, offset: -0.034 },
-  "Support/Tank": { output_scale: 1.643, offset: -0.243 },
-  Top: { output_scale: 1.642, offset: -0.015 },
-  "Top/Fighter": { output_scale: 1.522, offset: -0.107 },
-  "Top/Tank": { output_scale: 1.444, offset: -0.035 },
+  Carry: { output_scale: 2.05, offset: -0.209 },
+  "Carry/Marksman": { output_scale: 2.019, offset: -0.183 },
+  Jungle: { output_scale: 1.673, offset: -0.162 },
+  "Jungle/Assassin": { output_scale: 1.388, offset: -0.036 },
+  "Jungle/Fighter": { output_scale: 1.391, offset: -0.255 },
+  "Jungle/Mage": { output_scale: 1.772, offset: -0.103 },
+  "Jungle/Tank": { output_scale: 1.748, offset: -0.512 },
+  Mid: { output_scale: 1.805, offset: -0.227 },
+  "Mid/Assassin": { output_scale: 1.551, offset: -0.224 },
+  "Mid/Mage": { output_scale: 2.06, offset: -0.251 },
+  Support: { output_scale: 2.003, offset: -0.179 },
+  "Support/Enchanter": { output_scale: 2.272, offset: -0.335 },
+  "Support/Mage": { output_scale: 2.329, offset: -0.047 },
+  "Support/Tank": { output_scale: 1.641, offset: -0.194 },
+  Top: { output_scale: 1.634, offset: -0.043 },
+  "Top/Fighter": { output_scale: 1.492, offset: -0.134 },
+  "Top/Tank": { output_scale: 1.47, offset: -0.007 },
 };
 const FAST_RATING_PROFILES = Object.fromEntries(
   Object.entries(CLASS_RATING_PROFILES).map(([key, profile]) => [key, { ...profile, ...(FAST_RATING_OUTPUT[key] ?? {}) }]),
