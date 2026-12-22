@@ -1,0 +1,162 @@
+/**
+ * Effect recipes: what each skill and event looks like, as data for the stage.
+ * Telegraph shapes and sizes come straight from KITS so they never overstate a hit area.
+ */
+import { authoredSkillVfx } from "@lanebound/match-presentation";
+import { KITS, type AbilityDef } from "../../../../data/champions/kits.js";
+import { DEFAULT_CONSTANTS } from "../../../../sim/constants.js";
+import { DEFAULT_MOBA_RULES } from "../../../../sim/moba/rules.js";
+import { champProfile, THEME_RAMP } from "../fight-styles.js";
+
+export type FxPrimitive = "projectile" | "beam" | "ring" | "cone" | "burst" | "smear" | "particles";
+export type FxPhase = "windup" | "flight" | "impact";
+export type FxKind =
+  | "skill" | "attack" | "tower" | "minion"
+  | "death" | "recall" | "respawn" | "level_up" | "structure_destroyed" | "objective_kill";
+export interface FxLayer {
+  primitive: FxPrimitive;
+  phase: FxPhase;
+  /** Atlas VFX key in the champion's own atlas; absent = drawn from the primitive alone. */
+  sprite?: string;
+  /** 0xRRGGBB identity colour; the renderer adds team colour separately. */
+  color: number;
+  /** World units: ring and burst radius, cone and beam length, projectile and smear size. */
+  size: number;
+  /** World units, for beams and projectiles. */
+  width?: number;
+  /** Degrees, for cones. */
+  angle?: number;
+  durationS: number;
+}
+export interface FxRecipe { layers: FxLayer[] }
+
+/**
+ * Authored keys that have a bitmap in that champion's atlas.json (the rest are procedural
+ * ids). Listed here so the bundle needs no atlas fetch; a test compares it with the files.
+ */
+export const ATLAS_SPRITES: Record<string, string[]> = {
+  brannoch: ["quarry-block"],
+  calder: ["cinder", "heal-motes"],
+  helvar: ["stoneverse", "q-splinter", "w-fissure", "r-cliff"],
+  huntress: ["bounce-bolt", "trap-snap", "pin-ring"],
+  isra: ["mortar-shell"],
+  kerrig: ["latch", "spool-cut-smear", "reeling-cut-smear", "sparks", "dust"],
+  maelis: ["prism", "veil-shard", "duskburst"],
+  mirren: ["glaze-glob", "clay-lid"],
+  rhedan: ["tide-cleave-smear", "keelbreak-smear", "hook", "sparks", "dust"],
+  saelo: ["second-hand"],
+  sedge: ["projectile-wick", "tick-mote"],
+  tolle: ["bucket"],
+  torun: ["shell-slam-smear", "sluice-ward", "sparks", "dust"],
+};
+
+const BODY = DEFAULT_CONSTANTS.BODY_RADIUS;
+const NEUTRAL = 0xd8e4f0;
+const IMPACT_S = 0.35;
+const EMPHASIS = 1.6;
+/** Used when the kit authors no travel speed. */
+const FLIGHT_S = 0.25;
+
+const rgb = (hex: string): number => Number.parseInt(hex.slice(1), 16);
+const neutral = (): FxRecipe => ({ layers: [{ primitive: "burst", phase: "impact", color: NEUTRAL, size: BODY, durationS: IMPACT_S }] });
+
+type Shape = Pick<FxLayer, "primitive" | "size" | "width" | "angle">;
+
+/** The ability's real area. */
+function telegraph(ab: AbilityDef): Shape {
+  switch (ab.shape) {
+    case "line":
+      return { primitive: "beam", size: ab.range, width: ab.width };
+    case "cone":
+    case "cone_target":
+      return { primitive: "cone", size: ab.range, angle: ab.angle_deg };
+    case "self_dash":
+    case "streak":
+      return { primitive: "beam", size: ab.dash_tiles ?? ab.range, width: ab.wave_wake?.width ?? BODY * 2 };
+    case "circle_point":
+    case "circle_target":
+    case "circle_self":
+    case "circle_ally":
+      // Radius 0 kits describe their area as a wall or a dash path instead; a 0 ring would be invisible.
+      if (ab.radius) return { primitive: "ring", size: ab.radius };
+      if (ab.wall_segment) return { primitive: "beam", size: ab.wall_segment.length, width: ab.wall_segment.thickness };
+      return { primitive: "beam", size: ab.range, width: ab.path_width };
+    case "target":
+    case "ally_target":
+      return { primitive: "ring", size: BODY };
+    case "self":
+      return { primitive: "ring", size: ab.smoke?.radius ?? BODY };
+  }
+}
+
+function skillRecipe(champ: string, skill: "Q" | "W" | "R"): FxRecipe {
+  const ab: AbilityDef = KITS[champ]![skill];
+  const fx = authoredSkillVfx(champ, skill);
+  const prof = champProfile(champ);
+  const ramp = THEME_RAMP[prof.theme];
+  const primary = rgb(prof.primary);
+  const secondary = rgb(prof.secondary);
+  const sprite = (key?: string) => (key && ATLAS_SPRITES[champ]?.includes(key) ? key : undefined);
+
+  const shape = telegraph(ab);
+  const flies = (ab.shape === "line" || ab.shape === "target") && ab.range > 2.5;
+  const damaging = (!!ab.damage && ab.damage !== "none") || !!ab.reed_ring_snap;
+  // Hit flashes: the area itself for circles, else at least two body radii so they read on a champion.
+  const area = ab.reed_ring_snap?.radius ?? Math.max(BODY * 2, shape.primitive === "ring" ? shape.size : (ab.width ?? 0) / 2);
+  const dur = fx.emphasis ? IMPACT_S * EMPHASIS : IMPACT_S;
+  // Authored hit art only on skills that hit: a trap snapping shut on a harmless dash would mislead.
+  const [hit, extra] = [...(damaging ? (fx.impact ?? []) : []), fx.groundFx, flies ? undefined : fx.projectile]
+    .map(sprite)
+    .filter((key) => key !== undefined);
+  const smear = sprite(fx.smear);
+
+  const layers: FxLayer[] = [
+    { ...shape, phase: "windup", color: primary, durationS: Math.max(0.1, ab.cast_s + (ab.land_delay_s ?? 0)) },
+  ];
+  if (flies) {
+    const size = ab.width ?? BODY * 2;
+    const speed = ab.tidal_wave?.speed ?? ab.ballistic_missile?.speed;
+    const flight = sprite(fx.projectile);
+    layers.push({ primitive: "projectile", phase: "flight", ...(flight && { sprite: flight }), color: primary, size, width: size, durationS: speed ? ab.range / speed : FLIGHT_S });
+  }
+  layers.push({ primitive: damaging ? "burst" : "particles", phase: "impact", ...(hit && { sprite: hit }), color: damaging ? rgb(ramp.mid) : secondary, size: area, durationS: dur });
+  if (fx.emphasis) layers.push({ primitive: "ring", phase: "impact", color: secondary, size: area, durationS: dur * 1.3 });
+  // A beam's length is travel, not swing reach.
+  if (smear) layers.push({ primitive: "smear", phase: "impact", sprite: smear, color: primary, size: shape.primitive === "beam" ? BODY * 2 : shape.size, durationS: dur });
+  if (extra) layers.push({ primitive: "particles", phase: "impact", sprite: extra, color: secondary, size: area, durationS: dur });
+  return { layers: layers.slice(0, 4) };
+}
+
+/** [primitive, phase, size, durationS] */
+type Plain = [FxPrimitive, FxPhase, number, number];
+const EVENTS: Record<Exclude<FxKind, "skill" | "attack">, Plain[]> = {
+  tower: [["projectile", "flight", BODY, FLIGHT_S], ["burst", "impact", BODY * 2, IMPACT_S]],
+  minion: [["burst", "impact", BODY / 2, 0.2]],
+  death: [["burst", "impact", BODY * 3, 0.5], ["particles", "impact", BODY * 3, 0.9]],
+  recall: [["ring", "windup", BODY * 2.5, DEFAULT_MOBA_RULES.recallS], ["particles", "windup", BODY * 2.5, DEFAULT_MOBA_RULES.recallS]],
+  respawn: [["ring", "impact", BODY * 3, 0.7], ["particles", "impact", BODY * 2, 0.7]],
+  level_up: [["ring", "impact", BODY * 2.5, 0.6], ["particles", "impact", BODY * 2, 0.8]],
+  structure_destroyed: [["burst", "impact", 2, 0.6], ["ring", "impact", 3, 0.8], ["particles", "impact", 2.5, 1.4]],
+  objective_kill: [["burst", "impact", 1.5, 0.6], ["ring", "impact", 3, 1], ["particles", "impact", 2, 1.4]],
+};
+const RANGED_ATTACK: Plain[] = [["projectile", "flight", BODY / 2, FLIGHT_S], ["burst", "impact", BODY, 0.2]];
+const MELEE_ATTACK: Plain[] = [["smear", "impact", BODY * 2, 0.25], ["burst", "impact", BODY, 0.2]];
+
+export function recipeFor(champ: string | null, skill: "Q" | "W" | "R" | null, kind: FxKind): FxRecipe {
+  const known = champ !== null && Object.hasOwn(KITS, champ);
+  if (kind === "skill") return known && skill ? skillRecipe(champ, skill) : neutral();
+  const prof = known ? champProfile(champ) : null;
+  const plain = kind === "attack" ? (prof?.ranged ? RANGED_ATTACK : MELEE_ATTACK) : Object.hasOwn(EVENTS, kind) ? EVENTS[kind] : null;
+  if (!plain) return neutral();
+  const color = prof ? rgb(prof.primary) : NEUTRAL;
+  return {
+    layers: plain.map(([primitive, phase, size, durationS]) => ({
+      primitive,
+      phase,
+      color,
+      size,
+      durationS,
+      ...(primitive === "projectile" && { width: size }),
+    })),
+  };
+}
