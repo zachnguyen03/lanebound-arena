@@ -2,6 +2,7 @@ export * from "./types.js";
 export * from "./map.js";
 export * from "./rules.js";
 export * from "./combat.js";
+export { stepCombat } from "./projectiles.js";
 export * from "./camps.js";
 export * from "./camp_ai_helpers.js";
 export * from "./wards.js";

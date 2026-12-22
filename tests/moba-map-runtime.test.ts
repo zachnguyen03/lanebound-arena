@@ -18,6 +18,7 @@ import {
   placeWard,
   pointVisible,
   runMoba,
+  stepCombat,
   structurePositions,
   visionSources,
   type CombatHooks,
@@ -234,6 +235,12 @@ describe("displacement", () => {
           Object.assign(target, { hp: 100000, maxHp: 100000, ...targetAt });
           state.champions = [caster, target];
           castAbility(state, caster, skill, target.id, hooks);
+          // Dashes, pulls and knocks happen at release and on impact.
+          while (state.pendingCasts.length > 0 || state.projectiles.length > 0) {
+            state.tick += 1;
+            state.t = 1 + state.tick / 10;
+            stepCombat(state, hooks);
+          }
           for (const [unit, from] of [[caster, casterAt], [target, targetAt]] as const) {
             if (gap(unit, from) > 0.01) moved += 1;
             if (!isNavWalkable(unit.x, unit.y) || !clearNavLine(from.x, from.y, unit.x, unit.y)) {

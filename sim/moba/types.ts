@@ -241,6 +241,11 @@ export interface MobaChampion {
   moveX?: number;
   moveY?: number;
   moveUntil?: number;
+  /** Where the unit stood at the start of this tick and of the one before: what a shot is led by. */
+  lastX?: number;
+  lastY?: number;
+  prevX?: number;
+  prevY?: number;
 }
 
 export type MinionKind = "melee" | "caster" | "siege" | "super";
@@ -271,6 +276,10 @@ export interface MobaMinion {
   xpValue: number;
   /** Colossus Banner empowered minion (extra durable/damaging). */
   banner?: boolean;
+  lastX?: number;
+  lastY?: number;
+  prevX?: number;
+  prevY?: number;
 }
 
 export type StructureKind = "tower" | "nexus" | "inhibitor";
@@ -307,6 +316,46 @@ export interface MobaRef {
   kind: "champion" | "minion" | "structure";
   id: string;
 }
+
+/** A skill winding up, or one that has released and waits to land. */
+export interface MobaPendingCast {
+  id: string;
+  team: MobaTeam;
+  sourceId: string;
+  champ: string;
+  skill: "Q" | "W" | "R";
+  startedAt: number;
+  releaseAt: number;
+  /** `releaseAt` plus any landing delay: when the skill does its work. */
+  landAt: number;
+  aimX: number;
+  aimY: number;
+  targetId: string | null;
+}
+
+/** A shot in flight. With a `targetId` it follows that unit; without one it flies `dx, dy`. */
+export interface MobaProjectile {
+  id: string;
+  team: MobaTeam;
+  sourceId: string;
+  champ: string | null;
+  kind: "skill" | "attack" | "tower" | "minion";
+  skill: "Q" | "W" | "R" | null;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  speed: number;
+  width: number;
+  /** Distance left to fly; for a homing shot, to its target. */
+  remaining: number;
+  targetId: string | null;
+  hitIds: string[];
+  /** Fixed at release. */
+  damage: number;
+}
+
+export type MobaProjectileFrame = Pick<MobaProjectile, "id" | "team" | "champ" | "kind" | "skill" | "x" | "y" | "dx" | "dy">;
 
 export interface MobaRuleConstants {
   /** Seconds of simulated time per match. */
@@ -402,6 +451,8 @@ export interface MobaState {
   minions: MobaMinion[];
   structures: MobaStructure[];
   camps: MobaCamp[];
+  pendingCasts: MobaPendingCast[];
+  projectiles: MobaProjectile[];
   wards: MobaWard[];
   wardSeq: number;
   /** Per team, keyed by enemy champion id. */
@@ -498,6 +549,8 @@ export interface MobaChampionFrame {
   respawnIn: number;
   /** Active personal + team buffs, for HUD/debug. */
   buffs?: Array<{ kind: string; name: string; expiresIn: number }>;
+  /** The skill being wound up, for the cast pose. */
+  cast?: Pick<MobaPendingCast, "skill" | "startedAt" | "releaseAt" | "aimX" | "aimY">;
 }
 
 export interface MobaMinionFrame {
@@ -571,6 +624,7 @@ export interface MobaFrame {
   camps: MobaCampFrame[];
   /** Living wards; optional for forward/backward compatibility with test frames. */
   wards?: MobaWardFrame[];
+  projectiles?: MobaProjectileFrame[];
   activeCalls: Array<{ team: MobaTeam; kind: CoachCallKind; lane: Lane | null; expiresIn: number }>;
   goals: Record<MobaTeam, Goal>;
   pressure: boolean;

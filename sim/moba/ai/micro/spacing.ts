@@ -1,5 +1,5 @@
 /** Execution phases: what the champion does with the plan once nothing was cast. */
-import { applyDamage, critRoll, dist, isRooted, type CombatHooks } from "../../combat.js";
+import { critRoll, dist, isRooted, launchAttack, type CombatHooks } from "../../combat.js";
 import { attackCampWithBasic } from "../../camp_ai_helpers.js";
 import { clampToMap, closestLanePoint, FOUNTAIN, laneDir } from "../../map.js";
 import { clearNavLine } from "../../navigation.js";
@@ -24,10 +24,7 @@ function attackIfReady(
     target.kind !== "structure" &&
     critRoll(state, c.id, target.id) < c.stats.crit;
   let raw = c.stats.atk * (crit ? 1.75 : 1);
-  if (target.kind === "structure") raw *= 1; // structures use ATK raw before their 0 resist
-  const before = target.hp;
-  applyDamage(state, c.id, target.id, raw, "physical", hooks, { isAttack: true });
-  const dealt = before - target.hp;
+  const dealt = launchAttack(state, c, target, raw, hooks);
   c.autoCd = state.t + Math.max(0.35, 1 / Math.max(0.3, c.stats.as));
   hooks.emit("basic_attack", {
     unit_id: c.id,

@@ -1,0 +1,363 @@
+import { describe, expect, it } from "vitest";
+import { KITS, type AbilityDef } from "../data/champions/kits.js";
+import { canonicalJSON } from "../sim/canonical.js";
+import {
+  applyDamage,
+  castAbility,
+  createInitialState,
+  createMobaCheckpoint,
+  defaultMobaConfig,
+  launchAttack,
+  runMoba,
+  simulateMoba,
+  statsFor,
+  stepCombat,
+  tickChampion,
+  type CombatHooks,
+  type MobaChampion,
+  type MobaEvent,
+  type MobaMinion,
+  type MobaState,
+} from "../sim/moba/index.js";
+import { resetNav, safeDestination } from "../sim/moba/ai/micro/movement.js";
+import { hasLineOfSight } from "../sim/moba/map/grid.js";
+
+type Skill = "Q" | "W" | "R";
+const HP = 100000;
+/** Open ground with a clear 11 units eastward, so no wall or brush gets into a case. */
+const X = 48;
+const Y = 14;
+
+/** A bare field: no structures or minions, and only `ids` alive. Time moves by `run`. */
+function arena(...ids: string[]) {
+  const state = createInitialState(defaultMobaConfig(7));
+  state.structures = [];
+  state.camps = [];
+  const events: MobaEvent[] = [];
+  const hooks: CombatHooks = {
+    emit: (type, payload) => events.push({ t: state.t, tick: state.tick, seq: events.length, type, ...payload }),
+    onChampionDeath: (victim, killer) => events.push({ t: state.t, tick: state.tick, seq: events.length, type: "died", victim: victim.id, killer: killer?.id ?? null }),
+    onMinionDeath: () => undefined,
+    onStructureDeath: () => undefined,
+    onChampionHitChampion: () => undefined,
+    onRecallInterrupted: () => undefined,
+  };
+  for (const c of state.champions) if (!ids.includes(c.id)) c.alive = false;
+  const get = (id: string) => state.champions.find((c) => c.id === id)!;
+  const run = (seconds: number) => {
+    for (let i = 0; i < Math.round(seconds * 10); i++) {
+      state.tick += 1;
+      state.t = state.tick / 10;
+      stepCombat(state, hooks);
+    }
+  };
+  const of = (type: string) => events.filter((e) => e.type === type);
+  return { state, events, hooks, get, run, of };
+}
+
+function put(c: MobaChampion, champ: string, x: number, y: number): MobaChampion {
+  const stats = statsFor(champ, 10, []);
+  Object.assign(c, { champ, level: 10, x, y, stats, hp: HP, maxHp: HP });
+  return c;
+}
+
+function minion(n: number, x: number, y: number, over: Partial<MobaMinion> = {}): MobaMinion {
+  return {
+    kind: "minion", id: `red:m${n}`, team: "red", lane: "mid", minionKind: "melee", wave: 1,
+    s: 0.5, off: 0, x, y, hp: HP, maxHp: HP, atk: 1, range: 1.5, speed: 3, attackCd: 0,
+    targetId: null, alive: true, goldValue: 1, xpValue: 1, ...over,
+  };
+}
+
+/** Saelo Q: a 7-long, 0.5-wide line with a windup. */
+const Q = KITS.saelo!.Q!;
+
+/** blue:top (saelo) and red:top facing each other `gap` apart on open ground. */
+function duel(gap = 5) {
+  const a = arena("blue:top", "red:top");
+  const caster = put(a.get("blue:top"), "saelo", X, Y);
+  const target = put(a.get("red:top"), "torun", X + gap, Y);
+  return { ...a, caster, target };
+}
+
+describe("windup", () => {
+  it("announces the cast, then releases it at cast_s", () => {
+    const d = duel();
+    expect(castAbility(d.state, d.caster, "Q", d.target.id, d.hooks)).toBe(true);
+    const [cast] = d.of("ability_cast");
+    expect(cast!.release_t).toBeCloseTo(d.state.t + Q.cast_s);
+    expect(d.state.pendingCasts).toHaveLength(1);
+    d.run(Q.cast_s - 0.1);
+    expect(d.state.projectiles).toHaveLength(0);
+    d.run(0.1);
+    expect(d.state.pendingCasts).toHaveLength(0);
+    expect(d.of("projectile_spawn")[0]).toMatchObject({ kind: "skill", skill: "Q", speed: 16, x: X, y: Y, dx: 1, dy: 0 });
+    expect(d.target.hp).toBe(HP);
+    d.run(1);
+    expect(d.target.hp).toBeLessThan(HP);
+    expect(d.of("ability_hit")[0]!.t).toBeGreaterThan(cast!.release_t as number);
+  });
+
+  it("is missed by a champion that walks 2 units sideways while the shot flies", () => {
+    const d = duel();
+    castAbility(d.state, d.caster, "Q", d.target.id, d.hooks);
+    d.run(Q.cast_s);
+    d.target.y += 2;
+    d.run(1);
+    expect(d.target.hp).toBe(HP);
+    expect(d.of("projectile_end")[0]!.reason).toBe("expired");
+  });
+
+  it.each([["a stun", "tolle"], ["a silence", "ysol"], ["death", null]] as const)("is interrupted by %s, and the cooldown stays spent", (_how, champ) => {
+    const d = duel();
+    const red = put(d.get("red:top"), champ ?? "torun", X + 2, Y);
+    castAbility(d.state, d.caster, "Q", red.id, d.hooks);
+    const cast = d.state.pendingCasts[0]!;
+    // Long enough for the other side's skill to arrive during it.
+    cast.releaseAt += 1;
+    cast.landAt += 1;
+    const cd = d.caster.cds.Q;
+    // A real skill, so the interruption goes through the path play uses.
+    if (champ) expect(castAbility(d.state, red, "Q", d.caster.id, d.hooks)).toBe(true);
+    else applyDamage(d.state, red.id, d.caster.id, HP * 10, "true", d.hooks);
+    d.run(2);
+    expect(d.of("cast_interrupted")).toMatchObject([{ unit_id: d.caster.id, skill: "Q", by: red.id }]);
+    expect(d.of("projectile_spawn")).toEqual([]);
+    expect(d.state.pendingCasts).toEqual([]);
+    expect(red.hp).toBe(HP);
+    expect(d.caster.cds.Q).toBe(cd);
+  });
+
+  it("does not stop a delayed landing once released", () => {
+    const a = arena("blue:top", "red:top");
+    const caster = put(a.get("blue:top"), "isra", X, Y);
+    const target = put(a.get("red:top"), "torun", X + 5, Y);
+    castAbility(a.state, caster, "Q", target.id, a.hooks);
+    a.run(KITS.isra!.Q!.cast_s);
+    expect(a.state.pendingCasts).toHaveLength(1);
+    applyDamage(a.state, target.id, caster.id, HP * 10, "true", a.hooks);
+    a.run(KITS.isra!.Q!.land_delay_s! - 0.1);
+    expect(target.hp).toBe(HP);
+    a.run(0.2);
+    expect(target.hp).toBeLessThan(HP);
+    expect(a.of("cast_interrupted")).toEqual([]);
+  });
+
+  it("resolves a self circle where the caster stood when the windup began", () => {
+    const a = arena("blue:top", "red:top");
+    const [champ, skill] = Object.entries(KITS).flatMap(([id, kit]) =>
+      (["Q", "W", "R"] as const).flatMap((s) => (kit[s]!.shape === "circle_self" && kit[s]!.damage !== "none" && kit[s]!.cast_s > 0 ? [[id, s] as const] : [])),
+    )[0]!;
+    const caster = put(a.get("blue:top"), champ, X, Y);
+    const target = put(a.get("red:top"), "torun", X + 1, Y);
+    castAbility(a.state, caster, skill, target.id, a.hooks);
+    caster.x = X + 10;
+    a.run(2);
+    expect(target.hp).toBeLessThan(HP);
+  });
+
+  it("moves a dash at release, not before", () => {
+    const a = arena("blue:top", "red:top");
+    const caster = put(a.get("blue:top"), "isra", X, Y);
+    const target = put(a.get("red:top"), "torun", X + 6, Y);
+    castAbility(a.state, caster, "W", target.id, a.hooks);
+    expect(caster.x).toBe(X);
+    a.run(KITS.isra!.W!.cast_s + 0.1);
+    expect(caster.x).toBeGreaterThan(X + 1);
+  });
+});
+
+describe("shots", () => {
+  it.each([["mirren", "R", 14], ["corvan", "R", 18]] as const)("%s %s homes at %d", (champ, skill, speed) => {
+    const a = arena("blue:top", "red:top");
+    const caster = put(a.get("blue:top"), champ, X, Y);
+    const target = put(a.get("red:top"), "torun", X + 4, Y);
+    castAbility(a.state, caster, skill, target.id, a.hooks);
+    a.run(1.5);
+    expect(a.of("projectile_spawn")[0]).toMatchObject({ kind: "skill", speed });
+    // Homing: walking off does not help.
+    expect(target.hp).toBeLessThan(HP);
+  });
+
+  it("follows a target that steps aside, and expires when the target dies first", () => {
+    const d = duel();
+    const archer = put(d.caster, "huntress", X, Y);
+    launchAttack(d.state, archer, d.target, 100, d.hooks);
+    d.run(0.1);
+    d.target.y += 2;
+    d.run(1);
+    expect(d.target.hp).toBeLessThan(HP);
+
+    const before = d.target.hp;
+    launchAttack(d.state, archer, d.target, 100, d.hooks);
+    d.target.alive = false;
+    d.run(1);
+    expect(d.target.hp).toBe(before);
+    expect(d.of("projectile_end").at(-1)!.reason).toBe("expired");
+    expect(d.state.projectiles).toEqual([]);
+  });
+
+  it("gives ranged attacks, towers and ranged minions a shot, and hits at once in melee", () => {
+    const d = duel(4);
+    const melee = put(d.caster, "torun", X, Y);
+    launchAttack(d.state, melee, d.target, 100, d.hooks);
+    expect(d.target.hp).toBeLessThan(HP);
+    expect(d.state.projectiles).toEqual([]);
+
+    const before = d.target.hp;
+    launchAttack(d.state, put(melee, "huntress", X, Y), d.target, 100, d.hooks);
+    launchAttack(d.state, minion(1, X, Y - 2, { team: "blue", id: "blue:m1", minionKind: "caster", range: 5 }), d.target, 10, d.hooks);
+    const tower = createInitialState(defaultMobaConfig(7)).structures.find((s) => s.id.startsWith("blue") && s.structureKind === "tower")!;
+    Object.assign(tower, { x: X, y: Y + 2 });
+    d.state.structures = [tower];
+    launchAttack(d.state, tower, d.target, 50, d.hooks);
+    expect(d.state.projectiles.map((p) => [p.kind, p.speed])).toEqual([["attack", 18], ["minion", 10], ["tower", 13]]);
+    expect(d.target.hp).toBe(before);
+    d.run(1);
+    expect(d.of("projectile_end").map((e) => e.reason)).toEqual(["hit", "hit", "hit"]);
+  });
+
+  it("still credits a source that dies while its shot flies", () => {
+    const d = duel();
+    castAbility(d.state, d.caster, "Q", d.target.id, d.hooks);
+    d.run(Q.cast_s);
+    d.target.hp = 1;
+    applyDamage(d.state, d.target.id, d.caster.id, HP * 10, "true", d.hooks);
+    d.run(1);
+    expect(d.of("died").at(-1)).toMatchObject({ victim: d.target.id, killer: d.caster.id });
+  });
+
+  it("lets two shots of one tick kill both casters", () => {
+    for (const first of ["blue:top", "red:top"]) {
+      const a = arena("blue:top", "red:top");
+      const blue = put(a.get("blue:top"), "saelo", X, Y);
+      const red = put(a.get("red:top"), "saelo", X + 4, Y);
+      blue.hp = red.hp = 1;
+      for (const c of first === blue.id ? [blue, red] : [red, blue]) castAbility(a.state, c, "Q", (c === blue ? red : blue).id, a.hooks);
+      a.run(1.5);
+      expect([blue.alive, red.alive], first).toEqual([false, false]);
+    }
+  });
+
+  it("skips nobody between two ticks", () => {
+    for (let gap = 1; gap <= 6.9; gap += 0.1) {
+      const d = duel(gap);
+      castAbility(d.state, d.caster, "Q", d.target.id, d.hooks);
+      d.run(1.5);
+      expect(d.target.hp, `at ${gap.toFixed(1)}`).toBeLessThan(HP);
+    }
+  });
+
+  it("is stopped by a wall when it is a line, and flies over it when it follows a unit", () => {
+    // Two open points a short shot apart with a wall between them.
+    let at: { x: number; y: number } | undefined;
+    for (let y = 8; y < 56 && !at; y += 0.5) {
+      for (let x = 8; x < 52 && !at; x += 0.5) {
+        if (hasLineOfSight(x, y, x, y) && hasLineOfSight(x + 5, y, x + 5, y) && !hasLineOfSight(x, y, x + 5, y)) at = { x, y };
+      }
+    }
+    expect(at).toBeDefined();
+    const a = arena("blue:top", "red:top");
+    const caster = put(a.get("blue:top"), "saelo", at!.x, at!.y);
+    const target = put(a.get("red:top"), "torun", at!.x + 5, at!.y);
+    castAbility(a.state, caster, "Q", target.id, a.hooks);
+    a.run(1.5);
+    expect(target.hp).toBe(HP);
+    expect(a.of("projectile_end")[0]!.reason).toBe("wall");
+    launchAttack(a.state, put(caster, "huntress", at!.x, at!.y), target, 100, a.hooks);
+    a.run(1.5);
+    expect(target.hp).toBeLessThan(HP);
+  });
+});
+
+describe("in a match", () => {
+  const config = defaultMobaConfig();
+
+  it("resumes a checkpoint with casts and shots in flight byte-identically", () => {
+    const full = simulateMoba(config, { noFrames: true });
+    let tick = 600;
+    let checkpoint = createMobaCheckpoint(config, tick);
+    while (checkpoint.state.pendingCasts.length === 0 || checkpoint.state.projectiles.length === 0) {
+      checkpoint = createMobaCheckpoint(config, (tick += 1));
+      expect(tick).toBeLessThan(2000);
+    }
+    const resumed = runMoba(config, { startFrom: JSON.parse(JSON.stringify(checkpoint)), noFrames: true });
+    expect(canonicalJSON(resumed.events)).toBe(canonicalJSON(full.events.filter((e) => e.seq >= checkpoint.state.eventSeq)));
+    expect(canonicalJSON(resumed.state)).toBe(canonicalJSON(full.state));
+  });
+
+  it("records shots, cast poses and wards every tick", () => {
+    const run = runMoba(config, { untilTick: 3000 });
+    const frames = Array.from(run.renderFrames);
+    let shots = 0;
+    let casts = 0;
+    for (const key of run.frames) {
+      const tick = frames[key.tick]!;
+      expect(tick.projectiles).toEqual(key.projectiles);
+      expect(tick.wards).toEqual(key.wards);
+      expect(tick.champions.map((c) => c.cast)).toEqual(key.champions.map((c) => c.cast));
+      shots += key.projectiles!.length;
+      casts += key.champions.filter((c) => c.cast).length;
+    }
+    expect(shots).toBeGreaterThan(0);
+    expect(casts).toBeGreaterThan(0);
+    // A ward shows from the tick it is placed, not from the next half second.
+    const placed = run.events.find((e) => e.type === "ward_placed" && e.tick % 5 !== 0)!;
+    expect(frames[placed.tick]!.wards!.map((w) => w.id)).toContain(placed.ward_id);
+  });
+
+  it("leads a walking target with a line shot", () => {
+    const d = duel();
+    put(d.target, "torun", X + 5, Y - 2);
+    d.run(0.1);
+    d.target.y += 0.25;
+    d.run(0.1);
+    d.caster.cds.W = d.caster.cds.R = 1e9;
+    tickChampion(d.state, d.caster, d.hooks);
+    const [cast] = d.of("ability_cast");
+    expect(cast!.skill).toBe("Q");
+    // Walking +y at 2.5 units a second.
+    expect(cast!.y as number).toBeGreaterThan(d.target.y + 0.5);
+  });
+
+  it("forgets the backing-off heading on recall and respawn, and waits where it stands when nowhere is safe", () => {
+    const state = createInitialState(config);
+    const c = state.champions[0]!;
+    Object.assign(c, { moveX: 1, moveY: 1, moveUntil: 9 });
+    resetNav(c);
+    expect([c.moveX, c.moveY, c.moveUntil]).toEqual([0, 0, 0]);
+
+    // A range so wide that no cell outside it is left.
+    state.rules.towerRange = 200;
+    state.minions = [];
+    Object.assign(c, { x: 20, y: 40 });
+    expect(safeDestination(state, c, { x: 32, y: 32 })).toEqual({ x: 20, y: 40 });
+  });
+});
+
+describe("all 90 skills", () => {
+  /** Do nothing to a healthy unit, windup or not: buffs and decoys the MOBA does not model, and a bare dispel. */
+  const INERT = ["tolle.W", "pell.W", "hobb.W", "wenna.W", "yarrow.R"];
+
+  it("still damage, heal, shield or move something within 3 s", () => {
+    const nothing: string[] = [];
+    for (const [champ, kit] of Object.entries(KITS)) {
+      for (const skill of ["Q", "W", "R"] as Skill[]) {
+        const ab: AbilityDef = kit[skill]!;
+        const onAlly = ab.shape === "ally_target" || ab.shape === "circle_ally";
+        const d = Math.min(2, ab.length ?? (ab.range || 1));
+        const a = arena("blue:top", "blue:mid", "red:top");
+        const caster = put(a.get("blue:top"), champ, X, Y);
+        const enemy = put(a.get("red:top"), "torun", onAlly ? X + 8 : X + d, onAlly ? Y + 8 : Y);
+        const ally = put(a.get("blue:mid"), "torun", X + d, onAlly ? Y : Y + 8);
+        caster.hp = ally.hp = 200;
+        const snap = () => JSON.stringify([caster, enemy, ally].map((u) => [u.x, u.y, u.hp, u.statuses]));
+        const before = snap();
+        expect(castAbility(a.state, caster, skill, onAlly ? ally.id : enemy.id, a.hooks), `${champ}.${skill}`).toBe(true);
+        a.run(3);
+        if (snap() === before) nothing.push(`${champ}.${skill}`);
+      }
+    }
+    expect(nothing.filter((s) => !INERT.includes(s))).toEqual([]);
+  });
+});

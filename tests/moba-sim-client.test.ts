@@ -20,6 +20,7 @@ import {
   type MobaResult,
   type MobaRun,
 } from "../sim/moba/index.js";
+import { sha256Hex } from "../sim/sha256.js";
 
 // Digests are only compared within this process: AI behaviour is free to change between commits.
 const EVERY_S = 30;
@@ -131,15 +132,42 @@ describe("rerunWithCalls equals a full run", () => {
     for (const to of [seed, lineup]) expect(reused(full(base), check(base, to))).toEqual([]);
   });
 
+  it("resumes from a checkpoint with casts and shots in flight", () => {
+    const base = full(none);
+    const busy = base.checkpoints.find((c) => c.state.pendingCasts.length > 0 && c.state.projectiles.length > 0);
+    expect(busy).toBeDefined();
+    const next = check(none, withCalls(call((busy!.tick + 1) / 10, "push")));
+    expect(reused(base, next).at(-1)).toBe(busy!.tick);
+  });
+
+  it("forks a recorder that shares no list or index with the original", () => {
+    const { recorder } = full(none);
+    const fork = recorder.fork(600);
+    const shared: string[] = [];
+    const walk = (a: unknown, b: unknown, path: string): void => {
+      // What a tick's entry of a per-tick list holds is never changed once pushed, so it may be shared.
+      if (!a || typeof a !== "object" || /^\.(shots|wards)\.\d+$|\.cast\.\d+$/.test(path)) return;
+      if (a === b) return void shared.push(path);
+      for (const [key, value] of Object.entries(a)) walk(value, (b as Record<string, unknown>)[key], `${path}.${key}`);
+    };
+    walk(fork, recorder, "");
+    for (const [key, value] of fork["minionById" as keyof typeof fork] as unknown as Map<string, object>) {
+      if (value === (recorder["minionById" as keyof typeof recorder] as unknown as Map<string, object>).get(key)) shared.push(key);
+    }
+    expect(shared).toEqual([]);
+  });
+
   it("does not mutate the previous run", () => {
     const previous = full(none);
+    // Digests per field: a whole run compared at once runs the worker out of memory on a failure.
     const snapshot = () => {
       const { renderFrames, ...rest } = previous;
-      return structuredClone({ ...rest, sampled: sampleTicks(renderFrames.length).map((i) => renderFrames[i]) });
+      const fields = { ...rest, sampled: sampleTicks(renderFrames.length).map((i) => renderFrames[i]) };
+      const exact = (_key: string, v: unknown) => (v instanceof Map ? [...v] : v);
+      return Object.fromEntries(Object.entries(fields).map(([key, v]) => [key, sha256Hex(JSON.stringify(v, exact) ?? "")]));
     };
     const before = snapshot();
     rerunWithCalls(previous, withCalls(call(65, "push")));
-    expect(previous.digest).toBe(before.digest);
     expect(snapshot()).toEqual(before);
   });
 });
@@ -175,7 +203,7 @@ class FakeWorker {
 }
 
 describe("createSimClient", () => {
-  const config = { ...defaultMobaConfig(), maxT: 1 };
+  const config = defaultMobaConfig();
   const packed = () => packRun(runMoba(config, { checkpointEveryS: EVERY_S, untilTick: 20 }));
   const setup = () => {
     const workers: FakeWorker[] = [];
@@ -319,6 +347,17 @@ describe("walk paths built in the worker", () => {
     const match = full(none);
     replayPaths(match.renderFrames);
     expect((await deliver(match)).paths).toEqual((await deliver(match)).paths);
+  });
+
+  it("leave no list of the recorder for the last message", () => {
+    const messages = runMessages(1, packRun(full(none)));
+    const [last] = messages.at(-1)!;
+    const { recorder } = (last as { run: PackedRun }).run;
+    const left = Object.entries(recorder).filter(([, v]) => Array.isArray(v) && v.length > 0);
+    expect(left.map(([key]) => key)).toEqual([]);
+    const parts = new Set(messages.map(([m]) => ("part" in m ? m.part : "run")));
+    expect(parts).toContain("shots");
+    expect(parts).toContain("wards");
   });
 
   it("arrive with a result in pieces that equals the result in one message", async () => {

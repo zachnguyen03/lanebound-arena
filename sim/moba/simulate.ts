@@ -12,12 +12,14 @@ import { baseTeamAi } from "./ai/valuations.js";
 import { updateSightings } from "./ai/perception.js";
 import { tickMobaAi } from "./ai/index.js";
 import { JUNGLE_OBJECTIVE_HOOK } from "./camp_ai_helpers.js";
-import { makeTickRenderFrames, TickReplayRecorder } from "./replay.js";
+import { castPose, makeTickRenderFrames, projectileFrame, TickReplayRecorder, wardFrame, wardTick } from "./replay.js";
 import { activeTeamMinionPowerMult, championFrameBuffs, createInitialCamps, updateCamps } from "./camps.js";
 import { updateWards } from "./wards.js";
 import { isWalkable } from "./map/grid.js";
 import { separateUnits } from "./separation.js";
-import { applyDamage, dist, findActor, structureTargetable, type CombatHooks } from "./combat.js";
+import { applyDamage, dist, findActor, launchAttack, structureTargetable, type CombatHooks } from "./combat.js";
+import { stepCombat } from "./projectiles.js";
+import { resetNav } from "./ai/micro/movement.js";
 import { grantXp, type EconomyHooks } from "./economy.js";
 import {
   FOUNTAIN,
@@ -178,6 +180,10 @@ function createChampion(
     moveX: 0,
     moveY: 0,
     moveUntil: 0,
+    lastX: pos.x,
+    lastY: pos.y,
+    prevX: pos.x,
+    prevY: pos.y,
   };
 }
 
@@ -251,6 +257,8 @@ export function createInitialState(config: MobaConfig): MobaState {
     minions: [],
     structures: [],
     camps: createInitialCamps(config),
+    pendingCasts: [],
+    projectiles: [],
     wards: [],
     wardSeq: 0,
     sightings: { blue: {}, red: {} },
@@ -303,6 +311,7 @@ function sampleFrame(state: MobaState): MobaFrame {
       items: c.items.slice(),
       respawnIn: c.alive ? 0 : Math.max(0, round2(c.respawnAt - state.t)),
       buffs: championFrameBuffs(state, c),
+      cast: castPose(state, c.id),
     })),
     minions: state.minions.filter((m) => m.alive).map((m) => ({
       id: m.id,
@@ -345,20 +354,8 @@ function sampleFrame(state: MobaState): MobaFrame {
       championBuff: camp.championBuff,
       teamBuff: camp.teamBuff,
     })),
-    wards: (state.wards ?? [])
-      .filter((w) => w.alive)
-      .map((w) => ({
-        id: w.id,
-        team: w.team,
-        kind: w.kind,
-        ownerId: w.ownerId,
-        champion: w.champion,
-        x: w.x,
-        y: w.y,
-        hp: w.hp,
-        maxHp: w.maxHp,
-        expiresIn: round2(Math.max(0, w.expiresAt - state.t)),
-      })),
+    projectiles: state.projectiles.map(projectileFrame),
+    wards: (state.wards ?? []).filter((w) => w.alive).map((w) => wardFrame(wardTick(w), state.t)),
     activeCalls: state.activeCalls
       .filter((c) => c.expiresTick > state.tick)
       .map((c) => ({ team: c.team, kind: c.kind, lane: c.lane, expiresIn: round2((c.expiresTick - state.tick) / 10) })),
@@ -738,6 +735,10 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
               alive: true,
               goldValue: gold,
               xpValue: xp,
+              lastX: p.x,
+              lastY: p.y,
+              prevX: p.x,
+              prevY: p.y,
               ...(banner ? { banner: true } : {}),
             };
             state.minionSeq += 1;
@@ -770,11 +771,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
       c.castLockUntil = 0;
       c.autoCd = 0;
       c.retreating = false;
-      c.navPath = [];
-      c.navIndex = 0;
-      c.navGoalX = 0;
-      c.navGoalY = 0;
-      c.navRepathTick = 0;
+      resetNav(c);
       c.lastDamagedTick = -999;
       c.intent = "Respawn";
       emit("champion_respawn", { unit_id: c.id, team: c.team, level: c.level });
@@ -862,7 +859,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
             if (target.kind === "structure") raw *= structureMult;
             // Creeps pressure heroes but should not be the primary killer in most fights.
             if (target.kind === "champion") raw *= 0.62;
-            applyDamage(state, m.id, target.id, raw, "physical", hooks, { isAttack: true });
+            launchAttack(state, m, target, raw, hooks);
             const interval = m.minionKind === "caster" ? 1.35 : m.minionKind === "siege" ? 1.7 : m.minionKind === "super" ? 1.05 : 1.15;
             m.attackCd = state.t + interval;
             m.attackT = state.t;
@@ -977,7 +974,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
       s.targetId = target ? target.id : null;
       if (target && state.t + 1e-9 >= s.attackCd) {
         const raw = s.atk * scale;
-        const damage = applyDamage(state, s.id, target.id, raw, "physical", hooks, { isAttack: true });
+        const damage = launchAttack(state, s, target, raw, hooks);
         emit("structure_attack", {
           structure_id: s.id,
           structure_kind: s.structureKind,
@@ -1113,7 +1110,8 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
       state.nextWaveTick += Math.round(state.rules.waveInterval * MOBA_TICK_RATE);
     }
 
-    // 2) AI + champion actions.
+    // 2) Shots and casts under way, then AI + champion actions.
+    stepCombat(state, hooks);
     updateSightings(state);
     tickMobaAi(state, config, hooks, trace, { objectiveHook: JUNGLE_OBJECTIVE_HOOK });
 

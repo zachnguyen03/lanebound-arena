@@ -332,7 +332,7 @@ describe("MOBA perception — fog", () => {
     for (const seed of [3, 11, 20261221]) {
       const config = defaultMobaConfig(seed);
       let checkpoint = createMobaCheckpoint(config, 900);
-      for (const tick of [900, 2400, 3900, 5400]) {
+      for (const tick of [900, 1650, 2400, 3900, 5400]) {
         if (tick > checkpoint.tick) {
           const { state } = resumeMoba(config, checkpoint, { untilTick: tick, noFrames: true });
           checkpoint = { version: 1, state, tick: state.tick };

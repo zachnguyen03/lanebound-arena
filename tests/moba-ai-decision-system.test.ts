@@ -489,7 +489,8 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     runChampionMicro(state, adc, directive, hooks);
     expect(adc.intent).toBe("Fight");
     expect(adc.autoCd).toBeGreaterThan(state.t);
-    expect(target.hp).toBeLessThan(target.maxHp * 0.25);
+    // A ranged attack is a shot: the damage rides on it.
+    expect(state.projectiles).toMatchObject([{ sourceId: adc.id, targetId: target.id, kind: "attack" }]);
     const afterAttackDist = Math.hypot(adc.x - target.x, adc.y - target.y);
     state.t = 1.1;
     state.tick = 11;

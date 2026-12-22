@@ -17,11 +17,38 @@ import type {
   MobaChampionFrame,
   MobaFrame,
   MobaMinionFrame,
+  MobaProjectile,
+  MobaProjectileFrame,
   MobaState,
   MobaStructureFrame,
   MobaTeam,
+  MobaWard,
   TeamBuffKind,
 } from "./types.js";
+
+/** A ward as one tick saw it; its countdown is read off `expiresAt`. */
+type WardTick = Omit<MobaWard, "alive" | "placedAt">;
+
+export function projectileFrame({ id, team, champ, kind, skill, x, y, dx, dy }: MobaProjectile): MobaProjectileFrame {
+  return { id, team, champ, kind, skill, x, y, dx, dy };
+}
+
+/** The windup a champion is in; a cast waiting to land is no longer a pose. */
+export function castPose(state: MobaState, championId: string): MobaChampionFrame["cast"] {
+  const p = state.pendingCasts.find((c) => c.sourceId === championId && c.releaseAt > state.t);
+  if (!p) return undefined;
+  const { skill, startedAt, releaseAt, aimX, aimY } = p;
+  return { skill, startedAt, releaseAt, aimX, aimY };
+}
+
+export function wardFrame(w: WardTick, t: number): NonNullable<MobaFrame["wards"]>[number] {
+  const { expiresAt, ...ward } = w;
+  return { ...ward, expiresIn: Math.round(Math.max(0, expiresAt - t) * 100) / 100 };
+}
+
+export function wardTick({ id, team, kind, ownerId, champion, x, y, hp, maxHp, expiresAt }: MobaWard): WardTick {
+  return { id, team, kind, ownerId, champion, x, y, hp, maxHp, expiresAt };
+}
 
 interface ChampTrack {
   x: number[];
@@ -30,6 +57,7 @@ interface ChampTrack {
   maxHp: number[];
   /** bit 0 alive, bit 1 recalling */
   flags: number[];
+  cast: Array<MobaChampionFrame["cast"]>;
 }
 
 interface MinionTrack {
@@ -90,11 +118,14 @@ export class TickReplayRecorder {
   private readonly minionById = new Map<string, MinionTrack>();
   private readonly structures: StructureTickTrack[];
   private readonly camps: CampTickTrack[];
+  /** One entry per tick. Entries are never changed once pushed, so forks may share them. */
+  private readonly shots: MobaProjectileFrame[][] = [];
+  private readonly wards: WardTick[][] = [];
 
   constructor(state: MobaState) {
     this.baseTick = state.tick;
     this.maxTick = state.tick;
-    this.champs = state.champions.map(() => ({ x: [], y: [], hp: [], maxHp: [], flags: [] }));
+    this.champs = state.champions.map(() => ({ x: [], y: [], hp: [], maxHp: [], flags: [], cast: [] }));
     this.structures = state.structures.map((s) => ({
       id: s.id,
       team: s.team,
@@ -151,6 +182,8 @@ export class TickReplayRecorder {
       minionById: new Map(minionTracks.map((m) => [m.id, m])),
       structures: this.structures.map((tr) => cut(tr, length)),
       camps: this.camps.map((tr) => cut(tr, length)),
+      shots: this.shots.slice(0, length),
+      wards: this.wards.slice(0, length),
     });
   }
 
@@ -163,6 +196,12 @@ export class TickReplayRecorder {
     this.lastTick = tick;
     this.maxTick = tick;
     this.recordedTicks += 1;
+    this.shots.push(state.projectiles.map(projectileFrame));
+    const wards = state.wards.filter((w) => w.alive);
+    const before = this.wards.at(-1);
+    // Wards rarely change: an unchanged list is stored once.
+    const same = before?.length === wards.length && wards.every((w, i) => before[i]!.id === w.id && before[i]!.hp === w.hp);
+    this.wards.push(same ? before! : wards.map(wardTick));
 
     for (let i = 0; i < this.champs.length; i++) {
       const c = state.champions[i];
@@ -173,6 +212,7 @@ export class TickReplayRecorder {
         tr.hp.push(0);
         tr.maxHp.push(1);
         tr.flags.push(0);
+        tr.cast.push(undefined);
         continue;
       }
       tr.x.push(c.x);
@@ -180,6 +220,7 @@ export class TickReplayRecorder {
       tr.hp.push(c.hp);
       tr.maxHp.push(c.maxHp);
       tr.flags.push((c.alive ? 1 : 0) | (c.recallStartTick !== null ? 2 : 0));
+      tr.cast.push(castPose(state, c.id));
     }
 
     for (const m of state.minions) {
@@ -250,7 +291,10 @@ export class TickReplayRecorder {
       tr.hp.length = 0;
       tr.maxHp.length = 0;
       tr.flags.length = 0;
+      tr.cast.length = 0;
     }
+    this.shots.length = 0;
+    this.wards.length = 0;
     this.minionTracks.length = 0;
     this.minionById.clear();
     for (const tr of this.structures) {
@@ -309,6 +353,7 @@ export class TickReplayRecorder {
         maxHp: tr.maxHp[rel] ?? template.maxHp,
         alive: (flags & 1) !== 0,
         recall: (flags & 2) !== 0,
+        cast: tr.cast[rel],
       };
     });
 
@@ -377,7 +422,8 @@ export class TickReplayRecorder {
       minions,
       structures,
       camps,
-      wards: kf?.wards ?? [],
+      projectiles: this.shots[rel] ?? [],
+      wards: (this.wards[rel] ?? []).map((w) => wardFrame(w, g / 10)),
       activeCalls: kf?.activeCalls ?? [],
       goals: kf?.goals ?? { blue: "LANE", red: "LANE" },
       pressure: kf?.pressure ?? false,

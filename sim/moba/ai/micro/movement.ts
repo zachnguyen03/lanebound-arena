@@ -130,6 +130,7 @@ export function safeDestination(state: MobaState, c: MobaChampion, dest: { x: nu
     ? laneOffsetPoint(front!.lane, front!.s + (sign * along) / laneLength(front!.lane), sign * side)
     : clampToMap(front!.x + u.x * along - u.y * side, front!.y + u.y * along + u.x * side);
   const ground = openGround(state, c.team, reach);
+  if (!ground.includes(1)) return { x: c.x, y: c.y };
   // Rounded, or float noise decides an exact tie and the two teams part ways.
   const [x, y] = [Math.round(at.x * 1e6) / 1e6, Math.round(at.y * 1e6) / 1e6];
   if (c.team === "blue") return nearestWalkable(x, y, ground);
@@ -143,6 +144,10 @@ export function resetNav(c: MobaChampion): void {
   c.navGoalY = 0;
   c.navIndex = 0;
   c.navRepathTick = 0;
+  // Zero, not delete: removing a field slows every read of a champion.
+  c.moveX = 0;
+  c.moveY = 0;
+  c.moveUntil = 0;
 }
 
 /** Running for home: getting out counts for more than staying out of a tower's range. */

@@ -6,6 +6,7 @@ import {
   createInitialState,
   defaultMobaConfig,
   runMoba,
+  stepCombat,
   tickMobaAi,
   type CombatHooks,
   type MobaChampion,
@@ -46,6 +47,15 @@ function recorder() {
   return { events, hooks };
 }
 
+/** Let windups release and shots land: three seconds of combat with nobody acting. */
+function land(state: MobaState, hooks: CombatHooks): void {
+  for (let i = 0; i < 30; i++) {
+    state.tick += 1;
+    state.t = state.tick / 10;
+    stepCombat(state, hooks);
+  }
+}
+
 /** A level-10 `champ` at mid-map casting `skill` at `targetId`; everyone else is still in fountain. */
 function cast(champ: string, skill: Skill, targetId: string, setup: (state: MobaState) => void) {
   const state = createInitialState(defaultMobaConfig(7));
@@ -54,6 +64,7 @@ function cast(champ: string, skill: Skill, targetId: string, setup: (state: Moba
   setup(state);
   const { events, hooks } = recorder();
   expect(castAbility(state, caster, skill, targetId, hooks)).toBe(true);
+  land(state, hooks);
   return { state, hits: events.filter((e) => e.type === "ability_hit") };
 }
 

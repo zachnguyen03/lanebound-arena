@@ -1,5 +1,6 @@
-import { abilityForChampion, castAbility, dist, isSilenced, isStunned } from "../../combat.js";
-import type { MobaActor, MobaChampion } from "../../types.js";
+import { abilityForChampion, castAbility, dist, isSilenced, isStunned, LINE_SPEED } from "../../combat.js";
+import { hasLineOfSight } from "../../map/grid.js";
+import { MOBA_DT, type MobaActor, type MobaChampion } from "../../types.js";
 import { estimateBurst, focusScore, targetEffectiveHp } from "../outplay.js";
 import { locatedEnemies } from "../perception.js";
 import { hpRatio } from "../valuations.js";
@@ -9,6 +10,35 @@ import { pickMinion } from "./targeting.js";
 function abilityReach(def: NonNullable<ReturnType<typeof abilityForChampion>>): number {
   if (def.shape === "self" || def.shape === "circle_self") return Math.max(def.radius ?? 0, 2.2);
   return Math.max(def.range ?? 0, def.length ?? 0, def.radius ?? 0, 4.8);
+}
+
+/** Seconds ahead a shot is led at most. */
+const MAX_LEAD_S = 0.8;
+/** Faster than anyone walks or dashes: the unit was teleported, not moving. */
+const TELEPORT_SPEED = 15;
+
+/**
+ * Where to aim a line or ground skill: where the target will be when it arrives, walking as it did
+ * over the last tick. Read from the positions every champion saw at the start of the tick.
+ */
+function leadAim(c: MobaChampion, def: NonNullable<ReturnType<typeof abilityForChampion>>, target: MobaActor): { x: number; y: number } | undefined {
+  if (def.shape !== "line" && def.shape !== "circle_point") return undefined;
+  if (target.kind === "structure" || target.lastX === undefined) return undefined;
+  // Moved farther than a walk since the tick began (dash, respawn): aim at where it is now.
+  if (dist(target.x, target.y, target.lastX, target.lastY!) > TELEPORT_SPEED * MOBA_DT) return undefined;
+  const vx = (target.lastX - target.prevX!) / MOBA_DT;
+  const vy = (target.lastY! - target.prevY!) / MOBA_DT;
+  const walking = Math.hypot(vx, vy) <= TELEPORT_SPEED;
+  const flight =
+    def.shape === "line"
+      ? dist(c.x, c.y, target.x, target.y) / (def.ballistic_missile?.speed ?? def.tidal_wave?.speed ?? LINE_SPEED)
+      : (def.land_delay_s ?? 0);
+  const lead = walking ? Math.min(MAX_LEAD_S, def.cast_s + flight) : 0;
+  return { x: target.lastX + vx * lead, y: target.lastY! + vy * lead };
+}
+
+function lineReaches(c: MobaChampion, def: NonNullable<ReturnType<typeof abilityForChampion>>, at: { x: number; y: number }): boolean {
+  return dist(c.x, c.y, at.x, at.y) <= (def.length ?? def.range) && hasLineOfSight(c.x, c.y, at.x, at.y);
 }
 
 function canCastOnChampion(ctx: MicroContext, e: MobaChampion): boolean {
@@ -141,7 +171,10 @@ function tryOffensiveCasts(ctx: MicroContext, castChampion: MobaChampion | null,
     }
     if (!chosen) continue;
     if (isWaveClear && !ab.hasDamage) continue;
-    if (castAbility(state, c, skill, chosen.id, hooks)) return true;
+    const aim = leadAim(c, ab.def, chosen);
+    // A line shot stops at a wall or at its length: not worth casting at what it cannot reach.
+    if (ab.def.shape === "line" && !lineReaches(c, ab.def, aim ?? chosen)) continue;
+    if (castAbility(state, c, skill, chosen.id, hooks, aim)) return true;
   }
   return false;
 }
