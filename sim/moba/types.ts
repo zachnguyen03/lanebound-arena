@@ -374,6 +374,17 @@ export interface MobaTeamSummary {
   nexusHp: number;
 }
 
+/** The last time a team saw an enemy champion; `alive` also updates through fog. */
+export interface Sighting {
+  tick: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  level: number;
+  alive: boolean;
+}
+
 export interface MobaState {
   version: 1;
   seed: number;
@@ -388,6 +399,8 @@ export interface MobaState {
   camps: MobaCamp[];
   wards: MobaWard[];
   wardSeq: number;
+  /** Per team, keyed by enemy champion id. */
+  sightings: Record<MobaTeam, Record<string, Sighting>>;
   teamBuffs: Record<MobaTeam, MobaTeamBuff[]>;
   objectiveProgress: Record<MobaTeam, MobaTeamObjectiveState>;
   firstTowerClaimed: boolean;

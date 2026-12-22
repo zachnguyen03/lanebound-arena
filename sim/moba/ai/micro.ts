@@ -30,7 +30,7 @@ import type {
 } from "../types.js";
 import type { JobDirective } from "./jobs.js";
 import { clearNavLine, findNavPath, isNavWalkable } from "../navigation.js";
-import { hpRatio, inOwnFountain, localFight } from "./valuations.js";
+import { hpRatio, inOwnFountain, localFight, structureRange } from "./valuations.js";
 import { decisionDue } from "./decision.js";
 import {
   championPersonality,
@@ -55,7 +55,7 @@ export function towerThreatAt(state: MobaState, team: MobaTeam, x: number, y: nu
   for (const s of state.structures) {
     if (s.team !== enemy || !s.alive) continue;
     if (s.structureKind === "nexus" && !s.exposed) continue;
-    const range = s.structureKind === "nexus" ? 7.8 : 7.4;
+    const range = structureRange(state, s);
     if (dist(x, y, s.x, s.y) > range + 0.35) continue;
     const tanked = state.minions.some((m) => m.alive && m.team === team && dist(m.x, m.y, s.x, s.y) <= range + 0.5);
     if (!tanked) return { unsafe: true, structure: s };
@@ -67,7 +67,7 @@ function safeDestination(state: MobaState, c: MobaChampion, dest: { x: number; y
   const threat = towerThreatAt(state, c.team, dest.x, dest.y);
   if (!threat.unsafe || !threat.structure) return dest;
   const s = threat.structure;
-  const range = s.structureKind === "nexus" ? 7.8 : 7.4;
+  const range = structureRange(state, s);
   // Step out on our side of the structure.
   let ux: number;
   let uy: number;
@@ -985,7 +985,7 @@ export function runChampionMicro(
       const ex = c.x - towerAggro.x;
       const ey = c.y - towerAggro.y;
       const mag = Math.hypot(ex, ey);
-      const range = towerAggro.structureKind === "nexus" ? 7.8 : 7.4;
+      const range = structureRange(state, towerAggro);
       let ux: number;
       let uy: number;
       if (mag > 0.05) {

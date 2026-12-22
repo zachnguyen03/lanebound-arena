@@ -9,6 +9,7 @@
 import { canonicalJSON } from "../canonical.js";
 import { sha256Hex } from "../sha256.js";
 import { baseTeamAi } from "./ai/valuations.js";
+import { updateSightings } from "./ai/perception.js";
 import { tickMobaAi } from "./ai/index.js";
 import { JUNGLE_OBJECTIVE_HOOK } from "./camp_ai_helpers.js";
 import { makeTickRenderFrames, TickReplayRecorder } from "./replay.js";
@@ -235,6 +236,7 @@ export function createInitialState(config: MobaConfig): MobaState {
     camps: createInitialCamps(config),
     wards: [],
     wardSeq: 0,
+    sightings: { blue: {}, red: {} },
     teamBuffs: { blue: [], red: [] },
     objectiveProgress: { blue: emptyObjectiveProgress(), red: emptyObjectiveProgress() },
     firstTowerClaimed: false,
@@ -1084,6 +1086,7 @@ export function runMoba(config: MobaConfig, opts: MobaRunOptions = {}): MobaResu
     }
 
     // 2) AI + champion actions.
+    updateSightings(state);
     tickMobaAi(state, config, hooks, trace, { objectiveHook: JUNGLE_OBJECTIVE_HOOK });
 
     // 3) Minions, structures, fountains.

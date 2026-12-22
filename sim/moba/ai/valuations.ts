@@ -7,7 +7,8 @@ import {
 } from "../combat.js";
 import { closestLanePoint, FOUNTAIN, lanePoint, MOBA_MAP } from "../map.js";
 import { isChampionVisibleTo } from "../vision.js";
-import { advanceDir, enemyOf, nextItem, type ItemDef } from "../rules.js";
+import { advanceDir, enemyOf, nextItem, statsFor, type ItemDef } from "../rules.js";
+import { knownEnemies } from "./perception.js";
 import { LANES, type Lane, type MobaChampion, type MobaState, type MobaTeam, type MobaTeamAi } from "../types.js";
 import type { LaneDesire } from "../types.js";
 
@@ -80,6 +81,42 @@ export function teamPower(state: MobaState, team: MobaTeam): number {
   return total;
 }
 
+export function structureRange(state: MobaState, s: MobaState["structures"][number]): number {
+  return s.structureKind === "nexus" ? state.rules.nexusRange : state.rules.towerRange;
+}
+
+/**
+ * Enemy team power as `team` can honestly judge it: level and HP from the last
+ * minute's sightings, else full HP at our average level. Abilities count as ready.
+ */
+function estimatedEnemyPower(state: MobaState, team: MobaTeam): number {
+  const known = new Map(knownEnemies(state, team, 60).map((e) => [e.id, e]));
+  const ours = state.champions.filter((c) => c.team === team);
+  const avgLevel = Math.round(ours.reduce((n, c) => n + c.level, 0) / ours.length);
+  let total = 0;
+  for (const c of state.champions) {
+    if (c.team === team || !c.alive) continue;
+    const seen = known.get(c.id);
+    const level = seen?.level ?? avgLevel;
+    // Items are on the scoreboard once a champion has been seen.
+    const stats = statsFor(c.champ, level, seen ? c.items : []);
+    total += championPower(
+      {
+        ...c,
+        level,
+        stats,
+        hp: seen?.hp ?? stats.hp,
+        maxHp: seen?.maxHp ?? stats.hp,
+        statuses: [],
+        cds: { Q: 0, W: 0, R: 0 },
+        castLockUntil: 0,
+      },
+      state.t,
+    );
+  }
+  return total;
+}
+
 export function localFight(
   state: MobaState,
   team: MobaTeam,
@@ -131,7 +168,7 @@ export function localFight(
   for (const s of state.structures) {
     if (!s.alive || s.team !== enemyTeam) continue;
     if (s.structureKind === "nexus" && !s.exposed) continue;
-    const range = s.structureKind === "nexus" ? 8.2 : 7.8;
+    const range = structureRange(state, s) + 0.4;
     if (dist(s.x, s.y, x, y) > range + 1.5) continue;
     underEnemyTower = true;
     // Is an allied minion currently tanking the tower? If not, a dive is unsafe.
@@ -224,7 +261,7 @@ export function buildTeamView(state: MobaState, team: MobaTeam): TeamView {
     void dir;
   }
   const power = teamPower(state, team);
-  const enemyPower = teamPower(state, enemy);
+  const enemyPower = estimatedEnemyPower(state, team);
   const towersDown = state.structures.filter((s) => s.team === enemy && s.structureKind === "tower" && !s.alive).length;
   const towersLost = state.structures.filter((s) => s.team === team && s.structureKind === "tower" && !s.alive).length;
   return {

@@ -29,32 +29,36 @@ function wardRadius(kind: MobaWard["kind"], rules: MobaState["rules"]): number {
   return kind === "control" ? rules.controlWardVision : rules.stealthWardVision;
 }
 
-/** All vision sources a team currently owns. Deterministic id order. */
-export function visionSources(state: MobaState, team: MobaTeam): VisionSource[] {
-  const out: VisionSource[] = [];
+/** Walk a team's vision sources until `stop` accepts one. */
+function someSource(
+  state: MobaState,
+  team: MobaTeam,
+  stop: (id: string, kind: VisionSourceKind, x: number, y: number, radius: number) => boolean,
+): boolean {
   for (const c of state.champions) {
-    if (!c.alive || c.team !== team) continue;
-    out.push({ id: c.id, kind: "champion", team, x: c.x, y: c.y, radius: state.rules.championVision });
+    if (c.alive && c.team === team && stop(c.id, "champion", c.x, c.y, state.rules.championVision)) return true;
   }
   for (const m of state.minions) {
-    if (!m.alive || m.team !== team) continue;
-    out.push({ id: m.id, kind: "minion", team, x: m.x, y: m.y, radius: state.rules.minionVision });
+    if (m.alive && m.team === team && stop(m.id, "minion", m.x, m.y, state.rules.minionVision)) return true;
   }
   for (const s of state.structures) {
     if (!s.alive || s.team !== team) continue;
-    out.push({
-      id: s.id,
-      kind: "structure",
-      team,
-      x: s.x,
-      y: s.y,
-      radius: s.structureKind === "nexus" ? state.rules.structureVision + 3 : state.rules.structureVision,
-    });
+    const radius = s.structureKind === "nexus" ? state.rules.structureVision + 3 : state.rules.structureVision;
+    if (stop(s.id, "structure", s.x, s.y, radius)) return true;
   }
   for (const w of state.wards ?? []) {
-    if (!w.alive || w.team !== team) continue;
-    out.push({ id: w.id, kind: "ward", team, x: w.x, y: w.y, radius: wardRadius(w.kind, state.rules) });
+    if (w.alive && w.team === team && stop(w.id, "ward", w.x, w.y, wardRadius(w.kind, state.rules))) return true;
   }
+  return false;
+}
+
+/** All vision sources a team currently owns. Deterministic id order. */
+export function visionSources(state: MobaState, team: MobaTeam): VisionSource[] {
+  const out: VisionSource[] = [];
+  someSource(state, team, (id, kind, x, y, radius) => {
+    out.push({ id, kind, team, x, y, radius });
+    return false;
+  });
   out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return out;
 }
@@ -69,7 +73,8 @@ export function pointVisible(sources: readonly VisionSource[], x: number, y: num
 }
 
 export function isPointVisible(state: MobaState, team: MobaTeam, x: number, y: number): boolean {
-  return pointVisible(visionSources(state, team), x, y);
+  // Walks the live state instead of caching a list: units move within a tick.
+  return someSource(state, team, (_id, _kind, sx, sy, r) => (x - sx) * (x - sx) + (y - sy) * (y - sy) <= r * r);
 }
 
 /** Champions are always visible to their own team; enemies need vision. */
@@ -81,9 +86,8 @@ export function isChampionVisibleTo(state: MobaState, team: MobaTeam, champ: Mob
 
 /** Living enemy champions the team can currently see, in stable id order. */
 export function visibleEnemyChampions(state: MobaState, team: MobaTeam): MobaChampion[] {
-  const sources = visionSources(state, team);
   return state.champions
-    .filter((c) => c.alive && c.team !== team && pointVisible(sources, c.x, c.y))
+    .filter((c) => c.alive && c.team !== team && isPointVisible(state, team, c.x, c.y))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
@@ -99,9 +103,8 @@ export function isWardVisibleTo(state: MobaState, team: MobaTeam, ward: MobaWard
 }
 
 export function visibleEnemyWards(state: MobaState, team: MobaTeam): MobaWard[] {
-  const sources = visionSources(state, team);
   return (state.wards ?? [])
-    .filter((w) => w.alive && w.team !== team && (w.kind === "control" || pointVisible(sources, w.x, w.y)))
+    .filter((w) => w.alive && w.team !== team && (w.kind === "control" || isPointVisible(state, team, w.x, w.y)))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

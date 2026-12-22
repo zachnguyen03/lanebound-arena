@@ -138,10 +138,6 @@ export interface TeamPlan {
   reason: string;
 }
 
-function towerRangeFor(tier: string | null | undefined): number {
-  return 7.8;
-}
-
 function laneChampions(state: MobaState, team: MobaTeam, lane: Lane): { allies: MobaChampion[]; enemies: MobaChampion[] } {
   const allies: MobaChampion[] = [];
   const enemies: MobaChampion[] = [];
@@ -181,7 +177,7 @@ function computeLanePressure(
     const nearbyOwnTower = ownTower ? Math.hypot(e.x - ownTower.x, e.y - ownTower.y) <= 9 : false;
     const overextended = onOurSide || nearbyOwnTower;
     const tower = targetTower && targetTower.team === enemy ? targetTower : null;
-    const underTower = !!tower && Math.hypot(e.x - tower.x, e.y - tower.y) <= towerRangeFor(tower.tier) + 1.2;
+    const underTower = !!tower && Math.hypot(e.x - tower.x, e.y - tower.y) <= state.rules.towerRange + 0.4 + 1.2;
     if (underTower && hpRatio(e) > 0.34) continue;
     let score = 0.1;
     if (overextended) score += 0.24;

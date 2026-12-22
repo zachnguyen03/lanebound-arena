@@ -39,6 +39,7 @@ import {
   readCombat,
   type RecallContext,
 } from "../sim/moba/ai/outplay.js";
+import { updateSightings } from "../sim/moba/ai/perception.js";
 import { assessPhase } from "../sim/moba/ai/phase.js";
 import {
   activeCallBias,
@@ -453,6 +454,7 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     const rj = champ(open, "red:jungle");
     rj.x = 26;
     rj.y = 32.5;
+    updateSightings(open); // dive checks only count enemies that have been seen
     const outnumbered = diveSafety(open, bm, rm);
     expect(outnumbered.safe).toBe(false);
     expect(outnumbered.node).toBe("dive.numbers_down");
@@ -511,6 +513,7 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     enemy.y = 32;
     ally.cds = { Q: 0, W: 0, R: 0 };
     enemy.cds = { Q: 999, W: 999, R: 999 };
+    ally.level = enemy.level = 5; // a locked ultimate no longer counts as down
     const goodTrade = evaluateTrade(state, ally, enemy);
     expect(goodTrade.favorable).toBe(true);
     expect(goodTrade.enemyAbilitiesDown).toBe(3);

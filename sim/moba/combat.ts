@@ -705,7 +705,7 @@ export function towerSafety(
   for (const s of state.structures) {
     if (!s.alive || s.team !== enemyTeam) continue;
     if (s.structureKind === "nexus" && !s.exposed) continue;
-    if (dist(s.x, s.y, x, y) <= (s.structureKind === "nexus" ? 7.8 : 7.4) + 0.2) {
+    if (dist(s.x, s.y, x, y) <= (s.structureKind === "nexus" ? state.rules.nexusRange : state.rules.towerRange) + 0.2) {
       if (!tower || s.id < tower.id) tower = s;
     }
   }

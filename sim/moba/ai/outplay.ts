@@ -29,7 +29,9 @@ import {
   localFight,
   nextItemInfo,
   safeToRecall,
+  structureRange,
 } from "./valuations.js";
+import { knownEnemies } from "./perception.js";
 
 export type SkillKey = "Q" | "W" | "R";
 const SKILLS: readonly SkillKey[] = ["Q", "W", "R"];
@@ -273,13 +275,11 @@ export function targetEffectiveHp(target: MobaChampion, t: number): number {
   return target.hp + activeShieldHp(target, t);
 }
 
-/** Lightweight check for any nearby ally with a ready heal/shield/dispel or CC. */
-function nearbyAllySupport(state: MobaState, c: MobaChampion, x: number, y: number, radius = 8.5): { peel: boolean; cc: boolean } {
+/** Lightweight check for any of these nearby allies with a ready heal/shield/dispel or CC. */
+function nearbyAllySupport(state: MobaState, allies: readonly MobaChampion[]): { peel: boolean; cc: boolean } {
   let peel = false;
   let cc = false;
-  for (const a of state.champions) {
-    if (!a.alive || a.team !== c.team || a.id === c.id) continue;
-    if (dist(a.x, a.y, x, y) > radius) continue;
+  for (const a of allies) {
     for (const skill of SKILLS) {
       if (!canCastAbility(a, skill, state.t)) continue;
       const def = abilityForChampion(a.champ, skill);
@@ -296,16 +296,12 @@ function enemyStructureList(state: MobaState, team: MobaTeam): MobaState["struct
   return state.structures.filter((s) => s.alive && s.team === enemy && (s.structureKind !== "nexus" || s.exposed));
 }
 
-function structureRange(s: MobaState["structures"][number]): number {
-  return s.structureKind === "nexus" ? 7.8 : 7.4;
-}
-
 /** True when champion `c` is currently being targeted/aggroed by an enemy structure in range. */
 export function structureAggroOn(state: MobaState, c: MobaChampion): MobaState["structures"][number] | null {
   for (const s of state.structures) {
     if (!s.alive || s.team === c.team) continue;
     if (s.structureKind === "nexus" && !s.exposed) continue;
-    if (dist(c.x, c.y, s.x, s.y) > structureRange(s) + 0.6) continue;
+    if (dist(c.x, c.y, s.x, s.y) > structureRange(state, s) + 0.6) continue;
     if (s.targetId === c.id) return s;
     if (s.aggroChampionId === c.id && s.aggroUntil > state.t) return s;
   }
@@ -349,9 +345,15 @@ export function diveSafety(
   let enemyCount = 0;
   const alliesNear: MobaChampion[] = [];
   const enemiesNear: MobaChampion[] = [];
+  // Besides the target itself, only enemies seen in the last 3 s count, where they were seen.
+  const known = new Map(knownEnemies(state, c.team, 3).map((e) => [e.id, e]));
+  const supporters: MobaChampion[] = [];
   for (const ch of state.champions) {
     if (!ch.alive) continue;
-    const d = dist(ch.x, ch.y, target.x, target.y);
+    const at = ch.team === c.team || ch.id === target.id ? ch : known.get(ch.id);
+    if (!at) continue;
+    const d = dist(at.x, at.y, target.x, target.y);
+    if (ch.team !== c.team && ch.id !== target.id && d <= 8) supporters.push(ch);
     if (d > radius) continue;
     if (ch.team === c.team) {
       allyCount += 1;
@@ -382,7 +384,7 @@ export function diveSafety(
   let towerRiskScore = 0;
   let towerAtk = 0;
   for (const s of enemyStructureList(state, c.team)) {
-    const range = structureRange(s);
+    const range = structureRange(state, s);
     const cIn = dist(c.x, c.y, s.x, s.y) <= range + 0.4;
     const targetUnder = dist(target.x, target.y, s.x, s.y) <= range + 0.3;
     if (!cIn && !targetUnder) continue;
@@ -411,8 +413,11 @@ export function diveSafety(
   }
 
   const targetRead = opts.targetRead ?? readCombat(target, t);
-  const supportPeel = nearbyAllySupport(state, target, target.x, target.y, 8).peel;
-  const allySupport = nearbyAllySupport(state, c, c.x, c.y, 8.5);
+  const supportPeel = nearbyAllySupport(state, supporters).peel;
+  const allySupport = nearbyAllySupport(
+    state,
+    state.champions.filter((a) => a.alive && a.team === c.team && a.id !== c.id && dist(a.x, a.y, c.x, c.y) <= 8.5),
+  );
   const targetEffBase = targetEffectiveHp(target, t);
   const targetEff = targetEffBase + (supportPeel ? target.maxHp * 0.16 : 0);
   const ourBurst = estimateBurst(read, target);
@@ -598,27 +603,27 @@ export function evaluateTrade(
   let enemyReadyDamaging = 0;
   for (const skill of SKILLS) {
     const ab = enemyRead.abilities[skill];
-    if (!ab.def) continue;
+    if (!ab.unlocked) continue;
     if (!ab.ready) enemyAbilitiesDown += 1;
     else if (ab.hasDamage && !ab.pureSupport) enemyReadyDamaging += 1;
   }
   const hpEdge = hpRatio(c) - hpRatio(enemy);
   const levelEdge = (c.level - enemy.level) * 0.06;
   // Enemy key ability on cooldown is a trade window; our missing spells are a risk.
-  const cdEdge = enemyAbilitiesDown * 6 - enemyReadyDamaging * 1.0;
+  const cdEdge = enemyAbilitiesDown * 0.06 - enemyReadyDamaging * 0.04;
   const danger = nearEnemyTower(state, c, enemy, read);
   const score =
     burstFraction * 0.95 -
     enemyBurst / Math.max(1, ourEff) * 0.85 +
     hpEdge * 0.6 +
     levelEdge +
-    cdEdge * 0.12 +
-    minionEdge * 2.2 +
-    (read.readyDamageAbilities - 1) * 2.0 +
+    cdEdge +
+    clamp(minionEdge * 0.05, -0.2, 0.2) +
+    (read.readyDamageAbilities - 1) * 0.08 +
     (killPressure ? 0.28 : 0) -
     (enemyCanKill && !killPressure ? 0.45 : 0) -
     (danger ? 0.45 : 0);
-  const threshold = (opts.threshold ?? 0.42) + ((opts.personality?.aggression ?? 1) - 1) * 0.5;
+  const threshold = (opts.threshold ?? 0.42) - ((opts.personality?.aggression ?? 1) - 1) * 0.5;
   const reasons = [
     `burst frac ${burstFraction.toFixed(2)}`,
     `enemy burst ${Math.round(enemyBurst)} vs our EHP ${Math.round(ourEff)}`,
@@ -654,7 +659,7 @@ function nearEnemyTower(state: MobaState, c: MobaChampion, enemy: MobaChampion, 
   for (const s of state.structures) {
     if (!s.alive || s.team !== enemyTeam) continue;
     if (s.structureKind === "nexus" && !s.exposed) continue;
-    const range = structureRange(s);
+    const range = structureRange(state, s);
     const tgtNear = dist(enemy.x, enemy.y, s.x, s.y) <= range + 0.3;
     const cNear = dist(c.x, c.y, s.x, s.y) <= range + 0.4;
     if (!cNear && !tgtNear) continue;
@@ -720,7 +725,7 @@ export function evaluateSurvival(state: MobaState, c: MobaChampion): SurvivalEva
   const fight = localFight(state, c.team, c.x, c.y, 9);
   const fountain = inOwnFountain(c.team, c.x, c.y);
   const nearOwnTower = state.structures.some(
-    (s) => s.team === c.team && s.alive && dist(c.x, c.y, s.x, s.y) <= (s.structureKind === "nexus" ? 10.8 : 10.4),
+    (s) => s.team === c.team && s.alive && dist(c.x, c.y, s.x, s.y) <= structureRange(state, s) + 3,
   );
   const towerAggro = structureAggroOn(state, c);
 
@@ -1006,7 +1011,7 @@ export function focusScore(
   }
   // Out of position: enemy standing under our tower or isolated from their team.
   const nearOurTower = state.structures.some(
-    (s) => s.team === c.team && s.alive && dist(enemy.x, enemy.y, s.x, s.y) <= (s.structureKind === "nexus" ? 7.8 : 7.4) + 0.5,
+    (s) => s.team === c.team && s.alive && dist(enemy.x, enemy.y, s.x, s.y) <= structureRange(state, s) + 0.5,
   );
   if (nearOurTower) {
     score += 0.28;
