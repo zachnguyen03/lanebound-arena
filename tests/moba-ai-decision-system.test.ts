@@ -15,6 +15,7 @@ import {
   type MobaConfig,
   type MobaState,
   type MobaStructure,
+  stepCombat,
 } from "../sim/moba/index.js";
 import { groupAnchor } from "../sim/moba/ai/anchors.js";
 import { updateAssignments } from "../sim/moba/ai/assignment.js";
@@ -498,6 +499,12 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     expect(adc.intent).toBe("Kite");
     const afterKiteDist = Math.hypot(adc.x - target.x, adc.y - target.y);
     expect(afterKiteDist).toBeGreaterThan(Math.max(initialDist, afterAttackDist) + 0.05);
+    for (let i = 0; i < 5; i++) {
+      state.tick += 1;
+      state.t = state.tick / 10;
+      stepCombat(state, hooks);
+    }
+    expect(target.hp).toBeLessThan(target.maxHp * 0.25);
   });
 
   it("evaluates cooldown-aware trades and role-specific formation positioning", () => {

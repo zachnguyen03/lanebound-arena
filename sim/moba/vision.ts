@@ -35,12 +35,16 @@ function someSource(
   state: MobaState,
   team: MobaTeam,
   stop: (id: string, kind: VisionSourceKind, x: number, y: number, radius: number) => boolean,
+  /** Champions and minions where they stood a tick ago. */
+  before = false,
 ): boolean {
   for (const c of state.champions) {
-    if (c.alive && c.team === team && stop(c.id, "champion", c.x, c.y, state.rules.championVision)) return true;
+    if (!c.alive || c.team !== team) continue;
+    if (stop(c.id, "champion", before ? (c.prevX ?? c.x) : c.x, before ? (c.prevY ?? c.y) : c.y, state.rules.championVision)) return true;
   }
   for (const m of state.minions) {
-    if (m.alive && m.team === team && stop(m.id, "minion", m.x, m.y, state.rules.minionVision)) return true;
+    if (!m.alive || m.team !== team) continue;
+    if (stop(m.id, "minion", before ? (m.prevX ?? m.x) : m.x, before ? (m.prevY ?? m.y) : m.y, state.rules.minionVision)) return true;
   }
   for (const s of state.structures) {
     if (!s.alive || s.team !== team) continue;
@@ -92,6 +96,15 @@ export function isPointVisible(state: MobaState, team: MobaTeam, x: number, y: n
   // Walks the live state instead of caching a list: units move within a tick.
   const sees = seenFrom(x, y);
   return someSource(state, team, (_id, _kind, sx, sy, r) => sees(sx, sy, r));
+}
+
+/**
+ * Whether `team` saw (x, y) a tick ago, from where its units then stood.
+ * ponytail: who was alive and which wards stood are read as they are now.
+ */
+export function wasPointVisible(state: MobaState, team: MobaTeam, x: number, y: number): boolean {
+  const sees = seenFrom(x, y);
+  return someSource(state, team, (_id, _kind, sx, sy, r) => sees(sx, sy, r), true);
 }
 
 /** Champions are always visible to their own team; enemies need vision. */

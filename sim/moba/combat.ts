@@ -5,7 +5,6 @@
  * stay in the arena engine.
  */
 import { abilityBaseRaw } from "../formula.js";
-import { distPointToSegment } from "../geometry.js";
 import { castTimeline, capabilitiesFor, mitigation } from "../combat/kernel.js";
 import { isPilotKitAbility } from "../combat/world.js";
 import { KITS, type AbilityDef } from "../../data/champions/kits.js";
@@ -13,6 +12,7 @@ import { clampToMap, lanePoint } from "./map.js";
 import { isPointVisible } from "./vision.js";
 import { slideMove } from "./map/grid.js";
 import { enemyOf, hash01 } from "./rules.js";
+import { MOBA_DT } from "./types.js";
 import type {
   MobaActor,
   MobaChampion,
@@ -349,6 +349,8 @@ const ATTACK_SPEED = { champion: 18, structure: 13, minion: 10 };
 /** Skill shots: line skills, and targeted skills cast from beyond melee range. */
 export const LINE_SPEED = 16;
 const HOMING_SPEED = 14;
+/** How near a point a unit still counts as standing on it. */
+export const BODY_REACH = 0.65;
 
 export function spawnProjectile(state: MobaState, shot: Omit<MobaProjectile, "id" | "hitIds">, hooks: CombatHooks): void {
   // One source fires each of these at most once a tick.
@@ -403,6 +405,17 @@ export function launchAttack(state: MobaState, source: MobaActor, target: MobaAc
   spawnProjectile(state, { ...homing(source, target, ATTACK_SPEED[source.kind]), kind, skill: null, damage }, hooks);
   const resist = target.kind === "champion" ? effectiveResist(target, "physical") : 0;
   return Math.min(target.hp, damage * mitigation(resist));
+}
+
+/** Whether shots of `c`'s own team already in the air will kill `m` before an attack started now lands. */
+export function doomedByShots(state: MobaState, c: MobaChampion, m: MobaMinion): boolean {
+  const ticks = (d: number, speed: number) => Math.ceil(d / (speed * MOBA_DT));
+  const mine = c.stats.range <= MELEE_RANGE ? 0 : ticks(dist(c.x, c.y, m.x, m.y), ATTACK_SPEED.champion);
+  let damage = 0;
+  for (const p of state.projectiles) {
+    if (p.team === c.team && p.targetId === m.id && ticks(dist(p.x, p.y, m.x, m.y), p.speed) <= mine) damage += p.damage;
+  }
+  return damage >= m.hp;
 }
 
 export function applyAbilityPayload(
@@ -599,6 +612,30 @@ export function castAbility(
   return true;
 }
 
+/**
+ * A `target` or `streak` cast keeps to its unit only while the team sees it: the aim holds the last
+ * place it was seen. Call on every pending cast, before anything moves in the tick.
+ */
+export function trackTarget(state: MobaState, cast: MobaPendingCast): void {
+  const caster = findChampion(state, cast.sourceId);
+  const ab = caster && abilityForChampion(cast.champ, cast.skill);
+  if (!caster || !ab || (ab.shape !== "target" && ab.shape !== "streak")) return;
+  const target = findActor(state, cast.targetId);
+  if (!target || !target.alive) return;
+  const seen = canSee(state, cast.team, target);
+  if (seen) {
+    cast.aimX = target.x;
+    cast.aimY = target.y;
+  }
+  if (cast.landAt > state.t + 1e-9) return;
+  cast.unseen = !seen;
+  // A blow needs its unit in reach and, unseen, still on the spot; a shot finds that out on arrival.
+  cast.miss =
+    (ab.shape === "streak" || ab.range <= MELEE_RANGE) &&
+    (dist(caster.x, caster.y, cast.aimX, cast.aimY) > ab.range + 1 ||
+      (!seen && dist(target.x, target.y, cast.aimX, cast.aimY) > BODY_REACH));
+}
+
 /** Where a dash skill carries its caster at release, or null for a skill that does not move them. */
 export function dashDestination(state: MobaState, cast: MobaPendingCast): { x: number; y: number } | null {
   const caster = findChampion(state, cast.sourceId);
@@ -616,8 +653,10 @@ export function dashDestination(state: MobaState, cast: MobaPendingCast): { x: n
   // A dash at a unit follows it.
   const target = findActor(state, cast.targetId);
   if (!target || !target.alive || target.kind === "structure") return null;
-  const gap = Math.max(0, dist(p.x, p.y, target.x, target.y) - 1.2);
-  moveToward(p, target.x, target.y, Math.min(ab.dash_tiles ?? ab.range, gap));
+  // Unseen, it goes where the target was.
+  const at = cast.unseen ? { x: cast.aimX, y: cast.aimY } : target;
+  const gap = Math.max(0, dist(p.x, p.y, at.x, at.y) - 1.2);
+  moveToward(p, at.x, at.y, Math.min(ab.dash_tiles ?? ab.range, gap));
   return p;
 }
 
@@ -650,14 +689,14 @@ export function resolveAbility(state: MobaState, cast: MobaPendingCast, hooks: C
 
   switch (shape) {
     case "target": {
-      if (!primary || primary.kind === "structure" || primary.team === casterTeam) break;
+      if (!primary || primary.kind === "structure" || primary.team === casterTeam || cast.miss) break;
       if (ab.range <= MELEE_RANGE) {
         enemyHits = [primary];
         break;
       }
       const speed = ab.ballistic_missile?.speed ?? HOMING_SPEED;
       const damage = abilityDamage(ab, caster) * (1 - weakenFraction(caster, state.t));
-      spawnProjectile(state, { ...homing(caster, primary, speed), kind: "skill", skill, damage }, hooks);
+      spawnProjectile(state, { ...homing(caster, primary, speed), kind: "skill", skill, damage, ...(cast.unseen && { to: aim }) }, hooks);
       break;
     }
     case "ally_target": {
@@ -697,14 +736,19 @@ export function resolveAbility(state: MobaState, cast: MobaPendingCast, hooks: C
       break;
     }
     case "circle_point": {
-      // A path walked from the caster, or a wall across the aim: that shape and no circle.
+      // A path walked from the caster, or a wall across the aim: that rectangle and no circle.
       const half = (ab.path_width ?? ab.wall_segment?.thickness ?? 0) / 2;
       if (half > 0) {
-        const wall = ab.wall_segment ? ab.wall_segment.length / 2 : 0;
-        const [x0, y0, x1, y1] = ab.wall_segment
-          ? [aim.x + u.y * wall, aim.y - u.x * wall, aim.x - u.y * wall, aim.y + u.x * wall]
-          : [caster.x, caster.y, caster.x + u.x * ab.range, caster.y + u.y * ab.range];
-        enemyHits = eachEnemyUnit(state, casterTeam).filter((c) => distPointToSegment(c.x, c.y, x0, y0, x1, y1) <= half);
+        const wall = ab.wall_segment?.length;
+        // One end of the rectangle's middle line, its direction and its length.
+        const [x0, y0, dx, dy, length] = wall
+          ? [aim.x + (u.y * wall) / 2, aim.y - (u.x * wall) / 2, -u.y, u.x, wall]
+          : [caster.x, caster.y, u.x, u.y, ab.range];
+        enemyHits = eachEnemyUnit(state, casterTeam).filter((c) => {
+          const along = (c.x - x0) * dx + (c.y - y0) * dy;
+          return along >= 0 && along <= length && Math.abs((c.y - y0) * dx - (c.x - x0) * dy) <= half;
+        });
+        if (ab.ally_ms_buff?.radius) allyHits = alliesWithin(aim, ab.ally_ms_buff.radius);
         break;
       }
       const radius = pilot ? (ab.radius ?? 0) : ab.radius && ab.radius > 0 ? ab.radius : 2;
@@ -743,7 +787,7 @@ export function resolveAbility(state: MobaState, cast: MobaPendingCast, hooks: C
       break;
     }
     case "streak": {
-      if (primary && primary.kind !== "structure" && primary.team !== casterTeam) enemyHits = [primary];
+      if (primary && primary.kind !== "structure" && primary.team !== casterTeam && !cast.miss) enemyHits = [primary];
       allyHits = alliesWithin(caster, 2.2);
       includeSelf = true;
       break;

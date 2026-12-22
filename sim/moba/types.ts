@@ -331,6 +331,9 @@ export interface MobaPendingCast {
   aimX: number;
   aimY: number;
   targetId: string | null;
+  /** Set on the release tick of a `target` or `streak` cast: the team no longer sees its unit; nothing to hit. */
+  unseen?: boolean;
+  miss?: boolean;
 }
 
 /** A shot in flight. With a `targetId` it follows that unit; without one it flies `dx, dy`. */
@@ -350,6 +353,8 @@ export interface MobaProjectile {
   /** Distance left to fly; for a homing shot, to its target. */
   remaining: number;
   targetId: string | null;
+  /** A homing shot thrown at a place: it hits its target only if the unit stands there on arrival. */
+  to?: { x: number; y: number };
   hitIds: string[];
   /** Fixed at release. */
   damage: number;

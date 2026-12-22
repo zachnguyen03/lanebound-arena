@@ -6,12 +6,14 @@ import {
   applyAbilityPayload,
   applyDamage,
   abilityForChampion,
+  BODY_REACH,
   dashDestination,
   dist,
   findActor,
   findChampion,
   resolveAbility,
   structureTargetable,
+  trackTarget,
   type CombatHooks,
 } from "./combat.js";
 import { hasLineOfSight, sightStop } from "./map/grid.js";
@@ -41,21 +43,27 @@ const end = (
 /** Move a homing shot; on arrival, what it does. Returns true while it is still flying. */
 function fly(state: MobaState, p: MobaProjectile, hooks: CombatHooks, impacts: Impact[]): boolean {
   const target = findActor(state, p.targetId);
-  if (!canBeHit(state, target)) {
+  // Thrown at a place (`to`), it goes there whatever its target does.
+  const goal = p.to ?? (canBeHit(state, target) ? target : null);
+  if (!goal) {
     end(hooks, p, "expired", p);
     return false;
   }
-  const d = dist(p.x, p.y, target.x, target.y);
+  const d = dist(p.x, p.y, goal.x, goal.y);
   const step = p.speed * MOBA_DT;
   if (d > 1e-9) {
-    p.dx = (target.x - p.x) / d;
-    p.dy = (target.y - p.y) / d;
+    p.dx = (goal.x - p.x) / d;
+    p.dy = (goal.y - p.y) / d;
   }
   if (d > step) {
     p.x += p.dx * step;
     p.y += p.dy * step;
     p.remaining = d - step;
     return true;
+  }
+  if (!canBeHit(state, target) || (p.to && dist(target.x, target.y, p.to.x, p.to.y) > BODY_REACH)) {
+    end(hooks, p, "expired", goal);
+    return false;
   }
   // Where the target is as this tick is judged.
   const at = { x: target.x, y: target.y };
@@ -84,7 +92,7 @@ function sweep(state: MobaState, p: MobaProjectile, hooks: CombatHooks, impacts:
   const caster = findChampion(state, p.sourceId)!;
   const ab = abilityForChampion(p.champ!, p.skill!)!;
   const step = Math.min(p.speed * MOBA_DT, p.remaining);
-  const halfWidth = Math.max(0.65, p.width / 2);
+  const halfWidth = Math.max(BODY_REACH, p.width / 2);
   const hits = [...state.champions, ...state.minions]
     .filter((u) => u.alive && u.team !== p.team && !p.hitIds.includes(u.id))
     .map((u) => ({ u, along: (u.x - p.x) * p.dx + (u.y - p.y) * p.dy, perp: Math.abs((u.y - p.y) * p.dx - (u.x - p.x) * p.dy) }))
@@ -131,6 +139,8 @@ export function stepCombat(state: MobaState, hooks: CombatHooks): void {
     }
   }
 
+  // Sight is judged here, before a dash moves anyone.
+  for (const cast of state.pendingCasts) trackTarget(state, cast);
   const due = state.pendingCasts.filter((c) => c.landAt <= state.t + 1e-9);
   if (due.length > 0) state.pendingCasts = state.pendingCasts.filter((c) => c.landAt > state.t + 1e-9);
   // All destinations first: a dash must not aim at where another dash has just ended.

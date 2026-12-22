@@ -170,6 +170,8 @@ describe("MOBA combat rules", () => {
         state.t = state.tick / 10;
         const { events, hooks } = recorder();
         c.autoCd = 0;
+        // Nothing flies them here, and a shot still in the air would keep the champion off its minion.
+        state.projectiles = [];
         act(state, c, hooks);
         const attack = events.find((e) => e.type === "basic_attack" && e.unit_id === id);
         expect(attack, `${id} tick ${state.tick}`).toBeDefined();

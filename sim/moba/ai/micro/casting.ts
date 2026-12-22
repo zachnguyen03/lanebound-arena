@@ -1,6 +1,7 @@
 import { abilityForChampion, castAbility, dist, isSilenced, isStunned, LINE_SPEED } from "../../combat.js";
 import { hasLineOfSight } from "../../map/grid.js";
-import { MOBA_DT, type MobaActor, type MobaChampion } from "../../types.js";
+import { MOBA_DT, type MobaActor, type MobaChampion, type MobaState } from "../../types.js";
+import { wasPointVisible } from "../../vision.js";
 import { estimateBurst, focusScore, targetEffectiveHp } from "../outplay.js";
 import { locatedEnemies } from "../perception.js";
 import { hpRatio } from "../valuations.js";
@@ -21,11 +22,13 @@ const TELEPORT_SPEED = 15;
  * Where to aim a line or ground skill: where the target will be when it arrives, walking as it did
  * over the last tick. Read from the positions every champion saw at the start of the tick.
  */
-function leadAim(c: MobaChampion, def: NonNullable<ReturnType<typeof abilityForChampion>>, target: MobaActor): { x: number; y: number } | undefined {
+export function leadAim(state: MobaState, c: MobaChampion, def: NonNullable<ReturnType<typeof abilityForChampion>>, target: MobaActor): { x: number; y: number } | undefined {
   if (def.shape !== "line" && def.shape !== "circle_point") return undefined;
   if (target.kind === "structure" || target.lastX === undefined) return undefined;
   // Moved farther than a walk since the tick began (dash, respawn): aim at where it is now.
   if (dist(target.x, target.y, target.lastX, target.lastY!) > TELEPORT_SPEED * MOBA_DT) return undefined;
+  // Out of sight a tick ago: the team has not seen it walk.
+  if (!wasPointVisible(state, c.team, target.prevX!, target.prevY!)) return undefined;
   const vx = (target.lastX - target.prevX!) / MOBA_DT;
   const vy = (target.lastY! - target.prevY!) / MOBA_DT;
   const walking = Math.hypot(vx, vy) <= TELEPORT_SPEED;
@@ -172,7 +175,7 @@ function tryOffensiveCasts(ctx: MicroContext, castChampion: MobaChampion | null,
     }
     if (!chosen) continue;
     if (isWaveClear && !ab.hasDamage) continue;
-    const aim = leadAim(c, ab.def, chosen);
+    const aim = leadAim(state, c, ab.def, chosen);
     // A line shot stops at a wall or at its length: not worth casting at what it cannot reach.
     if (ab.def.shape === "line" && !lineReaches(c, ab.def, aim ?? chosen)) continue;
     if (castAbility(state, c, skill, chosen.id, hooks, aim)) return true;

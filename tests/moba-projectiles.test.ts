@@ -19,10 +19,14 @@ import {
   type MobaMinion,
   type MobaState,
 } from "../sim/moba/index.js";
+import { leadAim } from "../sim/moba/ai/micro/casting.js";
 import { resetNav, safeDestination } from "../sim/moba/ai/micro/movement.js";
+import { pickMinion } from "../sim/moba/ai/micro/targeting.js";
 import { updateSightings } from "../sim/moba/ai/perception.js";
 import { hasLineOfSight } from "../sim/moba/map/grid.js";
 import { MOBA_MAP } from "../sim/moba/map.js";
+import { castPose } from "../sim/moba/replay.js";
+import { orderKey } from "../sim/moba/rules.js";
 
 type Skill = "Q" | "W" | "R";
 const HP = 100000;
@@ -183,14 +187,14 @@ describe("authored shapes", () => {
   }
 
   it("hits the 5 by 1.6 path of garrow R and nothing beside it", () => {
-    const inside: Array<[number, number]> = [[0.5, 0.75], [2, -0.75], [5.7, 0]];
-    const outside: Array<[number, number]> = [[2, 0.85], [2, -0.85], [5.9, 0], [-0.9, 0], [4, 1.5]];
+    const inside: Array<[number, number]> = [[0.5, 0.75], [2, -0.75], [4.9, 0.75], [0.05, 0]];
+    const outside: Array<[number, number]> = [[2, 0.85], [2, -0.85], [5.1, 0], [-0.1, 0], [4, 1.5]];
     expect(struckBy("garrow", [...inside, ...outside])).toEqual([...inside.map(() => true), ...outside.map(() => false)]);
   });
 
   it("hits the 6 by 0.5 wall of fenwick R, across the aim", () => {
-    const inside: Array<[number, number]> = [[4, 2.9], [4, -2.9], [4.2, 1], [3.8, -1]];
-    const outside: Array<[number, number]> = [[4, 3.3], [4, -3.3], [4.35, 1], [3.65, -1], [2, 0]];
+    const inside: Array<[number, number]> = [[4, 2.9], [4, -2.9], [4.2, 2.9], [3.8, -1]];
+    const outside: Array<[number, number]> = [[4, 3.1], [4, -3.1], [4.35, 1], [3.65, -1], [2, 0]];
     expect(struckBy("fenwick", [...inside, ...outside])).toEqual([...inside.map(() => true), ...outside.map(() => false)]);
   });
 
@@ -329,6 +333,238 @@ describe("shots", () => {
     launchAttack(a.state, put(caster, "huntress", at!.x, at!.y), target, 100, a.hooks);
     a.run(1.5);
     expect(target.hp).toBeLessThan(HP);
+  });
+});
+
+describe("at the release", () => {
+  it("gives garrow R's speed buff to the allies around the aim", () => {
+    const a = arena("blue:top", "blue:mid", "blue:adc", "red:top");
+    const caster = put(a.get("blue:top"), "garrow", X, Y);
+    const near = put(a.get("blue:mid"), "torun", X + 4, Y + 1);
+    const far = put(a.get("blue:adc"), "torun", X + 4, Y + 3.5);
+    const target = put(a.get("red:top"), "torun", X + 4, Y);
+    castAbility(a.state, caster, "R", target.id, a.hooks);
+    a.run(1);
+    expect([near, far].map((c) => c.statuses.some((st) => st.kind === "speed"))).toEqual([true, false]);
+  });
+
+  /** A skill cast at a torun `gap` east, which then moves to `to` before the release. */
+  function released(champ: string, skill: Skill, gap: number, to: [number, number][], sight = 9) {
+    const a = arena("blue:top", "red:top");
+    const caster = put(a.get("blue:top"), champ, X, Y);
+    const target = put(a.get("red:top"), "torun", X + gap, Y);
+    a.state.rules.championVision = sight;
+    expect(castAbility(a.state, caster, skill, target.id, a.hooks)).toBe(true);
+    for (const [dx, dy] of to) {
+      Object.assign(target, { x: X + dx, y: Y + dy });
+      a.run(0.1);
+    }
+    a.run(1.5);
+    return { ...a, caster, target, hit: target.hp < HP };
+  }
+
+  it("throws a homing skill at the last place its target was seen, and misses an empty one", () => {
+    // Seen at (4, 1), gone to (7, 0) before the release.
+    const d = released("mirren", "R", 4, [[4, 1], [7, 0]], 5);
+    expect(d.hit).toBe(false);
+    expect(d.of("projectile_spawn")).toHaveLength(1);
+    expect(d.of("projectile_end")[0]).toMatchObject({ reason: "expired", x: X + 4, y: Y + 1, target_id: null });
+    expect(released("mirren", "R", 4, [[4, 1]], 5).hit).toBe(true);
+  });
+
+  it("hits an unseen target that still stands where it was seen", () => {
+    const d = duel(4);
+    put(d.caster, "mirren", X, Y);
+    castAbility(d.state, d.caster, "R", d.target.id, d.hooks);
+    d.run(0.1);
+    d.state.rules.championVision = 2;
+    d.run(1.5);
+    expect(d.target.hp).toBeLessThan(HP);
+  });
+
+  it("does not follow an unseen target with a melee skill or a streak", () => {
+    for (const [champ, skill] of [["teodric", "Q"], ["kerrig", "R"]] as const) {
+      expect(released(champ, skill, 2, [[2, 2.5]], 2.5).hit, champ).toBe(false);
+    }
+    const streak = released("kerrig", "R", 4, [[4, 0], [7, 3]], 5);
+    // The dash still goes where the target was seen.
+    expect(streak.caster.x).toBeCloseTo(X + 4 - 1.2);
+    expect(streak.caster.y).toBeCloseTo(Y);
+    expect(streak.hit).toBe(false);
+  });
+
+  it("needs a melee skill's or a streak's target within its range and 1", () => {
+    for (const [champ, skill] of [["teodric", "Q"], ["kerrig", "R"]] as const) {
+      const reach = KITS[champ]![skill].range + 1;
+      expect(released(champ, skill, 2, [[reach - 0.1, 0]]).hit, `${champ} inside`).toBe(true);
+      expect(released(champ, skill, 2, [[reach + 0.1, 0]]).hit, `${champ} outside`).toBe(false);
+    }
+  });
+});
+
+describe("damage, walls and order", () => {
+  it.each([["homing skill", "mirren", "R"], ["line shot", "saelo", "Q"]] as const)("fixes a %s's damage at the release", (_what, champ, skill) => {
+    const lost = (change: (c: MobaChampion) => void) => {
+      const d = duel(4);
+      put(d.caster, champ, X, Y);
+      castAbility(d.state, d.caster, skill, d.target.id, d.hooks);
+      d.run(KITS[champ]![skill].cast_s);
+      expect(d.state.projectiles).toHaveLength(1);
+      change(d.caster);
+      d.run(1.5);
+      return HP - d.target.hp;
+    };
+    const plain = lost(() => {});
+    expect(plain).toBeGreaterThan(0);
+    expect(lost((c) => Object.assign(c.stats, { atk: c.stats.atk * 10, pow: c.stats.pow * 10 }))).toBe(plain);
+    expect(lost((c) => c.statuses.push({ kind: "weaken", until: 99, value: 0.3 }))).toBe(plain);
+  });
+
+  it("weakens an attack shot once", () => {
+    const lost = (weaken: number) => {
+      const d = duel(4);
+      put(d.caster, "huntress", X, Y).statuses.push({ kind: "weaken", until: 99, value: weaken });
+      launchAttack(d.state, d.caster, d.target, 100, d.hooks);
+      d.run(1);
+      return HP - d.target.hp;
+    };
+    expect(lost(0.3) / lost(0)).toBeCloseTo(0.7);
+  });
+
+  it("does not let a line shot hit through a wall within one step", () => {
+    // Open at both ends, a wall between, all inside the first tick of flight.
+    const [x, y] = [44, 17];
+    expect([hasLineOfSight(x, y, x, y), hasLineOfSight(x + 1.2, y, x + 1.2, y), hasLineOfSight(x, y, x + 1.2, y)]).toEqual([true, true, false]);
+    const a = arena("blue:top", "red:top");
+    const caster = put(a.get("blue:top"), "saelo", x, y);
+    const target = put(a.get("red:top"), "torun", x + 1.2, y);
+    castAbility(a.state, caster, "Q", null, a.hooks, { x: x + 1.2, y });
+    a.run(1);
+    expect(target.hp).toBe(HP);
+    expect(a.of("projectile_end")[0]!.reason).toBe("wall");
+  });
+
+  it("casts no line skill past its length or into a wall", () => {
+    const tries = (from: [number, number], gap: number) => {
+      const a = arena("blue:top", "blue:mid", "red:top");
+      const caster = put(a.get("blue:top"), "saelo", ...from);
+      put(a.get("red:top"), "torun", from[0] + gap, from[1]);
+      // An ally beside the target sees it over a wall.
+      put(a.get("blue:mid"), "torun", from[0] + gap, from[1]);
+      caster.cds.W = caster.cds.R = 1e9;
+      tickChampion(a.state, caster, a.hooks);
+      return a.of("ability_cast").length;
+    };
+    expect(tries([X, Y], 6.5)).toBe(1);
+    expect(tries([X, Y], Q.length! + 0.5)).toBe(0);
+    expect(tries([18, 8], 5)).toBe(0);
+  });
+
+  it("lets the seeded order, not the launch order, say who kills", () => {
+    const killer = (ids: string[]) => {
+      const a = arena("blue:top", "blue:mid", "red:top");
+      const target = put(a.get("red:top"), "torun", X + 4, Y);
+      target.hp = 1;
+      for (const id of ids) launchAttack(a.state, put(a.get(id), "huntress", X, Y), target, 100, a.hooks);
+      a.run(1);
+      return a.of("died")[0]!.killer;
+    };
+    expect(killer(["blue:top", "blue:mid"])).toBe(killer(["blue:mid", "blue:top"]));
+    // Both ways round must happen over seeds and ticks, or the case above proves nothing.
+    const first = new Set(Array.from({ length: 20 }, (_, tick) => orderKey(7, tick, "blue:top") < orderKey(7, tick, "blue:mid")));
+    expect(first.size).toBe(2);
+  });
+
+  it("flies a shot at its own speed where the kit gives one", () => {
+    const d = duel(4);
+    put(d.caster, "vashti", X, Y);
+    castAbility(d.state, d.caster, "R", d.target.id, d.hooks);
+    d.run(KITS.vashti!.R!.cast_s);
+    expect(d.state.projectiles.map((p) => p.speed)).toEqual([8]);
+  });
+
+  it("knocks back away from where the shot set off, not from where the caster went", () => {
+    const d = duel(4);
+    put(d.caster, "helvar", X, Y);
+    castAbility(d.state, d.caster, "R", d.target.id, d.hooks);
+    d.run(KITS.helvar!.R!.cast_s);
+    d.caster.x = X + 8;
+    d.run(1);
+    expect(d.target.x).toBeGreaterThan(X + 5);
+  });
+
+  it("drops the cast pose once released, though the skill has not landed", () => {
+    const d = duel(5);
+    put(d.caster, "isra", X, Y);
+    castAbility(d.state, d.caster, "Q", d.target.id, d.hooks);
+    expect(castPose(d.state, d.caster.id)).toBeDefined();
+    d.run(KITS.isra!.Q!.cast_s);
+    expect(d.state.pendingCasts).toHaveLength(1);
+    expect(castPose(d.state, d.caster.id)).toBeUndefined();
+  });
+
+  it("forgets the old path at a respawn", () => {
+    const config = defaultMobaConfig();
+    const checkpoint = createMobaCheckpoint(config, 100);
+    const stale = { x: 1, y: 1 };
+    Object.assign(checkpoint.state.champions[0]!, {
+      alive: false, respawnAt: 0, navPath: [stale], navRepathTick: 1e9, moveX: 1, moveY: 1, moveUntil: 1e9,
+    });
+    const c = runMoba(config, { startFrom: checkpoint, untilTick: 101, noFrames: true }).state.champions[0]!;
+    expect(c.alive).toBe(true);
+    expect(c.moveUntil).toBeLessThan(1e9);
+    expect(c.navPath).not.toContainEqual(stale);
+  });
+});
+
+describe("leading a target", () => {
+  /** A target that walked 0.3 towards the caster over the last tick, `gap` away now. */
+  function walked(champ: string, gap: number, sight = 9) {
+    const d = duel(gap + 0.3);
+    put(d.caster, champ, X, Y);
+    d.state.rules.championVision = sight;
+    d.run(0.1);
+    d.target.x -= 0.3;
+    d.run(0.1);
+    return d;
+  }
+
+  it("aims no further than 0.8 s ahead", () => {
+    // Vashti R: 0.4 s windup and 7 units at speed 8.
+    const d = walked("vashti", 7);
+    expect(leadAim(d.state, d.caster, KITS.vashti!.R!, d.target)!.x).toBeCloseTo(d.target.x - 3 * 0.8);
+  });
+
+  it("does not lead a target that was out of sight on the tick before", () => {
+    // 5.6 away a tick ago, 5.3 now.
+    const seen = walked("saelo", 5.3, 5.8);
+    expect(leadAim(seen.state, seen.caster, Q, seen.target)!.x).toBeLessThan(seen.target.x - 1);
+    const unseen = walked("saelo", 5.3, 5.4);
+    expect(leadAim(unseen.state, unseen.caster, Q, unseen.target)).toBeUndefined();
+  });
+});
+
+describe("last hits", () => {
+  /** A minion 6 east of blue:adc with 50 HP, and a shot of `from` at it from `gap` away. */
+  function picks(champ: string, from: string, gap: number, damage: number) {
+    const a = arena("blue:adc", "blue:mid", "red:top");
+    const x = champ === "huntress" ? X + 6 : X + 1.5;
+    const low = minion(1, x, Y, { hp: 50 });
+    a.state.minions = [low];
+    const c = put(a.get("blue:adc"), champ, X, Y);
+    const other = put(a.get(from), "huntress", x - gap, Y);
+    launchAttack(a.state, other, low, damage, a.hooks);
+    return pickMinion(a.state, c, 8, false)?.id ?? null;
+  }
+
+  it("leaves a minion that a shot of its own team will kill first", () => {
+    expect(picks("huntress", "blue:mid", 3, 60)).toBeNull();
+    // Too weak to kill, arrives after ours would, or an enemy's.
+    expect(picks("huntress", "blue:mid", 3, 40)).toBe("red:m1");
+    expect(picks("huntress", "blue:mid", 9, 60)).toBe("red:m1");
+    expect(picks("huntress", "red:top", 3, 60)).toBe("red:m1");
+    // A blow lands before any shot in the air.
+    expect(picks("torun", "blue:mid", 1, 60)).toBe("red:m1");
   });
 });
 

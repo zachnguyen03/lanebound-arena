@@ -1,4 +1,4 @@
-import { canSee, dist, isRooted, structureTargetable } from "../../combat.js";
+import { canSee, dist, doomedByShots, isRooted, structureTargetable } from "../../combat.js";
 import { chooseCampForChampion } from "../../camp_ai_helpers.js";
 import { findCamp } from "../../camps.js";
 import { enemyOf } from "../../rules.js";
@@ -37,7 +37,8 @@ export function pickMinion(
     if (lethalOnly && !lethal) continue;
     const score = (preferLowHp ? m.hp : 0) + d * (lethalOnly ? 1.1 : 2.2);
     // Sight last: it is the costly check.
-    if ((score < bestScore - 1e-9 || (Math.abs(score - bestScore) <= 1e-9 && best && m.id < best.id)) && canSee(state, c.team, m)) {
+    const better = score < bestScore - 1e-9 || (Math.abs(score - bestScore) <= 1e-9 && best && m.id < best.id);
+    if (better && !doomedByShots(state, c, m) && canSee(state, c.team, m)) {
       best = m;
       bestScore = score;
     }
