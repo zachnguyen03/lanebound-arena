@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import { fogged, fogMask, seenBy, seenEnemies } from "../apps/moba-exhibition/src/stage/fog.js";
+import { recentFrames } from "../apps/moba-exhibition/src/stage/occluders.js";
+import { sampleWorld } from "../apps/moba-exhibition/src/stage/sampling.js";
+import { sightGrid, visibilityMask } from "../sim/moba/map/grid.js";
+import {
+  defaultMobaConfig,
+  frameVisionSources,
+  isPointVisible,
+  runMoba,
+  type MobaFrame,
+  type MobaRun,
+  type MobaTeam,
+} from "../sim/moba/index.js";
+
+const TEAMS: MobaTeam[] = ["blue", "red"];
+/** A multiple of the 0.5 s keyframe step, so the ward list of a checkpoint's frame is current. */
+const EVERY_S = 3;
+
+let memo: MobaRun | undefined;
+const match = (): MobaRun => (memo ??= runMoba({ ...defaultMobaConfig(), maxT: 600 }, { checkpointEveryS: EVERY_S }));
+
+/** 64 x 64 cells: is the cell centre inside a wall? */
+const isWall = (x: number, y: number): boolean => sightGrid()[(2 * y + 1) * 128 + 2 * x + 1] !== 1;
+
+describe("fogMask", () => {
+  it("lights the wall cells that touch a visible cell, and nothing else", () => {
+    const sources = frameVisionSources(match().renderFrames[3000]!, "blue");
+    const plain = visibilityMask(sources, 64);
+    const mask = fogMask(sources);
+    let lit = 0;
+    for (let y = 0; y < 64; y++) {
+      for (let x = 0; x < 64; x++) {
+        const i = y * 64 + x;
+        let touches = false;
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            if (x + dx >= 0 && x + dx < 64 && y + dy >= 0 && y + dy < 64 && plain[(y + dy) * 64 + x + dx]) touches = true;
+          }
+        }
+        const want = plain[i] || (isWall(x, y) && touches) ? 1 : 0;
+        expect(mask[i], `cell ${x},${y}`).toBe(want);
+        if (mask[i] && !plain[i]) lit++;
+      }
+    }
+    expect(lit).toBeGreaterThan(20);
+  });
+});
+
+describe("seenEnemies", () => {
+  it("is the sim's own sight rule on 200 frames of a match", () => {
+    const { renderFrames, checkpoints } = match();
+    expect(checkpoints.length).toBeGreaterThanOrEqual(200);
+    const differences: string[] = [];
+    let hidden = 0;
+    let shown = 0;
+    for (const { state, tick } of checkpoints.slice(0, 200)) {
+      const frame = renderFrames[tick]!;
+      for (const team of TEAMS) {
+        const seen = seenEnemies(frame, team);
+        const units = [
+          ...state.champions.filter((c) => c.team !== team),
+          ...state.minions.filter((m) => m.alive && m.team !== team),
+        ].map((u) => ({ id: u.id, visible: isPointVisible(state, team, u.x, u.y) }));
+        const wards = state.wards
+          .filter((w) => w.alive && w.team !== team)
+          .map((w) => ({ id: w.id, visible: w.kind === "control" || isPointVisible(state, team, w.x, w.y) }));
+        for (const u of [...units, ...wards]) {
+          if (u.visible) shown++;
+          else hidden++;
+          if (seen.has(u.id) !== u.visible) differences.push(`${tick} ${team} ${u.id} sim ${u.visible}`);
+        }
+      }
+    }
+    expect(differences).toEqual([]);
+    expect(hidden).toBeGreaterThan(1000);
+    expect(shown).toBeGreaterThan(1000);
+  });
+});
+
+/** Ids and opacities of everything the stage would draw of the units and wards. */
+function drawn(frames: MobaFrame[], time: number, team: MobaTeam) {
+  const shown = fogged(frames, time, sampleWorld(frames, time), team);
+  const list = [...shown.champions, ...shown.minions, ...shown.dying]
+    .map((s) => ({ id: s.unit.id, team: s.unit.team, fade: s.fade ?? 1 }))
+    .concat((shown.frame.wards ?? []).map((w) => ({ id: w.id, team: w.team, fade: shown.wardFade?.get(w.id) ?? 1 })));
+  return list.filter((u) => u.fade > 0);
+}
+
+describe("fogged", () => {
+  it("draws no enemy the team has not seen in the last 0.15 s, and every one it sees throughout", () => {
+    const frames = match().renderFrames;
+    let partial = 0;
+    for (let tick = 600; tick < 6000; tick += 37) {
+      const time = tick / 10 + 0.05;
+      for (const team of TEAMS) {
+        // The frames of the last 0.15 s: the current one and the one before.
+        const [now, before] = [seenEnemies(frames[tick]!, team), seenEnemies(frames[tick - 1]!, team)];
+        const list = drawn(frames, time, team);
+        for (const u of list) {
+          if (u.team === team) expect(u.fade).toBe(1);
+          // Dying minions are no longer in either frame.
+          else if (frames[tick]!.minions.some((m) => m.id === u.id) || frames[tick]!.champions.some((c) => c.id === u.id)) {
+            expect(now.has(u.id) || before.has(u.id), `${tick} ${team} ${u.id}`).toBe(true);
+            if (u.fade < 1) partial++;
+          }
+        }
+        const ids = new Set(list.map((u) => u.id));
+        for (const id of now) if (before.has(id)) expect(ids.has(id), `${tick} ${team} ${id} missing`).toBe(true);
+      }
+    }
+    expect(partial).toBeGreaterThan(0);
+  });
+
+  it("shows a minion's death only if the team saw it where it died", () => {
+    const frames = match().renderFrames;
+    let seenDeaths = 0;
+    let unseenDeaths = 0;
+    for (let tick = 600; tick < 4000; tick += 3) {
+      const time = tick / 10 + 0.05;
+      const dying = sampleWorld(frames, time).dying;
+      if (!dying.length) continue;
+      const shown = new Set(fogged(frames, time, sampleWorld(frames, time), "blue").dying.map((s) => s.unit.id));
+      for (const s of dying.filter((d) => d.unit.team === "red")) {
+        let last = tick;
+        while (!frames[last]!.minions.some((m) => m.id === s.unit.id)) last--;
+        const saw = seenEnemies(frames[last]!, "blue").has(s.unit.id);
+        expect(shown.has(s.unit.id)).toBe(saw);
+        if (saw) seenDeaths++;
+        else unseenDeaths++;
+      }
+    }
+    expect(seenDeaths).toBeGreaterThan(0);
+    expect(unseenDeaths).toBeGreaterThan(0);
+  });
+
+  it("gives the same picture after jumping backwards", () => {
+    const frames = match().renderFrames;
+    const times = [123.45, 300.07, 455.5];
+    const first = times.map((t) => drawn(frames, t, "red"));
+    for (let t = 500; t > 100; t -= 7.3) drawn(frames, t, "red");
+    expect(times.map((t) => drawn(frames, t, "red"))).toEqual(first);
+    // A fresh copy of the replay, with nothing cached, agrees.
+    const copy = times.map((t) => drawn(frames.slice(0, 4600), t, "red"));
+    expect(copy).toEqual(first);
+  });
+
+  it("does not let standing trees react to champions the team cannot see", () => {
+    const frames = match().renderFrames;
+    let hidden = 0;
+    for (let tick = 600; tick < 6000; tick += 41) {
+      const time = tick / 10;
+      for (const r of recentFrames(frames, time, seenBy("blue"))) {
+        hidden += 10 - r.champions.length;
+        for (const c of r.champions) {
+          if (c.unit.team === "red") {
+            expect(isPointVisibleInFrames(frames, time, c.unit.id)).toBe(true);
+          }
+        }
+      }
+    }
+    expect(hidden).toBeGreaterThan(0);
+  });
+});
+
+/** Was this red champion seen by blue in any frame of the last 0.3 s? */
+function isPointVisibleInFrames(frames: MobaFrame[], time: number, id: string): boolean {
+  const last = Math.round(time * 10);
+  return [0, 1, 2, 3].some((back) => seenEnemies(frames[last - back]!, "blue").has(id));
+}

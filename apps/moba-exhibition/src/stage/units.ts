@@ -3,8 +3,9 @@ import type { MobaEvent, MobaTeam } from "@sim/moba/index";
 import { MAP_SOURCE } from "@sim/moba/map/source";
 import { CAMERA_PX } from "../cameraRig";
 import { champProfile, type WalkRigKind } from "../fight-styles";
+import type { Shown } from "./fog";
 import { brushRingDepth, inside, TREE, TREE_PROPS, type Standing } from "./occluders";
-import { eventIndexAt, type MinionSample, type WorldSample } from "./sampling";
+import { eventIndexAt } from "./sampling";
 import type { Layers } from "./stage";
 import { depth, groundMark, minionSheet, placeMark, type Textures } from "./textures";
 import { walkPose } from "./walk";
@@ -29,10 +30,10 @@ function inBrush(x: number, y: number): boolean {
 }
 
 /** Everything a brush ring has to pass under when it stands further south. */
-function standingIn({ frame, champions, minions }: WorldSample): Standing[] {
+function standingIn({ frame, champions, minions }: Shown): Standing[] {
   const at = (halfW: number) => (p: { x: number; y: number }) => ({ x: p.x, y: p.y, halfW });
   return [
-    ...champions.filter((c) => c.unit.alive).map(at(0.7)),
+    ...champions.filter((c) => c.unit.alive && c.fade !== 0).map(at(0.7)),
     ...minions.map(at(0.5)),
     ...TREE_PROPS.map(at(TREE.halfW)),
     ...frame.structures.map(at(1.6)),
@@ -143,13 +144,13 @@ export class Units {
     };
   }
 
-  update(sample: WorldSample, events: MobaEvent[], time: number): void {
+  update(sample: Shown, events: MobaEvent[], time: number): void {
     this.pass++;
     this.updateChampions(sample, events, time);
     this.updateMinions(sample);
   }
 
-  private updateChampions(sample: WorldSample, events: MobaEvent[], time: number): void {
+  private updateChampions(sample: Shown, events: MobaEvent[], time: number): void {
     for (const s of sample.champions) {
       let v = this.champions.get(s.unit.id);
       if (!v) {
@@ -181,23 +182,27 @@ export class Units {
     for (const [index, s] of sample.champions.entries()) {
       const c = s.unit;
       const v = this.champions.get(c.id)!;
+      const fade = s.fade ?? 1;
+      const shown = fade > 0;
       const alive = c.alive;
       const recall = alive && c.recall;
       const facing = alive && v.aimX !== 0 ? (v.aimX > 0 ? 1 : -1) : s.facing;
       const pop = alive && v.spawnAge < 0.45 ? 1 - (1 - v.spawnAge / 0.45) ** 3 : 1;
 
       placeMark(v.shadow, s.x, s.y, SHADOW_HALF.champion * (alive ? 1 : 1.5));
-      v.shadow.alpha = alive ? 1 : 0.5;
+      v.shadow.visible = shown;
+      v.shadow.alpha = (alive ? 1 : 0.5) * fade;
       placeMark(v.ring, s.x, s.y, 0.72);
       v.ring.tint = TEAM_TINT[c.team];
-      v.ring.visible = alive;
-      v.ringFront.visible = alive && inBrush(s.x, s.y);
+      v.ring.visible = alive && shown;
+      v.ring.alpha = v.ringFront.alpha = v.recallRing.alpha = fade;
+      v.ringFront.visible = alive && shown && inBrush(s.x, s.y);
       if (v.ringFront.visible) {
         placeMark(v.ringFront, s.x, s.y, 0.72);
         v.ringFront.zIndex = brushRingDepth(s.x, s.y, standing);
         v.ringFront.tint = TEAM_TINT[c.team];
       }
-      v.recallRing.visible = recall;
+      v.recallRing.visible = recall && shown;
       if (recall) {
         placeMark(v.recallRing, s.x, s.y, 1.05 + 0.12 * Math.sin(time * 5.2));
       }
@@ -205,11 +210,11 @@ export class Units {
       const body = v.body;
       const pose = recall ? 3 : alive ? v.pose : 0;
       const texture = this.textures.pose(c.champ, pose);
-      body.visible = texture !== undefined;
+      body.visible = texture !== undefined && shown;
       body.position.set(s.x * PX, s.y * PX);
       // Corpses lie under whoever walks over them. The index keeps two champions on one spot in a fixed order.
       body.zIndex = depth(s.x, alive ? s.y : s.y - 1) + index * 1e-6;
-      body.alpha = (alive ? 1 : 0.7) * (0.35 + 0.65 * pop);
+      body.alpha = (alive ? 1 : 0.7) * (0.35 + 0.65 * pop) * fade;
       body.rotation = alive ? 0 : -facing * 1.35;
       if (texture) {
         if (body.texture !== texture) body.texture = texture;
@@ -269,7 +274,7 @@ export class Units {
     }
   }
 
-  private updateMinions(sample: WorldSample): void {
+  private updateMinions(sample: Shown): void {
     for (const s of sample.minions) this.drawMinion(s, true);
     for (const s of sample.dying) this.drawMinion(s, false);
 
@@ -281,7 +286,7 @@ export class Units {
     }
   }
 
-  private drawMinion(s: MinionSample, alive: boolean): void {
+  private drawMinion(s: Shown["minions"][number], alive: boolean): void {
     const m = s.unit;
     let v = this.minions.get(m.id);
     if (!v) {
@@ -296,15 +301,17 @@ export class Units {
     v.seen = this.pass;
     const banner = m.banner === true;
     const size = banner ? BANNER_SIZE : 1;
+    const fade = s.fade ?? 1;
 
     placeMark(v.shadow, s.x, s.y, SHADOW_HALF[m.kind] * size);
     v.shadow.visible = true;
-    v.shadow.alpha = alive ? 1 : 0.5;
+    v.shadow.alpha = (alive ? 1 : 0.5) * fade;
 
     const sheet = minionSheet(m.kind, m.team);
     const texture = this.textures.minion(sheet, s.clip, s.dir, s.frame);
     const body = v.body;
     body.visible = texture !== undefined;
+    body.alpha = v.barBack.alpha = v.barFill.alpha = fade;
     body.position.set(s.x * PX, s.y * PX);
     // Corpses lie under whoever walks over them.
     body.zIndex = depth(s.x, alive ? s.y : s.y - 1);

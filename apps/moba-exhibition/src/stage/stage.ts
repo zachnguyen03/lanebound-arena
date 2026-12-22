@@ -1,6 +1,7 @@
-import { Application, Container, type WebGLRenderer } from "pixi.js";
-import type { MobaEvent, MobaFrame } from "@sim/moba/index";
+import { Application, Container, type Texture, type WebGLRenderer } from "pixi.js";
+import { pointVisible, type MobaEvent, type MobaFrame } from "@sim/moba/index";
 import { CAMERA_DESIGN, type CameraView } from "../cameraRig";
+import { createFog, fogged, seenBy, teamSight } from "./fog";
 import { createLighting } from "./lighting";
 import { createOccluders, recentFrames } from "./occluders";
 import type { WorldSample } from "./sampling";
@@ -13,13 +14,14 @@ import { Units } from "./units";
 export interface Layers {
   ground: Container;
   groundFx: Container;
+  /** Over the ground only: units stay lit, and standing scenery is tinted instead. */
+  fog: Container;
   shadows: Container;
   /** Above every shadow, so none covers a team ring. */
   rings: Container;
   /** Sorted by foot y. */
   units: Container;
   foreFx: Container;
-  fog: Container;
   debug: Container;
 }
 
@@ -59,6 +61,13 @@ export function viewTransform(w: number, h: number, mode: "full" | "camera", cam
   return { scale, offsetX: (w - CAMERA_DESIGN * scale) / 2, offsetY: (h - CAMERA_DESIGN * scale) / 2 };
 }
 
+function swapTextures(node: Container, replaced: ReadonlyMap<Texture, Texture>): void {
+  const holder = node as { texture?: Texture };
+  const next = holder.texture && replaced.get(holder.texture);
+  if (next) holder.texture = next;
+  for (const child of node.children) swapTextures(child as Container, replaced);
+}
+
 /** Throws when WebGL is not available. Safe to destroy as soon as it resolves. */
 export async function createStage(host: HTMLElement): Promise<Stage> {
   const app = new Application();
@@ -79,11 +88,11 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
   const layers: Layers = {
     ground: new Container(),
     groundFx: new Container(),
+    fog: new Container(),
     shadows: new Container({ sortableChildren: true }),
     rings: new Container({ sortableChildren: true }),
     units: new Container({ sortableChildren: true }),
     foreFx: new Container(),
-    fog: new Container(),
     debug: new Container(),
   };
   world.addChild(...Object.values(layers));
@@ -96,6 +105,7 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
   const units = new Units(layers, textures);
   const occluders = createOccluders(layers, textures);
   const lighting = createLighting(layers, textures);
+  const fog = createFog(layers.fog);
 
   let lost = false;
   let width = 1;
@@ -115,27 +125,38 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
     render(input) {
       if (lost) return;
       const { sample, frames, events, time, camera, mode, navDebug } = input;
+      const team = input.fog === "off" ? null : input.fog;
       const view = viewTransform(width, height, mode, camera);
       world.scale.set(view.scale);
       world.position.set(view.offsetX, view.offsetY);
       terrain.update(navDebug);
       lighting.update(input);
-      const recent = recentFrames(frames, time);
-      structures.update(sample, recent, events, time, mode);
-      units.update(sample, events, time);
-      occluders.update(recent);
+      const shown = team ? fogged(frames, time, sample, team) : sample;
+      const recent = recentFrames(frames, time, team ? seenBy(team) : undefined);
+      const sees = team ? (x: number, y: number) => pointVisible(teamSight(sample.frame, team).sources, x, y) : undefined;
+      // First: the scenery reads its shade.
+      fog.update(sample.frame, team);
+      structures.update(shown, recent, events, time, mode, fog.shade, sees);
+      units.update(shown, events, time);
+      occluders.update(recent, fog.shade);
       app.render();
     },
     resize(w, h, dpr) {
       width = w;
       height = h;
       app.renderer.resize(w, h, dpr);
+      // Another screen or browser zoom: redraw the generated textures and move the sprites over.
+      const replaced = textures.follow();
+      if (!replaced.size) return;
+      swapTextures(world, replaced);
+      for (const old of replaced.keys()) old.destroy(true);
     },
     destroy() {
       // Before app.destroy, which drops the context on purpose.
       canvas.removeEventListener("webglcontextlost", onLost);
       occluders.destroy();
       lighting.destroy();
+      fog.destroy();
       app.destroy({ removeView: true }, { children: true });
       textures.destroy();
     },

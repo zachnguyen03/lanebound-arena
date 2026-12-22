@@ -513,9 +513,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .minimap-live { right: 5px; bottom: 4px; display: inline-flex; align-items: center; gap: 3px; color: #cddcef; }
 .minimap-live i { width: 4px; height: 4px; border-radius: 50%; background: #5fe08c; box-shadow: 0 0 4px rgba(95, 224, 140, 0.8); }
 .stage-busy {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-  background: rgba(6, 10, 16, 0.72); backdrop-filter: blur(4px); z-index: 5; font-size: 12px; color: #dce7f6;
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 7px;
+  background: rgba(7, 12, 20, 0.88); border: 1px solid rgba(80, 104, 136, 0.62); font-size: 11px; color: #dce7f6;
 }
+.stage-busy .spinner { width: 11px; height: 11px; border-width: 2px; }
 .end-banner {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(88%, 420px);
   background: linear-gradient(180deg, rgba(15, 23, 36, 0.97), rgba(8, 13, 21, 0.97));

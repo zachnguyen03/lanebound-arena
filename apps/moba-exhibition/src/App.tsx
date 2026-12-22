@@ -800,6 +800,12 @@ export default function App(): ReactElement {
                     ) : null}
                   </div>
                   <div className="stage-corner top-left">
+                    {busy ? (
+                      <div className="stage-busy" role="status">
+                        <div className="spinner" />
+                        <span>Re-simulating…</span>
+                      </div>
+                    ) : null}
                     <div className={`camera-chip ${viewMode === "camera" ? "auto" : "fullmap"}`}>
                       <span className={`camera-live-dot ${playing ? "on" : ""}`} />
                       <HudGlyph kind="camera" />
@@ -875,7 +881,8 @@ export default function App(): ReactElement {
                     ) : null}
                   </div>
                 </div>
-                {matchEnded ? (
+                {/* Not while a run is pending: its buttons stay reachable by keyboard and would start another. */}
+                {matchEnded && !busy ? (
                   <div className="end-banner">
                     <div className="end-kicker">{result.state.endReason?.replaceAll("_", " ")}</div>
                     <div className={`end-title ${result.state.winner === "red" ? "red" : "blue"}`}>
@@ -892,12 +899,6 @@ export default function App(): ReactElement {
                         New seed
                       </button>
                     </div>
-                  </div>
-                ) : null}
-                {busy ? (
-                  <div className="stage-busy">
-                    <div className="spinner" />
-                    <span>Re-simulating with the updated coach calls…</span>
                   </div>
                 ) : null}
               </div>

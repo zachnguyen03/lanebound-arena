@@ -4,8 +4,9 @@ import { MAP_SOURCE, type Pt } from "@sim/moba/map/source";
 import { CAMERA_PX } from "../cameraRig";
 import { frameIndexAt } from "../model";
 import pines from "../assets/moba/hd/terrain/pines.json";
+import type { Shade } from "./fog";
 import type { Layers } from "./stage";
-import { hdUrl, type Textures } from "./textures";
+import { groundMark, hdUrl, placeMark, type Textures } from "./textures";
 
 const PX = CAMERA_PX;
 const FADED = 0.45;
@@ -51,19 +52,31 @@ export function occluderAlpha(o: Occluder, units: readonly Body[]): number {
 /** The champions on screen during the last FADE_S seconds, with each frame's share of that time. */
 export type Recent = Array<{ share: number; champions: Body[] }>;
 
-/** Read from the recorded frames, not from what was drawn last, so a seek paints the same picture. */
-export function recentFrames(frames: MobaFrame[], time: number): Recent {
-  const from = time - FADE_S;
-  const out: Recent = [];
+/** The frames of the `span` seconds up to `time`, newest first, with each one's share of that time. */
+export function frameWindow(frames: MobaFrame[], time: number, span: number): Array<{ share: number; frame: MobaFrame }> {
+  const from = time - span;
+  const out: Array<{ share: number; frame: MobaFrame }> = [];
   let end = time;
   for (let i = frameIndexAt(frames, time); end > from; i--) {
     const frame = frames[i]!;
     // The first frame also stands for the time before it.
     const start = i === 0 ? from : Math.max(from, frame.t);
-    if (end > start) out.push({ share: (end - start) / FADE_S, champions: frame.champions.map((c) => ({ unit: c, x: c.x, y: c.y })) });
+    // A sliver left by rounding would draw a unit at next to no opacity.
+    if (end - start > 1e-9) out.push({ share: (end - start) / span, frame });
     end = start;
   }
   return out;
+}
+
+/**
+ * Read from the recorded frames, not from what was drawn last, so a seek paints the same picture.
+ * `keep` leaves out the champions a fogged view must not react to.
+ */
+export function recentFrames(frames: MobaFrame[], time: number, keep?: (frame: MobaFrame, c: MobaChampionFrame) => boolean): Recent {
+  return frameWindow(frames, time, FADE_S).map(({ share, frame }) => ({
+    share,
+    champions: frame.champions.filter((c) => !keep || keep(frame, c)).map((c) => ({ unit: c, x: c.x, y: c.y })),
+  }));
 }
 
 /** occluderAlpha averaged over `recent`, so no change in cover snaps. */
@@ -121,6 +134,9 @@ export const TREE_PROPS: readonly Pt[] = [
   [30.5, 54], [43.5, 55.5], [48.5, 51.8], [39, 50.4], [28, 45.8], [18, 26.1], [42.5, 51.7],
 ].map(([x, y]) => ({ x: x!, y: y! }));
 
+/** A pine's shadow half-width as a share of the half-width its crown hides. */
+const TREE_SHADOW = 0.85;
+
 /** A grass clump: a square of this edge, its ground line at `foot`, standing about a unit tall. */
 const GRASS = { box: 1.7, foot: 215 / 256, halfW: 0.7, top: 1.15 };
 const GRASS_ART = ["terrain/brush-2.png", "terrain/brush-2.png", "terrain/brush-0.png"];
@@ -159,8 +175,11 @@ interface Art extends Omit<Occluder, "x" | "y"> {
 
 interface Prop extends Occluder {
   sprite: Sprite;
+  /** Pines only: grass lies flat enough to need none. */
+  shadow?: Sprite;
   url: string | undefined;
   box: number;
+  tint: number;
 }
 
 /** Trees and tall grass, sorted with the units by foot y. */
@@ -170,19 +189,21 @@ export function createOccluders(layers: Layers, textures: Textures) {
     // setSize keeps the sign, so a mirrored copy stays mirrored.
     if (flip) sprite.scale.x = -1;
     layers.units.addChild(sprite);
-    return { sprite, url: hdUrl(key), box: art.box, x: p.x, y: p.y, halfW: art.halfW, top: art.top };
+    return { sprite, url: hdUrl(key), tint, box: art.box, x: p.x, y: p.y, halfW: art.halfW, top: art.top };
   };
   const props = [
     // Three pines, every other one mirrored, tinted like the map they were cut from.
     ...TREE_PROPS.map((p, i) => {
       const [name, fit] = PINES[i % PINES.length]!;
-      return prop(p, fit, `terrain/${name}.png`, 0xededed, i % 2 === 1);
+      const shadow = groundMark(layers.shadows, textures.shadow);
+      shadow.visible = false;
+      return { ...prop(p, fit, `terrain/${name}.png`, 0xededed, i % 2 === 1), shadow };
     }),
     ...brushClumps().map((p, i) => prop(p, GRASS, GRASS_ART[i % GRASS_ART.length]!, 0xbcdcb4, i % 2 === 1)),
   ];
 
   return {
-    update(recent: Recent): void {
+    update(recent: Recent, shade: Shade): void {
       for (const p of props) {
         if (!p.sprite.visible) {
           const texture = textures.image(p.url);
@@ -192,10 +213,19 @@ export function createOccluders(layers: Layers, textures: Textures) {
           p.sprite.visible = true;
         }
         p.sprite.alpha = fadedAlpha(p, recent);
+        p.sprite.tint = shade(p.tint, p.x, p.y);
+        if (p.shadow) {
+          // Placed every time, not once: its texture is replaced when the pixel ratio changes.
+          placeMark(p.shadow, p.x, p.y, p.halfW * TREE_SHADOW);
+          p.shadow.visible = true;
+        }
       }
     },
     destroy(): void {
-      for (const p of props) p.sprite.destroy();
+      for (const p of props) {
+        p.sprite.destroy();
+        p.shadow?.destroy();
+      }
     },
   };
 }

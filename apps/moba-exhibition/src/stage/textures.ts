@@ -18,7 +18,6 @@ export function hdUrl(key: string): string | undefined {
 }
 
 /** Generated art has this many pixels per world unit: 64, times the device pixel ratio (2 at most). */
-// ponytail: read when a stage is made; a window moved to a denser screen keeps its textures until reload.
 function artPpu(): number {
   return 64 * Math.min(2, window.devicePixelRatio || 1);
 }
@@ -39,8 +38,8 @@ function paint(width: number, height: number, draw: (ctx: CanvasRenderingContext
 }
 
 /** `draw` works on a width x height design; the canvas holds it `units` world units wide. */
-function generated(width: number, height: number, units: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
-  const w = Math.round(units * artPpu());
+function generated(ppu: number, width: number, height: number, units: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
+  const w = Math.round(units * ppu);
   const h = Math.round((w * height) / width);
   return paint(w, h, (ctx) => {
     ctx.scale(w / width, h / height);
@@ -95,6 +94,40 @@ function ringArt(ctx: CanvasRenderingContext2D): void {
   ctx.stroke();
 }
 
+/** The widths are the largest each is drawn at, in world units, so none is ever stretched. */
+function drawMarks(ppu: number) {
+  return {
+    shadow: generated(ppu, MARK_W, MARK_H, 4.8, (ctx) => {
+      ctx.scale(1, MARK_H / MARK_W);
+      const g = ctx.createRadialGradient(MARK_W / 2, MARK_W / 2, 0, MARK_W / 2, MARK_W / 2, MARK_W / 2);
+      g.addColorStop(0, "rgba(3,7,12,0.56)");
+      g.addColorStop(0.6, "rgba(3,7,12,0.44)");
+      g.addColorStop(1, "rgba(3,7,12,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, MARK_W, MARK_W);
+    }),
+    /** For champions. */
+    ring: generated(ppu, MARK_W, MARK_H, 2.4, ringArt),
+    /** For structures, camps and wards. */
+    wideRing: generated(ppu, MARK_W, MARK_H, 6, ringArt),
+    /** The ring without the arc behind a champion's legs, to lie over the grass of a brush. */
+    ringFront: generated(ppu, MARK_W, MARK_H, 1.44, (ctx) => {
+      ringArt(ctx);
+      ctx.clearRect(MARK_W * 0.2, 0, MARK_W * 0.6, MARK_H / 2);
+    }),
+    /** Stand-in for an image that failed to load; tinted with the team colour. */
+    disc: generated(ppu, 64, 64, 1.4, (ctx) => {
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#1a2030";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(32, 32, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }),
+  };
+}
+
 export class Textures {
   /** Bumps when a texture arrives, so a paused view knows to redraw. */
   revision = 0;
@@ -103,53 +136,52 @@ export class Textures {
   private poses = new Map<string, Texture[]>();
   private minions = new Map<MinionSheet, Texture[]>();
 
-  // The widths are the largest each is drawn at, in world units, so none is ever stretched.
-  readonly shadow = generated(MARK_W, MARK_H, 4.8, (ctx) => {
-    ctx.scale(1, MARK_H / MARK_W);
-    const g = ctx.createRadialGradient(MARK_W / 2, MARK_W / 2, 0, MARK_W / 2, MARK_W / 2, MARK_W / 2);
-    g.addColorStop(0, "rgba(3,7,12,0.56)");
-    g.addColorStop(0.6, "rgba(3,7,12,0.44)");
-    g.addColorStop(1, "rgba(3,7,12,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, MARK_W, MARK_W);
-  });
+  private ppu = artPpu();
+  private marks = drawMarks(this.ppu);
 
-  /** For champions. */
-  readonly ring = generated(MARK_W, MARK_H, 2.4, ringArt);
+  get shadow(): Texture {
+    return this.marks.shadow;
+  }
+  get ring(): Texture {
+    return this.marks.ring;
+  }
+  get wideRing(): Texture {
+    return this.marks.wideRing;
+  }
+  get ringFront(): Texture {
+    return this.marks.ringFront;
+  }
+  get disc(): Texture {
+    return this.marks.disc;
+  }
 
-  /** For structures, camps and wards. */
-  readonly wideRing = generated(MARK_W, MARK_H, 6, ringArt);
-
-  /** The ring without the arc behind a champion's legs, to lie over the grass of a brush. */
-  readonly ringFront = generated(MARK_W, MARK_H, 1.44, (ctx) => {
-    ringArt(ctx);
-    ctx.clearRect(MARK_W * 0.2, 0, MARK_W * 0.6, MARK_H / 2);
-  });
-
-  /** Soft white light; tinted and added for torches, water and base glows. */
-  readonly glow = generated(128, 128, 15, (ctx) => {
-    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  /** Soft white light; tinted and added for torches, water and base glows. A smooth gradient needs no more pixels. */
+  readonly glow = paint(256, 256, (ctx) => {
+    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
     g.addColorStop(0, "rgba(255,255,255,1)");
     g.addColorStop(0.35, "rgba(255,255,255,0.45)");
     g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillRect(0, 0, 256, 256);
   });
 
-  /** Stand-in for an image that failed to load; tinted with the team colour. */
-  readonly disc = generated(64, 64, 1.4, (ctx) => {
-    ctx.fillStyle = "#ffffff";
-    ctx.strokeStyle = "#1a2030";
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.arc(32, 32, 28, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  });
+  /**
+   * Redraws the marks if the device pixel ratio changed. Returns old texture to new one; the caller
+   * moves its sprites over and destroys the old ones.
+   */
+  follow(): Map<Texture, Texture> {
+    const ppu = artPpu();
+    if (ppu === this.ppu) return new Map();
+    const old = this.marks;
+    this.ppu = ppu;
+    this.marks = drawMarks(ppu);
+    this.revision++;
+    return new Map(Object.entries(old).map(([name, texture]) => [texture, this.marks[name as keyof typeof old]]));
+  }
 
   /** Only the textures made here; loaded images stay in the Assets cache for the next stage. */
   destroy(): void {
-    const made = [this.shadow, this.ring, this.wideRing, this.ringFront, this.disc, this.glow];
+    const made = [...Object.values(this.marks), this.glow];
     for (const t of [...made, ...[...this.poses.values()].flat()]) t.destroy(true);
     // Minion cells only: their sheet is the Assets cache's, and each cell listens on it.
     for (const t of [...this.minions.values()].flat()) t?.destroy(false);

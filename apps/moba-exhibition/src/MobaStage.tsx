@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactEl
 import { buildCameraRig, cameraRigViewAt, CAMERA_PX, type CameraRig, type CameraView } from "./cameraRig";
 import { drawHudOverlay2D } from "./hud-overlay-2d";
 import type { MobaCanvas } from "./MobaCanvas";
-import { sampleWorld, type WorldSample } from "./stage/sampling";
+import { seenEnemies } from "./stage/fog";
+import { eventIndexAt, sampleWorld, type WorldSample } from "./stage/sampling";
 import { createStage, viewTransform, type Stage } from "./stage/stage";
 import { campTop, structureTop } from "./stage/structures";
 import { UNIT_HEIGHT } from "./stage/units";
@@ -41,6 +42,16 @@ function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Wo
     if (c.alive) clear(c.x, c.y, campTop(c), offset);
   }
 
+  const fog = p.fogMode ?? "off";
+  // The overlay hides plates by the same sight rule, but not its kill popups.
+  const seen = fog === "off" ? null : seenEnemies(sample.frame, fog);
+  // Popups live 0.9 s, so only that stretch of the match needs filtering.
+  const events = !seen
+    ? p.events
+    : p.events
+        .slice(eventIndexAt(p.events, time - 0.9), eventIndexAt(p.events, time + 1e-6))
+        .filter((e) => e.type !== "champion_killed" || e.victim_team === fog || seen.has(e.victim_id as string));
+
   drawHudOverlay2D({
     ctx,
     width: w,
@@ -48,10 +59,9 @@ function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Wo
     frame: sample.frame,
     prevFrame: sample.prevFrame,
     time,
-    events: p.events,
+    events,
     mode: p.mode,
-    // The world has no fog yet (next task), so the plates must not pretend it does.
-    fogMode: "off",
+    fogMode: fog,
     worldToScreen: (x, y) => ({
       sx: x * ppu + view.offsetX,
       sy: y * ppu + view.offsetY - (lifts.get(`${x},${y}`) ?? 0),
@@ -117,6 +127,17 @@ export function MobaStage(props: Props): ReactElement {
       resized = true;
     };
 
+    // ResizeObserver does not see a move to a screen with another pixel ratio.
+    let density: MediaQueryList | null = null;
+    const watchDensity = () => {
+      density = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      density.addEventListener("change", onDensity, { once: true });
+    };
+    const onDensity = () => {
+      applySize();
+      watchDensity();
+    };
+
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       const dt = Math.min(0.1, Math.max(0, (now - lastNow) / 1000));
@@ -172,6 +193,7 @@ export function MobaStage(props: Props): ReactElement {
         applySize();
         observer = new ResizeObserver(applySize);
         observer.observe(root);
+        watchDensity();
         raf = requestAnimationFrame(loop);
       },
       (error: unknown) => {
@@ -188,6 +210,7 @@ export function MobaStage(props: Props): ReactElement {
       window.clearTimeout(rebuild);
       cancelAnimationFrame(raf);
       observer?.disconnect();
+      density?.removeEventListener("change", onDensity);
       stage?.destroy();
       ctx.clearRect(0, 0, hud.width, hud.height);
     };

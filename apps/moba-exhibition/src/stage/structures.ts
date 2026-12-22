@@ -2,8 +2,9 @@ import { Sprite, type Texture } from "pixi.js";
 import type { CampSide, MobaCampFrame, MobaEvent, MobaStructureFrame, StructureKind, WardKind } from "@sim/moba/index";
 import { CAMERA_PX } from "../cameraRig";
 import { campSpriteKey, structureSpriteKey, wardSpriteKey } from "../moba-assets";
+import type { Shade, Shown } from "./fog";
 import { fadedAlpha, type Recent } from "./occluders";
-import { eventIndexAt, type WorldSample } from "./sampling";
+import { eventIndexAt } from "./sampling";
 import type { Layers } from "./stage";
 import { groundMark, hdUrl, placeMark, type Textures } from "./textures";
 import { TEAM_TINT } from "./units";
@@ -83,7 +84,7 @@ export class Structures {
   }
 
   /** A texture that is still loading keeps the previous picture instead of blinking. */
-  private paint(v: View, texture: Texture | null | undefined, fit: Fit, tint: number): void {
+  private paint(v: View, texture: Texture | null | undefined, fit: Fit, tint: number, shade?: Shade): void {
     if (texture === undefined) return;
     v.body.visible = true;
     if (texture) {
@@ -97,15 +98,25 @@ export class Structures {
       v.body.setSize(fit.box * 0.35 * PX, fit.box * 0.35 * PX);
       v.body.tint = tint;
     }
+    if (shade) v.body.tint = shade(texture ? 0xffffff : tint, v.body.x / PX, v.body.y / PX);
   }
 
-  update({ frame }: WorldSample, recent: Recent, events: MobaEvent[], time: number, mode: "full" | "camera"): void {
+  /** `sees` is the fogged team's sight of a point; without it everything is in view. */
+  update(
+    { frame, wardFade }: Shown,
+    recent: Recent,
+    events: MobaEvent[],
+    time: number,
+    mode: "full" | "camera",
+    shade: Shade,
+    sees?: (x: number, y: number) => boolean,
+  ): void {
     this.pass++;
     for (const s of frame.structures) {
       const v = this.view(s.id, s.x, s.y);
       const fit = STRUCTURE_FIT[s.kind];
       const windup = s.kind === "inhibitor" && !s.alive && respawnsSoon(events, time, s.id);
-      this.paint(v, this.textures.image(hdUrl(structureSpriteKey(s, windup))), fit, TEAM_TINT[s.team]);
+      this.paint(v, this.textures.image(hdUrl(structureSpriteKey(s, windup))), fit, TEAM_TINT[s.team], shade);
       const cover = s.alive ? fadedAlpha({ x: s.x, y: s.y, halfW: fit.halfW, top: fit.top }, recent) : 1;
       v.body.alpha = (windup ? 0.65 + 0.35 * Math.sin(time * 5) : 1) * cover;
       placeMark(v.shadow, s.x, s.y, fit.shadow);
@@ -131,8 +142,9 @@ export class Structures {
       v.ring.tint = objective ? GOLD : SIDE_TINT[c.side];
       v.ring.alpha = c.alive ? 0.55 : 0.3;
       if (!c.alive) continue;
-      const attacking = objective && c.hp < c.maxHp && attacks.has(c.id);
-      this.paint(v, this.textures.image(hdUrl(campSpriteKey(c, attacking))), fit, SIDE_TINT[c.side]);
+      // The attack art would give away a hidden enemy at the pit.
+      const attacking = objective && c.hp < c.maxHp && attacks.has(c.id) && (!sees || sees(c.x, c.y));
+      this.paint(v, this.textures.image(hdUrl(campSpriteKey(c, attacking))), fit, SIDE_TINT[c.side], shade);
       v.body.y += Math.sin(time * 2.5 + c.x) * 0.06 * PX;
       placeMark(v.shadow, c.x, c.y, fit.shadow);
       v.shadow.visible = true;
@@ -145,7 +157,9 @@ export class Structures {
       placeMark(v.shadow, w.x, w.y, fit.shadow);
       placeMark(v.ring, w.x, w.y, fit.box * 0.37);
       v.ring.tint = TEAM_TINT[w.team];
-      v.ring.alpha = 0.6 + 0.3 * Math.sin(time * 2.2 + w.x);
+      const fade = wardFade?.get(w.id) ?? 1;
+      v.body.alpha = v.shadow.alpha = fade;
+      v.ring.alpha = (0.6 + 0.3 * Math.sin(time * 2.2 + w.x)) * fade;
     }
 
     // Only wards ever disappear, but a new match may also drop ids.
