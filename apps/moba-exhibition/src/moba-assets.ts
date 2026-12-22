@@ -1,7 +1,6 @@
 import type { MobaCampFrame, MobaStructureFrame, MobaWardFrame } from "@sim/moba/index";
 
-// pilot/ holds large sprite sheets nothing draws yet; do not load them for every viewer.
-const rawMobaArt = import.meta.glob<string>(["./assets/moba/**/*.{png,jpg}", "!./assets/moba/pilot/**"], {
+const rawMobaArt = import.meta.glob<string>("./assets/moba/**/*.{png,jpg}", {
   eager: true,
   import: "default",
 });

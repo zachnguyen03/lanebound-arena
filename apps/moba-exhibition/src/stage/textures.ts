@@ -229,7 +229,7 @@ export class Textures {
     const block = sheet.clips[clip];
     const row = block.row + dir;
     const col = block.col + frame;
-    // 16 columns at most (render_pilot.py).
+    // 16 columns at most (render_minions.py).
     return (cells[row * 16 + col] ??= new Texture({
       source: image.source,
       frame: new Rectangle(col * sheet.cell, row * sheet.cell, sheet.cell, sheet.cell),
