@@ -1,7 +1,8 @@
 import { Application, Container, type Texture, type WebGLRenderer } from "pixi.js";
 import { pointVisible, type MobaEvent, type MobaFrame } from "@sim/moba/index";
+import { sightGrid } from "@sim/moba/map/grid";
 import { CAMERA_DESIGN, type CameraView } from "../cameraRig";
-import { createFog, fogged, seenBy, teamSight } from "./fog";
+import { createFog, fogged, seenBy, teamSight, type Shown } from "./fog";
 import { Effects } from "./fx-draw";
 import { createLighting } from "./lighting";
 import { createOccluders, recentFrames } from "./occluders";
@@ -39,7 +40,8 @@ export interface StageInput {
 }
 
 export interface Stage {
-  render(input: StageInput): void;
+  /** Returns what it drew of the units, for the HUD plates; null once the context is lost. */
+  render(input: StageInput): Shown | null;
   resize(w: number, h: number, dpr: number): void;
   destroy(): void;
   /**
@@ -109,6 +111,8 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const lighting = createLighting(layers, textures);
   const fog = createFog(layers.fog);
+  // Now, not on the first fogged frame, where it would cost that frame 16 ms.
+  sightGrid();
 
   let lost = false;
   let width = 1;
@@ -126,7 +130,7 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
       return textures.revision;
     },
     render(input) {
-      if (lost) return;
+      if (lost) return null;
       const { sample, frames, events, time, camera, mode, navDebug } = input;
       const team = input.fog === "off" ? null : input.fog;
       const view = viewTransform(width, height, mode, camera);
@@ -144,6 +148,7 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
       occluders.update(recent, fog.shade);
       effects.update(events, time, shown, team, sees, motion.matches);
       app.render();
+      return shown;
     },
     resize(w, h, dpr) {
       width = w;

@@ -22,7 +22,8 @@ export interface HudOverlay2DParams {
   mode: "full" | "camera";
   fogMode: "off" | "blue" | "red";
   worldToScreen: (wx: number, wy: number) => { sx: number; sy: number };
-  champPositions: Map<string, { x: number; y: number }>;
+  /** `fade` is the sprite's opacity under fog; a champion without one is fully shown. */
+  champPositions: Map<string, { x: number; y: number; fade?: number }>;
 }
 
 function asString(v: unknown): string | null {
@@ -218,6 +219,7 @@ interface ChampionPlateItem {
   barH: number;
   boxW: number;
   boxH: number;
+  alpha: number;
 }
 
 export function drawHudOverlay2D(params: HudOverlay2DParams): void {
@@ -285,10 +287,9 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
 
   const plates: ChampionPlateItem[] = [];
   for (const ch of frame.champions) {
-    if (!ch.alive) continue;
-    if (fogMode !== "off" && !isFrameUnitVisible(frame, fogMode, ch.team, ch.x, ch.y)) continue;
-
     const tracked = champPositions.get(ch.id);
+    const alpha = tracked?.fade ?? 1;
+    if (!ch.alive || alpha <= 0) continue;
     const wx = tracked ? tracked.x : ch.x;
     const wy = tracked ? tracked.y : ch.y;
     const p = worldToScreen(wx, wy);
@@ -311,6 +312,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
       barH,
       boxW: totalW,
       boxH: totalH,
+      alpha,
     });
   }
 
@@ -337,6 +339,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
   }
 
   for (const pl of plates) {
+    ctx.globalAlpha = pl.alpha;
     const totalW = badgeSize + pl.barW;
     const leftX = Math.round(pl.cx - totalW / 2);
     const barX = leftX + badgeSize;
@@ -417,6 +420,8 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     }
   }
 
+  ctx.globalAlpha = 1;
+
   // 4. Floating Combat / Gold Popups
   const popupWindow = 0.9;
   const minPopupT = time - popupWindow;
@@ -477,6 +482,9 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     }
 
     if (wx === null || wy === null) continue;
+    // A popup on a champion shows only as far as the champion does.
+    const shown = (anchorId ? champPositions.get(anchorId)?.fade : undefined) ?? 1;
+    if (shown <= 0) continue;
     const p = worldToScreen(wx, wy);
 
     const u = clamp(age / popupWindow, 0, 1);
@@ -486,7 +494,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     const sy = clamp(Math.round(p.sy - lift - rise), 18, height - 12);
 
     ctx.save();
-    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.globalAlpha = clamp(alpha, 0, 1) * shown;
     ctx.font =
       ev.type === "first_tower_bonus"
         ? "800 11px Tomorrow, Inter, system-ui, sans-serif"

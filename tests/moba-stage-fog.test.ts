@@ -140,8 +140,10 @@ describe("fogged", () => {
     const first = times.map((t) => drawn(frames, t, "red"));
     for (let t = 500; t > 100; t -= 7.3) drawn(frames, t, "red");
     expect(times.map((t) => drawn(frames, t, "red"))).toEqual(first);
-    // A fresh copy of the replay, with nothing cached, agrees.
-    const copy = times.map((t) => drawn(frames.slice(0, 4600), t, "red"));
+    // A deep copy of the replay, so nothing cached for its frames or their array, agrees.
+    const clone = structuredClone(frames.slice(0, 4600));
+    expect(clone[0]).not.toBe(frames[0]);
+    const copy = times.map((t) => drawn(clone, t, "red"));
     expect(copy).toEqual(first);
   });
 
@@ -168,3 +170,66 @@ function isPointVisibleInFrames(frames: MobaFrame[], time: number, id: string): 
   const last = Math.round(time * 10);
   return [0, 1, 2, 3].some((back) => seenEnemies(frames[last - back]!, "blue").has(id));
 }
+
+describe("fade of an enemy champion", () => {
+  /** One blue champion looks on from HOME while one red champion does what `red` says, a frame per entry. */
+  const HOME = { x: 30, y: 34 };
+  const replay = (red: Array<{ x: number; y: number; alive?: boolean }>): MobaFrame[] => {
+    const base = match().renderFrames[0]!;
+    const blue = base.champions.find((c) => c.team === "blue")!;
+    const enemy = base.champions.find((c) => c.team === "red")!;
+    return red.map((r, i) => ({
+      ...base,
+      t: i / 10,
+      structures: [],
+      minions: [],
+      wards: [],
+      champions: [{ ...blue, ...HOME, alive: true }, { ...enemy, x: r.x, y: r.y, alive: r.alive ?? true }],
+    }));
+  };
+  const seen = (at: { x: number; y: number }): boolean => {
+    const frame = replay([at])[0]!;
+    return seenEnemies(frame, "blue").has(frame.champions[1]!.id);
+  };
+  /** Two spots 0.4 apart on either side of the edge of sight, and one far outside it. */
+  let edgeMemo: { inside: { x: number; y: number }; outside: { x: number; y: number }; far: { x: number; y: number } } | undefined;
+  const spots = () => {
+    if (edgeMemo) return edgeMemo;
+    let x = HOME.x;
+    while (seen({ x: x + 0.4, y: HOME.y })) x += 0.4;
+    edgeMemo = { inside: { x, y: HOME.y }, outside: { x: x + 0.4, y: HOME.y }, far: { x: 55, y: 9 } };
+    expect([seen(edgeMemo.inside), seen(edgeMemo.outside), seen(edgeMemo.far)]).toEqual([true, false, false]);
+    return edgeMemo;
+  };
+  /** The red champion's opacity half a frame into the last frame. */
+  const fade = (red: Parameters<typeof replay>[0]): number => {
+    const frames = replay(red);
+    const time = frames[frames.length - 1]!.t + 0.05;
+    return fogged(frames, time, sampleWorld(frames, time), "blue").champions[1]!.fade!;
+  };
+
+  it("eases when it walks out of sight and back", () => {
+    const { inside, outside } = spots();
+    expect(fade([inside, inside, outside])).toBeCloseTo(2 / 3);
+    expect(fade([outside, outside, inside])).toBeCloseTo(1 / 3);
+  });
+
+  it("cuts on a teleport: no ghost where it went, no fade-in where it arrives", () => {
+    const { inside, far } = spots();
+    expect(fade([inside, inside, far])).toBe(0);
+    expect(fade([far, far, inside])).toBe(1);
+  });
+
+  it("cuts on a death: the frames it was alive in say nothing about the body", () => {
+    const { inside, outside } = spots();
+    expect(fade([inside, inside, { ...outside, alive: false }])).toBe(0);
+    expect(fade([outside, outside, { ...inside, alive: false }])).toBe(1);
+  });
+
+  it("cuts on a respawn, at the fountain or on the spot", () => {
+    const { inside, outside, far } = spots();
+    expect(fade([{ ...inside, alive: false }, { ...inside, alive: false }, far])).toBe(0);
+    expect(fade([{ ...inside, alive: false }, { ...inside, alive: false }, outside])).toBe(0);
+    expect(fade([{ ...outside, alive: false }, { ...outside, alive: false }, inside])).toBe(1);
+  });
+});

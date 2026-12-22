@@ -25,10 +25,14 @@ function artPpu(): number {
 }
 
 export type MinionSheet = (typeof minionSheets)[number];
-const MINION_SHEETS = new Map(minionSheets.map((s) => [s.id, s]));
+// Built once: every minion asks every frame.
+const byId = (team: MobaTeam) =>
+  Object.fromEntries(minionSheets.filter((s) => s.id.endsWith(team)).map((s) => [s.id.split("-")[1], s])) as Record<MinionKind, MinionSheet>;
+const MINION_SHEETS: Record<MobaTeam, Record<MinionKind, MinionSheet>> = { blue: byId("blue"), red: byId("red") };
+const MINION_URLS = new Map(minionSheets.map((s) => [s, mobaArtUrl(`minions/${s.image}`)]));
 
 export function minionSheet(kind: MinionKind, team: MobaTeam): MinionSheet {
-  return MINION_SHEETS.get(`minion-${kind}-${team}`)!;
+  return MINION_SHEETS[team][kind];
 }
 
 const SHOT_CELLS = new Map(shotCells.map((c) => [c.id, c]));
@@ -347,7 +351,8 @@ export class Textures {
   private images = new Map<string, Texture | null | undefined>();
   // Keyed without building strings: units ask for these every frame.
   private poses = new Map<string, Texture[]>();
-  private minions = new Map<MinionSheet, Texture[]>();
+  /** Per sheet, by row then column. */
+  private minions = new Map<MinionSheet, Texture[][]>();
 
   private ppu = artPpu();
   private marks = drawArt(this.ppu);
@@ -403,7 +408,7 @@ export class Textures {
     const made = [...Object.values(this.marks), this.glow];
     for (const t of [...made, ...[...this.poses.values()].flat()]) t.destroy(true);
     // Minion cells only: their sheet is the Assets cache's, and each cell listens on it.
-    for (const t of [...this.minions.values()].flat()) t?.destroy(false);
+    for (const t of [...this.minions.values()].flat(2)) t.destroy(false);
     for (const s of this.shots.values()) s.texture.destroy(false);
   }
 
@@ -461,15 +466,15 @@ export class Textures {
 
   /** One cell of a minion sheet: undefined while loading, null when the image cannot be had. */
   minion(sheet: MinionSheet, clip: MinionClip, dir: number, frame: number): Texture | null | undefined {
-    const image = this.image(mobaArtUrl(`minions/${sheet.image}`));
+    const image = this.image(MINION_URLS.get(sheet));
     if (!image) return image;
     let cells = this.minions.get(sheet);
     if (!cells) this.minions.set(sheet, (cells = []));
     const block = sheet.clips[clip];
     const row = block.row + dir;
     const col = block.col + frame;
-    // 16 columns at most (render_minions.py).
-    return (cells[row * 16 + col] ??= new Texture({
+    const line = (cells[row] ??= []);
+    return (line[col] ??= new Texture({
       source: image.source,
       frame: new Rectangle(col * sheet.cell, row * sheet.cell, sheet.cell, sheet.cell),
     }));

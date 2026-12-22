@@ -13,7 +13,7 @@ const WALK_MAX = 7.1;
 
 /** Frame counts and rates of the minion clips; all eight sheets share them. */
 const CLIPS = minionSheets[0]!.clips;
-/** A minion moving less than this per frame stands. */
+/** A unit moving less than this per frame stands. */
 const STILL = 0.05;
 /** How far past its sector a heading must go before the sprite turns, in sectors of 45 degrees. */
 const TURN_SLACK = 0.22;
@@ -313,7 +313,7 @@ function place<T extends MobaChampionFrame | MobaMinionFrame>(a: T, b: T | undef
     x: b ? a.x + (b.x - a.x) * k : a.x,
     y: b ? a.y + (b.y - a.y) * k : a.y,
     facing,
-    moving: step > 0.05 && step <= JUMP,
+    moving: step > STILL && step <= JUMP,
   };
 }
 

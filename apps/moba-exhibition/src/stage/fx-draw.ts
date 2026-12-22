@@ -7,12 +7,10 @@ import { hash01, type MobaEvent, type MobaTeam } from "@sim/moba/index";
 import { CAMERA_PX } from "../cameraRig";
 import type { Shown } from "./fog";
 import { activeEffects, placeEffect, telegraphShape, WINDUP_TAIL_S, type ActiveEffect, type FxUnit, type Point } from "./fx";
-import type { FxLayer, FxPrimitive } from "./fx-recipes";
+import type { FxLayer } from "./fx-recipes";
 import type { Layers } from "./stage";
 import { FX_RIM, type Textures } from "./textures";
 import { TEAM_TINT, UNIT_HEIGHT } from "./units";
-
-export const SUPPORTED: ReadonlySet<FxPrimitive> = new Set<FxPrimitive>(["projectile", "beam", "ring", "cone", "burst", "smear", "particles"]);
 
 const PX = CAMERA_PX;
 const GOLD = 0xf2c14e;
@@ -48,8 +46,8 @@ interface Look {
 
 export function unitsOf({ champions, minions, dying, frame }: Shown): Map<string, FxUnit> {
   const out = new Map<string, FxUnit>();
-  for (const s of champions) out.set(s.unit.id, { x: s.x, y: s.y, team: s.unit.team, champ: s.unit.champ, lift: s.unit.alive ? 1 : 0.3 });
-  for (const list of [minions, dying]) for (const s of list) out.set(s.unit.id, { x: s.x, y: s.y, team: s.unit.team, lift: UNIT_HEIGHT[s.unit.kind] / 2 });
+  for (const s of champions) out.set(s.unit.id, { x: s.x, y: s.y, team: s.unit.team, champ: s.unit.champ, lift: s.unit.alive ? 1 : 0.3, fade: s.fade });
+  for (const list of [minions, dying]) for (const s of list) out.set(s.unit.id, { x: s.x, y: s.y, team: s.unit.team, lift: UNIT_HEIGHT[s.unit.kind] / 2, fade: s.fade });
   // Enemy minions out of sight are not shown, but effects must still know to leave them unmarked.
   for (const m of frame.minions) if (!out.has(m.id)) out.set(m.id, { x: m.x, y: m.y, team: m.team, lift: UNIT_HEIGHT[m.kind] / 2 });
   for (const s of frame.structures) out.set(s.id, { x: s.x, y: s.y, team: s.team, lift: 1.5, structure: true });
@@ -63,6 +61,8 @@ export class Effects {
   private used = { under: 0, over: 0, slab: 0 };
   /** Draw order within a frame; pooled sprites are reused in any order, so it is set each time. */
   private order = 0;
+  /** Of the layer being drawn: it fades with the unit it goes with. */
+  private opacity = 1;
   private parents: Record<Level, Container>;
 
   constructor(layers: Layers, private textures: Textures) {
@@ -81,6 +81,7 @@ export class Effects {
   begin(): void {
     this.used.under = this.used.over = this.used.slab = 0;
     this.order = 0;
+    this.opacity = 1;
   }
 
   /** Hides what this frame did not use. */
@@ -110,7 +111,7 @@ export class Effects {
     s.scale.y = (look.flip ? -1 : 1) * Math.abs(s.scale.y);
     s.rotation = look.rotation ?? 0;
     s.tint = look.tint;
-    s.alpha = look.alpha;
+    s.alpha = look.alpha * this.opacity;
     s.blendMode = look.add ? "add" : "normal";
   }
 
@@ -134,7 +135,7 @@ export class Effects {
     s.scale.set(scale);
     s.rotation = angle;
     s.tint = tint;
-    s.alpha = alpha;
+    s.alpha = alpha * this.opacity;
   }
 
   private disc(texture: Texture, x: number, y: number, radius: number, look: Look, level: Level = "under"): void {
@@ -209,6 +210,7 @@ export class Effects {
     if (!placed) return;
     const { from, at: place, angle: heading, team, champ, lift: height, layers } = placed;
 
+    this.opacity = 1;
     if (effect.kind === "tower" && placed.all) {
       // A flash at the tower's crystal; the shot itself arrives with the sim's projectiles.
       const k = effect.age / 0.25;
@@ -216,6 +218,7 @@ export class Effects {
     }
 
     for (const layer of layers) {
+      this.opacity = layer.alpha;
       if (layer.phase === "windup") {
         const k = effect.age / effect.dur;
         if (effect.kind === "recall") this.recall(layer, effect, place, k, team, reduced);
@@ -242,7 +245,7 @@ export class Effects {
           // Over the units only a small, short spark, whatever the area. A falling structure or
           // objective throws its cloud of dust over everything once.
           if (effect.kind === "structure_destroyed" || effect.kind === "objective_kill") {
-            this.cloud(effect.seq, place, radius, lighten(layer.color, 0.2), 0.65 * fade, reduced ? 0 : k);
+            this.cloud(effect.seq, place, radius, lighten(layer.color, 0.2), 0.65 * fade, reduced ? 0 : k, units);
             break;
           }
           const flash = Math.min(1.1, Math.max(0.55, layer.size * 0.75));
@@ -275,24 +278,36 @@ export class Effects {
           break;
         }
         case "particles":
-          if (!reduced) this.particles(layer, effect, champ, place, body, k);
+          if (!reduced) this.particles(layer, effect, champ, place, body, k, units);
           break;
         // beam, cone and projectile only occur as telegraphs and shots.
       }
     }
   }
 
-  /** Billows rolling outward and up from something that fell, above head height so a fight at its foot stays readable. */
-  private cloud(seq: number, at: Point, radius: number, tint: number, alpha: number, k: number): void {
+  /**
+   * How much of a puff of dust `reach` across may show at (x, y): little where it would cover a
+   * champion. Only as far as the champion is shown, so a hidden enemy leaves no hole.
+   */
+  private thinned(units: ReadonlyMap<string, FxUnit>, x: number, y: number, reach: number): number {
+    let cover = 0;
+    for (const u of units.values()) {
+      if (!u.champ) continue;
+      // The body's middle is about 1.1 above the feet.
+      cover = Math.max(cover, clamp01((reach + 0.5 - Math.hypot(x - u.x, y - (u.y - 1.1))) / 0.5) * (u.fade ?? 1));
+    }
+    return 1 - 0.8 * cover;
+  }
+
+  /** Billows rolling outward and up from something that fell, above head height; thinner over champions. */
+  private cloud(seq: number, at: Point, radius: number, tint: number, alpha: number, k: number, units: ReadonlyMap<string, FxUnit>): void {
     for (let i = 0; i < 7; i++) {
       const a = ((i + hash01(seq, i, 5)) / 7) * Math.PI * 2;
       const out = radius * (0.25 + 0.55 * easeOut(k));
       const side = radius * (0.8 + 0.5 * hash01(seq, i, 6));
-      this.put("over", this.textures.art.fxSplash, at.x + Math.cos(a) * out, at.y - 1.8 - k * 1.2 + Math.sin(a) * out * 0.55, side, side, {
-        tint,
-        alpha,
-        rotation: a,
-      });
+      const x = at.x + Math.cos(a) * out;
+      const y = at.y - 1.8 - k * 1.2 + Math.sin(a) * out * 0.55;
+      this.put("over", this.textures.art.fxSplash, x, y, side, side, { tint, alpha: alpha * this.thinned(units, x, y, side * 0.4), rotation: a });
     }
   }
 
@@ -314,7 +329,7 @@ export class Effects {
   }
 
   /** Motes: thrown outward from a hit, or rising around a unit for its own moments. */
-  private particles(layer: FxLayer, effect: ActiveEffect, champ: string | null, place: Point, body: Point, k: number): void {
+  private particles(layer: FxLayer, effect: ActiveEffect, champ: string | null, place: Point, body: Point, k: number, units: ReadonlyMap<string, FxUnit>): void {
     const rises = effect.kind === "death" || effect.kind === "respawn" || effect.kind === "level_up";
     const big = effect.kind === "structure_destroyed" || effect.kind === "objective_kill";
     const count = Math.min(22, Math.round(6 + layer.size * (big ? 6 : 3)));
@@ -336,7 +351,8 @@ export class Effects {
         continue;
       }
       const size = (big ? 0.8 : 0.36) * (0.6 + 0.8 * hash01(effect.seq, i, 4)) * (1 - 0.5 * k);
-      this.put("over", this.textures.art.fxFleck, x, y, size, size, { tint: i % 2 ? layer.color : lighten(layer.color, 0.5), alpha });
+      const clear = big ? this.thinned(units, x, y, size / 2) : 1;
+      this.put("over", this.textures.art.fxFleck, x, y, size, size, { tint: i % 2 ? layer.color : lighten(layer.color, 0.5), alpha: alpha * clear });
     }
   }
 

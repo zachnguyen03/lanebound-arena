@@ -40,6 +40,19 @@ export function itemsLabel(items: string[]): string {
   return items.map((id) => ITEMS[id]?.name ?? id).join(", ");
 }
 
+/** Seconds the stage plays past the last frame before the result covers it: the nexus falls in that frame. */
+export const END_TAIL_S = 2;
+
+/**
+ * The display clock `dt` real seconds on: at `speed` up to the match's `end`, then at normal speed
+ * through the tail, whatever the speed, so the fall is seen. While a run is pending it holds at the
+ * end, since the new match may be longer.
+ */
+export function stepClock(time: number, dt: number, speed: number, end: number, pending: boolean): number {
+  if (time < end) return Math.min(end, time + dt * speed);
+  return pending ? time : Math.min(end + END_TAIL_S, time + dt);
+}
+
 /** Index of the latest frame at or before time t. */
 export function frameIndexAt(frames: MobaFrame[], t: number): number {
   if (frames.length === 0) return 0;

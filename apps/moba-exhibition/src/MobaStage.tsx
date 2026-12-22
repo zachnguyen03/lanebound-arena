@@ -1,14 +1,30 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import type { MobaEvent, MobaFrame } from "@sim/moba/index";
 import { buildCameraRig, cameraRigViewAt, CAMERA_PX, type CameraRig, type CameraView } from "./cameraRig";
 import { drawHudOverlay2D } from "./hud-overlay-2d";
-import type { MobaCanvas } from "./MobaCanvas";
-import { seenEnemies } from "./stage/fog";
-import { eventIndexAt, sampleWorld, type WorldSample } from "./stage/sampling";
+import type { Shown } from "./stage/fog";
+import { eventIndexAt, sampleWorld } from "./stage/sampling";
 import { createStage, viewTransform, type Stage } from "./stage/stage";
 import { campTop, structureTop } from "./stage/structures";
 import { UNIT_HEIGHT } from "./stage/units";
 
-type Props = ComponentProps<typeof MobaCanvas>;
+export type MobaViewMode = "full" | "camera";
+export type FogMode = "off" | "blue" | "red";
+
+interface Props {
+  /** Every recorded frame of the match. */
+  frames: MobaFrame[];
+  events: MobaEvent[];
+  time: number;
+  mode: MobaViewMode;
+  fogMode?: FogMode;
+  navDebug?: boolean;
+  /** While playing, the loop reads the exact clock from here instead of the throttled `time`. */
+  playing?: boolean;
+  getTime?: () => number;
+  /** The directed camera the sim worker sends with a result; built from the frames when absent. */
+  cameraRig?: CameraRig | null;
+}
 
 const RETRIES = 5;
 const RETRY_MS = 3000;
@@ -20,7 +36,7 @@ const REBUILD_MS = 1000;
  * art lands on the body. Its world-to-screen function is ours, so each anchor is
  * raised there until the plate clears the head.
  */
-function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: WorldSample, camera: CameraView, time: number, p: Props): void {
+function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Shown, camera: CameraView, time: number, p: Props): void {
   const view = viewTransform(w, h, p.mode, camera);
   const ppu = view.scale * CAMERA_PX;
   const cam = p.mode === "camera";
@@ -28,9 +44,9 @@ function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Wo
   const clear = (x: number, y: number, top: number, hudOffset: number) => {
     lifts.set(`${x},${y}`, Math.max(0, top * ppu + 8 - hudOffset));
   };
-  const champPositions = new Map<string, { x: number; y: number }>();
+  const champPositions = new Map<string, { x: number; y: number; fade?: number }>();
   for (const c of sample.champions) {
-    champPositions.set(c.unit.id, { x: c.x, y: c.y });
+    champPositions.set(c.unit.id, { x: c.x, y: c.y, fade: c.fade });
     clear(c.x, c.y, UNIT_HEIGHT.champion, cam ? 34 : 19);
   }
   for (const s of sample.frame.structures) {
@@ -42,16 +58,6 @@ function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Wo
     if (c.alive) clear(c.x, c.y, campTop(c), offset);
   }
 
-  const fog = p.fogMode ?? "off";
-  // The overlay hides plates by the same sight rule, but not its kill popups.
-  const seen = fog === "off" ? null : seenEnemies(sample.frame, fog);
-  // Popups live 0.9 s, so only that stretch of the match needs filtering.
-  const events = !seen
-    ? p.events
-    : p.events
-        .slice(eventIndexAt(p.events, time - 0.9), eventIndexAt(p.events, time + 1e-6))
-        .filter((e) => e.type !== "champion_killed" || e.victim_team === fog || seen.has(e.victim_id as string));
-
   drawHudOverlay2D({
     ctx,
     width: w,
@@ -59,9 +65,10 @@ function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Wo
     frame: sample.frame,
     prevFrame: sample.prevFrame,
     time,
-    events,
+    // Popups live 0.9 s, and the overlay walks back from the last event it is given.
+    events: p.events.slice(eventIndexAt(p.events, time - 0.9), eventIndexAt(p.events, time + 1e-6)),
     mode: p.mode,
-    fogMode: fog,
+    fogMode: p.fogMode ?? "off",
     worldToScreen: (x, y) => ({
       sx: x * ppu + view.offsetX,
       sy: y * ppu + view.offsetY - (lifts.get(`${x},${y}`) ?? 0),
@@ -127,6 +134,13 @@ export function MobaStage(props: Props): ReactElement {
       resized = true;
     };
 
+    // Effects hold still with reduced motion, so a paused view has to be drawn again when it changes.
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onMotion = () => {
+      resized = true;
+    };
+    motion.addEventListener("change", onMotion);
+
     // ResizeObserver does not see a move to a screen with another pixel ratio.
     let density: MediaQueryList | null = null;
     const watchDensity = () => {
@@ -155,7 +169,7 @@ export function MobaStage(props: Props): ReactElement {
       const s = latest.current;
       if (s.frames.length === 0) return;
       const time = s.playing && s.getTime ? s.getTime() : s.time;
-      // Same damped follow as MobaCanvas; cuts happen on pause, scrub and mode change.
+      // A damped follow while playing; cuts happen on pause, scrub and mode change.
       const target = cameraRigViewAt(s.rig, time);
       let next = target;
       if (camera && s.playing && s.mode === drawn?.mode) {
@@ -176,10 +190,11 @@ export function MobaStage(props: Props): ReactElement {
       resized = false;
 
       const sample = sampleWorld(s.frames, time);
-      stage.render({ sample, frames: s.frames, events: s.events, time, camera, mode: s.mode, fog: s.fogMode ?? "off", navDebug: s.navDebug ?? false });
+      const shown = stage.render({ sample, frames: s.frames, events: s.events, time, camera, mode: s.mode, fog: s.fogMode ?? "off", navDebug: s.navDebug ?? false });
+      if (!shown) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      drawHud(ctx, width, height, sample, camera, time, s);
+      drawHud(ctx, width, height, shown, camera, time, s);
       drawFrameChrome(ctx, width, height, s.mode);
     };
 
@@ -211,6 +226,7 @@ export function MobaStage(props: Props): ReactElement {
       cancelAnimationFrame(raf);
       observer?.disconnect();
       density?.removeEventListener("change", onDensity);
+      motion.removeEventListener("change", onMotion);
       stage?.destroy();
       ctx.clearRect(0, 0, hud.width, hud.height);
     };

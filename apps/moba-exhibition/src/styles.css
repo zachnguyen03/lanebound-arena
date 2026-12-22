@@ -516,7 +516,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 7px;
   background: rgba(7, 12, 20, 0.88); border: 1px solid rgba(80, 104, 136, 0.62); font-size: 11px; color: #dce7f6;
 }
-.stage-busy .spinner { width: 11px; height: 11px; border-width: 2px; }
+.stage-busy::before {
+  content: ""; width: 11px; height: 11px; border-radius: 50%; flex: 0 0 auto;
+  border: 2px solid rgba(77, 163, 255, 0.22); border-top-color: var(--blue); animation: spin 0.8s linear infinite;
+}
+/* Idle: still in the page for screen readers, taking no room and showing nothing. */
+.stage-busy:empty { position: absolute; padding: 0; border: 0; }
+.stage-busy:empty::before { content: none; }
 .end-banner {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(88%, 420px);
   background: linear-gradient(180deg, rgba(15, 23, 36, 0.97), rgba(8, 13, 21, 0.97));

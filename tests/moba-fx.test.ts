@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { KITS } from "../data/champions/kits.js";
 import { activeEffects, layersOf, placeEffect, telegraphShape, type FxUnit } from "../apps/moba-exhibition/src/stage/fx.js";
-import { SUPPORTED, unitsOf } from "../apps/moba-exhibition/src/stage/fx-draw.js";
+import { Container, Texture, type Sprite } from "pixi.js";
+import { Effects, unitsOf } from "../apps/moba-exhibition/src/stage/fx-draw.js";
+import type { Shown } from "../apps/moba-exhibition/src/stage/fog.js";
+import type { Layers } from "../apps/moba-exhibition/src/stage/stage.js";
+import type { Textures } from "../apps/moba-exhibition/src/stage/textures.js";
 import { fogged, teamSight } from "../apps/moba-exhibition/src/stage/fog.js";
 import { sampleWorld } from "../apps/moba-exhibition/src/stage/sampling.js";
 import { recipeFor, type FxKind } from "../apps/moba-exhibition/src/stage/fx-recipes.js";
@@ -20,25 +24,46 @@ const ev = (t: number, seq: number, type: string, more: Record<string, unknown> 
 const cast = (t: number, seq: number, champ: string, skill: string, more: Record<string, unknown> = {}) =>
   ev(t, seq, "ability_cast", { unit_id: "blue:mid", team: "blue", champ, skill, caster_x: 10, caster_y: 10, x: 13, y: 10, ...more });
 
+/** The effect drawing on bare containers, with a blank texture for all its art. */
+function drawing() {
+  const layers = { groundFx: new Container(), foreFx: new Container() };
+  const art = new Proxy({}, { get: () => Texture.WHITE });
+  const effects = new Effects(layers as unknown as Layers, { art, glow: Texture.WHITE, shot: () => null } as unknown as Textures);
+  return {
+    /** The sprites on screen after drawing `events` at `time`. */
+    draw(events: MobaEvent[], time: number, shown: Shown, fog: MobaTeam | null = null): Sprite[] {
+      effects.update(events, time, shown, fog, fog ? () => true : undefined, false);
+      return [...layers.groundFx.children, ...layers.foreFx.children].filter((c) => c.visible && c.alpha > 0) as Sprite[];
+    },
+  };
+}
+const nothing = { champions: [], minions: [], dying: [], frame: { minions: [], structures: [], camps: [] } } as unknown as Shown;
+/** The unit and the structure the events below name. */
+const named = {
+  champions: [{ unit: { id: "u", team: "red", champ: "helvar", alive: true }, x: 13, y: 10 }],
+  minions: [],
+  dying: [],
+  frame: { minions: [], camps: [], structures: [{ id: "s", x: 13, y: 10, team: "red" }] },
+} as unknown as Shown;
+/** Every field an effect event may carry. */
+const at = { x: 13, y: 10, target_x: 13, target_y: 10, tx: 13, ty: 10, source_x: 10, source_y: 10, unit_id: "u", victim_id: "u", source_id: "u", source_champ: "helvar", skill: "Q", structure_id: "s" };
+
 describe("recipes on the stage", () => {
-  it("gives every skill and event kind a layer the drawing code supports", () => {
+  it("puts something on screen for every skill, as it winds up and as it goes off", () => {
     expect(CHAMPS).toHaveLength(30);
+    const { draw } = drawing();
     for (const champ of CHAMPS) {
       for (const skill of SKILLS) {
-        const layers = recipeFor(champ, skill, "skill").layers;
-        expect(layers.some((l) => SUPPORTED.has(l.primitive)), `${champ} ${skill}`).toBe(true);
-        // And each cast leaves something to draw.
-        const effects = activeEffects([cast(1, 1, champ, skill)], 1);
-        expect(effects.flatMap((e) => layersOf(e, e.champ)).length, `${champ} ${skill}`).toBeGreaterThan(0);
+        expect(draw([cast(1, 1, champ, skill, { release_t: 2 })], 1.5, nothing).length, `${champ} ${skill} windup`).toBeGreaterThan(0);
+        // What flies has no area of its own; its impact is the ability_hit.
+        const hit = ev(1, 1, "ability_hit", { ...at, source_champ: champ, skill });
+        expect(draw([hit], 1.05, nothing).length, `${champ} ${skill} hit`).toBeGreaterThan(0);
       }
-    }
-    for (const kind of EVENT_KINDS) {
-      expect(recipeFor("helvar", null, kind).layers.some((l) => SUPPORTED.has(l.primitive)), kind).toBe(true);
     }
   });
 
   it("draws every effect event of the sim", () => {
-    const at = { x: 1, y: 1, target_x: 1, target_y: 1, tx: 1, ty: 1, unit_id: "u", victim_id: "u", source_id: "u", source_champ: "helvar", skill: "Q", structure_id: "s" };
+    const { draw } = drawing();
     const types = [
       "ability_hit", "basic_attack", "structure_attack", "camp_attack", "champion_killed", "recall_start",
       "champion_respawn", "level_up", "structure_destroyed", "objective_killed",
@@ -47,6 +72,7 @@ describe("recipes on the stage", () => {
       const effects = activeEffects([ev(5, 1, type, at)], 5.05);
       expect(effects.length, type).toBeGreaterThan(0);
       for (const e of effects) expect(layersOf(e, e.champ ?? "helvar").length, type).toBeGreaterThan(0);
+      expect(draw([ev(5, 1, type, at)], 5.05, named).length, type).toBeGreaterThan(0);
     }
   });
 
@@ -220,6 +246,49 @@ describe("fog", () => {
     expect(placeEffect(beam, gone, "red", look)!.layers.map((l) => l.primitive)).not.toContain("beam");
   });
 
+  const alphas = (p: ReturnType<typeof placeEffect>) => Object.fromEntries(p!.layers.map((l) => [l.primitive, l.alpha]));
+
+  it("fades with an enemy on its way into or out of sight, instead of popping", () => {
+    // Red looks at a blue unit that has just left sight: its sprite is at 0.4, so is what lies on it.
+    const fading = (fade: number) => units("blue").set("them", unit(place, "blue", { fade }));
+    const own = units("red").set("blue:mid", unit(source, "blue", { team: "red" }));
+    const attack = () => ({ ...melee(swing()), team: "red" as const });
+    expect(own.get("them")!.fade).toBeUndefined();
+    const onThem = placeEffect(hit("helvar", "Q"), fading(0.4), "red", sees(source))!;
+    for (const l of onThem.layers) expect(l.alpha).toBe(0.4);
+    expect(placeEffect(hit("helvar", "Q"), fading(0), "red", sees(source, place))).toBeNull();
+    // The red team's own swing at it fades the same way.
+    for (const l of placeEffect(attack(), new Map([...own, ["them", unit(place, "blue", { fade: 0.4 })]]), "red", sees(source))!.layers) {
+      expect(l.alpha).toBe(0.4);
+    }
+  });
+
+  it("fades only what leads back to a caster on its way out of sight", () => {
+    const caster = units("red").set("blue:mid", unit(source, "blue", { fade: 0.25 }));
+    const placed = placeEffect(melee(swing()), caster, "red", sees(place))!;
+    expect(placed.all).toBe(true);
+    expect(alphas(placed)).toMatchObject({ smear: 0.25, burst: 1 });
+    const gone = units("red").set("blue:mid", unit(source, "blue", { fade: 0 }));
+    expect(placeEffect(melee(swing()), gone, "red", sees(place))!.all).toBe(false);
+  });
+
+  it("thins the dust of a fallen inhibitor where a champion it shows stands in it", () => {
+    const fallen = [ev(1, 1, "structure_destroyed", { structure_id: "s", owner: "red", structure_kind: "inhibitor" })];
+    const shown = (champion?: { fade?: number; dx: number }) => ({
+      champions: champion ? [{ unit: { id: "c", team: "red", champ: "helvar", alive: true }, x: 30 + champion.dx, y: 30, fade: champion.fade }] : [],
+      minions: [],
+      dying: [],
+      frame: { minions: [], camps: [], structures: [{ id: "s", x: 30, y: 30, team: "red" }] },
+    }) as unknown as Shown;
+    const { draw } = drawing();
+    const ink = (s: Shown) => draw(fallen, 1.1, s, "blue").reduce((sum, sprite) => sum + sprite.alpha, 0);
+    const clear = ink(shown());
+    expect(ink(shown({ dx: 0 }))).toBeLessThan(clear * 0.8);
+    expect(ink(shown({ dx: 20 }))).toBe(clear);
+    // A hidden enemy must not show as a hole in the dust.
+    expect(ink(shown({ dx: 0, fade: 0 }))).toBe(clear);
+  });
+
   it("keeps the team's own cast on the ground it chose when the target walks away", () => {
     const events = [cast(1, 1, "torun", "W", { x: 40, y: 30, target_id: "them" })];
     const walked = units("red"); // "them" is at `place`, the cast point, at first.
@@ -267,7 +336,11 @@ describe("fog", () => {
         const sources = teamSight(sample.frame, team).sources;
         const look = (x: number, y: number) => pointVisible(sources, x, y);
         const units = unitsOf(fogged(frames, time, sample, team));
-        const hidden = [...sample.champions, ...sample.minions].filter((s) => s.unit.team !== team && !look(s.x, s.y));
+        // A unit fading out is still drawn, so what fades with it may stay; one that is gone may not be marked.
+        const hidden = [...sample.champions, ...sample.minions].filter((s) => {
+          const fade = units.get(s.unit.id)?.fade;
+          return s.unit.team !== team && (fade === undefined ? !look(s.x, s.y) : fade === 0);
+        });
         const unseen = new Set(hidden.map((s) => s.unit.id));
         for (const effect of effects) {
           const placed = placeEffect(effect, units, team, look);
@@ -288,6 +361,9 @@ describe("fog", () => {
           for (const [end, point] of [[caster, placed.from], [effect.to, placed.at]] as const) {
             // What belongs to a unit the team sees may stand next to one it does not.
             if (end.id && units.has(end.id) && !unseen.has(end.id)) continue;
+            // A skill on its own caster names no unit at that end, but lies on the caster's place.
+            const owner = effect.from.id ? units.get(effect.from.id) : undefined;
+            if (!end.id && owner && !unseen.has(effect.from.id!) && point.x === owner.x && point.y === owner.y) continue;
             if (chosen && point.x === chosen.x && point.y === chosen.y) continue;
             const near = hidden.find((s) => Math.hypot(s.x - point.x, s.y - point.y) < 1);
             if (near) bad.push(`${team} t=${time.toFixed(2)} ${effect.kind} seq=${effect.seq} near ${near.unit.id}`);

@@ -192,6 +192,8 @@ export interface FxUnit extends Point {
   /** World units from the foot point up to the middle of its body. */
   lift: number;
   structure?: boolean;
+  /** Set for enemies under fog: how far the stage shows it (fog.ts), 0 when not at all. */
+  fade?: number;
 }
 
 export interface Placed {
@@ -203,7 +205,8 @@ export interface Placed {
   team: MobaTeam | null;
   champ: string | null;
   lift: number;
-  layers: FxLayer[];
+  /** `alpha` follows the fade of the enemies the layer lies on or leads back to. */
+  layers: Array<FxLayer & { alpha: number }>;
 }
 
 /**
@@ -228,19 +231,34 @@ export function placeEffect(
   const team = effect.team ?? unitFrom?.team ?? null;
   const champ = effect.champ ?? (effect.kind === "attack" ? unitFrom?.champ : unitTo?.champ) ?? null;
   const hit = effect.part === "hit";
+  /**
+   * How far the viewer is shown a unit: 1 for own ones, structures and with fog off; an enemy as
+   * far as its sprite is, so what goes with it fades with it instead of popping.
+   */
+  const share = (u?: FxUnit): number =>
+    !sees || !u?.team || u.team === fog || u.structure ? 1 : (u.fade ?? (sees(u.x, u.y) ? 1 : 0));
   // Own units and structures are marked anywhere; anyone and anything else only where the team sees.
-  const landed = !sees || (hit && (unitTo?.team === fog || !!unitTo?.structure)) || sees(at.x, at.y);
-  /** An enemy the team cannot see now, wherever the event remembers it. */
-  const hidden = (u?: FxUnit) => !!sees && !!u?.team && u.team !== fog && !u.structure && !sees(u.x, u.y);
+  const landed =
+    !sees ||
+    (hit && (unitTo?.team === fog || !!unitTo?.structure)) ||
+    (at === unitTo && unitTo.fade !== undefined ? unitTo.fade > 0 : sees(at.x, at.y));
   // Someone else's cast aimed at a hidden unit would mark it or point at it. The team's own cast
   // stays: it chose that ground.
-  if (effect.team !== fog && hidden(unitTo)) return null;
-  const all = !sees || (!hidden(unitFrom) && (effect.team === fog || sees(from.x, from.y)));
+  if (effect.team !== fog && share(unitTo) === 0) return null;
+  /** A spot still counts as seen while the fading caster stands by it. */
+  const seenFrom = (p: Point): boolean =>
+    !!sees && (sees(p.x, p.y) || (!!unitFrom?.fade && Math.hypot(unitFrom.x - p.x, unitFrom.y - p.y) < 1));
+  const caster = !sees ? 1 : effect.team === fog || seenFrom(from) ? share(unitFrom) : 0;
+  const all = caster > 0;
   if (!landed && (hit || !all)) return null;
-  const layers = layersOf(effect, champ).filter(
-    // Unseen caster: only what stays on the spot. A beam, cone or swing would lead back to it.
-    (l) => all || (l.phase === "windup" ? l.primitive === "ring" : l.primitive !== "smear" && (effect.part !== "area" || l.primitive === "burst" || l.primitive === "ring")),
-  );
+  // The team's own cast on chosen ground stays whole, whatever its target does.
+  const onSpot = effect.team !== fog || at === unitTo ? share(unitTo) : 1;
+  /** Beams, cones and swings would lead back to a caster; rings and bursts stay on the spot. */
+  const leadsBack = (l: FxLayer): boolean =>
+    l.phase === "windup" ? l.primitive !== "ring" : l.primitive === "smear" || (effect.part === "area" && l.primitive !== "burst" && l.primitive !== "ring");
+  const layers = layersOf(effect, champ)
+    .filter((l) => all || !leadsBack(l))
+    .map((l) => ({ ...l, alpha: onSpot * (all && leadsBack(l) ? caster : 1) }));
   const origin = all ? from : at;
   return { all, from: origin, at, angle: Math.atan2(at.y - origin.y, at.x - origin.x), team, champ, lift: unitTo?.lift ?? 0, layers };
 }

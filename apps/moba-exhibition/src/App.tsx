@@ -13,8 +13,7 @@ import type {
   MobaConfig,
   MobaTeam,
 } from "@sim/moba/index";
-import { MobaCanvas, type FogMode, type MobaViewMode } from "./MobaCanvas";
-import { MobaStage } from "./MobaStage";
+import { MobaStage, type FogMode, type MobaViewMode } from "./MobaStage";
 import { cameraRigCueAt, cameraRigViewAt } from "./cameraRig";
 import { Minimap } from "./Minimap";
 import { mobaArtUrl } from "./moba-assets";
@@ -29,10 +28,12 @@ import {
 import {
   callLabel,
   championMap,
+  END_TAIL_S,
   feedItems,
   formatClock,
   frameAt,
   jobLabel,
+  stepClock,
   teamHud,
   titleCase,
 } from "./model";
@@ -40,8 +41,6 @@ import { createSimClient, type SimClient } from "./sim/client";
 import type { SimResult } from "./sim/protocol";
 
 const DEFAULT_SEED = 20261221;
-/** The PixiJS stage stays behind ?stage=pixi until it has fog and projectiles. */
-const WorldView = new URLSearchParams(window.location.search).get("stage") === "pixi" ? MobaStage : MobaCanvas;
 const BASE_CONFIG = (seed: number): MobaConfig => ({
   seed,
   blue: { picks: [...DEFAULT_BLUE_PICKS] },
@@ -479,6 +478,7 @@ export default function App(): ReactElement {
   const timeRef = useRef(0);
   /** End of the match on screen; a ref so a frame that runs before the re-render cannot overshoot it. */
   const endRef = useRef(0);
+  const playRef = useRef<HTMLButtonElement | null>(null);
 
   /** `keepClock` is for coach calls: the same match, so playback carries on where it is. */
   const runSim = useCallback((nextConfig: MobaConfig, keepClock = false) => {
@@ -497,9 +497,10 @@ export default function App(): ReactElement {
           setPlayhead(0);
           setPlaying(true);
         } else if (timeRef.current >= next.state.t) {
+          // The new match ends before this: play its ending.
           timeRef.current = next.state.t;
           setPlayhead(next.state.t);
-          setPlaying(false);
+          setPlaying(true);
         }
         document.documentElement.dataset.mobaLastSimMs = String(Math.round(performance.now() - started));
       },
@@ -523,7 +524,8 @@ export default function App(): ReactElement {
   const currentTime = Math.min(playhead, duration);
 
   // Display clock runs on rAF and updates the exact time ref every frame. React HUD
-  // state is only committed at ~10 Hz, while the canvas reads timeRef at 60 fps.
+  // state is only committed at ~10 Hz, while the stage reads timeRef at 60 fps.
+  // It runs on past the end (stepClock), where only the stage still moves.
   useEffect(() => {
     if (!playing || !result) return;
     let raf = 0;
@@ -533,15 +535,13 @@ export default function App(): ReactElement {
       const dt = Math.min(0.08, Math.max(0, (now - last) / 1000));
       last = now;
       const endT = endRef.current;
-      timeRef.current = Math.min(endT, timeRef.current + dt * speed);
-      const ended = timeRef.current >= endT - 1e-9;
-      if (now - lastHud >= 100 || ended) {
+      timeRef.current = stepClock(timeRef.current, dt, speed, endT, busy);
+      const over = timeRef.current >= endT + END_TAIL_S - 1e-9;
+      if (now - lastHud >= 100 || over) {
         lastHud = now;
         setPlayhead(timeRef.current);
       }
-      // While a run is pending, hold at the end: the new match may be longer.
-      if (ended && !busy) {
-        setPlayhead(endT);
+      if (over) {
         setPlaying(false);
         return;
       }
@@ -560,7 +560,7 @@ export default function App(): ReactElement {
     return () => window.removeEventListener("keydown", onKey);
   }, [drawer]);
 
-  // Tick-accurate replay track shared by the canvas and the 10 Hz HUD frame reads.
+  // Tick-accurate replay track shared by the stage and the 10 Hz HUD frame reads.
   const renderFrames = useMemo(
     () => (result ? (result.renderFrames.length > 0 ? result.renderFrames : result.frames) : []),
     [result],
@@ -579,8 +579,8 @@ export default function App(): ReactElement {
   const nextObjective: ObjectiveCue =
     frame && matchMeta ? objectiveCue(frame, matchMeta, currentTime) : { label: "NEXT · PRESSURE CLOCK", tone: "neutral" };
   const broadcast = useMemo(
-    () => (result ? recentBroadcast(result.events, frame, playhead) : { spotlight: null, ticker: [] }),
-    [result, frame, playhead],
+    () => (result ? recentBroadcast(result.events, frame, currentTime) : { spotlight: null, ticker: [] }),
+    [result, frame, currentTime],
   );
 
   const feed = useMemo(() => {
@@ -625,7 +625,7 @@ export default function App(): ReactElement {
       setPlaying(false);
       return;
     }
-    if (timeRef.current >= duration - 1e-6) {
+    if (timeRef.current >= duration + END_TAIL_S - 1e-6) {
       timeRef.current = 0;
       setPlayhead(0);
     }
@@ -649,7 +649,9 @@ export default function App(): ReactElement {
     runSim(next, true);
   };
 
-  const matchEnded = !!result && result.state.ended && playhead >= duration - 1e-9;
+  const atEnd = !!result && playhead >= duration - 1e-9;
+  // The banner waits for the tail, in which the nexus falls.
+  const matchEnded = !!result && result.state.ended && playhead >= duration + END_TAIL_S - 1e-9;
   const callButtons: Array<{ kind: CoachCallKind; label: string; disabled?: boolean }> = [
     { kind: "group", label: "Group" },
     { kind: "push", label: `Push ${titleCase(callLane)}` },
@@ -661,7 +663,7 @@ export default function App(): ReactElement {
   return (
     <div
       className="moba-app"
-      data-hud-time={playhead.toFixed(2)}
+      data-hud-time={currentTime.toFixed(2)}
       data-moba-view={viewMode}
       data-moba-focus={cameraCue?.label ?? ""}
       data-moba-zoom={cameraView ? cameraView.zoom.toFixed(2) : ""}
@@ -769,9 +771,9 @@ export default function App(): ReactElement {
 
             <section className="stage-column">
               <div className={`canvas-shell ${viewMode}`}>
-                <WorldView
+                <MobaStage
                   frames={renderFrames}
-                  time={currentTime}
+                  time={Math.min(playhead, duration + END_TAIL_S)}
                   events={result.events}
                   mode={viewMode}
                   fogMode={fogMode}
@@ -800,12 +802,10 @@ export default function App(): ReactElement {
                     ) : null}
                   </div>
                   <div className="stage-corner top-left">
-                    {busy ? (
-                      <div className="stage-busy" role="status">
-                        <div className="spinner" />
-                        <span>Re-simulating…</span>
-                      </div>
-                    ) : null}
+                    {/* Always mounted: a screen reader announces changes to a live region, not its arrival. */}
+                    <div className="stage-busy" role="status">
+                      {busy ? "Re-simulating…" : ""}
+                    </div>
                     <div className={`camera-chip ${viewMode === "camera" ? "auto" : "fullmap"}`}>
                       <span className={`camera-live-dot ${playing ? "on" : ""}`} />
                       <HudGlyph kind="camera" />
@@ -895,7 +895,14 @@ export default function App(): ReactElement {
                       <button className="btn" onClick={onRestart}>
                         Watch again
                       </button>
-                      <button className="btn ghost" onClick={onNewSeed}>
+                      <button
+                        className="btn ghost"
+                        onClick={() => {
+                          // The banner and this button go away with the new run.
+                          playRef.current?.focus();
+                          onNewSeed();
+                        }}
+                      >
                         New seed
                       </button>
                     </div>
@@ -909,7 +916,7 @@ export default function App(): ReactElement {
 
           <footer className="control-dock">
             <div className="transport-row">
-              <button className="btn icon-btn" onClick={onTogglePlay} aria-label={playing ? "Pause" : "Play"}>
+              <button ref={playRef} className="btn icon-btn" onClick={onTogglePlay} aria-label={playing ? "Pause" : "Play"}>
                 {playing ? "❚❚" : "▶"}
               </button>
               <button className="btn ghost" onClick={onRestart}>
@@ -931,7 +938,8 @@ export default function App(): ReactElement {
                 value={Math.min(playhead, duration)}
                 onChange={(e) => {
                   const value = Number(e.target.value);
-                  setPlaying(false);
+                  // A jump to the end plays the tail, like playing there does.
+                  setPlaying(value >= duration - 1e-6);
                   timeRef.current = value;
                   setPlayhead(value);
                 }}
@@ -978,7 +986,7 @@ export default function App(): ReactElement {
                   key={b.kind}
                   className="btn call-btn"
                   onClick={() => issueCall(b.kind)}
-                  disabled={busy || matchEnded || b.disabled}
+                  disabled={busy || atEnd || b.disabled}
                   title={b.kind === "group" || b.kind === "retreat" ? undefined : `Uses selected lane: ${callLane}`}
                 >
                   {b.label}
