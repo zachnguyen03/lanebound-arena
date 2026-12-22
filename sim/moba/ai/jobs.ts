@@ -3,7 +3,7 @@ import { chooseCampForChampion } from "../camp_ai_helpers.js";
 import { findCamp } from "../camps.js";
 import type { MobaCamp } from "../types.js";
 import { championClass, enemyOf, ROLE_HOME_LANE } from "../rules.js";
-import type { Lane, MobaChampion, MobaState, MobaTeam } from "../types.js";
+import type { Lane, MobaChampion, MobaState, MobaTeam, Role } from "../types.js";
 import { groupAnchor, laneAnchor } from "./anchors.js";
 import { decisionDue } from "./decision.js";
 import { locatedEnemies } from "./perception.js";
@@ -41,6 +41,9 @@ function clampCoord(x: number, y: number): { x: number; y: number } {
     y: Math.max(1.2, Math.min(MOBA_MAP.height - 1.2, y)),
   };
 }
+
+/** Sideways place in a grouped formation: one per role, so no two champions aim at the same spot. */
+const GROUP_SLOT: Record<Role, number> = { top: 0.9, jungle: 1.8, mid: -0.9, adc: 0, support: -1.8 };
 
 function formationFor(c: MobaChampion): Formation {
   const cls = championClass(c.champ);
@@ -128,7 +131,9 @@ function formationAnchor(
     x += dir.x * amount;
     y += dir.y * amount;
   };
-  const side = { x: -dir.y, y: dir.x };
+  // Red's sideways is blue's mirrored with the map, not rotated.
+  const flip = c.team === "blue" ? 1 : -1;
+  const side = { x: -dir.y * flip, y: dir.x * flip };
   const lateral = (amount: number) => {
     x += side.x * amount;
     y += side.y * amount;
@@ -143,17 +148,10 @@ function formationAnchor(
       } else {
         forward(-2.0);
       }
-    } else if (formation === "front") {
-      forward(1.4);
-      lateral(0.7);
-    } else if (formation === "back") {
-      forward(-1.8);
-    } else if (cls === "Assassin" || c.slot === "jungle") {
-      // Flank angle: slightly ahead and to the side instead of collapsing into the ball.
-      forward(0.6);
-      lateral(1.8);
     } else {
-      forward(-0.3);
+      // Assassins and junglers go slightly ahead, to flank instead of collapsing into the ball.
+      forward(formation === "front" ? 1.4 : formation === "back" ? -1.8 : cls === "Assassin" || c.slot === "jungle" ? 0.6 : -0.3);
+      lateral(GROUP_SLOT[c.slot]);
     }
   } else if (mode === "defend") {
     if (formation === "front") forward(0.7);

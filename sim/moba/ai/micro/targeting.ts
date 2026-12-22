@@ -5,12 +5,25 @@ import { enemyOf } from "../../rules.js";
 import type { MobaCamp, MobaChampion, MobaMinion, MobaState, MobaStructure } from "../../types.js";
 import { isChampionVisibleTo } from "../../vision.js";
 import { decisionDue } from "../decision.js";
+import { knownEnemies, LOCATION_S } from "../perception.js";
 import { evaluateTrade, findPeelThreat, focusScore, humanThresholdNoise, type DiveSafety } from "../outplay.js";
 import { hpRatio, inOwnFountain, localFight } from "../valuations.js";
 import { finishIntent, ownTowerNear, targetCentricRatio, type MicroContext, type MicroPlan } from "./context.js";
 import { moveHero } from "./movement.js";
 
-export function pickMinion(state: MobaState, c: MobaChampion, maxDist: number, lethalOnly: boolean, preferLowHp = true): MobaMinion | null {
+/**
+ * The best enemy minion in `maxDist`. With `leash`, only one that can be taken: in
+ * attack range, or that close to the anchor. Choosing first and rejecting afterwards
+ * made the target, and so the champion's direction, flicker.
+ */
+export function pickMinion(
+  state: MobaState,
+  c: MobaChampion,
+  maxDist: number,
+  lethalOnly: boolean,
+  preferLowHp = true,
+  leash?: { x: number; y: number; r: number },
+): MobaMinion | null {
   const enemy = enemyOf(c.team);
   let best: MobaMinion | null = null;
   let bestScore = Infinity;
@@ -19,6 +32,7 @@ export function pickMinion(state: MobaState, c: MobaChampion, maxDist: number, l
     if (!m.alive || m.team !== enemy) continue;
     const d = dist(c.x, c.y, m.x, m.y);
     if (d > maxDist) continue;
+    if (leash && d > c.stats.range + 0.25 && dist(m.x, m.y, leash.x, leash.y) > leash.r) continue;
     const lethal = m.hp <= dmg * 1.06;
     if (lethalOnly && !lethal) continue;
     const score = (preferLowHp ? m.hp : 0) + d * (lethalOnly ? 1.1 : 2.2);
@@ -263,7 +277,7 @@ function fightTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): void {
   }
   if (!plan.target && !plan.campEngage) {
     if (job === "gank" || job === "group" || job === "close") {
-      const m = pickMinion(state, c, Math.max(c.stats.range + 2.5, 6.5), false, true);
+      const m = pickMinion(state, c, Math.max(c.stats.range + 2.5, 6.5), false, true, { ...anchor, r: 12 });
       if (m) {
         plan.target = m;
         plan.attackReason = "Clear wave";
@@ -310,7 +324,7 @@ function pushTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): void {
     }
   }
   if (!plan.target && !plan.backOffPush) {
-    const m = pickMinion(state, c, Math.max(c.stats.range + 2.5, 6.5), false, true);
+    const m = pickMinion(state, c, Math.max(c.stats.range + 2.5, 6.5), false, true, { ...anchor, r: 12 });
     if (m) {
       plan.target = m;
       plan.attackReason = "Push wave";
@@ -334,8 +348,8 @@ function defendTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): void {
   }
   if (!plan.target) {
     const m =
-      pickMinion(state, c, Math.max(c.stats.range + 2.5, 6.8), true, true) ??
-      pickMinion(state, c, Math.max(c.stats.range + 2.5, 6.8), false, true);
+      pickMinion(state, c, Math.max(c.stats.range + 2.5, 6.8), true, true, { ...anchor, r: 12 }) ??
+      pickMinion(state, c, Math.max(c.stats.range + 2.5, 6.8), false, true, { ...anchor, r: 12 });
     if (m) {
       plan.target = m;
       plan.attackReason = "Clear wave";
@@ -349,7 +363,7 @@ function defendTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): void {
 function farmTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): void {
   const { state, c, anchor, ratio, read, personality, enemyChampsNear, getEnemyRead } = ctx;
   const { peelTarget } = focus;
-  const lethal = pickMinion(state, c, Math.max(c.stats.range + 2.2, 6.5), true, true);
+  const lethal = pickMinion(state, c, Math.max(c.stats.range + 2.2, 6.5), true, true, { ...anchor, r: 12 });
   const canTakeLastHit = !(
     c.slot === "support" &&
     state.champions.some(
@@ -361,7 +375,6 @@ function farmTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): void {
     plan.attackReason = "Last hit";
     plan.shouldChase = true;
   } else {
-    const enemiesOnLane = enemyChampsNear.filter((e) => dist(e.x, e.y, c.x, c.y) <= 9);
     const pick = chooseChampionTarget(ctx, focus, Math.max(c.stats.range + 2.8, 7.5), "strict");
     if (pick) {
       const e = pick.e;
@@ -394,10 +407,12 @@ function farmTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): void {
         setChampionTarget(ctx, plan, pick, trade.killPressure ? "All-in" : peelNow ? "Peel" : "Trade", dist(c.x, c.y, e.x, e.y) <= c.stats.range + 2.5);
       }
     }
-    if (!plan.target && enemiesOnLane.length === 0) {
-      // Unopposed: push the wave, but stay near the anchor.
-      const m = pickMinion(state, c, Math.max(c.stats.range + 2.5, 6.5), false, true);
-      if (m && dist(m.x, m.y, anchor.x, anchor.y) <= 10 && dist(m.x, m.y, c.x, c.y) <= c.stats.range + 3.5) {
+    if (!plan.target) {
+      // Unopposed: push the wave, but stay near the anchor. Judged at the minion and from
+      // recent sightings, so that walking to it cannot change the answer and turn the champion round.
+      const reach = Math.min(Math.max(c.stats.range + 2.5, 6.5), c.stats.range + 3.5);
+      const m = pickMinion(state, c, reach, false, true, { ...anchor, r: 10 });
+      if (m && !knownEnemies(state, c.team, LOCATION_S).some((e) => dist(e.x, e.y, m.x, m.y) <= 9)) {
         plan.target = m;
         plan.attackReason = "Push wave";
         plan.shouldChase = true;
@@ -405,6 +420,23 @@ function farmTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): void {
     }
     tryBait(ctx, plan);
   }
+}
+
+/** What a champion's intent reads while it goes after another champion. */
+const ENGAGE_REASONS = new Set(["Fight", "Gank", "Close fight", "Push fight", "Defend fight", "Trade", "All-in", "Peel"]);
+
+/**
+ * A run at a champion ends with the hit it went in for, unless it stops being safe first.
+ * Judging the trade afresh every tick turned the champion round and back.
+ */
+function keepClosing({ state, c, getDive }: MicroContext, focus: Focus, plan: MicroPlan): void {
+  const e = focus.currentEnemy;
+  if (plan.target || plan.backOffPush || !e || !ENGAGE_REASONS.has(c.intent) || state.t < c.autoCd) return;
+  const dive = getDive(e);
+  if (!dive.safe && !ownTowerNear(state, c.team, e.x, e.y)) return;
+  plan.championTarget = plan.championEngage = plan.target = e;
+  plan.attackReason = c.intent;
+  plan.shouldChase = true;
 }
 
 /** Mode-specific target decision tree. True when retreating with nothing to hit back at. */
@@ -417,6 +449,7 @@ export function selectTargets(ctx: MicroContext, plan: MicroPlan): boolean {
   else if (mode === "push") pushTargets(ctx, focus, plan);
   else if (mode === "defend") defendTargets(ctx, focus, plan);
   else farmTargets(ctx, focus, plan);
+  if (mode !== "retreat") keepClosing(ctx, focus, plan);
 
   // Persist/clear focus target memory for team focus fire.
   if (plan.championTarget) {

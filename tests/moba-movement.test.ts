@@ -1,0 +1,261 @@
+import { describe, expect, it } from "vitest";
+import { moveHero, safeDestination, towerThreatAt } from "../sim/moba/ai/micro/movement.js";
+import type { JobDirective } from "../sim/moba/ai/jobs.js";
+import { runChampionMicro } from "../sim/moba/ai/micro/index.js";
+import {
+  createInitialState,
+  createMobaCheckpoint,
+  defaultMobaConfig,
+  FOUNTAIN,
+  isNavWalkable,
+  lanePoint,
+  resumeMoba,
+  type CombatHooks,
+  type MobaChampion,
+  type MobaMinion,
+  type MobaState,
+} from "../sim/moba/index.js";
+import { separateUnits } from "../sim/moba/separation.js";
+
+type Point = { x: number; y: number };
+const mirror = (p: Point): Point => ({ x: p.y, y: p.x });
+const gap = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
+const hooks: CombatHooks = {
+  emit: () => undefined,
+  onChampionDeath: () => undefined,
+  onMinionDeath: () => undefined,
+  onStructureDeath: () => undefined,
+  onChampionHitChampion: () => undefined,
+  onRecallInterrupted: () => undefined,
+};
+
+const fresh = (): MobaState => createInitialState(defaultMobaConfig(7));
+const champ = (state: MobaState, id: string): MobaChampion => state.champions.find((c) => c.id === id)!;
+const place = (u: Point, p: Point): void => {
+  u.x = p.x;
+  u.y = p.y;
+};
+const blues = (state: MobaState): MobaChampion[] => state.champions.filter((c) => c.team === "blue");
+const reds = (state: MobaState): MobaChampion[] => state.champions.filter((c) => c.team === "red");
+
+function expectMirrored(state: MobaState): void {
+  for (const b of blues(state)) {
+    const r = champ(state, `red:${b.slot}`);
+    expect(r.x).toBeCloseTo(b.y, 6);
+    expect(r.y).toBeCloseTo(b.x, 6);
+  }
+}
+
+function minion(team: "blue" | "red", seq: number, s: number, off: number): MobaMinion {
+  const p = lanePoint("mid", s);
+  return {
+    kind: "minion", id: `${team}:m${seq}`, team, lane: "mid", minionKind: "melee", wave: 1, s, off,
+    x: p.x, y: p.y, hp: 100, maxHp: 100, atk: 1, range: 1.5, speed: 3, attackCd: 0, targetId: null,
+    alive: true, goldValue: 1, xpValue: 1,
+  };
+}
+
+describe("separateUnits", () => {
+  it("pulls five champions apart within one second of play, mirrored for both teams", () => {
+    const config = defaultMobaConfig(7);
+    const checkpoint = createMobaCheckpoint(config, 1);
+    const spot = lanePoint("top", 0.3);
+    for (const c of checkpoint.state.champions) {
+      place(c, c.team === "blue" ? spot : mirror(spot));
+      c.statuses = [{ kind: "stun", until: 60, value: 0 }];
+    }
+    const { state } = resumeMoba(config, checkpoint, { untilTick: checkpoint.tick + 10, noFrames: true });
+    for (const team of [blues(state), reds(state)]) {
+      for (const a of team) {
+        expect(isNavWalkable(a.x, a.y)).toBe(true);
+        for (const b of team) if (a !== b) expect(gap(a, b)).toBeGreaterThanOrEqual(0.7);
+      }
+    }
+    expectMirrored(state);
+  });
+
+  it("ignores dead champions, structures and minions when pushing champions", () => {
+    const state = fresh();
+    const tower = state.structures.find((s) => s.id === "blue:mid:outer")!;
+    const c = champ(state, "blue:top");
+    place(c, tower);
+    const dead = champ(state, "blue:mid");
+    place(dead, tower);
+    dead.alive = false;
+    state.minions.push({ ...minion("blue", 0, 0.3, 0), x: c.x, y: c.y });
+    const before = { x: c.x, y: c.y };
+    separateUnits(state);
+    expect({ x: c.x, y: c.y }).toEqual(before);
+    expect({ x: dead.x, y: dead.y }).toEqual(before);
+  });
+
+  it("never pushes a champion into a wall", () => {
+    const state = fresh();
+    // The last open point going left from a lane point.
+    const p = lanePoint("top", 0.3);
+    let x = p.x;
+    while (isNavWalkable(x - 0.05, p.y)) x -= 0.05;
+    const [a, b] = blues(state);
+    place(a!, { x, y: p.y });
+    place(b!, { x: x + 0.1, y: p.y });
+    for (let i = 0; i < 10; i++) separateUnits(state);
+    expect(isNavWalkable(a!.x, a!.y)).toBe(true);
+    expect(isNavWalkable(b!.x, b!.y)).toBe(true);
+    expect(gap(a!, b!)).toBeGreaterThanOrEqual(0.7);
+  });
+
+  it("fans minions out sideways without changing their lane progress", () => {
+    const state = fresh();
+    state.minions.push(minion("blue", 0, 0.4, 0), minion("blue", 1, 0.4, 0));
+    for (let i = 0; i < 10; i++) separateUnits(state);
+    const [a, b] = state.minions;
+    expect([a!.s, b!.s]).toEqual([0.4, 0.4]);
+    expect(gap(a!, b!)).toBeGreaterThanOrEqual(0.5);
+  });
+});
+
+describe("steady steering", () => {
+  it("keeps a ranged champion from shaking in front of a melee enemy", () => {
+    const state = fresh();
+    const c = champ(state, "blue:adc");
+    const enemy = champ(state, "red:top");
+    expect(c.stats.range).toBeGreaterThan(4);
+    expect(enemy.stats.range).toBeLessThan(3.2);
+    for (const other of state.champions) if (other !== c && other !== enemy) other.alive = false;
+    place(c, lanePoint("mid", 0.38));
+    place(enemy, lanePoint("mid", 0.41));
+    // The job wants the champion on top of the enemy; spacing wants it away.
+    const directive: JobDirective = {
+      anchorX: enemy.x, anchorY: enemy.y, mode: "farm", allowStructure: false,
+      holdStill: false, startedRecall: false, lane: "mid",
+    };
+    let last: Point | null = null;
+    let reversals = 0;
+    for (let tick = 1; tick <= 50; tick++) {
+      state.tick = tick;
+      state.t = tick / 10;
+      enemy.hp = enemy.maxHp;
+      const from = { x: c.x, y: c.y };
+      runChampionMicro(state, c, directive, hooks);
+      const step = { x: c.x - from.x, y: c.y - from.y };
+      const len = Math.hypot(step.x, step.y);
+      if (len < 0.05) {
+        last = null;
+        continue;
+      }
+      if (last && (step.x * last.x + step.y * last.y) / (len * Math.hypot(last.x, last.y)) < -0.3) reversals++;
+      last = step;
+    }
+    expect(reversals).toBeLessThanOrEqual(3);
+  });
+
+  it("does not move a rooted champion", () => {
+    const state = fresh();
+    const c = champ(state, "blue:adc");
+    place(c, lanePoint("mid", 0.4));
+    c.statuses = [{ kind: "root", until: 60, value: 0 }];
+    const before = { x: c.x, y: c.y };
+    moveHero(state, c, c.x + 5, c.y);
+    expect({ x: c.x, y: c.y }).toEqual(before);
+  });
+
+  it("deflects mirrored champions to mirrored sides", () => {
+    const config = defaultMobaConfig(7);
+    const state = createInitialState({ ...config, red: { picks: config.blue.picks } });
+    const blue = champ(state, "blue:top");
+    const red = champ(state, "red:top");
+    // The painted walls are not exactly mirrored, so compare only where they are.
+    const symmetric = (x: number, y: number): boolean => {
+      for (let i = -4; i <= 4; i += 0.25) {
+        for (let j = -4; j <= 4; j += 0.25) if (isNavWalkable(x + i, y + j) !== isNavWalkable(y + j, x + i)) return false;
+      }
+      return true;
+    };
+    let compared = 0;
+    let differ = 0;
+    for (let x = 6; x < 58; x += 1.3) {
+      for (let y = 6; y < 58; y += 1.3) {
+        for (const [dx, dy] of [[3, 0], [0, 3], [-3, 0], [0, -3]]) {
+          if (!isNavWalkable(x, y) || !symmetric(x, y)) continue;
+          place(blue, { x, y });
+          place(red, { x: y, y: x });
+          blue.navPath = [];
+          red.navPath = [];
+          blue.navRepathTick = red.navRepathTick = 0;
+          moveHero(state, blue, x + dx!, y + dy!);
+          moveHero(state, red, y + dy!, x + dx!);
+          compared++;
+          if (Math.hypot(red.x - blue.y, red.y - blue.x) > 1e-6) differ++;
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(200);
+    expect(differ).toBe(0);
+  });
+
+  it("goes round an uncovered tower instead of standing at its edge", () => {
+    const state = fresh();
+    const c = champ(state, "blue:jungle");
+    // Matches froze here: the short way south crosses the red inner tower's range.
+    state.structures.find((s) => s.id === "red:mid:outer")!.alive = false;
+    place(c, { x: 37.4, y: 15.6 });
+    const goal = { x: 31.8, y: 33.8 };
+    expect(towerThreatAt(state, "blue", c.x, c.y).unsafe).toBe(false);
+    for (let tick = 1; tick <= 300 && gap(c, goal) > 1; tick++) {
+      state.tick = tick;
+      moveHero(state, c, goal.x, goal.y);
+      expect(towerThreatAt(state, "blue", c.x, c.y).unsafe).toBe(false);
+    }
+    expect(gap(c, goal)).toBeLessThanOrEqual(1);
+  });
+
+  it("backs off from a covered step-out point toward home, never past it", () => {
+    const state = fresh();
+    const c = champ(state, "blue:top");
+    const home = FOUNTAIN.blue;
+    place(c, { x: home.x + 1, y: home.y });
+    const [a, b] = ["red:top:outer", "red:mid:outer"].map((id) => state.structures.find((s) => s.id === id));
+    const dest = lanePoint("top", a!.s);
+    // A second tower covers the step-out point, which forces the fallback.
+    const stepOut = safeDestination(state, c, dest);
+    place(b!, stepOut);
+    const back = safeDestination(state, c, dest);
+    expect(gap(back, home)).toBeLessThan(gap(stepOut, home));
+    expect((back.x - home.x) * (stepOut.x - home.x) + (back.y - home.y) * (stepOut.y - home.y)).toBeGreaterThanOrEqual(0);
+    // The same from anywhere: the goal does not follow the champion around.
+    place(c, { x: home.x + 12, y: home.y - 3 });
+    expect(safeDestination(state, c, dest)).toEqual(back);
+  });
+});
+
+describe("mirrored and walkable positions", () => {
+  it("spawns champions and minions as x/y mirror images", () => {
+    const config = defaultMobaConfig(7);
+    const start = createInitialState({ ...config, red: { picks: config.blue.picks } });
+    expectMirrored(start);
+    const wave = createMobaCheckpoint(config, Math.round(start.rules.firstWaveT * 10)).state;
+    const side = (team: string) => wave.minions.filter((m) => m.team === team);
+    expect(side("blue").length).toBeGreaterThan(0);
+    for (const b of side("blue")) {
+      expect(Math.min(...side("red").map((r) => gap(r, mirror(b))))).toBeLessThan(1e-6);
+    }
+  });
+
+  it("keeps sampled positions out of walls when rounding would enter one", () => {
+    const config = defaultMobaConfig(7);
+    const checkpoint = createMobaCheckpoint(config, 1);
+    const p = lanePoint("top", 0.3);
+    // Walk right to the last open cell before a wall, then stop a hair short of its border.
+    let cell = Math.floor(p.x / 0.5);
+    while (isNavWalkable((cell + 1) * 0.5 + 0.01, p.y)) cell++;
+    const c = champ(checkpoint.state, "blue:top");
+    place(c, { x: (cell + 1) * 0.5 - 0.001, y: p.y });
+    expect(isNavWalkable(c.x, c.y)).toBe(true);
+    for (const other of checkpoint.state.champions) other.statuses = [{ kind: "stun", until: 60, value: 0 }];
+    const { frames } = resumeMoba(config, checkpoint, { untilTick: checkpoint.tick + 5 });
+    expect(frames.length).toBeGreaterThan(0);
+    for (const frame of frames) {
+      for (const f of frame.champions) expect(isNavWalkable(f.x, f.y)).toBe(true);
+    }
+  });
+});

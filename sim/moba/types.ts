@@ -237,6 +237,10 @@ export interface MobaChampion {
   navGoalY: number;
   navIndex: number;
   navRepathTick: number;
+  /** Committed spacing heading and when it may be re-picked; moveUntil is 0 unless backing off a threat. */
+  moveX?: number;
+  moveY?: number;
+  moveUntil?: number;
 }
 
 export type MinionKind = "melee" | "caster" | "siege" | "super";

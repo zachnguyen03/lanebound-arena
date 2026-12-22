@@ -164,6 +164,13 @@ export function projectToLane(lane: Lane, x: number, y: number): { s: number; di
   return best;
 }
 
+/** A point `off` units beside the lane at progress s: where a minion stands. */
+export function laneOffsetPoint(lane: Lane, s: number, off: number): { x: number; y: number } {
+  const p = lanePoint(lane, s);
+  const d = laneDir(lane, s);
+  return { x: p.x - d.y * off, y: p.y + d.x * off };
+}
+
 export function closestLanePoint(x: number, y: number): { lane: Lane; s: number; dist: number; x: number; y: number } {
   let best: { lane: Lane; s: number; dist: number; x: number; y: number } | null = null;
   for (const lane of ["top", "mid", "bot"] as const) {

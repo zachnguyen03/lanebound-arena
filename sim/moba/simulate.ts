@@ -15,13 +15,14 @@ import { JUNGLE_OBJECTIVE_HOOK } from "./camp_ai_helpers.js";
 import { makeTickRenderFrames, TickReplayRecorder } from "./replay.js";
 import { activeTeamMinionPowerMult, championFrameBuffs, createInitialCamps, updateCamps } from "./camps.js";
 import { updateWards } from "./wards.js";
+import { isWalkable } from "./map/grid.js";
+import { separateUnits } from "./separation.js";
 import { applyDamage, dist, findActor, structureTargetable, type CombatHooks } from "./combat.js";
 import { grantXp, type EconomyHooks } from "./economy.js";
 import {
   FOUNTAIN,
-  laneDir,
   laneLength,
-  lanePoint,
+  laneOffsetPoint,
   MOBA_MAP,
   projectToLane,
   structurePositions,
@@ -80,12 +81,24 @@ function clone<T>(v: T): T {
   return JSON.parse(JSON.stringify(v)) as T;
 }
 
-function fountainSpawn(team: MobaTeam, slot: Role): { x: number; y: number } {
+/** Red's spread is blue's mirrored with the map: x and y swap. */
+function fountainSpawn(team: MobaTeam, slot: Role, nudge = 0): { x: number; y: number } {
   const f = FOUNTAIN[team];
-  const o = RECALL_OFFSETS[slot];
-  // Mirror the spread across the diagonal for red so both fountains look symmetric.
-  const sign = team === "blue" ? 1 : -1;
-  return { x: f.x + o.x * sign, y: f.y + o.y * sign };
+  const dx = RECALL_OFFSETS[slot].x + nudge;
+  const dy = RECALL_OFFSETS[slot].y - nudge;
+  return team === "blue" ? { x: f.x + dx, y: f.y + dy } : { x: f.x + dy, y: f.y + dx };
+}
+
+/** Rounded for a frame, unless rounding would put the unit inside a wall. */
+function framePoint(x: number, y: number): { x: number; y: number } {
+  const p = { x: round2(x), y: round2(y) };
+  return isWalkable(p.x, p.y) ? p : { x, y };
+}
+
+/** Where a minion stands: its lane offset, pulled in where a painted wall is closer than that. */
+function minionPoint(lane: Lane, s: number, off: number): { x: number; y: number } {
+  const beside = [off, off / 2].map((o) => laneOffsetPoint(lane, s, o)).find((p) => isWalkable(p.x, p.y));
+  return beside ?? laneOffsetPoint(lane, s, 0);
 }
 
 function createChampion(
@@ -105,7 +118,7 @@ function createChampion(
     initialItems.push(starter.id);
   }
   const stats = statsFor(champ, 1, initialItems);
-  const pos = fountainSpawn(team, slot);
+  const pos = fountainSpawn(team, slot, index * 0.02);
   return {
     kind: "champion",
     id: `${team}:${slot}`,
@@ -117,8 +130,8 @@ function createChampion(
     gold,
     items: initialItems,
     build,
-    x: pos.x + index * 0.02,
-    y: pos.y - index * 0.02,
+    x: pos.x,
+    y: pos.y,
     hp: stats.hp,
     maxHp: stats.hp,
     stats,
@@ -161,6 +174,10 @@ function createChampion(
     navGoalY: 0,
     navIndex: 0,
     navRepathTick: 0,
+    // Present from the start: adding or deleting a field mid-match slows every read of a champion.
+    moveX: 0,
+    moveY: 0,
+    moveUntil: 0,
   };
 }
 
@@ -266,8 +283,7 @@ function sampleFrame(state: MobaState): MobaFrame {
       team: c.team,
       slot: c.slot,
       champ: c.champ,
-      x: round2(c.x),
-      y: round2(c.y),
+      ...framePoint(c.x, c.y),
       hp: round2(c.hp),
       maxHp: round2(c.maxHp),
       level: c.level,
@@ -293,8 +309,7 @@ function sampleFrame(state: MobaState): MobaFrame {
       team: m.team,
       lane: m.lane,
       kind: m.minionKind,
-      x: round2(m.x),
-      y: round2(m.y),
+      ...framePoint(m.x, m.y),
       hp: round2(m.hp),
       maxHp: round2(m.maxHp),
       attackT: m.attackT,
@@ -660,11 +675,9 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
             const dir = team === "blue" ? 1 : -1;
             const baseS = team === "blue" ? 0.025 : 0.975;
             const s = Math.max(0.012, Math.min(0.988, baseS + dir * row * 0.0042));
-            const off = ((row % 3) - 1) * 0.5 + (team === "blue" ? 0.08 : -0.08);
-            const p = lanePoint(lane, s);
-            const d = laneDir(lane, s);
-            const nx = -d.y;
-            const ny = d.x;
+            // The same offset for both teams is the x/y mirror: the lane normal mirrors too.
+            const off = ((row % 3) - 1) * 0.5;
+            const p = minionPoint(lane, s, off);
             const scaleHp = 1 + wave * (kind === "super" ? 0.03 : 0.015) + (state.t / 60) * 0.02;
             let hp = 340;
             let atk = 19;
@@ -713,8 +726,8 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
               wave,
               s,
               off,
-              x: p.x + nx * off,
-              y: p.y + ny * off,
+              x: p.x,
+              y: p.y,
               hp,
               maxHp: hp,
               atk,
@@ -857,8 +870,10 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
         } else {
           // Advance along the lane toward the target's projection; stay on the lane route.
           const stepS = (m.speed * DT) / laneLengthSafe(m.lane);
-          if (picked.targetS > m.s + 0.0015) m.s = Math.min(0.995, m.s + stepS);
-          else if (picked.targetS < m.s - 0.0015) m.s = Math.max(0.005, m.s - stepS);
+          // Never past the target's projection: overshooting it walked the minion back and forth.
+          const ahead = picked.targetS - m.s;
+          if (ahead > 0.0015) m.s = Math.min(0.995, m.s + Math.min(stepS, ahead));
+          else if (ahead < -0.0015) m.s = Math.max(0.005, m.s - Math.min(stepS, -ahead));
           placeMinion(m);
         }
       } else {
@@ -873,10 +888,9 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
   };
 
   function placeMinion(m: MobaMinion): void {
-    const p = lanePoint(m.lane, m.s);
-    const d = laneDir(m.lane, m.s);
-    m.x = p.x + -d.y * m.off;
-    m.y = p.y + d.x * m.off;
+    const p = minionPoint(m.lane, m.s, m.off);
+    m.x = p.x;
+    m.y = p.y;
   }
 
   function laneLengthSafe(lane: Lane): number {
@@ -1105,6 +1119,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
 
     // 3) Minions, structures, fountains.
     updateMinions();
+    separateUnits(state);
     updateStructures();
     fountainBurn();
     passiveRegen();

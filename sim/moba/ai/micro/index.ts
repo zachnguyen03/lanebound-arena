@@ -104,6 +104,7 @@ export function runChampionMicro(
     backOffPush: false,
     baiting: false,
   };
+  // The order is the priority: stepping out of tower aggro beats attacking, and holding comes last.
   if (selectTargets(ctx, plan)) return;
   if (castPhase(ctx, plan)) return;
   if (campPhase(ctx, plan)) return;

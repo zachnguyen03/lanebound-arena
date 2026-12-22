@@ -2,12 +2,13 @@
 import { applyDamage, critRoll, dist, isRooted, type CombatHooks } from "../../combat.js";
 import { attackCampWithBasic } from "../../camp_ai_helpers.js";
 import { clampToMap, closestLanePoint, FOUNTAIN, laneDir } from "../../map.js";
-import type { MobaActor, MobaChampion, MobaState } from "../../types.js";
+import { clearNavLine } from "../../navigation.js";
+import type { MobaActor, MobaChampion, MobaState, MobaStructure } from "../../types.js";
 import { visibleEnemyWards } from "../../vision.js";
 import { damageWard } from "../../wards.js";
-import { structureRange } from "../valuations.js";
+import { isArmed, structureRange } from "../valuations.js";
 import { finishIntent, ownTowerNear, targetCentricRatio, type MicroContext, type MicroPlan } from "./context.js";
-import { moveHero } from "./movement.js";
+import { moveHero, towerThreatAt } from "./movement.js";
 import { canSiegeStructure } from "./targeting.js";
 
 function attackIfReady(
@@ -92,6 +93,42 @@ export function wardClearPhase({ state, c, hooks, mode }: MicroContext, plan: Mi
   return false;
 }
 
+/** Extra distance before a champion that is backing off a threat stops doing so. */
+const SPACING_SLACK = 0.6;
+/** How long after backing off a champion will not walk back in. */
+const REENGAGE_S = 0.6;
+/** Extra leash for a chase already under way. */
+const CHASE_SLACK = 2;
+/** After an attack, how close to the anchor is close enough, and for how long. */
+const SETTLE_RANGE = 3;
+const SETTLE_S = 0.6;
+/** How long a backing-off heading is kept. */
+const HEADING_HOLD_S = 0.4;
+
+/** True while the threat is close enough to start, or to keep, backing off it. */
+function tooClose(c: MobaChampion, d: number, start: number): boolean {
+  if (d < start + (c.moveUntil ? SPACING_SLACK : 0)) return true;
+  c.moveUntil = 0;
+  return false;
+}
+
+/** Back off along a committed heading, so a shifting threat does not shake the champion. */
+function stepAway(state: MobaState, c: MobaChampion, vx: number, vy: number, reach: number): void {
+  const ahead = (x: number, y: number) => clampToMap(c.x + x * reach, c.y + y * reach);
+  let keep = !!c.moveUntil && state.t < c.moveUntil - 1e-9;
+  if (keep) {
+    const p = ahead(c.moveX!, c.moveY!);
+    keep = clearNavLine(c.x, c.y, p.x, p.y) && !towerThreatAt(state, c.team, p.x, p.y).unsafe;
+  }
+  if (!keep) {
+    c.moveX = vx;
+    c.moveY = vy;
+    c.moveUntil = state.t + HEADING_HOLD_S;
+  }
+  const dest = ahead(c.moveX!, c.moveY!);
+  moveHero(state, c, dest.x, dest.y);
+}
+
 function kiteStep(ctx: MicroContext, e: MobaChampion): boolean {
   const { state, c, anchor, ratio, read, nearOwnTower } = ctx;
   const rooted = isRooted(c, state.t);
@@ -108,7 +145,7 @@ function kiteStep(ctx: MicroContext, e: MobaChampion): boolean {
   }
   const desired = read.range * (e.stats.range < 3.2 ? 0.88 : 0.84);
   const d = dist(c.x, c.y, e.x, e.y);
-  if (d >= desired) return false;
+  if (!tooClose(c, d, desired)) return false;
   let vx = (c.x - e.x) / (d || 1);
   let vy = (c.y - e.y) / (d || 1);
   for (const other of state.champions) {
@@ -122,40 +159,51 @@ function kiteStep(ctx: MicroContext, e: MobaChampion): boolean {
   const mag = Math.hypot(vx, vy) || 1;
   const dest = clampToMap(c.x + (vx / mag) * 1.5, c.y + (vy / mag) * 1.5);
   if (dist(dest.x, dest.y, anchor.x, anchor.y) > 12.5 && dist(c.x, c.y, anchor.x, anchor.y) > 9.5) return false;
-  moveHero(state, c, dest.x, dest.y);
+  stepAway(state, c, vx / mag, vy / mag, 1.5);
   return true;
 }
 
+/** How far past a structure's range a champion backs off. */
+const TOWER_MARGIN = 2.1;
+
+/** The enemy structures that could shoot here, each with its distance, in the order structureAggroOn reads. */
+function towersAround(state: MobaState, c: MobaChampion, extra: number): Array<{ s: MobaStructure; d: number }> {
+  return state.structures
+    .filter((s) => s.team !== c.team && s.alive && isArmed(s) && (s.structureKind !== "nexus" || s.exposed))
+    .map((s) => ({ s, d: dist(c.x, c.y, s.x, s.y) }))
+    .filter(({ s, d }) => d <= structureRange(state, s) + extra);
+}
+
 /** Tower aggro juggling: step out when the tower is focused on us and we are not executing a safe dive. */
-export function towerAggroPhase({ state, c, ratio, towerAggro, getDive }: MicroContext, plan: MicroPlan): boolean {
+export function towerAggroPhase({ state, c, mode, ratio, towerAggro, getDive }: MicroContext, plan: MicroPlan): boolean {
   const { championEngage: engageUnit, target: activeTarget } = plan;
-  const rooted = isRooted(c, state.t);
-  if (towerAggro && !rooted) {
-    const safeDiveExecution =
-      engageUnit && engageUnit.alive && getDive(engageUnit).killable && ratio > 0.58;
-    if (!safeDiveExecution && (ratio < 0.58 || activeTarget?.kind !== "champion")) {
-      const ex = c.x - towerAggro.x;
-      const ey = c.y - towerAggro.y;
-      const mag = Math.hypot(ex, ey);
-      const range = structureRange(state, towerAggro);
-      let ux: number;
-      let uy: number;
-      if (mag > 0.05) {
-        ux = ex / mag;
-        uy = ey / mag;
-      } else {
-        const home = FOUNTAIN[c.team];
-        const hd = Math.hypot(home.x - towerAggro.x, home.y - towerAggro.y) || 1;
-        ux = (home.x - towerAggro.x) / hd;
-        uy = (home.y - towerAggro.y) / hd;
-      }
-      const out = clampToMap(towerAggro.x + ux * (range + 2.1), towerAggro.y + uy * (range + 2.1));
-      moveHero(state, c, out.x, out.y);
-      finishIntent(c, "Back off tower");
-      return true;
-    }
+  // Once backing off, keep going well clear: the aggro reading ends at the range edge itself.
+  const leaving = c.intent === "Back off tower" && mode !== "retreat" && mode !== "recall";
+  if (!towerAggro && !(leaving && towersAround(state, c, SPACING_SLACK).length > 0)) return false;
+  if (isRooted(c, state.t)) return false;
+  const safeDiveExecution = engageUnit && engageUnit.alive && getDive(engageUnit).killable && ratio > 0.58;
+  if (safeDiveExecution || (ratio >= 0.58 && activeTarget?.kind === "champion")) return false;
+  // Away from every structure in reach, the deeper the stronger: between two ranges the way out
+  // lies between them, and it does not turn round when the aggro passes from one to the other.
+  let vx = 0;
+  let vy = 0;
+  let need = 0;
+  for (const { s, d } of towersAround(state, c, TOWER_MARGIN)) {
+    const depth = structureRange(state, s) + TOWER_MARGIN - d;
+    need = Math.max(need, depth);
+    vx += ((c.x - s.x) / (d || 1)) * depth;
+    vy += ((c.y - s.y) / (d || 1)) * depth;
   }
-  return false;
+  let mag = Math.hypot(vx, vy);
+  if (mag <= 0.05) {
+    vx = FOUNTAIN[c.team].x - c.x;
+    vy = FOUNTAIN[c.team].y - c.y;
+    mag = Math.hypot(vx, vy) || 1;
+  }
+  const out = clampToMap(c.x + (vx / mag) * need, c.y + (vy / mag) * need);
+  moveHero(state, c, out.x, out.y);
+  finishIntent(c, "Back off tower");
+  return true;
 }
 
 /** Attack the selected target; otherwise kite, orb-walk or chase it. */
@@ -185,7 +233,18 @@ export function attackPhase(ctx: MicroContext, plan: MicroPlan): boolean {
     const diveOk = getDive(chaseChampion).safe || ownTowerNear(state, c.team, chaseChampion.x, chaseChampion.y);
     if (!diveOk) chase = false;
   }
-  if (chase && dist(tgt.x, tgt.y, anchor.x, anchor.y) <= 12) {
+  // A minion is not worth walking into an enemy champion's reach for, and nothing is just after
+  // backing out of it. Wait at its edge: walking elsewhere would allow the chase again next tick.
+  const justBacked = !!c.moveUntil && state.t < c.moveUntil + REENGAGE_S;
+  if (chase && (tgt.kind === "minion" || justBacked) && walksIntoReach(ctx, plan, tgt)) {
+    const threat = spacingThreat(ctx, plan)!;
+    if (threat.d < threat.reach) return false;
+    finishIntent(c, "Space");
+    return true;
+  }
+  // A chase already under way goes a little further than a new one starts, or it stutters at the limit.
+  const leash = c.intent === plan.attackReason ? 12 + CHASE_SLACK : 12;
+  if (chase && dist(tgt.x, tgt.y, anchor.x, anchor.y) <= leash) {
     if (!rooted) moveHero(state, c, tgt.x, tgt.y);
     finishIntent(c, plan.attackReason);
     return true;
@@ -212,13 +271,13 @@ export function backOffPhase({ state, c }: MicroContext, plan: MicroPlan): boole
   return true;
 }
 
-/**
- * Even without an attack target, keep ranged/careful heroes out of enemy threat
- * range unless we are intentionally baiting near our tower.
- */
-export function spacePhase({ state, c, mode, anchor, ratio, read, enemyChampsNear }: MicroContext, plan: MicroPlan): boolean {
-  if (plan.baiting || mode === "retreat" || mode === "recall") return false;
-  const rooted = isRooted(c, state.t);
+/** The enemy a ranged, support or hurt champion keeps its distance from, and how close is too close. */
+function spacingThreat(
+  { c, mode, ratio, read, enemyChampsNear }: MicroContext,
+  plan: MicroPlan,
+): { enemy: MobaChampion; d: number; reach: number } | null {
+  if (plan.baiting || mode === "retreat" || mode === "recall") return null;
+  if (!read.isRanged && !read.isSupport && ratio >= 0.55) return null;
   let nearest: MobaChampion | null = null;
   let nearestD = Infinity;
   for (const e of enemyChampsNear) {
@@ -228,28 +287,57 @@ export function spacePhase({ state, c, mode, anchor, ratio, read, enemyChampsNea
       nearestD = dd;
     }
   }
-  if (nearest && nearestD <= Math.max(nearest.stats.range + 0.9, 3.2) && (read.isRanged || read.isSupport || ratio < 0.55)) {
-    const dx = c.x - nearest.x;
-    const dy = c.y - nearest.y;
-    const mag = Math.hypot(dx, dy) || 1;
-    const dest = clampToMap(c.x + (dx / mag) * 1.4, c.y + (dy / mag) * 1.4);
-    if (dist(dest.x, dest.y, anchor.x, anchor.y) <= 12.5 || dist(c.x, c.y, anchor.x, anchor.y) < 2) {
-      if (!rooted) moveHero(state, c, dest.x, dest.y);
-      finishIntent(c, "Space");
-      return true;
-    }
-  }
-  return false;
+  return nearest ? { enemy: nearest, d: nearestD, reach: Math.max(nearest.stats.range + 0.9, 3.2) } : null;
+}
+
+/** True when walking to `goal` would step straight back into the reach just backed out of. */
+function walksIntoReach(ctx: MicroContext, plan: MicroPlan, goal: { x: number; y: number }): boolean {
+  const { c } = ctx;
+  const threat = spacingThreat(ctx, plan);
+  const far = dist(c.x, c.y, goal.x, goal.y);
+  if (!threat || far <= 0) return false;
+  const step = Math.min(far, c.stats.ms * 0.1) / far;
+  const next = dist(c.x + (goal.x - c.x) * step, c.y + (goal.y - c.y) * step, threat.enemy.x, threat.enemy.y);
+  return next < threat.d && next < threat.reach + SPACING_SLACK;
+}
+
+/**
+ * Even without an attack target, keep ranged/careful heroes out of enemy threat
+ * range unless we are intentionally baiting near our tower.
+ */
+export function spacePhase(ctx: MicroContext, plan: MicroPlan): boolean {
+  const { state, c, anchor } = ctx;
+  const threat = spacingThreat(ctx, plan);
+  if (!threat || !tooClose(c, threat.d, threat.reach)) return false;
+  const dx = c.x - threat.enemy.x;
+  const dy = c.y - threat.enemy.y;
+  const mag = Math.hypot(dx, dy) || 1;
+  const dest = clampToMap(c.x + (dx / mag) * 1.4, c.y + (dy / mag) * 1.4);
+  if (dist(dest.x, dest.y, anchor.x, anchor.y) > 12.5 && dist(c.x, c.y, anchor.x, anchor.y) >= 2) return false;
+  if (!isRooted(c, state.t)) stepAway(state, c, dx / mag, dy / mag, 1.4);
+  finishIntent(c, "Space");
+  return true;
 }
 
 /** Nothing else to do: hold a bait, or move to the safe job anchor and hold there. */
-export function holdAnchorPhase({ state, c, mode, job, safeAnchor }: MicroContext, plan: MicroPlan): boolean {
+export function holdAnchorPhase(ctx: MicroContext, plan: MicroPlan): boolean {
+  const { state, c, mode, job, safeAnchor } = ctx;
   if (plan.baiting) {
     finishIntent(c, "Bait");
     return true;
   }
   const dAnchor = dist(c.x, c.y, safeAnchor.x, safeAnchor.y);
-  if (dAnchor > 0.5) {
+  // Just attacked and close to the spot: stay with the wave instead of stepping back between targets.
+  if (mode !== "retreat" && mode !== "recall" && dAnchor <= SETTLE_RANGE && state.t < c.autoCd + SETTLE_S) return true;
+  if (dAnchor > 0.5 && walksIntoReach(ctx, plan, safeAnchor)) {
+    finishIntent(c, "Space");
+    return true;
+  }
+  // An ally standing on the spot pushes us off it; walking back would only shake both of us.
+  const taken =
+    dAnchor < 1.5 &&
+    state.champions.some((o) => o !== c && o.alive && o.team === c.team && dist(o.x, o.y, safeAnchor.x, safeAnchor.y) < 0.9);
+  if (dAnchor > 0.5 && !taken) {
     moveHero(state, c, safeAnchor.x, safeAnchor.y);
     finishIntent(
       c,

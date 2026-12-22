@@ -10,7 +10,7 @@ import { isChampionVisibleTo, isPointVisible } from "../vision.js";
 /** Seconds a sighting still says something about an enemy's level, items and HP. */
 const MEMORY_S = 60;
 /** Seconds a sighting still says where an enemy is. */
-const LOCATION_S = 3;
+export const LOCATION_S = 3;
 
 export interface KnownEnemy {
   id: string;

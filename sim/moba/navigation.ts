@@ -80,11 +80,45 @@ export function getNavGrid(): NavGrid {
 
 export const isNavWalkable = isWalkable;
 
-/** True if a unit can walk the straight segment without leaving walkable cells. */
-export function clearNavLine(ax: number, ay: number, bx: number, by: number): boolean {
+/** A circle a route should go round when it can, such as the range of an enemy tower. */
+export interface NavDanger {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** How much longer a way round a danger may be than the way through it. */
+const DANGER_COST = 6;
+
+function entersDanger(ax: number, ay: number, bx: number, by: number, d: NavDanger): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const u = Math.max(0, Math.min(1, ((d.x - ax) * dx + (d.y - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(ax + dx * u - d.x, ay + dy * u - d.y) < d.r;
+}
+
+/** True if a unit can walk the straight segment without leaving walkable cells or entering a danger. */
+export function clearNavLine(ax: number, ay: number, bx: number, by: number, avoid: readonly NavDanger[] = []): boolean {
   if (!isWalkable(ax, ay) || !isWalkable(bx, by)) return false;
+  if (avoid.some((d) => entersDanger(ax, ay, bx, by, d))) return false;
   const end = slideMove({ x: ax, y: ay }, { x: bx, y: by });
   return end.x === bx && end.y === by;
+}
+
+const dangerScratch = new Uint8Array(GRID_SIZE * GRID_SIZE);
+
+/** 1 for every cell whose centre lies inside a danger. */
+function dangerCells(avoid: readonly NavDanger[]): Uint8Array {
+  dangerScratch.fill(0);
+  const clamp = (v: number): number => Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(v / CELL)));
+  for (const d of avoid) {
+    for (let gy = clamp(d.y - d.r); gy <= clamp(d.y + d.r); gy++) {
+      for (let gx = clamp(d.x - d.r); gx <= clamp(d.x + d.r); gx++) {
+        if (((gx + 0.5) * CELL - d.x) ** 2 + ((gy + 0.5) * CELL - d.y) ** 2 < d.r * d.r) dangerScratch[gy * GRID_SIZE + gx] = 1;
+      }
+    }
+  }
+  return dangerScratch;
 }
 
 function cellIndex(p: Vec2Like): number {
@@ -162,8 +196,8 @@ const NEIGHBORS: ReadonlyArray<readonly [number, number, number]> = [
  * start toward `to`, or the walkable point nearest it. Deterministic
  * tie-breaking by cell index.
  */
-export function findNavPath(from: Vec2Like, to: Vec2Like): Vec2Like[] {
-  if (clearNavLine(from.x, from.y, to.x, to.y)) return [{ x: to.x, y: to.y }];
+export function findNavPath(from: Vec2Like, to: Vec2Like, avoid: readonly NavDanger[] = []): Vec2Like[] {
+  if (clearNavLine(from.x, from.y, to.x, to.y, avoid)) return [{ x: to.x, y: to.y }];
   const goal = nearestWalkable(to.x, to.y);
   const startIdx = cellIndex(nearestWalkable(from.x, from.y));
   const goalIdx = cellIndex(goal);
@@ -173,6 +207,8 @@ export function findNavPath(from: Vec2Like, to: Vec2Like): Vec2Like[] {
   gScore.fill(Infinity);
   cameFrom.fill(-1);
   closed.fill(0);
+  // Marked once per search, so the cost does not grow with the number of dangers per step.
+  const dangerous = avoid.length > 0 ? dangerCells(avoid) : null;
   const open = new MinHeap();
   const goalGx = goalIdx % grid.cols;
   const goalGy = Math.floor(goalIdx / grid.cols);
@@ -209,7 +245,7 @@ export function findNavPath(from: Vec2Like, to: Vec2Like): Vec2Like[] {
         const n2 = ny * grid.cols + cx;
         if (grid.walkable[n1] !== 1 || grid.walkable[n2] !== 1) continue;
       }
-      const tentative = gScore[current]! + cost;
+      const tentative = gScore[current]! + (dangerous?.[nIdx] ? cost * DANGER_COST : cost);
       // Tiny deterministic tie-break bias toward lower cell index.
       const tie = nIdx * 1e-9;
       if (tentative + tie < gScore[nIdx]!) {
@@ -237,7 +273,7 @@ export function findNavPath(from: Vec2Like, to: Vec2Like): Vec2Like[] {
   let i = 0;
   while (i < raw.length) {
     let pick = i;
-    while (pick + 1 < raw.length && clearNavLine(anchor.x, anchor.y, raw[pick + 1]!.x, raw[pick + 1]!.y)) pick += 1;
+    while (pick + 1 < raw.length && clearNavLine(anchor.x, anchor.y, raw[pick + 1]!.x, raw[pick + 1]!.y, avoid)) pick += 1;
     out.push(raw[pick]!);
     anchor = raw[pick]!;
     i = pick + 1;

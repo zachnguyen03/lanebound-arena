@@ -229,7 +229,7 @@ function runSeeds(): void {
 }
 
 const ROLES = ["top", "jungle", "mid", "adc", "support"] as const;
-const MOVEMENT_GAMES = 14;
+const MOVEMENT_GAMES = 60;
 
 /** One champion per role, in role order. */
 function randomFive(seed: number, side: number): string[] {
