@@ -15,6 +15,7 @@ import {
   type MobaMinion,
   type MobaState,
 } from "../sim/moba/index.js";
+import { GRID_SIZE, walkGrid } from "../sim/moba/map/grid.js";
 import { separateUnits } from "../sim/moba/separation.js";
 
 type Point = { x: number; y: number };
@@ -280,24 +281,139 @@ describe("steady steering", () => {
     expect(gap(c, spot)).toBeLessThanOrEqual(0.5);
   });
 
-  it("backs off from a covered step-out point toward home, never past it", () => {
+  it("waits beside a second tower's range, not far back", () => {
     const state = fresh();
     const c = champ(state, "blue:top");
     const home = FOUNTAIN.blue;
     place(c, { x: home.x + 1, y: home.y });
     const [a, b] = ["red:top:outer", "red:mid:outer"].map((id) => state.structures.find((s) => s.id === id));
     const dest = lanePoint("top", a!.s);
-    // A second tower covers the step-out point, which forces the fallback.
-    const stepOut = safeDestination(state, c, dest);
-    place(b!, stepOut);
-    const back = safeDestination(state, c, dest);
-    expect(gap(back, home)).toBeLessThan(gap(stepOut, home));
-    expect((back.x - home.x) * (stepOut.x - home.x) + (back.y - home.y) * (stepOut.y - home.y)).toBeGreaterThanOrEqual(0);
-    // It waits just outside the covering tower, not somewhere far back.
-    expect(back).toEqual(safeDestination(state, c, { x: b!.x, y: b!.y }));
+    // The second tower covers the spot the first one alone would give.
+    const alone = safeDestination(state, c, dest);
+    place(b!, alone);
+    const spot = safeDestination(state, c, dest);
+    expect(towerThreatAt(state, "blue", spot.x, spot.y).unsafe).toBe(false);
+    expect(gap(spot, dest)).toBeLessThan(2 * (state.rules.towerRange + 1));
+    expect(gap(spot, home)).toBeLessThanOrEqual(gap(a!, home));
     // The same from anywhere: the goal does not follow the champion around.
     place(c, { x: home.x + 12, y: home.y - 3 });
-    expect(safeDestination(state, c, dest)).toEqual(back);
+    expect(safeDestination(state, c, dest)).toEqual(spot);
+  });
+});
+
+describe("waiting points outside tower ranges", () => {
+  type Tower = MobaState["structures"][number];
+  const armed = (state: MobaState, team: "blue" | "red"): Tower[] =>
+    state.structures.filter(
+      (s) => s.team !== team && s.alive && s.structureKind !== "inhibitor" && (s.structureKind !== "nexus" || s.exposed),
+    );
+  const range = (state: MobaState, s: Tower): number =>
+    s.structureKind === "nexus" ? state.rules.nexusRange : state.rules.towerRange;
+
+  /** The diameter of the ranges that touch the one over `p`, each widened by the waiting margin, plus wall slack. */
+  function explained(state: MobaState, team: "blue" | "red", p: Point): number {
+    const all = armed(state, team);
+    const joined = new Set(all.filter((s) => gap(p, s) <= range(state, s) + 0.35));
+    for (const a of joined) {
+      for (const b of all) if (gap(a, b) <= range(state, a) + range(state, b) + 2) joined.add(b);
+    }
+    return [...joined].reduce((sum, s) => sum + 2 * (range(state, s) + 1), 0) + 2;
+  }
+
+  const fall = (state: MobaState, ...ids: string[]): void => {
+    for (const id of ids) state.structures.find((s) => s.id === id)!.alive = false;
+  };
+  const states: Record<string, () => MobaState> = {
+    "at the start": fresh,
+    "with the outer towers down": () => {
+      const state = fresh();
+      for (const lane of ["top", "mid", "bot"]) fall(state, `red:${lane}:outer`, `blue:${lane}:outer`);
+      return state;
+    },
+    "with both nexus exposed through top": () => {
+      const state = fresh();
+      for (const team of ["red", "blue"]) {
+        fall(state, `${team}:top:outer`, `${team}:top:inner`, `${team}:top:inhibitor`);
+        state.structures.find((s) => s.id === `${team}:nexus`)!.exposed = true;
+      }
+      return state;
+    },
+  };
+
+  for (const [name, make] of Object.entries(states)) {
+    it(`finds a near, open spot for every covered destination ${name}`, () => {
+      const state = make();
+      const bad: string[] = [];
+      let covered = 0;
+      for (const team of ["blue", "red"] as const) {
+        const c = champ(state, `${team}:top`);
+        for (let x = 0.25; x < 64; x += 0.5) {
+          for (let y = 0.25; y < 64; y += 0.5) {
+            if (!towerThreatAt(state, team, x, y).unsafe) continue;
+            covered++;
+            const p = safeDestination(state, c, { x, y });
+            const fault = !isNavWalkable(p.x, p.y)
+              ? "in a wall"
+              : towerThreatAt(state, team, p.x, p.y).unsafe
+                ? "covered"
+                : gap(p, FOUNTAIN[team]) <= 8
+                  ? "fountain"
+                  : gap(p, { x, y }) > explained(state, team, { x, y })
+                    ? "far"
+                    : "";
+            if (fault) bad.push(`${team} ${x},${y} ${fault} -> ${p.x.toFixed(1)},${p.y.toFixed(1)}`);
+          }
+        }
+      }
+      expect(covered).toBeGreaterThan(1000);
+      expect(bad.slice(0, 5)).toEqual([]);
+    });
+  }
+
+  it("answers mirrored destinations with mirrored spots when the walls mirror", () => {
+    const state = fresh();
+    // The painted walls are only nearly symmetric, so make them exactly so for this scan. The odd
+    // range keeps what is remembered for these walls away from the other tests.
+    state.rules.towerRange -= 0.01;
+    const walls = walkGrid();
+    const painted = walls.slice();
+    for (let y = 0; y < GRID_SIZE; y++) for (let x = 0; x < GRID_SIZE; x++) walls[y * GRID_SIZE + x]! &= painted[x * GRID_SIZE + y]!;
+    const blue = champ(state, "blue:top");
+    const red = champ(state, "red:top");
+    let compared = 0;
+    const differ: string[] = [];
+    try {
+      for (let x = 0.25; x < 64; x += 0.5) {
+        for (let y = 0.25; y < 64; y += 0.5) {
+          if (!towerThreatAt(state, "blue", x, y).unsafe) continue;
+          compared++;
+          const p = safeDestination(state, blue, { x, y });
+          if (gap(mirror(p), safeDestination(state, red, mirror({ x, y }))) > 1e-5) differ.push(`${x},${y}`);
+        }
+      }
+    } finally {
+      walls.set(painted);
+    }
+    expect(compared).toBeGreaterThan(1000);
+    expect(differ.slice(0, 5)).toEqual([]);
+  });
+
+  it("keeps a group of five on five different spots", () => {
+    const state = fresh();
+    const c = champ(state, "blue:top");
+    // The formation's places, ahead or behind and to the side of one point.
+    const slots = [[1.4, 0.9], [0.6, 1.8], [-0.3, -0.9], [-1.8, 0], [-2, -1.8]] as const;
+    const tower = state.structures.find((s) => s.id === "red:mid:outer")!;
+    for (const [lane, s] of [["mid", tower.s - 0.08], ["mid", tower.s], ["top", 0.6]] as const) {
+      const base = lanePoint(lane, s);
+      const next = lanePoint(lane, s + 0.01);
+      const k = 1 / gap(base, next);
+      const dir = { x: (next.x - base.x) * k, y: (next.y - base.y) * k };
+      const spots = slots.map(([ahead, side]) =>
+        safeDestination(state, c, { x: base.x + dir.x * ahead - dir.y * side, y: base.y + dir.y * ahead + dir.x * side }),
+      );
+      for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(gap(a, b)).toBeGreaterThan(0.1);
+    }
   });
 });
 

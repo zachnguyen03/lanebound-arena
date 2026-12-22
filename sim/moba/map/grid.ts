@@ -135,10 +135,10 @@ export function isWalkable(x: number, y: number): boolean {
   return open(walkGrid(), Math.floor(x / CELL), Math.floor(y / CELL));
 }
 
-export function nearestWalkable(x: number, y: number): Pt {
+/** The point nearest (x, y) in an open cell of `grid`, the walls unless told otherwise. */
+export function nearestWalkable(x: number, y: number, grid = walkGrid()): Pt {
   if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`nearestWalkable: non-finite point (${x}, ${y})`);
-  if (isWalkable(x, y)) return { x, y };
-  const grid = walkGrid();
+  if (open(grid, Math.floor(x / CELL), Math.floor(y / CELL))) return { x, y };
   const clamp = (v: number): number => Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(v / CELL)));
   const gx = clamp(x);
   const gy = clamp(y);

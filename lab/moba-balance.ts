@@ -44,6 +44,7 @@ interface Movement {
   reversals: Count;
   blocked: Count;
   idle: Count;
+  home: Count;
 }
 
 const ratio = ([hits, samples]: Count): number => (samples > 0 ? hits / samples : 0);
@@ -141,6 +142,21 @@ function idleCount(frames: MobaFrame[]): Count {
   return [runs, (frames[frames.length - 1]?.t ?? 0) / 60];
 }
 
+/** [living samples within 8 units of the own fountain, living samples]: walking home passes every other check. */
+function homeCount(frames: MobaFrame[]): Count {
+  let near = 0;
+  let living = 0;
+  for (const f of frames) {
+    for (const c of f.champions) {
+      if (!c.alive) continue;
+      living++;
+      if (Math.hypot(c.x - FOUNTAIN[c.team].x, c.y - FOUNTAIN[c.team].y) <= 8) near++;
+    }
+  }
+  return [near, living];
+}
+
+export const homeShare = (frames: MobaFrame[]): number => ratio(homeCount(frames));
 export const idleRunsPerMatchMinute = (frames: MobaFrame[]): number => ratio(idleCount(frames));
 export const overlapShare = (frames: MobaFrame[]): number => ratio(overlapCount(frames));
 /** A moving minute is 600 tick moves by one champion. */
@@ -193,6 +209,7 @@ function summarize(seed: number, config: MobaConfig, withMovement = false): Row 
       reversals: reversalCount(frames),
       blocked: blockedCount(frames),
       idle: idleCount(frames),
+      home: homeCount(frames),
     };
   }
   return row;
@@ -345,6 +362,7 @@ async function runGate(): Promise<void> {
     reversalsPerMovingMinute: pooled("reversals") * 600,
     blockedShare: pooled("blocked"),
     idleRunsPerMatchMinute: pooled("idle"),
+    homeShare: pooled("home"),
     medianDurationMin: med(sorted(rows.map((r) => r.durationMin))),
     medianKills: med(sorted(rows.map((r) => r.kills))),
   };
@@ -360,7 +378,7 @@ async function runGate(): Promise<void> {
       `blue win rate ${pct(rate, 1)} (95% CI ${pct(lo, 1)} to ${pct(hi, 1)})`,
       `movement (${result.movementGames} games): overlap ${pct(result.overlapShare, 1)} | ` +
         `reversals/moving min ${result.reversalsPerMovingMinute.toFixed(1)} | blocked ${pct(result.blockedShare, 1)} | ` +
-        `idle runs/match min ${result.idleRunsPerMatchMinute.toFixed(2)}`,
+        `idle runs/match min ${result.idleRunsPerMatchMinute.toFixed(2)} | near own fountain ${pct(result.homeShare, 1)}`,
       `median duration ${result.medianDurationMin.toFixed(1)} min | median kills ${result.medianKills}`,
     ].join("\n"),
   );

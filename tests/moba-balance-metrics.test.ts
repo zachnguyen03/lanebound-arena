@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   blockedShare,
+  homeShare,
   idleRunsPerMatchMinute,
   overlapShare,
   reversalsPerMovingMinute,
@@ -80,6 +81,14 @@ describe("idleRunsPerMatchMinute", () => {
       () => FOUNTAIN.blue,
       (s: number) => ({ x: 10 + Math.floor(s / 6) * 3 }),
     ]) expect(idleRunsPerMatchMinute(minute(busy))).toBe(0);
+  });
+});
+
+describe("homeShare", () => {
+  it("is the share of living champion samples within 8 units of the own fountain", () => {
+    const at = (team: "blue" | "red", p: { x: number; y: number }, alive = true) => ({ ...p, team, alive });
+    const near = { x: FOUNTAIN.blue.x + 7, y: FOUNTAIN.blue.y };
+    expect(homeShare([frame(at("blue", near), at("red", near), at("red", FOUNTAIN.red), at("blue", FOUNTAIN.blue, false))])).toBeCloseTo(2 / 3);
   });
 });
 

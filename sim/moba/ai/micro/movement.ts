@@ -1,7 +1,7 @@
 import { dist, isRooted, slowFraction, speedBonus } from "../../combat.js";
-import { clampToMap, FOUNTAIN, laneDir, NEXUS_POS } from "../../map.js";
+import { clampToMap, FOUNTAIN, laneDir, laneLength, laneOffsetPoint, NEXUS_POS } from "../../map.js";
 import { clearNavLine, findNavPath, type NavDanger } from "../../navigation.js";
-import { isWalkable } from "../../map/grid.js";
+import { CELL, GRID_SIZE, nearestWalkable, walkGrid } from "../../map/grid.js";
 import { enemyOf } from "../../rules.js";
 import type { MobaChampion, MobaState, MobaStructure, MobaTeam } from "../../types.js";
 import { isArmed, structureRange } from "../valuations.js";
@@ -46,35 +46,95 @@ export function canStrike(state: MobaState, c: MobaChampion, t: { x: number; y: 
   return !towerThreatAt(state, c.team, t.x + (c.x - t.x) * k, t.y + (c.y - t.y) * k).unsafe;
 }
 
-export function safeDestination(state: MobaState, c: MobaChampion, dest: { x: number; y: number }, depth = 0): { x: number; y: number } {
-  const threat = towerThreatAt(state, c.team, dest.x, dest.y);
-  if (!threat.unsafe || !threat.structure) return dest;
-  const s = threat.structure;
-  const range = structureRange(state, s);
-  // Step out on our side of the structure.
-  let ux: number;
-  let uy: number;
+/** How far outside a range a champion waits. */
+const WAIT_MARGIN = 1;
+const openGrounds = new Map<string, Uint8Array>();
+
+/**
+ * The cells a champion can walk to from its fountain without entering an uncovered range and
+ * without going past `reach` from home. Red's is stored transposed, so ties break as mirror images.
+ */
+function openGround(state: MobaState, team: MobaTeam, reach: number): Uint8Array {
+  const home = FOUNTAIN[team];
+  const zones: NavDanger[] = [];
+  for (const s of state.structures) {
+    if (s.team === team || !s.alive || !isArmed(s) || (s.structureKind === "nexus" && !s.exposed)) continue;
+    const range = structureRange(state, s);
+    if (!tanked(state, team, s, range)) zones.push({ x: s.x, y: s.y, r: range + WAIT_MARGIN });
+  }
+  // A pure memo of its arguments, so checkpoints need not carry it.
+  const key = `${team}|${reach}|${zones.map((z) => `${z.x},${z.y},${z.r}`).join("|")}`;
+  let ground = openGrounds.get(key);
+  if (ground) return ground;
+  const walk = walkGrid();
+  const index = (gx: number, gy: number) => (team === "red" ? gx * GRID_SIZE + gy : gy * GRID_SIZE + gx);
+  const near = (v: number, cell: number) => Math.max(cell * CELL, Math.min((cell + 1) * CELL, v));
+  const found = (ground = new Uint8Array(GRID_SIZE * GRID_SIZE));
+  const seen = new Uint8Array(GRID_SIZE * GRID_SIZE);
+  const queue: number[] = [];
+  const visit = (gx: number, gy: number): void => {
+    if (gx < 0 || gy < 0 || gx >= GRID_SIZE || gy >= GRID_SIZE || seen[gy * GRID_SIZE + gx]) return;
+    seen[gy * GRID_SIZE + gx] = 1;
+    if (!walk[gy * GRID_SIZE + gx] || dist((gx + 0.5) * CELL, (gy + 0.5) * CELL, home.x, home.y) > reach) return;
+    if (zones.some((z) => dist(near(z.x, gx), near(z.y, gy), z.x, z.y) <= z.r)) return;
+    found[index(gx, gy)] = 1;
+    queue.push(gy * GRID_SIZE + gx);
+  };
+  visit(Math.floor(home.x / CELL), Math.floor(home.y / CELL));
+  for (let i = 0; i < queue.length; i++) {
+    const gx = queue[i]! % GRID_SIZE;
+    const gy = Math.floor(queue[i]! / GRID_SIZE);
+    visit(gx + 1, gy);
+    visit(gx - 1, gy);
+    visit(gx, gy + 1);
+    visit(gx, gy - 1);
+  }
+  openGrounds.set(key, ground);
+  return ground;
+}
+
+/** The way from `s` back along its lane to our side. */
+function homeward(s: MobaStructure, team: MobaTeam): { x: number; y: number } {
   if (s.lane) {
     const d = laneDir(s.lane, s.s);
-    const sign = c.team === "blue" ? -1 : 1;
-    ux = d.x * sign;
-    uy = d.y * sign;
-  } else {
-    const nx = NEXUS_POS[c.team].x;
-    const ny = NEXUS_POS[c.team].y;
-    const mag = Math.hypot(nx - s.x, ny - s.y) || 1;
-    ux = (nx - s.x) / mag;
-    uy = (ny - s.y) / mag;
+    const sign = team === "blue" ? -1 : 1;
+    return { x: d.x * sign, y: d.y * sign };
   }
-  // Keep the sideways part of the destination (the formation slot), or a whole group is sent to one point.
-  const side = Math.max(-2.5, Math.min(2.5, (dest.y - s.y) * ux - (dest.x - s.x) * uy));
-  let out = { x: s.x + ux * (range + 1.6) - uy * side, y: s.y + uy * (range + 1.6) + ux * side };
-  if (!isWalkable(out.x, out.y)) out = { x: s.x + ux * (range + 1.6), y: s.y + uy * (range + 1.6) };
-  if (!towerThreatAt(state, c.team, out.x, out.y).unsafe) return out;
-  // Another tower covers that: step out of that one instead. A far point on the way home left
-  // champions standing between the lanes for minutes.
-  const next = towerThreatAt(state, c.team, out.x, out.y).structure!;
-  return depth < 3 ? safeDestination(state, c, { x: next.x, y: next.y }, depth + 1) : FOUNTAIN[c.team];
+  const mag = dist(s.x, s.y, NEXUS_POS[team].x, NEXUS_POS[team].y) || 1;
+  return { x: (NEXUS_POS[team].x - s.x) / mag, y: (NEXUS_POS[team].y - s.y) / mag };
+}
+
+/**
+ * `dest`, or if a structure covers it, the nearest point to it that none covers, that can be
+ * walked to from our side and that is no farther from home than the structure. A covered place is
+ * first moved home along the lane, to the edge of the range, keeping its sideways offset: the
+ * nearest point to the place itself put a whole group on one corner.
+ */
+export function safeDestination(state: MobaState, c: MobaChampion, dest: { x: number; y: number }): { x: number; y: number } {
+  if (!towerThreatAt(state, c.team, dest.x, dest.y).unsafe) return dest;
+  const home = FOUNTAIN[c.team];
+  let reach = Infinity;
+  let front: MobaStructure | null = null;
+  for (const s of state.structures) {
+    if (s.team === c.team || !s.alive || !isArmed(s) || (s.structureKind === "nexus" && !s.exposed)) continue;
+    if (dist(dest.x, dest.y, s.x, s.y) > structureRange(state, s) + 0.35) continue;
+    const d = dist(s.x, s.y, home.x, home.y);
+    if (d < reach) [reach, front] = [d, s];
+  }
+  const u = homeward(front!, c.team);
+  const side = (dest.y - front!.y) * u.x - (dest.x - front!.x) * u.y;
+  const along = Math.sqrt(Math.max(0, (structureRange(state, front!) + WAIT_MARGIN) ** 2 - side * side));
+  // Along the lane itself, which bends; the nexus has none.
+  const sign = c.team === "blue" ? -1 : 1;
+  const at = front!.lane
+    ? laneOffsetPoint(front!.lane, front!.s + (sign * along) / laneLength(front!.lane), sign * side)
+    : clampToMap(front!.x + u.x * along - u.y * side, front!.y + u.y * along + u.x * side);
+  const ground = openGround(state, c.team, reach);
+  // Rounded, or float noise decides an exact tie and the two teams part ways.
+  const [x, y] = [Math.round(at.x * 1e6) / 1e6, Math.round(at.y * 1e6) / 1e6];
+  if (c.team === "blue") return nearestWalkable(x, y, ground);
+  const p = nearestWalkable(y, x, ground);
+  return { x: p.y, y: p.x };
 }
 
 export function resetNav(c: MobaChampion): void {
@@ -159,7 +219,8 @@ export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: numb
   const offsets = [0.45, 0.9, 1.4, 2.0];
   let candidates: Array<{ x: number; y: number }>;
   // Fleeing tries both sides and never waits: with both shut it walks straight through.
-  // ponytail: between two ranges and a wall (37,16) it can shuffle in place; needs a committed flee side.
+  // ponytail: between a range and a wall (37,16) it can shuffle for minutes. Breaking out through the
+  // range fixes it (reversals 16 to 11) but raised tower deaths to 9.5%; needs a route out instead.
   const detour = tower !== null && !goalUnsafe && !isFleeing(c);
   if (detour) {
     // Go round on the side away from the tower only; trying both in turn shook the champion at the edge.
