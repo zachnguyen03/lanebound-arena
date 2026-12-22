@@ -108,8 +108,9 @@ for (const a of ABILITIES) {
       if (a.knockback) it(`knocks the target back ${a.knockback} tiles away from the caster, as a displacement not a status (spec L${a.line}, L460)`, () => {
         const ar = get(a, L); const p = ar.r.posAt(ar.foe, 5.9);
         expect(dist(p, { x: 6, y: 8 })).toBeCloseTo(ar.d + a.knockback!, 1);
-        // Helvar Fracture (2026-12-15) shreds MRes on hit; the displacement itself must still add no status.
-        expect(ar.r.status(ar.foe).filter((e) => e.kind !== "shred").length).toBe(0);
+        // Authored CC (Rhedan R knockup) and Helvar Fracture's MRes shred are separate; the push itself must add no status.
+        const authored = new Set(["shred", ...(a.cc ?? []).map((x) => x.kind)]);
+        expect(ar.r.status(ar.foe).filter((e) => !authored.has(e.kind as string)).length).toBe(0);
       });
       if (a.land_delay) it(`lands ${a.land_delay}s after the cast completes (spec L${a.line}, L508)`, () => {
         const ar = get(a, L); const c = ar.r.casts(ar.casterId, a.key).pop()!; const h = mine(ar)[0]!;

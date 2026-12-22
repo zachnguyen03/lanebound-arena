@@ -27,7 +27,8 @@ const arena = (seed: number): MatchConfig => ({
 // Re-recorded: Ysol rework (Kiln Bell cone heal + Inner Peace DR, Karmic Debt weaken, global Great Vow buff).
 // Re-recorded: Vashti rework (Riptide pull + Tide Pool, Wavecrest wake, traveling Tidal Wave + flooded corridor, tide Undertow).
 // Re-recorded: Pell rework (Rhythm-linked Skip Shot ricochets, Brace DR/Rhythm freeze, Ricochet Gallery).
-const BASELINE_DIGEST_SEED7 = "0dc4340bff6867c14f7fe86da762e25abbd57ef659346515750aa24f00015aa7";
+// Re-recorded: AI keeps its target in range and remembers abandoned chases; Rhedan R push takes effect.
+const BASELINE_DIGEST_SEED7 = "6fa11019b232d51856607015c2e2e845878a92baf61d77a8ec7d4e7db469783c";
 
 const unitOf = (champ: string) => ({ champ, card: undefined }) as unknown as UnitState;
 

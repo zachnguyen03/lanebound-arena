@@ -117,6 +117,31 @@ describe("leashed target in attack range fights instead of idling", () => {
   });
 });
 
+describe("Q6 chase-stop memory survives turning to a near target", () => {
+  it("does not re-chase the abandoned target within 2 s of the stop", () => {
+    const at = (x: number, y: number, attrs = {}) => ({ champ: "sedge", level: 7, x, y, attrs: { teamwork: 90, ...attrs } });
+    const sc = {
+      T: 4,
+      tactics: { blue: { preset: "hunt" as const, focus: "adc" as const } },
+      units: {
+        "blue:mid": at(15, PIT.y, { decision: 90 }),
+        "blue:jungle": at(14.4, PIT.y + 0.6),
+        "blue:adc": { ...at(8.5, PIT.y), auto: true },
+        "red:adc": at(15.8, PIT.y),
+        "red:mid": at(9.3, PIT.y),
+        "red:jungle": at(14.6, PIT.y + 0.8),
+      },
+    };
+    const r = simulate({ ...configOf(sc as Parameters<typeof configOf>[0]), ai_trace: true });
+    const d = (r.ai_trace ?? []).filter((e) => e.type === "ai_decision" && e.unit_id === "blue:adc") as Array<Record<string, any>>;
+    const stop = d.find((e) => e.branch === "chase_stop" && e.target_id === "red:adc");
+    expect(stop).toBeTruthy();
+    const after = d.filter((e) => e.t > stop!.t && e.t < stop!.t + 1.95);
+    expect(after.some((e) => e.target_id === "red:mid")).toBe(true);
+    expect(after.filter((e) => e.target_id === "red:adc")).toEqual([]);
+  });
+});
+
 describe("S5 backline hold candidate cells (position_cells)", () => {
   it("picks a safer cell on the hold ring when the current bearing is inside an enemy's reach", () => {
     const base = simulate({
@@ -211,6 +236,12 @@ describe("ult angle search (ult_angle_search flag)", () => {
         ["red:mid" as UId]: { champ: "tolle", level: 7, x: 18.5, y: 4, auto: false },
         ["red:adc" as UId]: { champ: "maelis", level: 7, x: 16, y: 8, auto: false },
       },
+      // Enemies stand still, so only the aim decides how many are caught.
+      motor: {
+        ["red:top" as UId]: { to: [[13, 4]] as [number, number][], hold_at_end: true },
+        ["red:mid" as UId]: { to: [[18.5, 4]] as [number, number][], hold_at_end: true },
+        ["red:adc" as UId]: { to: [[16, 8]] as [number, number][], hold_at_end: true },
+      },
     };
     const run = (flag: boolean) => {
       const cfg = configOf(sc);
@@ -225,9 +256,9 @@ describe("ult angle search (ult_angle_search flag)", () => {
     };
     const off = run(false);
     const on = run(true);
-    expect(off.length).toBeGreaterThan(0);
     expect(on.length).toBeGreaterThan(0);
-    expect(on[0]!.cast_angle_hits).toBeGreaterThan(off[0]!.cast_angle_hits as number);
+    // Without the search no enemy-centred aim may be worth an ult at all: that counts as 0 hits.
+    expect(on[0]!.cast_angle_hits).toBeGreaterThan((off[0]?.cast_angle_hits as number | undefined) ?? 0);
     expect(on[0]!.cast_angle_hits).toBeGreaterThanOrEqual(3);
   });
 });

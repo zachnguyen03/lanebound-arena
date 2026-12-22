@@ -113,4 +113,4 @@ The owner confirmed that the current champion numbers are the intended ones, so 
 - **Abilities:** Huntress R attack-speed scaling capped at 1.5. Maelis Q 1.85 ATK, R 2.35 ATK. Isra W dash 1.8. Calder W cooldown 15. Kerrig Q cooldown 6.5, R cast 0.45 with no self-Break.
 - **Ysol rework:** Q 55 + 35% POW, cooldown 9.5, and heals 45 + 30% POW. W is Karmic Debt and R is Great Vow (global heal and strong dispel). Tests that used his old W as the strong dispel now use R.
 - **Helvar R:** the "no status" check ignores his MRes shred (Fracture).
-- **Known gap, not asserted:** `kits.ts` gives Rhedan R `knockback: 1.5`, but the sim never applies it to dash skills.
+- **Rhedan R:** pushes the target 1.5 tiles along the dash. It was authored earlier but had no effect until this date.

@@ -21,7 +21,7 @@ import { retreatImmobile } from "../retreat_combat.js";
 import { smokeBlocks } from "../wave2.js";
 import { rMinLevel } from "../teamfight.js";
 import { behaviorHoldS, hystS, mistakeBand, regroupS, shouldHoldStance } from "./attributes.js";
-import { brainDecide, type ChaseState } from "./brain.js";
+import { brainDecide, type ChaseState, type LeashSkip } from "./brain.js";
 import {
   canFlipCommit,
   chooseCommit,
@@ -43,6 +43,8 @@ export interface AiRuntime {
   commit: Record<Team, CommitKind>;
   focus: Record<Team, UnitId | null>;
   chase: Partial<Record<UnitId, ChaseState>>;
+  /** Q6 chase-stop memory. Kept apart from `chase`, which clears when the unit turns to a target in range. */
+  leash_skip: Partial<Record<UnitId, LeashSkip[]>>;
   peel_diver: Partial<Record<UnitId, UnitId>>;
   intent_target: Partial<Record<UnitId, UnitId | null>>;
   dive_geom: number;
@@ -100,6 +102,7 @@ export function createAiRuntime(): AiRuntime {
     commit: { blue: "hold", red: "hold" },
     focus: { blue: null, red: null },
     chase: {},
+    leash_skip: {},
     peel_diver: {},
     intent_target: {},
     dive_geom: 0,
@@ -584,6 +587,7 @@ export function tickAi(
       peelDiverId: ai.peel_diver[u.id] ?? null,
       peeling,
       chase: ai.chase[u.id] ?? null,
+      leashSkip: ai.leash_skip[u.id],
       tactic: ai.active_tactic[team],
       fightIds: brainFightIds,
       intentTarget: ai.intent_target,
@@ -626,6 +630,7 @@ export function tickAi(
     }
     if (decision.chase) ai.chase[u.id] = decision.chase;
     else delete ai.chase[u.id];
+    if (decision.chase?.leash_skip) ai.leash_skip[u.id] = decision.chase.leash_skip;
 
     // Capture prior target before overwriting — intent emits on target change too.
     const prevIntent = u.intent;

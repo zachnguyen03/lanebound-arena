@@ -121,7 +121,7 @@ export const ABILITIES: Ability[] = [
   // 2026-12-14 Top CC buff: rhedan W/R, brannoch Q/W/R durations below differ from the spec lines (Q/W CC x1.5, R CC x2).
   A({ champ: "rhedan", key: "Q", name: "Tide-Cleave", line: 768, unlock: 1, shape: "cone_target", range: 3, angle: 70, school: "physical", base: 135, atk: 0.75, cd: 7, cast: 0.25 }),
   A({ champ: "rhedan", key: "W", name: "Wake Hook", line: 770, unlock: 1, shape: "line", range: 5.5, width: 0.5, pierce: "first", school: "physical", base: 68, atk: 0.3, cd: 12, cast: 0.3, cc: [{ kind: "root", category: "bind", dur: 1.05, school: "physical" }], pull: 4 }),
-  A({ champ: "rhedan", key: "R", name: "Keelbreak", line: 772, unlock: 5, shape: "streak", range: 5.0, school: "physical", base: 225, atk: 0.9, cd: 50, cast: 0.4, cc: [{ kind: "knockup", category: "lock", dur: 1.8, school: "physical" }] }),
+  A({ champ: "rhedan", key: "R", name: "Keelbreak", line: 772, unlock: 5, shape: "streak", range: 5.0, knockback: 1.5, school: "physical", base: 225, atk: 0.9, cd: 50, cast: 0.4, cc: [{ kind: "knockup", category: "lock", dur: 1.8, school: "physical" }] }),
   // 7.12 Brannoch
   A({ champ: "brannoch", key: "Q", name: "Quarry Throw", line: 789, unlock: 1, shape: "line", range: 6.5, width: 0.6, pierce: "all", school: "physical", base: 188, atk: 0.65, cd: 8, cast: 0.3, slow: { pct: 0.35, dur: 2.25, school: "physical" } }),
   A({ champ: "brannoch", key: "W", name: "Cairn Toss", line: 791, unlock: 1, shape: "streak", range: 3.5, school: "physical", base: 135, atk: 0.45, cd: 12, cast: 0.2, cc: [{ kind: "knockup", category: "lock", dur: 0.9, school: "physical" }] }),
