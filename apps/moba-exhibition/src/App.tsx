@@ -3,7 +3,6 @@ import {
   DEFAULT_BLUE_PICKS,
   DEFAULT_RED_PICKS,
   ITEMS,
-  simulateMoba,
 } from "@sim/moba/index";
 import type {
   CoachCall,
@@ -12,12 +11,11 @@ import type {
   MobaAiTrace,
   MobaChampionFrame,
   MobaConfig,
-  MobaResult,
   MobaTeam,
 } from "@sim/moba/index";
 import { MobaCanvas, type FogMode, type MobaViewMode } from "./MobaCanvas";
 import { MobaStage } from "./MobaStage";
-import { buildCameraRig, cameraRigCueAt, cameraRigViewAt } from "./cameraRig";
+import { cameraRigCueAt, cameraRigViewAt } from "./cameraRig";
 import { Minimap } from "./Minimap";
 import { mobaArtUrl } from "./moba-assets";
 import {
@@ -38,6 +36,8 @@ import {
   teamHud,
   titleCase,
 } from "./model";
+import { createSimClient, type SimClient } from "./sim/client";
+import type { SimResult } from "./sim/protocol";
 
 const DEFAULT_SEED = 20261221;
 /** The PixiJS stage stays behind ?stage=pixi until it has fog and projectiles. */
@@ -463,9 +463,9 @@ function AiPanel({
 export default function App(): ReactElement {
   const [seedText, setSeedText] = useState(String(DEFAULT_SEED));
   const [config, setConfig] = useState<MobaConfig>(START_CONFIG);
-  const [result, setResult] = useState<MobaResult | null>(null);
+  const [result, setResult] = useState<SimResult | null>(null);
   const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; retry?: () => void } | null>(null);
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(2);
@@ -474,44 +474,49 @@ export default function App(): ReactElement {
   const [fogMode, setFogMode] = useState<FogMode>("off");
   const [navDebug, setNavDebug] = useState(false);
   const [drawer, setDrawer] = useState<DrawerKind>(null);
-  const runToken = useRef(0);
-  const startedRef = useRef(false);
+  const simRef = useRef<SimClient | null>(null);
   /** Exact display-clock time (60 fps while playing); React HUD state is throttled to ~10 Hz. */
   const timeRef = useRef(0);
+  /** End of the match on screen; a ref so a frame that runs before the re-render cannot overshoot it. */
+  const endRef = useRef(0);
 
-  const runSim = useCallback((nextConfig: MobaConfig, jumpTo?: number) => {
-    const token = ++runToken.current;
+  /** `keepClock` is for coach calls: the same match, so playback carries on where it is. */
+  const runSim = useCallback((nextConfig: MobaConfig, keepClock = false) => {
     setBusy(true);
     setError(null);
-    window.setTimeout(() => {
-      if (token !== runToken.current) return;
-      try {
-        const started = performance.now();
-        const next = simulateMoba(nextConfig);
-        const elapsed = performance.now() - started;
-        if (token !== runToken.current) return;
+    const started = performance.now();
+    simRef.current!.run(nextConfig).then(
+      (next) => {
+        endRef.current = next.state.t;
+        setBusy(false);
         setResult(next);
         setConfig(nextConfig);
         setSeedText(String(nextConfig.seed));
-        const target = jumpTo !== undefined ? Math.min(Math.max(0, jumpTo), next.state.t) : 0;
-        timeRef.current = target;
-        setPlayhead(target);
-        setPlaying(target < next.state.t);
-        document.documentElement.dataset.mobaLastSimMs = String(Math.round(elapsed));
-      } catch (err) {
-        if (token !== runToken.current) return;
-        setError(err instanceof Error ? err.message : String(err));
+        if (!keepClock) {
+          timeRef.current = 0;
+          setPlayhead(0);
+          setPlaying(true);
+        } else if (timeRef.current >= next.state.t) {
+          timeRef.current = next.state.t;
+          setPlayhead(next.state.t);
+          setPlaying(false);
+        }
+        document.documentElement.dataset.mobaLastSimMs = String(Math.round(performance.now() - started));
+      },
+      (err: Error) => {
+        // Superseded: the newer run owns the busy state.
+        if (err.name === "AbortError") return;
         setBusy(false);
-      } finally {
-        if (token === runToken.current) setBusy(false);
-      }
-    }, 24);
+        setError({ message: err.message, retry: () => runSim(nextConfig, keepClock) });
+      },
+    );
   }, []);
 
   useEffect(() => {
-    if (startedRef.current) return;
-    startedRef.current = true;
+    const sim = createSimClient();
+    simRef.current = sim;
     runSim(START_CONFIG);
+    return () => sim.dispose();
   }, [runSim]);
 
   const duration = result?.state.t ?? 0;
@@ -520,21 +525,22 @@ export default function App(): ReactElement {
   // Display clock runs on rAF and updates the exact time ref every frame. React HUD
   // state is only committed at ~10 Hz, while the canvas reads timeRef at 60 fps.
   useEffect(() => {
-    if (!playing || !result || busy) return;
-    const endT = result.state.t;
+    if (!playing || !result) return;
     let raf = 0;
     let last = performance.now();
     let lastHud = performance.now();
     const step = (now: number) => {
       const dt = Math.min(0.08, Math.max(0, (now - last) / 1000));
       last = now;
+      const endT = endRef.current;
       timeRef.current = Math.min(endT, timeRef.current + dt * speed);
       const ended = timeRef.current >= endT - 1e-9;
       if (now - lastHud >= 100 || ended) {
         lastHud = now;
         setPlayhead(timeRef.current);
       }
-      if (ended) {
+      // While a run is pending, hold at the end: the new match may be longer.
+      if (ended && !busy) {
         setPlayhead(endT);
         setPlaying(false);
         return;
@@ -565,11 +571,8 @@ export default function App(): ReactElement {
   );
   const champs = useMemo(() => championMap(frame), [frame]);
 
-  // Deterministic directed camera rig (built once per result from replay frames + events).
-  const cameraRig = useMemo(
-    () => (result ? buildCameraRig(renderFrames, result.events) : null),
-    [result, renderFrames],
-  );
+  // Directed camera, computed by the sim worker with each result.
+  const cameraRig = result?.cameraRig ?? null;
   const cameraCue = viewMode === "camera" && cameraRig ? cameraRigCueAt(cameraRig, currentTime) : null;
   const cameraView = viewMode === "camera" && cameraRig ? cameraRigViewAt(cameraRig, currentTime) : null;
   const matchMeta = useMemo(() => (result ? matchMetaFromEvents(result.events) : null), [result]);
@@ -597,7 +600,7 @@ export default function App(): ReactElement {
   const onRunSeed = () => {
     const parsed = Number.parseInt(seedText.trim(), 10);
     if (!Number.isFinite(parsed) || parsed <= 0) {
-      setError("Seed must be a positive whole number.");
+      setError({ message: "Seed must be a positive whole number." });
       return;
     }
     const next = BASE_CONFIG(parsed >>> 0);
@@ -637,15 +640,13 @@ export default function App(): ReactElement {
     const newCall: CoachCall = { t: Number(callT.toFixed(2)), team: "blue", kind, ...(lane ? { lane } : {}) };
     const calls = [...(config.calls ?? []), newCall].sort((a, b) => a.t - b.t);
     const next: MobaConfig = { ...config, calls };
-    timeRef.current = callT;
-    setPlayhead(callT);
-    runSim(next, callT);
+    runSim(next, true);
   };
 
   const clearCalls = () => {
     if (!result || busy || (config.calls ?? []).length === 0) return;
     const next: MobaConfig = { ...config, calls: [] };
-    runSim(next, timeRef.current);
+    runSim(next, true);
   };
 
   const matchEnded = !!result && result.state.ended && playhead >= duration - 1e-9;
@@ -667,21 +668,30 @@ export default function App(): ReactElement {
     >
       {error ? (
         <div className="error-banner" role="alert">
-          <b>Simulation error:</b> {error}
-          <button className="btn ghost" onClick={() => setError(null)}>
-            Dismiss
-          </button>
+          <b>Simulation error:</b> {error.message}
+          {error.retry ? (
+            <button className="btn" onClick={error.retry}>
+              Try again
+            </button>
+          ) : null}
+          {result ? (
+            <button className="btn ghost" onClick={() => setError(null)}>
+              Dismiss
+            </button>
+          ) : null}
         </div>
       ) : null}
 
       {!result ? (
-        <div className="loading-screen">
-          <div className="spinner" />
-          <div>
-            <b>Running exhibition match…</b>
-            <p>Initialising three lanes, minion waves, towers, economy and the layered macro AI.</p>
+        error ? null : (
+          <div className="loading-screen">
+            <div className="spinner" />
+            <div>
+              <b>Running exhibition match…</b>
+              <p>Initialising three lanes, minion waves, towers, economy and the layered macro AI.</p>
+            </div>
           </div>
-        </div>
+        )
       ) : (
         <>
           <header className="broadcast-top">
@@ -766,7 +776,7 @@ export default function App(): ReactElement {
                   mode={viewMode}
                   fogMode={fogMode}
                   navDebug={navDebug}
-                  playing={playing && !busy}
+                  playing={playing}
                   getTime={() => timeRef.current}
                   cameraRig={cameraRig}
                 />
@@ -791,7 +801,7 @@ export default function App(): ReactElement {
                   </div>
                   <div className="stage-corner top-left">
                     <div className={`camera-chip ${viewMode === "camera" ? "auto" : "fullmap"}`}>
-                      <span className={`camera-live-dot ${playing && !busy ? "on" : ""}`} />
+                      <span className={`camera-live-dot ${playing ? "on" : ""}`} />
                       <HudGlyph kind="camera" />
                       {viewMode === "camera" && cameraCue ? (
                         <>
@@ -898,10 +908,10 @@ export default function App(): ReactElement {
 
           <footer className="control-dock">
             <div className="transport-row">
-              <button className="btn icon-btn" onClick={onTogglePlay} aria-label={playing ? "Pause" : "Play"} disabled={busy}>
+              <button className="btn icon-btn" onClick={onTogglePlay} aria-label={playing ? "Pause" : "Play"}>
                 {playing ? "❚❚" : "▶"}
               </button>
-              <button className="btn ghost" onClick={onRestart} disabled={busy}>
+              <button className="btn ghost" onClick={onRestart}>
                 ↺ Restart
               </button>
               <div className="speed-group" role="group" aria-label="Playback speed">

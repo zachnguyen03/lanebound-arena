@@ -41,9 +41,12 @@ export interface DirectorCue {
   focusKey: string;
 }
 
+/** What the rig reads back from a CameraState; the rest only steers the path computation. */
+export type CameraShot = Pick<CameraState, "x" | "y" | "zoom" | "cut" | "urgent" | "transition">;
+
 export interface CameraRig {
   frames: readonly MobaFrame[];
-  states: CameraState[];
+  states: CameraShot[];
   cues: DirectorCue[];
   duration: number;
 }
@@ -225,7 +228,7 @@ function frameIndexAtTime(frames: readonly MobaFrame[], t: number): number {
   return lo;
 }
 
-function viewOfState(state: CameraState): CameraView {
+function viewOfState(state: CameraShot): CameraView {
   return { x: state.x * CAMERA_PX, y: state.y * CAMERA_PX, zoom: state.zoom };
 }
 

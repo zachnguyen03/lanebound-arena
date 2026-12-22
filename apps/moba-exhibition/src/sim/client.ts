@@ -1,15 +1,15 @@
 /** Page-side handle on the sim worker: only the newest run is ever delivered. */
-import type { MobaConfig, MobaResult } from "@sim/moba/index";
-import { unpackRun, type SimRequest, type SimResponse } from "./protocol";
+import type { MobaConfig } from "@sim/moba/index";
+import { unpackRun, type SimRequest, type SimResponse, type SimResult } from "./protocol";
 
 export interface SimClient {
-  run(config: MobaConfig): Promise<MobaResult>;
+  run(config: MobaConfig): Promise<SimResult>;
   dispose(): void;
 }
 
 interface Pending {
   id: number;
-  resolve: (result: MobaResult) => void;
+  resolve: (result: SimResult) => void;
   reject: (error: Error) => void;
 }
 
@@ -46,7 +46,9 @@ export function createSimClient(makeWorker: () => Worker = spawnWorker): SimClie
       if (data.ok) done.resolve(unpackRun(data.run));
       else done.reject(new Error(`Simulation failed: ${data.error}`));
     };
-    created.onerror = (event) => fail(`Simulation worker crashed: ${event.message || "unknown error"}`);
+    // A script that fails to load raises an error event without a message.
+    created.onerror = ({ message }) =>
+      fail(message ? `Simulation worker crashed: ${message}` : "The simulation worker could not be loaded or crashed");
     created.onmessageerror = () => fail("Simulation worker sent an unreadable result");
     return created;
   };
@@ -54,7 +56,7 @@ export function createSimClient(makeWorker: () => Worker = spawnWorker): SimClie
   return {
     run(config) {
       abort("Superseded by a newer run");
-      return new Promise<MobaResult>((resolve, reject) => {
+      return new Promise<SimResult>((resolve, reject) => {
         const request: SimRequest = { id: ++lastId, config };
         pending = { id: request.id, resolve, reject };
         try {

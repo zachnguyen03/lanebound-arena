@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { buildCameraRig, cameraRigViewAt } from "../apps/moba-exhibition/src/cameraRig.js";
 import { createSimClient } from "../apps/moba-exhibition/src/sim/client.js";
 import { packRun, unpackRun, type SimRequest, type SimResponse } from "../apps/moba-exhibition/src/sim/protocol.js";
 import {
@@ -140,6 +141,14 @@ describe("packRun / unpackRun", () => {
     const original = full(withCalls());
     const copy = unpackRun(structuredClone(packRun(original)));
     expectSame(copy, original);
+    // The camera computed with the run frames every tick the way one computed on the page would.
+    const rig = buildCameraRig(original.renderFrames, original.events);
+    expect(copy.cameraRig.frames).toBe(copy.renderFrames);
+    expect(copy.cameraRig.cues).toEqual(rig.cues);
+    for (const i of sampleTicks(original.renderFrames.length)) {
+      const t = i / 10 + 0.05;
+      expect(cameraRigViewAt(copy.cameraRig, t)).toEqual(cameraRigViewAt(rig, t));
+    }
   });
 });
 
@@ -206,6 +215,13 @@ describe("createSimClient", () => {
     expect(workers).toHaveLength(2);
     workers[1]!.reply({ id: workers[1]!.sent[0]!.id, ok: true, run: packed() });
     await expect(next).resolves.toMatchObject({ tickCount: 20 });
+  });
+
+  it("says so when the worker script does not load", async () => {
+    const { client, workers } = setup();
+    const failed = client.run(config);
+    workers[0]!.onerror!({ message: "" }); // browsers give no message for a failed script load
+    await expect(failed).rejects.toThrow("The simulation worker could not be loaded or crashed");
   });
 
   it("rejects when the worker cannot be created", async () => {
