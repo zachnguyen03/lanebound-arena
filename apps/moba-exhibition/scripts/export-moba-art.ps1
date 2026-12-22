@@ -300,14 +300,6 @@ New-Item -ItemType Directory -Path $DstRoot -Force | Out-Null
 # 1. Terrain
 Write-Host "Exporting terrain..."
 Export-MapJpeg "01-terrain\map-sanctum-citadel-bare.png" "terrain\map-bare.jpg" 2048 2048 90
-Export-FullPng "01-terrain\terrain-canopy-tree-cluster.png" "terrain\canopy-tree.png" 512 512
-Export-FullPng "01-terrain\terrain-canopy-stone-arch.png" "terrain\canopy-arch.png" 512 512
-Export-GridPng "01-terrain\decal-river-sheet.png" 2 2 @(
-  "terrain\decal-river-0.png",
-  "terrain\decal-river-1.png",
-  "terrain\decal-river-2.png",
-  "terrain\decal-river-3.png"
-) 256 256
 Export-GridPng "01-terrain\decal-jungle-ground-sheet.png" 2 2 @(
   "terrain\decal-jungle-0.png",
   "terrain\decal-jungle-1.png",
@@ -407,12 +399,5 @@ Export-GridPng "08-inhibitors-wards\hud-icons-inhibitor-ward-sheet.png" 2 2 @(
 Write-Host "Exporting minimap..."
 Copy-ExactAsset "07-minimap\minimap-terrain-512.png" "minimap\terrain-512.png"
 Copy-ExactAsset "07-minimap\minimap-frame-512.png" "minimap\frame-512.png"
-
-# 8. VFX Sheets
-Write-Host "Exporting VFX sheets..."
-Export-FullPng "06-vfx-sheets\vfx-impact-arcane-sheet.png" "vfx\impact-arcane.png" 1024 1024
-Export-FullPng "06-vfx-sheets\vfx-impact-crimson-sheet.png" "vfx\impact-crimson.png" 1024 1024
-Export-FullPng "06-vfx-sheets\vfx-slash-tide-smear-sheet.png" "vfx\slash-tide.png" 1024 1024
-Export-FullPng "06-vfx-sheets\vfx-impact-stone-dust-sheet.png" "vfx\impact-stone.png" 1024 1024
 
 Write-Host "Done! Exported $script:ExportCount files to $DstRoot"

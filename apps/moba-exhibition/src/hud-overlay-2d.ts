@@ -9,7 +9,13 @@ import type {
   MobaStructureFrame,
   MobaTeam,
 } from "@sim/moba/index";
-import { clamp, GOLD, TEAM_COLOR } from "./fight-styles";
+
+const TEAM_COLOR: Record<MobaTeam, string> = { blue: "#4da3ff", red: "#f5477a" };
+const GOLD = "#f2c14e";
+
+function clamp(v: number, lo: number, hi: number): number {
+  return v < lo ? lo : v > hi ? hi : v;
+}
 
 export interface HudOverlay2DParams {
   ctx: CanvasRenderingContext2D;
@@ -22,6 +28,8 @@ export interface HudOverlay2DParams {
   mode: "full" | "camera";
   fogMode: "off" | "blue" | "red";
   worldToScreen: (wx: number, wy: number) => { sx: number; sy: number };
+  /** How far above its foot point a unit's art reaches, in CSS px: plates clear it. */
+  plateHeight: (of: "champion" | MobaStructureFrame | MobaCampFrame) => number;
   /** `fade` is the sprite's opacity under fog; a champion without one is fully shown. */
   champPositions: Map<string, { x: number; y: number; fade?: number }>;
 }
@@ -60,6 +68,11 @@ function drawTextShadowed(
   ctx.fillText(text, x, y);
 }
 
+/** How far a structure's plate sits above its anchor. */
+function structureLift(s: MobaStructureFrame, isCam: boolean): number {
+  return s.kind === "nexus" ? (isCam ? 64 : 34) : s.kind === "inhibitor" ? (isCam ? 42 : 22) : isCam ? 46 : 24;
+}
+
 function drawStructurePlate(
   ctx: CanvasRenderingContext2D,
   s: MobaStructureFrame,
@@ -72,7 +85,7 @@ function drawStructurePlate(
   const isCam = mode === "camera";
   const w = isNexus ? 78 : isInhib ? 56 : 52;
   const h = isNexus ? 6 : 5;
-  const offsetY = isNexus ? (isCam ? 64 : 34) : isInhib ? (isCam ? 42 : 22) : (isCam ? 46 : 24);
+  const offsetY = structureLift(s, isCam);
   const bx = Math.round(sx - w / 2);
   const by = Math.round(sy - offsetY - h / 2);
 
@@ -234,6 +247,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     mode,
     fogMode,
     worldToScreen,
+    plateHeight,
     champPositions,
   } = params;
 
@@ -241,6 +255,13 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
 
   const isCam = mode === "camera";
   ctx.save();
+
+  /** How far to raise an anchor so that what is drawn `lift` px above it clears the art. */
+  const raise = (of: Parameters<typeof plateHeight>[0], lift: number): number => Math.max(0, plateHeight(of) - lift);
+  const anchor = (x: number, y: number, up: number) => {
+    const p = worldToScreen(x, y);
+    return { sx: p.sx, sy: p.sy - up };
+  };
 
   // Build quick prev-frame HP lookup for damage-drain ghost bar
   const prevHpById = new Map<string, number>();
@@ -255,7 +276,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     if (!isCam && !isDamaged && s.kind !== "nexus") continue;
     if (fogMode !== "off" && !isFrameUnitVisible(frame, fogMode, s.team, s.x, s.y)) continue;
 
-    const p = worldToScreen(s.x, s.y);
+    const p = anchor(s.x, s.y, raise(s, structureLift(s, isCam)));
     if (p.sx < -90 || p.sx > width + 90 || p.sy < -80 || p.sy > height + 80) continue;
 
     drawStructurePlate(ctx, s, p.sx, p.sy, mode);
@@ -267,12 +288,13 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
       if (c.alive && fogMode !== "off" && !isFramePointVisible(frame, fogMode, c.x, c.y)) {
         continue;
       }
-      const p = worldToScreen(c.x, c.y);
+      // The respawn chip of a fallen boss marks the ground.
+      const p = anchor(c.x, c.y, c.alive ? raise(c, isCam ? 40 : 24) : 0);
       if (p.sx < -100 || p.sx > width + 100 || p.sy < -80 || p.sy > height + 60) continue;
       drawObjectivePlate(ctx, c, p.sx, p.sy, width, height, isCam);
     } else if (c.alive && c.hp < c.maxHp - 0.5) {
       if (fogMode !== "off" && !isFramePointVisible(frame, fogMode, c.x, c.y)) continue;
-      const p = worldToScreen(c.x, c.y);
+      const p = anchor(c.x, c.y, raise(c, isCam ? 26 : 16));
       if (p.sx < -60 || p.sx > width + 60 || p.sy < -40 || p.sy > height + 40) continue;
       drawCampMicroBar(ctx, c, p.sx, p.sy, isCam);
     }
@@ -284,6 +306,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
   const badgeSize = isCam ? 16 : 11;
   const stackGap = isCam ? 4 : 2.5;
   const headLift = isCam ? 34 : 19;
+  const headRaise = raise("champion", headLift);
 
   const plates: ChampionPlateItem[] = [];
   for (const ch of frame.champions) {
@@ -292,7 +315,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     if (!ch.alive || alpha <= 0) continue;
     const wx = tracked ? tracked.x : ch.x;
     const wy = tracked ? tracked.y : ch.y;
-    const p = worldToScreen(wx, wy);
+    const p = anchor(wx, wy, headRaise);
     if (p.sx < -80 || p.sx > width + 80 || p.sy < -40 || p.sy > height + 40) continue;
 
     const totalW = badgeSize + barW;
@@ -455,17 +478,20 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     let wx = asNumber(ev.x);
     let wy = asNumber(ev.y);
     let lift = isCam ? 42 : 24;
+    let up = 0;
     if (anchorId) {
       const tracked = champPositions.get(anchorId);
       if (tracked) {
         wx = tracked.x;
         wy = tracked.y;
+        up = headRaise;
       } else {
         for (const s of frame.structures) {
           if (s.id === anchorId) {
             wx = s.x;
             wy = s.y;
             lift = isCam ? 54 : 30;
+            if (s.alive) up = raise(s, structureLift(s, isCam));
             break;
           }
         }
@@ -485,7 +511,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     // A popup on a champion shows only as far as the champion does.
     const shown = (anchorId ? champPositions.get(anchorId)?.fade : undefined) ?? 1;
     if (shown <= 0) continue;
-    const p = worldToScreen(wx, wy);
+    const p = anchor(wx, wy, up);
 
     const u = clamp(age / popupWindow, 0, 1);
     const alpha = u < 0.65 ? 1 : 1 - (u - 0.65) / 0.35;

@@ -6,7 +6,7 @@ import { authoredSkillVfx } from "@lanebound/match-presentation";
 import { KITS, type AbilityDef } from "../../../../data/champions/kits.js";
 import { DEFAULT_CONSTANTS } from "../../../../sim/constants.js";
 import { DEFAULT_MOBA_RULES } from "../../../../sim/moba/rules.js";
-import { champProfile, THEME_RAMP } from "../fight-styles.js";
+import { champProfile, THEME_MID } from "../champ-style.js";
 
 export type FxPrimitive = "projectile" | "beam" | "ring" | "cone" | "burst" | "smear" | "particles";
 export type FxPhase = "windup" | "flight" | "impact";
@@ -113,7 +113,6 @@ function skillRecipe(champ: string, skill: "Q" | "W" | "R"): FxRecipe {
   const ab: AbilityDef = KITS[champ]![skill];
   const fx = authoredSkillVfx(champ, skill);
   const prof = champProfile(champ);
-  const ramp = THEME_RAMP[prof.theme];
   const primary = rgb(prof.primary);
   const secondary = rgb(prof.secondary);
   const object = (key?: string) => (key && SHOT_SPRITES[champ]?.includes(key) ? { sprite: key } : undefined);
@@ -138,7 +137,7 @@ function skillRecipe(champ: string, skill: "Q" | "W" | "R"): FxRecipe {
     const speed = ab.tidal_wave?.speed ?? ab.ballistic_missile?.speed;
     layers.push({ primitive: "projectile", phase: "flight", ...object(fx.projectile), color: primary, size, width: size, durationS: speed ? ab.range / speed : FLIGHT_S });
   }
-  layers.push({ primitive: damaging ? "burst" : "particles", phase: "impact", ...object(hit), color: damaging ? rgb(ramp.mid) : secondary, size: area, durationS: dur });
+  layers.push({ primitive: damaging ? "burst" : "particles", phase: "impact", ...object(hit), color: damaging ? rgb(THEME_MID[prof.theme]) : secondary, size: area, durationS: dur });
   if (fx.emphasis) layers.push({ primitive: "ring", phase: "impact", color: secondary, size: area, durationS: dur * 1.3 });
   // A beam's length is travel, not swing reach.
   if (fx.smear) layers.push({ primitive: "smear", phase: "impact", color: primary, size: shape.primitive === "beam" ? BODY * 2 : shape.size, durationS: dur });

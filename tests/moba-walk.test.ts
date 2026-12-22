@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { walkPose } from "../apps/moba-exhibition/src/stage/walk.js";
-import type { WalkRigKind } from "../apps/moba-exhibition/src/fight-styles.js";
+import type { WalkRigKind } from "../apps/moba-exhibition/src/champ-style.js";
 
 const RIGS: WalkRigKind[] = ["heavy", "agile", "float", "beast"];
 const PHASES = Array.from({ length: 40 }, (_, i) => i / 40);

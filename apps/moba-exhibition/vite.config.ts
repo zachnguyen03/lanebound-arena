@@ -2,28 +2,18 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { cpSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { AUTHORED_SKILL_VFX } from "../../packages/match-presentation/src/skill-vfx-recipes";
 
-// Watch's public dir supplies champion portraits, effect art and HUD fonts.
+// Watch's public dir supplies champion portraits and HUD fonts.
 const PUBLIC_DIR = path.resolve(__dirname, "../watch/public");
 
-/** Effect names the shared skill recipes use; those with strips have a vfx/<name>/ folder. */
-const EFFECTS = new Set(
-  Object.values(AUTHORED_SKILL_VFX).flatMap((kit) =>
-    Object.values(kit).flatMap((fx) => [fx.projectile, fx.smear, fx.groundFx, ...(fx.impact ?? [])]),
-  ),
-);
-const EFFECT_STRIP = /^champions\/[^/]+\/vfx\/([^/]+)\/(?:\1-timing\.json|[^/]+-(?:blue|red)-[12]x\.png)$/;
 const SHIPPED = [
   /^hud\/fonts\/[^/]+\.(ttf|txt)$/, // CSS @font-face, plus the font licences
-  /^champions\/[^/]+\/(portrait\.png|mini-25d(-poses)?\.png|atlas\.json)$/,
-  /^champions\/[^/]+\/vfx\/[^/]+\.png$/, // atlas and curated effect sprites
+  /^champions\/[^/]+\/portrait\.png$/,
 ];
 
 /** Whether MOBA mode can ask for this file (path relative to the public dir, "/" separated). */
 export function shipsInMobaBuild(file: string): boolean {
-  const effect = EFFECT_STRIP.exec(file)?.[1];
-  return effect ? EFFECTS.has(effect) : SHIPPED.some((pattern) => pattern.test(file));
+  return SHIPPED.some((pattern) => pattern.test(file));
 }
 
 // The public dir also holds Watch's card art, preview GIFs and other modes, so the build copies

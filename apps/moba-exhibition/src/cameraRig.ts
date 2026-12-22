@@ -270,15 +270,3 @@ export function cameraRigCueAt(rig: CameraRig | null | undefined, t: number): Di
   const idx = frameIndexAtTime(rig.frames, t);
   return rig.cues[Math.min(idx, rig.cues.length - 1)] ?? rig.cues[rig.cues.length - 1] ?? null;
 }
-
-/** Viewport rectangle in world units (for minimaps/tests). */
-export function cameraRigWorldRect(view: CameraView): { x: number; y: number; width: number; height: number } {
-  const width = DEFAULT_CAMERA_POLICY.mapWidth / view.zoom;
-  const height = width / DEFAULT_CAMERA_POLICY.aspect;
-  return {
-    x: view.x / CAMERA_PX - width / 2,
-    y: view.y / CAMERA_PX - height / 2,
-    width,
-    height,
-  };
-}

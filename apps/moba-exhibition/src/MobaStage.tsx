@@ -31,32 +31,11 @@ const RETRY_MS = 3000;
 /** Pause after a lost context before rebuilding, so a GPU reset can finish. */
 const REBUILD_MS = 1000;
 
-/**
- * The HUD places its plates a fixed distance above a foot point, which for tall
- * art lands on the body. Its world-to-screen function is ours, so each anchor is
- * raised there until the plate clears the head.
- */
 function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Shown, camera: CameraView, time: number, p: Props): void {
   const view = viewTransform(w, h, p.mode, camera);
   const ppu = view.scale * CAMERA_PX;
-  const cam = p.mode === "camera";
-  const lifts = new Map<string, number>();
-  const clear = (x: number, y: number, top: number, hudOffset: number) => {
-    lifts.set(`${x},${y}`, Math.max(0, top * ppu + 8 - hudOffset));
-  };
   const champPositions = new Map<string, { x: number; y: number; fade?: number }>();
-  for (const c of sample.champions) {
-    champPositions.set(c.unit.id, { x: c.x, y: c.y, fade: c.fade });
-    clear(c.x, c.y, UNIT_HEIGHT.champion, cam ? 34 : 19);
-  }
-  for (const s of sample.frame.structures) {
-    const offset = s.kind === "nexus" ? (cam ? 64 : 34) : s.kind === "inhibitor" ? (cam ? 42 : 22) : cam ? 46 : 24;
-    if (s.alive) clear(s.x, s.y, structureTop(s), offset);
-  }
-  for (const c of sample.frame.camps) {
-    const offset = c.kind === "objective" ? (cam ? 40 : 24) : cam ? 26 : 16;
-    if (c.alive) clear(c.x, c.y, campTop(c), offset);
-  }
+  for (const c of sample.champions) champPositions.set(c.unit.id, { x: c.x, y: c.y, fade: c.fade });
 
   drawHudOverlay2D({
     ctx,
@@ -69,10 +48,8 @@ function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Sh
     events: p.events.slice(eventIndexAt(p.events, time - 0.9), eventIndexAt(p.events, time + 1e-6)),
     mode: p.mode,
     fogMode: p.fogMode ?? "off",
-    worldToScreen: (x, y) => ({
-      sx: x * ppu + view.offsetX,
-      sy: y * ppu + view.offsetY - (lifts.get(`${x},${y}`) ?? 0),
-    }),
+    worldToScreen: (x, y) => ({ sx: x * ppu + view.offsetX, sy: y * ppu + view.offsetY }),
+    plateHeight: (of) => (of === "champion" ? UNIT_HEIGHT.champion : "archetype" in of ? campTop(of) : structureTop(of)) * ppu + 8,
     champPositions,
   });
 }

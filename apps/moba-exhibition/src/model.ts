@@ -1,4 +1,3 @@
-import { ITEMS } from "@sim/moba/index";
 import type {
   CoachCallKind,
   Lane,
@@ -33,11 +32,6 @@ export function jobLabel(job: string, lane: Lane | null): string {
     split: "Split",
   };
   return `${names[j] ?? titleCase(j)}${lane ? ` ${titleCase(lane)}` : ""}`;
-}
-
-export function itemsLabel(items: string[]): string {
-  if (items.length === 0) return "No items";
-  return items.map((id) => ITEMS[id]?.name ?? id).join(", ");
 }
 
 /** Seconds the stage plays past the last frame before the result covers it: the nexus falls in that frame. */
@@ -267,11 +261,4 @@ export function callLabel(kind: CoachCallKind, lane: Lane | null): string {
     retreat: "Reset",
   };
   return `${base[kind]}${lane ? ` ${titleCase(lane)}` : ""}`;
-}
-
-export function shortChampList(frame: MobaFrame, team: MobaTeam): string {
-  return frame.champions
-    .filter((c) => c.team === team)
-    .map((c) => titleCase(c.champ))
-    .join(" · ");
 }

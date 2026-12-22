@@ -8,9 +8,8 @@ import { mobaArtUrl } from "../moba-assets";
 import type { MinionClip } from "./sampling";
 
 /**
- * The 64 px per unit art (scripts/sync_resolution.py). Only this stage asks for it, so the old
- * renderer, which loads every file in moba-assets.ts, never downloads it. no-inline: small files
- * would otherwise ride along in the script bundle.
+ * The 64 px per unit art (scripts/sync_resolution.py). no-inline: small files would otherwise
+ * ride along in the script bundle.
  */
 const HD_ART = import.meta.glob<string>("../assets/moba/hd/**/*.webp", { eager: true, import: "default", query: "?url&no-inline" });
 

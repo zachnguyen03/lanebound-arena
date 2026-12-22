@@ -347,7 +347,7 @@ speed 20 u/s.
 
 ---
 
-## 4. Wiring into `MobaCanvas` / HUD
+## 4. Wiring into `MobaStage` / HUD
 
 The HUD/camera integration already present on this branch uses the adapter
 `apps/moba-exhibition/src/cameraRig.ts`:
@@ -361,7 +361,7 @@ The HUD/camera integration already present on this branch uses the adapter
    across a cut).
 3. `cameraRigCueAt(rig, t)` derives the HUD cue from `state.reason`, `targetX/Y` zone and
    members (lane/base/objective labels, plus zoom/urgency/cut/focusKey).
-4. `MobaCanvas` calls `cameraRigViewAt` in `drawFrame`; the camera transform is
+4. `MobaStage` calls `cameraRigViewAt` every frame; the camera transform is
    `scale = W * view.zoom / 960` with translation `W/2 - view.x * scale`, `H/2 - view.y * scale`.
    `Minimap` draws the viewport rectangle at `DESIGN / zoom` around the view center.
 

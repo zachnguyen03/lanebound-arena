@@ -1,5 +1,5 @@
 /** Walk deformation for the painted champion sprites: pure, so any clock can drive it. */
-import type { WalkRigKind } from "../fight-styles.js";
+import type { WalkRigKind } from "../champ-style.js";
 
 /** World units per second at which the stride reaches full size. */
 const FULL_SPEED = 2;

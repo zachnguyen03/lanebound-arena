@@ -1,66 +1,18 @@
 import type { MobaCampFrame, MobaStructureFrame, MobaWardFrame } from "@sim/moba/index";
 
-const rawMobaArt = import.meta.glob<string>("./assets/moba/**/*.{png,jpg}", {
+// Only what is drawn from these files. The painted originals beside them stay out of the build:
+// the stage draws their HD copies (scripts/sync_resolution.py).
+const rawMobaArt = import.meta.glob<string>(["./assets/moba/{hud,minimap,minions,shots}/*.png", "./assets/moba/terrain/map-bare.jpg"], {
   eager: true,
   import: "default",
 });
 
 const ASSET_PREFIX = "./assets/moba/";
 
-export const MOBA_ART_URLS: Record<string, string> = {};
-for (const [path, url] of Object.entries(rawMobaArt)) {
-  const key = path.startsWith(ASSET_PREFIX) ? path.slice(ASSET_PREFIX.length) : path;
-  MOBA_ART_URLS[key] = url;
-}
+const URLS = new Map(Object.entries(rawMobaArt).map(([path, url]) => [path.slice(ASSET_PREFIX.length), url]));
 
 export function mobaArtUrl(key: string): string | undefined {
-  return MOBA_ART_URLS[key];
-}
-
-export interface MobaWorldAssets {
-  ready: boolean;
-  images: Map<string, HTMLImageElement>;
-}
-
-export const EMPTY_MOBA_WORLD_ASSETS: MobaWorldAssets = {
-  ready: false,
-  images: new Map(),
-};
-
-let loadPromise: Promise<MobaWorldAssets> | null = null;
-
-export function loadMobaWorldAssets(): Promise<MobaWorldAssets> {
-  if (loadPromise) return loadPromise;
-  loadPromise = new Promise<MobaWorldAssets>((resolve) => {
-    const entries = Object.entries(MOBA_ART_URLS);
-    if (entries.length === 0) {
-      resolve({ ready: true, images: new Map() });
-      return;
-    }
-
-    const images = new Map<string, HTMLImageElement>();
-    let remaining = entries.length;
-    const done = () => {
-      remaining -= 1;
-      if (remaining <= 0) {
-        resolve({ ready: true, images });
-      }
-    };
-
-    for (const [key, url] of entries) {
-      const img = new Image();
-      img.decoding = "async";
-      img.onload = () => {
-        images.set(key, img);
-        done();
-      };
-      img.onerror = () => {
-        done();
-      };
-      img.src = url;
-    }
-  });
-  return loadPromise;
+  return URLS.get(key);
 }
 
 export function structureSpriteKey(s: MobaStructureFrame, respawnWindup = false): string {

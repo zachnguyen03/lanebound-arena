@@ -1,79 +1,73 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { shipsInMobaBuild } from "../apps/moba-exhibition/vite.config.js";
-import { loadChampionVisuals } from "../apps/moba-exhibition/src/champ-visuals.js";
+import { campSpriteKey, minimapCampIconKey, mobaArtUrl, structureSpriteKey, wardSpriteKey } from "../apps/moba-exhibition/src/moba-assets.js";
+import { hdUrl, minionSheet } from "../apps/moba-exhibition/src/stage/textures.js";
 import { KITS } from "../data/champions/kits.js";
-import { AUTHORED_SKILL_VFX } from "../packages/match-presentation/src/index.js";
+import { defaultMobaConfig, runMoba, type MobaStructureFrame } from "../sim/moba/index.js";
 
 const PUBLIC = path.resolve(__dirname, "../apps/watch/public");
 const CSS = path.resolve(__dirname, "../apps/moba-exhibition/src/styles.css");
 const champs = Object.keys(KITS);
-const onDisk = (file: string): boolean => existsSync(path.join(PUBLIC, file));
-
-/** Runs the real champion loader against the public dir and records every path it asks for. */
-async function loaderRequests(): Promise<string[]> {
-  const asked: string[] = [];
-  const ask = (url: string): boolean => {
-    asked.push(url.slice(1));
-    return onDisk(url.slice(1));
-  };
-  vi.stubGlobal("Image", class {
-    naturalWidth = 1;
-    onload = (): void => {};
-    onerror = (): void => {};
-    set src(url: string) {
-      const found = ask(url);
-      queueMicrotask(() => (found ? this.onload() : this.onerror()));
-    }
-  });
-  vi.stubGlobal("fetch", async (url: string) => {
-    const found = ask(url);
-    return { ok: found, json: async () => JSON.parse(readFileSync(path.join(PUBLIC, url), "utf8")) as unknown };
-  });
-  await loadChampionVisuals(champs);
-  return asked;
-}
-
-/** Strips of the effects the shared skill recipes name, as listed in each timing file (Watch also asks for 2x). */
-function recipeStripFiles(): string[] {
-  return Object.entries(AUTHORED_SKILL_VFX).flatMap(([champ, kit]) =>
-    Object.values(kit)
-      .flatMap((fx) => [fx.projectile, fx.smear, fx.groundFx, ...(fx.impact ?? [])])
-      .flatMap((effect) => {
-        const dir = `champions/${champ}/vfx/${effect}`;
-        if (!effect || !onDisk(dir)) return [];
-        const timing = readFileSync(path.join(PUBLIC, dir, `${effect}-timing.json`), "utf8");
-        const strips = [...timing.matchAll(/"([^"/]+-(?:blue|red)-1x\.png)"/g)].map((m) => `${dir}/${m[1]}`);
-        expect(strips, dir).not.toHaveLength(0);
-        return [`${dir}/${effect}-timing.json`, ...strips, ...strips.map((s) => s.replace("-1x.png", "-2x.png"))];
-      }),
-  );
-}
-
-afterAll(() => vi.unstubAllGlobals());
 
 describe("MOBA build public files", () => {
-  it("ships every public path MOBA mode can build, and each exists", async () => {
-    const fonts = [...readFileSync(CSS, "utf8").matchAll(/url\("\/([^"]+)"\)/g)].map((m) => m[1]!);
-    const strips = recipeStripFiles();
+  const fonts = [...readFileSync(CSS, "utf8").matchAll(/url\("\/([^"]+)"\)/g)].map((m) => m[1]!);
+  // App.tsx side rails; the stage's own art is bundled from src.
+  const wanted = [...fonts, ...champs.map((c) => `champions/${c}/portrait.png`)];
+
+  it("ships every public path MOBA mode asks for, and each exists", () => {
     expect(champs).toHaveLength(30);
     expect(fonts.length).toBeGreaterThan(0);
-    expect(strips.length).toBeGreaterThan(0);
-    const wanted = [
-      ...fonts,
-      ...champs.map((c) => `champions/${c}/portrait.png`), // App.tsx side rails
-      // The loader only tries mini-25d.png when the pose strip is missing.
-      ...champs.map((c) => `champions/${c}/mini-25d.png`),
-      ...(await loaderRequests()),
-      ...strips,
-    ];
-    expect(wanted.filter((f) => !onDisk(f))).toEqual([]);
+    expect(wanted.filter((f) => !existsSync(path.join(PUBLIC, f)))).toEqual([]);
     expect(wanted.filter((f) => !shipsInMobaBuild(f))).toEqual([]);
   });
 
-  it("leaves other modes and preview art out", () => {
-    const shipped = readdirSync(PUBLIC, { recursive: true, encoding: "utf8" }).filter(shipsInMobaBuild);
-    expect(shipped.filter((f) => /^(arena-sandbox|arenas|mobile|phone|samples|lab|champions\/portraits)\/|\.gif$|-inplay|-contact/.test(f))).toEqual([]);
+  it("ships nothing else but the font licences", () => {
+    const shipped = readdirSync(PUBLIC, { recursive: true, encoding: "utf8" })
+      .map((f) => f.split(path.sep).join("/"))
+      .filter(shipsInMobaBuild);
+    expect(shipped.filter((f) => !wanted.includes(f) && !/^hud\/fonts\/[^/]+\.(ttf|txt)$/.test(f))).toEqual([]);
+  });
+});
+
+describe("MOBA bundled art", () => {
+  it("has a picture for everything the stage, the HUD and the minimap ask for", () => {
+    const frame = runMoba({ ...defaultMobaConfig(), maxT: 1 }).renderFrames[0]!;
+    const missing: string[] = [];
+    const need = (key: string, url: string | undefined) => {
+      if (!url) missing.push(key);
+    };
+    const hd = (key: string) => need(key, hdUrl(key));
+    const art = (key: string) => need(key, mobaArtUrl(key));
+
+    for (const s of frame.structures) {
+      for (const [hp, alive, exposed, windup] of [[1, true, false, false], [0.4, true, false, false], [1, true, true, false], [0, false, false, false], [0, false, false, true]] as const) {
+        hd(structureSpriteKey({ ...s, hp: hp * s.maxHp, alive, exposed } as MobaStructureFrame, windup));
+      }
+      art(`hud/icon-${s.kind}-${s.team}.png`);
+    }
+    for (const c of frame.camps) {
+      hd(campSpriteKey(c));
+      if (c.kind === "objective") hd(campSpriteKey(c, true));
+      art(minimapCampIconKey(c));
+    }
+    for (const team of ["blue", "red"] as const) {
+      for (const kind of ["stealth", "control"] as const) hd(wardSpriteKey({ team, kind }));
+      for (const kind of ["melee", "caster", "siege", "super"] as const) art(`minions/${minionSheet(kind, team).image}`);
+    }
+    for (const champ of champs) hd(`champions/${champ}.png`);
+    for (const name of ["pine-0", "pine-1", "pine-2", "brush-0", "brush-2", "decal-jungle-1", "decal-jungle-3", "map-bare"]) hd(`terrain/${name}.png`);
+    for (const key of [
+      "terrain/map-bare.jpg", "shots/shots.png", "minimap/terrain-512.png", "minimap/frame-512.png",
+      "hud/icon-ward-stealth.png", "hud/icon-ward-control.png",
+      "hud/icon-buff-dragon.png", "hud/icon-buff-baron.png", "hud/emblem-dragon.png", "hud/emblem-baron.png",
+    ]) art(key);
+    expect(missing).toEqual([]);
+  });
+
+  it("leaves the painted originals out of the bundle: the stage draws their HD copies", () => {
+    expect(mobaArtUrl("structures/nexus-red-intact.png")).toBeUndefined();
+    expect(mobaArtUrl("camps/wolves.png")).toBeUndefined();
   });
 });

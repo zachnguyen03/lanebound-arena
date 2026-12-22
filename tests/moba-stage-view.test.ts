@@ -36,6 +36,7 @@ function texts(fades: Record<string, number>, events: MobaEvent[] = []): Map<str
     fogMode: "blue",
     // Spread apart, so no plate is pushed off another.
     worldToScreen: (x, y) => ({ sx: x * 15, sy: y * 15 }),
+    plateHeight: () => 0,
     champPositions: new Map(champions.map((c, i) => [c.id, { x: 8 + i * 5, y: 30, fade: fades[c.id] }])),
   });
   return out;

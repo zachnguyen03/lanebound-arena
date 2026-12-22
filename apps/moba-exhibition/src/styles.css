@@ -325,7 +325,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 /* Locked reference scale: full map capped at 1024px; 16:9 camera capped at 1175×660. */
 .canvas-shell.full { width: min(100cqw, 100cqh, 1024px); aspect-ratio: 1 / 1; }
 .canvas-shell.camera { width: min(100cqw, 1175px, 177.78cqh); aspect-ratio: 16 / 9; }
-.moba-canvas { display: block; width: 100%; height: 100%; }
 .moba-stage-3d { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .moba-gl-canvas, .moba-hud-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .moba-hud-canvas { pointer-events: none; }

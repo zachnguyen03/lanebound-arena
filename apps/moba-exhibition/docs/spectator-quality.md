@@ -320,7 +320,7 @@ exposes the same building blocks so a policy can be validated objectively:
   `ACTION_WINDOW_DEFAULTS` from `lab/moba-spectator-quality.ts` for offline camera
   policy validation. The event weights (`R 2.4`, `Q/W 1.25`, `basic 0.45`,
   `kill 2.2`) match the current action-camera scoring; if cameraPolicy changes
-  weights, update both `extractFightEvents` and `MobaCanvas` together or compare
+  weights, update `extractFightEvents` together with them or compare
   cameras against the harness's interest windows as ground truth. Watch
   `splitLanePairs` for camera conflict pressure and `topHotspotShare` for
   map funneling.

@@ -2,7 +2,7 @@ import { MeshPlane, Sprite, Texture, type MeshGeometry } from "pixi.js";
 import type { MobaEvent, MobaTeam } from "@sim/moba/index";
 import { MAP_SOURCE } from "@sim/moba/map/source";
 import { CAMERA_PX } from "../cameraRig";
-import { champProfile, type WalkRigKind } from "../fight-styles";
+import { champProfile, type WalkRigKind } from "../champ-style";
 import type { Shown } from "./fog";
 import { brushRingDepth, inside, TREE, TREE_PROPS, type Standing } from "./occluders";
 import { eventIndexAt } from "./sampling";
