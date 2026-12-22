@@ -1,0 +1,298 @@
+[
+  {
+    "id": "minion-melee-blue",
+    "kind": "minion",
+    "image": "minion-melee-blue.png",
+    "cell": 128,
+    "directions": 8,
+    "clips": {
+      "idle": {
+        "row": 0,
+        "frames": 2,
+        "fps": 3
+      },
+      "walk": {
+        "row": 8,
+        "frames": 8,
+        "fps": 11
+      },
+      "attack": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "cast": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "death": {
+        "row": 24,
+        "frames": 6,
+        "fps": 8
+      }
+    },
+    "footY": 90,
+    "unitsTall": 1.0,
+    "pxPerUnit": 64
+  },
+  {
+    "id": "minion-melee-red",
+    "kind": "minion",
+    "image": "minion-melee-red.png",
+    "cell": 128,
+    "directions": 8,
+    "clips": {
+      "idle": {
+        "row": 0,
+        "frames": 2,
+        "fps": 3
+      },
+      "walk": {
+        "row": 8,
+        "frames": 8,
+        "fps": 11
+      },
+      "attack": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "cast": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "death": {
+        "row": 24,
+        "frames": 6,
+        "fps": 8
+      }
+    },
+    "footY": 90,
+    "unitsTall": 1.0,
+    "pxPerUnit": 64
+  },
+  {
+    "id": "minion-caster-blue",
+    "kind": "minion",
+    "image": "minion-caster-blue.png",
+    "cell": 128,
+    "directions": 8,
+    "clips": {
+      "idle": {
+        "row": 0,
+        "frames": 2,
+        "fps": 3
+      },
+      "walk": {
+        "row": 8,
+        "frames": 8,
+        "fps": 11
+      },
+      "attack": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "cast": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "death": {
+        "row": 24,
+        "frames": 6,
+        "fps": 8
+      }
+    },
+    "footY": 90,
+    "unitsTall": 1.0,
+    "pxPerUnit": 64
+  },
+  {
+    "id": "minion-caster-red",
+    "kind": "minion",
+    "image": "minion-caster-red.png",
+    "cell": 128,
+    "directions": 8,
+    "clips": {
+      "idle": {
+        "row": 0,
+        "frames": 2,
+        "fps": 3
+      },
+      "walk": {
+        "row": 8,
+        "frames": 8,
+        "fps": 11
+      },
+      "attack": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "cast": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "death": {
+        "row": 24,
+        "frames": 6,
+        "fps": 8
+      }
+    },
+    "footY": 90,
+    "unitsTall": 1.0,
+    "pxPerUnit": 64
+  },
+  {
+    "id": "minion-siege-blue",
+    "kind": "minion",
+    "image": "minion-siege-blue.png",
+    "cell": 192,
+    "directions": 8,
+    "clips": {
+      "idle": {
+        "row": 0,
+        "frames": 2,
+        "fps": 3
+      },
+      "walk": {
+        "row": 8,
+        "frames": 8,
+        "fps": 11
+      },
+      "attack": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "cast": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "death": {
+        "row": 24,
+        "frames": 6,
+        "fps": 8
+      }
+    },
+    "footY": 120,
+    "unitsTall": 1.2,
+    "pxPerUnit": 64
+  },
+  {
+    "id": "minion-siege-red",
+    "kind": "minion",
+    "image": "minion-siege-red.png",
+    "cell": 192,
+    "directions": 8,
+    "clips": {
+      "idle": {
+        "row": 0,
+        "frames": 2,
+        "fps": 3
+      },
+      "walk": {
+        "row": 8,
+        "frames": 8,
+        "fps": 11
+      },
+      "attack": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "cast": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "death": {
+        "row": 24,
+        "frames": 6,
+        "fps": 8
+      }
+    },
+    "footY": 120,
+    "unitsTall": 1.2,
+    "pxPerUnit": 64
+  },
+  {
+    "id": "minion-super-blue",
+    "kind": "minion",
+    "image": "minion-super-blue.png",
+    "cell": 192,
+    "directions": 8,
+    "clips": {
+      "idle": {
+        "row": 0,
+        "frames": 2,
+        "fps": 3
+      },
+      "walk": {
+        "row": 8,
+        "frames": 8,
+        "fps": 11
+      },
+      "attack": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "cast": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "death": {
+        "row": 24,
+        "frames": 6,
+        "fps": 8
+      }
+    },
+    "footY": 128,
+    "unitsTall": 1.35,
+    "pxPerUnit": 64
+  },
+  {
+    "id": "minion-super-red",
+    "kind": "minion",
+    "image": "minion-super-red.png",
+    "cell": 192,
+    "directions": 8,
+    "clips": {
+      "idle": {
+        "row": 0,
+        "frames": 2,
+        "fps": 3
+      },
+      "walk": {
+        "row": 8,
+        "frames": 8,
+        "fps": 11
+      },
+      "attack": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "cast": {
+        "row": 16,
+        "frames": 6,
+        "fps": 12
+      },
+      "death": {
+        "row": 24,
+        "frames": 6,
+        "fps": 8
+      }
+    },
+    "footY": 128,
+    "unitsTall": 1.35,
+    "pxPerUnit": 64
+  }
+]

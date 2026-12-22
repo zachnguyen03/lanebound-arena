@@ -1,4 +1,6 @@
-"""Render the MOBA art pilot sheets from geometry built here (see ../docs/art-style.md).
+"""Render the MOBA unit sheets from geometry built here (see ../docs/art-style.md).
+
+Champions, wolves and tower go to assets/moba/pilot, the four minions of both teams to assets/moba/minions.
 
   python render_pilot.py                      # render all sheets (needs: bpy numpy pillow)
   python render_pilot.py --only rhedan --out /some/dir
@@ -19,6 +21,7 @@ import numpy as np
 from PIL import Image
 
 OUT = Path(__file__).resolve().parent.parent / "src/assets/moba/pilot"
+MINIONS = OUT.parent / "minions"
 PITCH = 40.0  # camera elevation above the ground, degrees
 PPU = 48  # cell pixels per world unit, shared by every sheet
 SS = 2  # supersampling
@@ -27,16 +30,26 @@ MAX_BYTES = 6_000_000
 CLIPS = {"idle": (4, 5), "walk": (8, 11), "attack": (6, 12), "cast": (6, 10), "death": (6, 8)}
 TOWER_STATES = ("intact", "damaged", "destroyed")
 TEAM = {"blue": "#2f78c4", "red": "#c43350"}
+MINION_PPU = 64
+MINION_MAX_BYTES = 3_000_000
+MINION_CLIPS = {"idle": (2, 3), "walk": (8, 11), "attack": (6, 12), "cast": (6, 12), "death": (6, 8)}
+MINION_IDS = {f"minion-{kind}-{team}" for kind in ("melee", "caster", "siege", "super") for team in TEAM}
 
 # --------------------------------------------------------------------------- check
 
 
-def check(out: Path) -> list[str]:
+def check(out: Path, max_bytes: int = MAX_BYTES) -> list[str]:
     errors: list[str] = []
     manifest = json.loads((out / "manifest.json").read_text())
     total = sum(p.stat().st_size for p in out.iterdir())
-    if total >= MAX_BYTES:
-        errors.append(f"pilot is {total} bytes, limit {MAX_BYTES}")
+    if total >= max_bytes:
+        errors.append(f"{out.name} is {total} bytes, limit {max_bytes}")
+    if out == MINIONS:
+        errors += [f"{uid}: not in manifest" for uid in MINION_IDS - {e["id"] for e in manifest}]
+        for e in manifest:
+            frames = {name: clip["frames"] for name, clip in e["clips"].items()}
+            if e["pxPerUnit"] != MINION_PPU or e["directions"] != DIRS or frames != {n: c[0] for n, c in MINION_CLIPS.items()}:
+                errors.append(f"{e['id']}: wrong scale, directions or frame counts")
     for e in manifest:
         cell, dirs, clips = e["cell"], e["directions"], e["clips"]
         alpha = np.array(Image.open(out / e["image"]).convert("RGBA"))[..., 3]
@@ -62,7 +75,7 @@ def check(out: Path) -> list[str]:
                     if e["kind"] != "tower" and name in ("idle", "walk"):
                         foot = np.nonzero((a > 128).any(axis=1))[0][-1]
                         reach = 1.2 if e["kind"] == "camp" else 0.9  # a pack's front wolf stands nearer the camera
-                        if not -0.15 * PPU <= foot - e["footY"] <= reach * PPU:
+                        if not -0.15 * e["pxPerUnit"] <= foot - e["footY"] <= reach * e["pxPerUnit"]:
                             errors.append(f"{where}: lowest pixel {foot} vs footY {e['footY']}")
         for r in range(rows):
             for f in range(cols):
@@ -86,15 +99,33 @@ def downsample(rgba: np.ndarray) -> np.ndarray:
     return (x * 255 + 0.5).astype(np.uint8)
 
 
-def save_palette_png(rgba: np.ndarray, path: Path) -> None:
-    """255-colour k-means palette + 1 transparent entry: ~4x smaller than RGBA, no visible loss."""
+def edged(rgba: np.ndarray) -> np.ndarray:
+    """Downsample with a thin dark edge (about one output pixel) around the silhouette, like the paintings."""
+    x = rgba.astype(np.float32) / 255
+    a = x[..., 3]
+    grown = a.copy()
+    for dy in range(-SS, SS + 1):
+        for dx in range(-SS, SS + 1):
+            if dx * dx + dy * dy <= SS * SS:
+                grown = np.maximum(grown, np.roll(a, (dy, dx), (0, 1)))
+    under = grown * 0.88 * (1 - a)
+    total = a + under
+    ink = np.array((0x24, 0x1b, 0x1e), np.float32) / 255
+    x[..., :3] = (x[..., :3] * a[..., None] + ink * under[..., None]) / np.maximum(total, 1e-6)[..., None]
+    x[..., 3] = total
+    return downsample((x * 255 + 0.5).astype(np.uint8))
+
+
+def save_palette_png(rgba: np.ndarray, path: Path, colors: int = 255, balance: float = 1.0) -> None:
+    """k-means palette of up to `colors` + 1 transparent entry: ~4x smaller than RGBA, no visible loss."""
     flat = rgba.reshape(-1, 4)
     solid = flat[:, 3] > 0
     uniq, inverse = np.unique(flat[solid], axis=0, return_inverse=True)
     pts = uniq.astype(np.float32)
-    weights = np.bincount(inverse, minlength=len(uniq)).astype(np.float64)
+    # balance < 1 gives rare colours (a muzzle flash, an orb's halo) more of the palette
+    weights = np.bincount(inverse, minlength=len(uniq)).astype(np.float64) ** balance
     rng = np.random.default_rng(1)
-    k = min(255, len(pts))
+    k = min(colors, len(pts))
     centers = pts[rng.choice(len(pts), k, replace=False, p=weights / weights.sum())]
 
     def nearest(p: np.ndarray) -> np.ndarray:
@@ -123,7 +154,7 @@ def save_palette_png(rgba: np.ndarray, path: Path) -> None:
 # --------------------------------------------------------------------------- render (bpy)
 
 
-def render(out: Path, only: list[str], dirs: list[int] | None) -> None:
+def render(out: Path | None, only: list[str], dirs: list[int] | None) -> None:
     import bpy  # noqa: I001  (registers bmesh and mathutils)
     import bmesh
     from mathutils import Matrix, Vector
@@ -453,20 +484,22 @@ def render(out: Path, only: list[str], dirs: list[int] | None) -> None:
         hip = V(p["hip"])
         torso = T(hip) @ R("Z", p["twist"]) @ R("X", p["lean"])
         bones: dict[str, Matrix] = {"torso": torso}
-        bones["head"] = torso @ T((0, 0, 0.98)) @ R("Z", p["head_yaw"] - p["twist"] * 0.75) @ R("X", p["head_pitch"] - p["lean"] * 0.6)
+        bones["head"] = torso @ T((0, 0, c.get("neck", 0.98))) @ R("Z", p["head_yaw"] - p["twist"] * 0.75) @ R("X", p["head_pitch"] - p["lean"] * 0.6)
         points: dict[str, Any] = {"torso": torso}
         for side in "rl":
             sx = -1 if side == "r" else 1
-            shoulder = torso @ V((sx * c["shoulder"] * 0.92, 0, 0.74))
+            upper, fore = c.get("upper", UPPER), c.get("fore", FORE)
+            thigh, shin = c.get("thigh", THIGH), c.get("shin", SHIN)
+            shoulder = torso @ V((sx * c["shoulder"] * 0.92, 0, c.get("shoulder_z", 0.74)))
             pole = V((sx * 0.9, 0.55, -0.45))
-            elbow, hand = ik(shoulder, p[f"hand_{side}"], UPPER, FORE, pole)
+            elbow, hand = ik(shoulder, p[f"hand_{side}"], upper, fore, pole)
             bones[f"uarm_{side}"] = look(shoulder, elbow)
             bones[f"farm_{side}"] = look(elbow, hand)
             bones[f"hand_{side}"] = T(hand)
             points[f"hand_{side}"] = hand
             root = hip + V((sx * 0.155 * c["girth"], 0, 0.02))
             foot = V(p[f"foot_{side}"])
-            knee, ankle = ik(root, foot + V((0, 0, 0.10)), THIGH, SHIN, (sx * 0.15, -1, 0))
+            knee, ankle = ik(root, foot + V((0, 0, 0.10)), thigh, shin, (sx * 0.15, -1, 0))
             bones[f"thigh_{side}"] = look(root, knee)
             bones[f"shin_{side}"] = look(knee, ankle)
             bones[f"foot_{side}"] = T(ankle) @ R("Z", sx * 0.14)
@@ -747,74 +780,422 @@ def render(out: Path, only: list[str], dirs: list[int] | None) -> None:
             bones["impact"] = T((head.x, head.y, 0.04)) @ S(k, k, 1)
         return bones, root
 
-    # ---- melee minion ----------------------------------------------------
-    def minion_spec(team: str) -> dict[str, Any]:
-        col = TEAM[team]
-        return {"girth": 1.30, "shoulder": 0.42, "skin": "#c48d66", "hair": "#2a1c14", "tunic": col, "belt": "#4a3020",
-                "trim": "#e0c066", "legs": "#3c3a40", "boots": "#4a3226", "sleeve": "#8d99a8", "bracer": col}  # fmt: skip
+    # ---- minions ---------------------------------------------------------
+    # Few large smooth shapes: no brush noise and no ink shells (a shell would also black out the AO).
+    # Depth between parts comes from AO, the single dark edge is added to the finished frame.
+    def clean(hex_: str, shine: float = 0.0) -> Any:
+        def build(nt: Any, node: Callable[..., Any]) -> Any:
+            geo = node("ShaderNodeNewGeometry")
+            normal = geo.outputs["Normal"]
 
-    MINION_SCALE = 0.60
+            def dot(v: Any) -> Any:
+                return node("ShaderNodeVectorMath", _operation="DOT_PRODUCT", i0=normal, i1=v).outputs["Value"]
 
-    def minion_build(rig: Rig, team: str) -> None:
-        c = minion_spec(team)
-        humanoid_body(rig, c)
-        steel, col = "#808c9a", c["tunic"]
-        # oversized helmet: the head is what reads at this size
-        rig.add("head", lathe([(0.40, 0.30), (0.38, 0.46), (0.29, 0.60), (0.10, 0.70)], 20), paint(steel))
-        rig.add("head", lathe([(0.45, 0.28), (0.41, 0.36)], 20), paint(col))
-        rig.add("head", lathe([(0.37, 0.0), (0.39, 0.32)], 18, arc=(-20, 200)), paint(steel))
-        rig.add("head", tube([(0, -0.24, 0.62), (0, -0.08, 0.77), (0, 0.12, 0.78), (0, 0.27, 0.64)], [0.03, 0.065, 0.065, 0.03]), paint(col))
-        rig.add("torso", box(0.40, 0.07, 0.62, 0.02), paint(col), T((0, -0.30, -0.05)), 0.02)
-        # round shield in the left hand
-        sh = R("X", math.pi / 2)
-        rig.add("shield", lathe([(0.50, -0.05), (0.48, 0.02), (0.30, 0.09), (0.05, 0.11)], 22), paint(col), sh)
-        rig.add("shield", torus(0.49, 0.055), paint(steel), line=0.024)
-        rig.add("shield", ball(0.15, 0.10, 0.15), paint("#e8e2cc"), T((0, -0.12, 0)), 0.024)
-        rig.add("weapon", capsule(0.055, 0.055, 0.22), paint("#4a3020"), T((0, 0, -0.12)), 0.02)
-        rig.add("weapon", box(0.36, 0.09, 0.08), paint("#e0c066"), T((0, 0, 0.14)), 0.022)
-        rig.add("weapon", mesh_from([(-0.11, 0, 0.16), (0, -0.04, 0.16), (0.11, 0, 0.16), (0, 0.04, 0.16),
-                                     (-0.09, 0, 0.88), (0, -0.03, 0.88), (0.09, 0, 0.88), (0, 0.03, 0.88), (0, 0, 1.10)],
-                                    [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 8), (5, 6, 8), (6, 7, 8), (7, 4, 8), (3, 2, 1, 0)],
-                                    False), paint("#aab6c4"), line=0.03)  # fmt: skip
+            def remap(value: Any, a: float, b: float, c: float, d: float) -> Any:
+                return node(
+                    "ShaderNodeMapRange", _interpolation_type="SMOOTHSTEP", i0=value, i1=a, i2=b, i3=c, i4=d
+                ).outputs["Result"]
 
-    def minion_pose(team: str, clip: str, i: int, yaw: float) -> tuple[dict[str, Matrix], Matrix]:
-        c = minion_spec(team)
-        p = base_pose(0.30)
-        p["hip"] = V((0, 0.02, 1.12))
+            def math_(op: str, a: Any, b: Any) -> Any:
+                return node("ShaderNodeMath", _operation=op, i0=a, i1=b).outputs["Value"]
+
+            def vmath(op: str, a: Any, b: Any) -> Any:
+                return node("ShaderNodeVectorMath", _operation=op, i0=a, i1=b).outputs["Vector"]
+
+            def scale(v: Any, k: Any) -> Any:
+                n = node("ShaderNodeVectorMath", _operation="SCALE", i0=v)
+                if isinstance(k, float):
+                    n.inputs["Scale"].default_value = k
+                else:
+                    nt.links.new(k, n.inputs["Scale"])
+                return n.outputs["Vector"]
+
+            # two soft steps: cool shadow -> base -> warm light
+            ramp = node("ShaderNodeValToRGB", i0=remap(dot(key), -1, 1, 0, 1))
+            stops = ramp.color_ramp.elements
+            tones = [(0.38, (0.21, 0.21, 0.32)), (0.56, (0.52, 0.49, 0.50)), (0.74, (0.58, 0.54, 0.52)), (0.95, (1.08, 0.97, 0.80))]
+            stops[0].position, stops[1].position = tones[0][0], tones[-1][0]
+            stops[0].color, stops[1].color = (*tones[0][1], 1), (*tones[-1][1], 1)
+            for pos, col in tones[1:-1]:
+                stops.new(pos).color = (*col, 1)
+            col = vmath("MULTIPLY", ramp.outputs["Color"], linear(hex_)[:3])
+            # one broad, faint mottle so large surfaces look brushed rather than moulded
+            mottle = node("ShaderNodeTexNoise", i0=node("ShaderNodeTexCoord").outputs["Object"], i2=3.5, i3=0.0).outputs["Fac"]
+            col = scale(col, remap(mottle, 0.35, 0.65, 0.90, 1.10))
+            ao = node("ShaderNodeAmbientOcclusion", _samples=16, i1=0.30).outputs["AO"]
+            z = node("ShaderNodeSeparateXYZ", i0=geo.outputs["Position"]).outputs["Z"]
+            col = scale(col, math_("MULTIPLY", remap(ao, 0.2, 0.95, 0.35, 1.0), remap(z, 0.0, 1.0, 0.66, 1.06)))
+            facing = node("ShaderNodeVectorMath", _operation="DOT_PRODUCT", i0=normal, i1=geo.outputs["Incoming"])
+            edge = math_("MULTIPLY", remap(facing.outputs["Value"], 0.55, 0.15, 0, 1), remap(dot(rim), 0.1, 0.6, 0, 1))
+            col = vmath("ADD", col, scale(linear("#8fc8ff")[:3], math_("MULTIPLY", edge, 0.22)))
+            if shine:  # one broad glint so metal reads as metal
+                half = (key - view).normalized()
+                glint = remap(dot(half), 0.82, 0.99, 0.0, shine * 0.7)
+                col = vmath("ADD", col, scale(linear("#dfe6f0")[:3], glint))
+            return node("ShaderNodeEmission", i0=col).outputs["Emission"]
+
+        return material(f"clean{hex_}{shine}", build)
+
+    STEEL, IRON, DARK = "#6c7a8c", "#8b98a8", "#3f4450"
+    # the team hues of art-style.md, a step deeper so lit cloth does not outshine the champion paintings
+    CLOTH = {"blue": "#2b69a8", "red": "#ab2f47"}
+    LEATHER, BOOT, WOOD, BRASS, SKIN = "#6a4030", "#4a3128", "#7c5433", "#a98049", "#b07a57"
+    GLOW = {"blue": ("#dff6ff", "#4fb4ff"), "red": ("#ffe1e6", "#ff5c7e")}
+
+    def glow(hex_: str, strength: float) -> Any:
+        """Emission that fades out toward the silhouette, so light has no cut-out edge."""
+
+        def build(nt: Any, node: Callable[..., Any]) -> Any:
+            geo = node("ShaderNodeNewGeometry")
+            facing = node("ShaderNodeVectorMath", _operation="DOT_PRODUCT", i0=geo.outputs["Normal"], i1=geo.outputs["Incoming"])
+            fade = node("ShaderNodeMath", _operation="POWER", i0=facing.outputs["Value"], i1=2.0).outputs["Value"]
+            mix = node("ShaderNodeMath", _operation="MULTIPLY", i0=fade, i1=strength).outputs["Value"]
+            back = node("ShaderNodeMath", _operation="SUBTRACT", i0=1.0, i1=geo.outputs["Backfacing"]).outputs["Value"]
+            mix = node("ShaderNodeMath", _operation="MULTIPLY", i0=mix, i1=back).outputs["Value"]
+            light = node("ShaderNodeEmission", i0=linear(hex_)).outputs["Emission"]
+            clear = node("ShaderNodeBsdfTransparent").outputs["BSDF"]
+            return node("ShaderNodeMixShader", i0=mix, i1=clear, i2=light).outputs["Shader"]
+
+        return material(f"glow{hex_}{strength}", build)
+
+    def part(rig: Rig, bone: str, mesh: Any, hex_: str, m: Matrix | None = None, shine: float = 0.0) -> None:
+        rig.add(bone, mesh, clean(hex_, shine), m, line=0)
+
+    def plate(outline: list[tuple[float, float]], depth: float) -> Any:
+        """Flat polygon in the X/Z plane, extruded toward -Y, with a soft edge."""
+        n = len(outline)
+        bm = bmesh.new()
+        verts = [bm.verts.new((x, y, z)) for y in (0.0, -depth) for x, z in outline]
+        bm.faces.new(verts[:n])
+        bm.faces.new(verts[n:][::-1])
+        for i in range(n):
+            bm.faces.new((verts[i], verts[(i + 1) % n], verts[n + (i + 1) % n], verts[n + i]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=depth * 0.3, segments=2, affect="EDGES")
+        me = bpy.data.meshes.new("p")
+        bm.to_mesh(me)
+        bm.free()
+        return me
+
+    # one family of soldiers: shorter legs than a champion, larger head, hands and weapons
+    MELEE = {"girth": 1.22, "shoulder": 0.43, "thigh": 0.53, "shin": 0.53, "upper": 0.43, "fore": 0.43,
+             "neck": 0.80, "shoulder_z": 0.60, "head": 0.94}  # fmt: skip
+    CASTER = {**MELEE, "girth": 1.05, "shoulder": 0.37}
+    SUPER = {**MELEE, "girth": 1.62, "shoulder": 0.66, "upper": 0.50, "fore": 0.50, "shoulder_z": 0.66, "head": 0.96, "neck": 0.86}
+
+    def soldier_legs(rig: Rig, c: dict[str, Any], legs: str = DARK) -> None:
+        g = c["girth"]
+        for side in "rl":
+            part(rig, f"thigh_{side}", capsule(0.16 * g, 0.13 * g, c["thigh"]), legs)
+            part(rig, f"shin_{side}", capsule(0.13 * g, 0.12 * g, c["shin"]), legs)
+            part(rig, f"shin_{side}", lathe([(0.15 * g, 0.12), (0.19 * g, 0.19), (0.165 * g, c["shin"] + 0.02)], 16), BOOT)
+            part(rig, f"shin_{side}", lathe([(0.185 * g, 0.12), (0.20 * g, 0.20)], 16), LEATHER)
+            part(rig, f"foot_{side}", box(0.29 * g, 0.44, 0.22, 0.09), BOOT, T((0, -0.09, 0.0)))
+
+    def soldier_arms(rig: Rig, c: dict[str, Any], sleeve: str, glove: str = LEATHER) -> None:
+        g = c["girth"]
+        for side in "rl":
+            part(rig, f"uarm_{side}", capsule(0.14 * g, 0.11 * g, c["upper"]), sleeve)
+            part(rig, f"farm_{side}", capsule(0.11 * g, 0.10 * g, c["fore"]), sleeve)
+            part(rig, f"farm_{side}", lathe([(0.12 * g, 0.12), (0.15 * g, 0.20), (0.135 * g, c["fore"])], 16), LEATHER)
+            part(rig, f"hand_{side}", ball(0.13 * g), glove)
+
+    def face(rig: Rig) -> None:
+        part(rig, "head", ball(0.27, 0.26, 0.29), SKIN, T((0, 0, 0.24)))
+        for sx in (-1, 1):
+            part(rig, "head", ball(0.050, 0.03, 0.034), "#2a1a14", T((sx * 0.100, -0.250, 0.245)))
+
+    def tabard(rig: Rig, c: dict[str, Any], col: str) -> None:
+        """Front and back panels from the chest to the knees: the large team-colour area."""
+        g, w = c["girth"], c["shoulder"]
+        profile = [(0.33 * g, -0.30), (0.31 * g, 0.02), (0.285 * g, 0.16), (w * 0.84, 0.50), (w * 0.80, 0.66), (w * 0.50, 0.80)]
+        for arc in ((232, 308), (52, 128)):
+            part(rig, "torso", lathe(profile, 14, 1.06, 0.80, arc=arc), col)
+            part(rig, "torso", lathe([(0.34 * g, -0.31), (0.33 * g, -0.23)], 14, 1.08, 0.82, arc=arc), "#b4925c")
+
+    def melee_build(rig: Rig, team: str) -> None:
+        c, col = MELEE, CLOTH[team]
+        g, w = c["girth"], c["shoulder"]
+        soldier_legs(rig, c)
+        part(rig, "torso", lathe([(0.26 * g, -0.12), (0.27 * g, 0.16), (w * 0.82, 0.50), (w * 0.78, 0.66), (w * 0.50, 0.80),
+                                  (0.14, 0.88)], 22, 1.0, 0.72), DARK, shine=0.10)  # fmt: skip
+        tabard(rig, c, col)
+        part(rig, "torso", tube([(-0.36, -0.20, 0.64), (-0.06, -0.335, 0.40), (0.28, -0.26, 0.14)], [0.045] * 3, 8), LEATHER)
+        part(rig, "torso", lathe([(0.315 * g, 0.05), (0.31 * g, 0.17)], 22, 1.06, 0.82), LEATHER)
+        soldier_arms(rig, c, DARK)
+        for sx in (-1, 1):
+            part(rig, "torso", ball(0.21, 0.21, 0.17), STEEL, T((sx * w * 0.95, 0, 0.66)) @ R("Y", sx * 0.35), 0.35)
+        face(rig)
+        # kettle helm: dome, brim and nose guard
+        part(rig, "head", lathe([(0.33, 0.33), (0.31, 0.47), (0.23, 0.58), (0.09, 0.65), (0.01, 0.66)], 24), STEEL, shine=0.45)
+        part(rig, "head", lathe([(0.39, 0.29), (0.34, 0.37)], 24), IRON, shine=0.3)
+        part(rig, "head", lathe([(0.30, 0.02), (0.315, 0.34)], 20, arc=(-28, 208)), STEEL, shine=0.25)
+        part(rig, "head", box(0.07, 0.06, 0.20, 0.02), IRON, T((0, -0.30, 0.26)), 0.2)
+        # heater shield
+        outline = [(-0.36, 0.40), (0.36, 0.40), (0.37, 0.05), (0.27, -0.26), (0.0, -0.52), (-0.27, -0.26), (-0.37, 0.05)]
+        part(rig, "shield", plate(outline, 0.09), col)
+        part(rig, "shield", tube([(x, -0.07, z) for x, z in [*outline, outline[0]]], [0.047] * 8, 8), IRON, shine=0.3)
+        part(rig, "shield", ball(0.12, 0.08, 0.12), BRASS, T((0, -0.11, 0.02)), 0.35)
+        # short broad sword
+        part(rig, "weapon", capsule(0.06, 0.06, 0.20), LEATHER, T((0, 0, -0.11)))
+        part(rig, "weapon", ball(0.085), BRASS, T((0, 0, -0.17)), 0.3)
+        part(rig, "weapon", box(0.38, 0.11, 0.09, 0.03), BRASS, T((0, 0, 0.15)), 0.3)
+        part(rig, "weapon", plate([(-0.10, 0.18), (0.10, 0.18), (0.09, 0.76), (0.0, 0.92), (-0.09, 0.76)], 0.06), IRON,
+             T((0, 0.03, 0)), 0.5)  # fmt: skip
+
+    def caster_build(rig: Rig, team: str) -> None:
+        c, col = CASTER, CLOTH[team]
+        g, w = c["girth"], c["shoulder"]
+        robe = "#4b4350"
+        soldier_legs(rig, c)
+        part(rig, "torso", lathe([(0.47, -0.60), (0.40, -0.35), (0.29 * g, 0.04), (0.29 * g, 0.22), (w * 0.82, 0.54),
+                                  (w * 0.60, 0.74), (0.14, 0.86)], 24, 1.0, 0.80), robe)  # fmt: skip
+        part(rig, "torso", lathe([(0.315 * g, 0.04), (0.31 * g, 0.17)], 22, 1.0, 0.82), LEATHER)
+        part(rig, "torso", box(0.14, 0.06, 0.12, 0.025), BRASS, T((0, -0.265, 0.10)), 0.3)
+        soldier_arms(rig, c, robe)
+        face(rig)
+        # mantle and a pointed hood, open toward the front (angle 270)
+        part(rig, "torso", lathe([(0.55, 0.40), (0.48, 0.60), (0.30, 0.80), (0.16, 0.90)], 28, 1.0, 0.84), col)
+        part(rig, "torso", lathe([(0.565, 0.385), (0.55, 0.44)], 28, 1.0, 0.84), "#b4925c")
+        hood = [(0.31, -0.02), (0.37, 0.18), (0.36, 0.40), (0.26, 0.58), (0.08, 0.74)]
+        part(rig, "head", lathe(hood, 28, 1.0, 1.05, arc=(-52, 232)), col, T((0, 0.02, 0.02)))
+        part(rig, "head", lathe(hood[2:], 10, 1.0, 1.05, arc=(232, 308)), col, T((0, 0.02, 0.02)))
+        part(rig, "head", tube([(0, 0.02, 0.68), (0, 0.22, 0.80), (0, 0.50, 0.72)], [0.17, 0.09, 0.008]), col)
+        trim = [(0.21, -0.24, 0.00), (0.255, -0.275, 0.22), (0.22, -0.29, 0.42), (0.0, -0.31, 0.54),
+                (-0.22, -0.29, 0.42), (-0.255, -0.275, 0.22), (-0.21, -0.24, 0.00)]
+        part(rig, "head", tube(trim, [0.034] * len(trim), 8), "#b4925c")
+        part(rig, "torso", ball(0.09, 0.06, 0.09), BRASS, T((0, -0.45, 0.56)), 0.3)
+        # staff: +Z from the grip up to the orb
+        part(rig, "weapon", tube([(0, 0, -0.72), (0, 0, 0.30), (0, 0, 0.80)], [0.050, 0.062, 0.070]), WOOD)
+        part(rig, "weapon", lathe([(0.07, 0.72), (0.10, 0.80), (0.17, 0.90)], 14), BRASS, shine=0.35)
+        rig.add("weapon", ball(0.16), flat(GLOW[team][1]), T((0, 0, 1.00)), line=0)
+        rig.add("weapon", ball(0.085), flat(GLOW[team][0]), T((-0.04, -0.11, 1.04)), line=0)
+        rig.add("weapon", ball(0.29), glow(GLOW[team][1], 0.55), T((0, 0, 1.00)), line=0)
+        rig.add("charge", ball(0.46), glow(GLOW[team][1], 0.95), line=0)
+        rig.add("charge", ball(0.17), flat(GLOW[team][0]), line=0)
+
+    def super_build(rig: Rig, team: str) -> None:
+        c, col = SUPER, CLOTH[team]
+        g, w = c["girth"], c["shoulder"]
+        soldier_legs(rig, c)
+        part(rig, "torso", lathe([(0.25 * g, -0.12), (0.26 * g, 0.14), (w * 0.82, 0.52), (w * 0.80, 0.72), (w * 0.48, 0.88),
+                                  (0.16, 0.95)], 24, 1.0, 0.70), STEEL, shine=0.22)  # fmt: skip
+        tabard(rig, c, col)
+        part(rig, "torso", lathe([(0.305 * g, 0.03), (0.30 * g, 0.18)], 24, 1.06, 0.82), LEATHER)
+        part(rig, "torso", ball(0.10, 0.07, 0.10), BRASS, T((0, -0.43, 0.10)), 0.35)
+        soldier_arms(rig, c, DARK, DARK)
+        for side, sx in (("r", -1), ("l", 1)):
+            part(rig, f"farm_{side}", lathe([(0.17, 0.14), (0.22, 0.24), (0.19, 0.50)], 18), STEEL, shine=0.3)
+            at = T((sx * w * 0.98, 0, 0.76)) @ R("Y", sx * 0.45)
+            part(rig, "torso", lathe([(0.40, -0.12), (0.38, 0.06), (0.27, 0.20), (0.08, 0.27)], 22), col, at)
+            part(rig, "torso", lathe([(0.42, -0.13), (0.42, -0.02)], 22), BRASS, at, 0.25)
+        face(rig)
+        part(rig, "head", lathe([(0.34, 0.26), (0.32, 0.46), (0.24, 0.57), (0.09, 0.63), (0.01, 0.64)], 24), STEEL, shine=0.45)
+        part(rig, "head", lathe([(0.31, -0.02), (0.33, 0.30)], 22, arc=(-52, 232)), STEEL, shine=0.25)
+        part(rig, "head", plate([(-0.23, -0.02), (0.23, -0.02), (0.25, 0.17), (-0.25, 0.17)], 0.09), IRON, T((0, -0.23, 0.0)), 0.25)
+        part(rig, "head", box(0.62, 0.09, 0.09, 0.03), BRASS, T((0, -0.29, 0.36)), 0.3)
+        for sx in (-1, 1):
+            part(rig, "head", tube([(sx * 0.28, 0, 0.42), (sx * 0.47, 0, 0.50), (sx * 0.52, -0.02, 0.70)], [0.10, 0.068, 0.008]), "#b3a78c")
+        # great maul: +Z from the grip to the head
+        part(rig, "weapon", tube([(0, 0, -0.34), (0, 0, 0.90)], [0.075, 0.090]), WOOD)
+        part(rig, "weapon", ball(0.12), BRASS, T((0, 0, -0.36)), 0.3)
+        part(rig, "weapon", box(0.68, 0.42, 0.44, 0.09), STEEL, T((0, 0, 0.98)), 0.3)
+        for sx in (-1, 1):
+            part(rig, "weapon", box(0.11, 0.47, 0.49, 0.04), BRASS, T((sx * 0.25, 0, 0.98)), 0.25)
+
+    def soldier_pose(kind: str, clip: str, i: int, yaw: float) -> tuple[dict[str, Matrix], Matrix]:
+        c = {"melee": MELEE, "caster": CASTER, "super": SUPER}[kind]
+        heavy = kind == "super"
+        hip_z = 1.08
+        p = base_pose(0.36 if heavy else 0.25)
+        p["hip"] = V((0, 0.02, hip_z))
+        p["head_pitch"] = -0.22
         root = Matrix()
-        grip, d = V((-0.68, -0.20, 1.28)), V((-0.30, -0.45, 0.85))
-        p["hand_l"] = V((0.55, -0.45, 1.38))
+        s = smooth(0, 4, i) if clip == "death" else 0.0
+        swing = 0.0
         if clip == "idle":
             b = idle_breath(p, i)
-            grip = grip + V((0, 0, 0.04 * b))
-            p["hand_l"] += V((0, 0, 0.03 * b))
         elif clip == "walk":
-            swing = walk_legs(p, i, 0.44, 0.44)
-            grip = V((-0.68, -0.15 + 0.28 * swing, 1.30))
-            p["hand_l"] = V((0.56, -0.42 - 0.12 * swing, 1.36))
-        elif clip == "attack":
-            d = V(keys([(-0.25, -0.1, 1.0), (-0.2, 0.6, 0.8), (-0.1, 0.45, 0.9), (0.15, -0.9, 0.25), (0.25, -0.85, -0.45), (-0.2, -0.6, 0.7)], i))
-            grip = V(keys([(-0.68, -0.2, 1.7), (-0.70, 0.10, 2.0), (-0.66, 0.05, 2.1), (-0.40, -0.75, 1.80), (-0.34, -0.75, 1.20), (-0.64, -0.3, 1.35)], i))
-            p["twist"] = keys([-0.2, -0.5, -0.55, 0.3, 0.45, 0.0], i)
-            p["lean"] = keys([0.0, -0.12, -0.14, 0.26, 0.34, 0.1], i)
-            p["foot_l"] = V((0.28, keys([-0.1, -0.1, -0.15, -0.42, -0.42, -0.15], i), 0))
-            p["hip"] = V((0, keys([0.0, 0.08, 0.10, -0.12, -0.14, 0.0], i), 1.10))
-        else:  # death
+            swing = walk_legs(p, i, 0.40 if heavy else 0.46, 0.36 if heavy else 0.46)
+            for side, sx in (("r", -1), ("l", 1)):
+                p[f"foot_{side}"].x = sx * (0.34 if heavy else 0.22)
+            p["hip"] = V((p["hip"].x, 0, hip_z - 0.07 + 0.13 * abs(math.sin(2 * math.pi * i / 8))))
+        elif clip == "death":
             root, drop = fall(i)
-            s = smooth(0, 4, i)
-            p["hip"] = V((0, 0.02, 1.12 - drop))
+            p["hip"] = V((0, 0.02, hip_z - drop * 0.7))
             p["lean"] = keys([-0.15, 0.25, 0.05, -0.08, -0.04, -0.04], i)
-            grip = V((-0.75 - 0.15 * s, -0.25, 1.35 - 0.25 * s))
-            d = V((-0.3 - 0.6 * s, -0.45 + 0.3 * s, 0.85 - 0.8 * s))
-            p["hand_l"] = V((0.80, -0.30, 1.35 - 0.25 * s))
-        p["hand_r"] = grip
-        bones, pts = humanoid_pose(c, p)
+        lift = V((0, 0, 0.035 * b)) if clip == "idle" else V((0, 0, 0))
+        charge = 0.0
+        d = V((0, 0, 1))
+        if kind == "melee":
+            grip, d = V((-0.64, -0.20, 1.10)) + lift, V((-0.42, -0.30, 0.86))
+            p["hand_l"] = V((0.42, -0.50, 1.18)) + lift
+            if clip == "walk":
+                grip = V((-0.64, -0.14 + 0.34 * swing, 1.14 + 0.07 * abs(swing)))
+                p["hand_l"] = V((0.42, -0.50 - 0.12 * swing, 1.20))
+            elif clip == "attack":
+                d = V(keys([(-0.3, 0.0, 1.0), (-0.3, 0.55, 0.8), (-0.2, 0.45, 0.9), (0.2, -0.95, 0.20), (0.3, -0.85, -0.40), (-0.3, -0.45, 0.8)], i))
+                grip = V(keys([(-0.66, -0.20, 1.45), (-0.70, 0.08, 1.75), (-0.66, 0.02, 1.85), (-0.36, -0.68, 1.50), (-0.30, -0.66, 0.98), (-0.62, -0.28, 1.15)], i))
+            elif clip == "death":
+                grip = V((-0.72 - 0.12 * s, -0.22, 1.15 - 0.2 * s))
+                d = V((-0.42 - 0.5 * s, -0.30 + 0.2 * s, 0.86 - 0.8 * s))
+                p["hand_l"] = V((0.68, -0.34, 1.16 - 0.2 * s))
+        elif kind == "caster":
+            grip, d = V((-0.60, -0.46, 1.18)) + lift, V((-0.10, -0.16, 1.0))
+            p["hand_l"] = V((0.54, -0.20, 1.04)) + lift
+            if clip == "walk":
+                grip = V((-0.60, -0.44 + 0.14 * swing, 1.20))
+                p["hand_l"] = V((0.54, -0.14 - 0.24 * swing, 1.06))
+            elif clip == "attack":
+                d = V(keys([(-0.1, 0.1, 1.0), (-0.1, 0.35, 0.95), (0.0, 0.2, 1.0), (0.1, -0.75, 0.66), (0.1, -0.70, 0.70), (-0.1, -0.2, 1.0)], i))
+                grip = V(keys([(-0.60, -0.3, 1.30), (-0.58, -0.10, 1.55), (-0.52, -0.16, 1.66), (-0.38, -0.66, 1.42), (-0.40, -0.62, 1.36), (-0.58, -0.3, 1.22)], i))
+                p["hand_l"] = V(keys([(0.54, -0.2, 1.1), (0.55, -0.45, 1.4), (0.50, -0.55, 1.55), (0.56, -0.05, 1.2), (0.54, -0.1, 1.15), (0.54, -0.2, 1.05)], i))
+                charge = keys([0.0, 0.45, 0.85, 1.0, 0.55, 0.0], i)
+            elif clip == "death":
+                grip = V((-0.66 - 0.1 * s, -0.24, 1.18 - 0.25 * s))
+                d = V((-0.1 - 0.9 * s, -0.05, 1.0 - 0.85 * s))
+                p["hand_l"] = V((0.68, -0.24, 1.10 - 0.1 * s))
+        else:  # super: maul over the right shoulder
+            grip, d = V((-0.80, -0.44, 1.14)) + lift, V((-0.38, 0.30, 0.86))
+            p["hand_l"] = V((0.90, -0.24, 1.04)) + lift
+            if clip == "walk":
+                grip = V((-0.80, -0.42 - 0.05 * swing, 1.16))
+                p["hand_l"] = V((0.90, -0.14 - 0.30 * swing, 1.08))
+            elif clip == "attack":  # overhead slam
+                d = V(keys([(-0.3, 0.25, 0.9), (-0.1, 0.65, 0.75), (0.0, 0.5, 0.87), (0.05, -0.75, 0.66), (0.1, -0.90, -0.42), (-0.3, -0.1, 0.95)], i))
+                grip = V(keys([(-0.70, -0.45, 1.40), (-0.50, -0.20, 1.95), (-0.45, -0.12, 2.05), (-0.34, -0.72, 1.62), (-0.30, -0.74, 0.86), (-0.66, -0.45, 1.10)], i))
+                p["hand_l"] = V(keys([(0.6, -0.5, 1.3), (0.2, -0.3, 2.0), (0.2, -0.2, 2.1), (0.15, -0.85, 1.6), (0.15, -0.90, 0.85), (0.8, -0.3, 1.1)], i))
+            elif clip == "death":
+                grip = V((-0.90 - 0.1 * s, -0.35, 1.14 - 0.25 * s))
+                d = V((-0.38 - 0.55 * s, 0.30 - 0.3 * s, 0.86 - 0.8 * s))
+                p["hand_l"] = V((0.98, -0.24, 1.05 - 0.15 * s))
+        if clip == "attack":
+            p["twist"] = keys([-0.2, -0.45, -0.50, 0.25, 0.40, 0.0], i)
+            p["lean"] = keys([0.0, -0.12, -0.14, 0.24, 0.34, 0.1], i)
+            p["foot_l"] = V((p["foot_l"].x, keys([-0.1, -0.1, -0.15, -0.38, -0.38, -0.15], i), 0))
+            p["hip"] = V((0, keys([0.0, 0.07, 0.09, -0.10, -0.12, 0.0], i), hip_z - keys([0.0, 0.0, 0.0, 0.04, 0.09, 0.0], i)))
+        p["hand_r"] = grip + V((0, 0, hip_z - 0.97))
         d.normalize()
-        local_view = R("Z", -yaw) @ view
-        bones["weapon"] = look(pts["hand_r"], pts["hand_r"] + d, local_view)
-        bones["shield"] = T(pts["hand_l"] + V((0.06, -0.10, 0))) @ R("Z", 0.45) @ R("X", -0.12)
-        k = S(MINION_SCALE, MINION_SCALE, MINION_SCALE)
-        return bones, k @ root
+        p["hand_l"] = p["hand_l"] + V((0, 0, hip_z - 0.97))
+        bones, pts = humanoid_pose(c, p)
+        bones["head"] = bones["head"] @ S(*[c["head"]] * 3)
+        hand = pts["hand_r"]
+        bones["weapon"] = look(hand, hand + d, R("Z", -yaw) @ view)  # flat of the blade faces the camera
+        if kind == "melee":
+            bones["shield"] = T(pts["hand_l"] + V((0.08, -0.10, -0.02))) @ R("Z", 0.50) @ R("X", -0.14)
+        if charge:
+            bones["charge"] = T(hand + d * 1.02) @ S(charge, charge, charge)
+        return bones, root
+
+    # ---- siege cannon ----------------------------------------------------
+    WHEEL_R, SPOKES = 0.56, 6
+
+    def siege_build(rig: Rig, team: str) -> None:
+        col = CLOTH[team]
+        for side in "rl":
+            bone = f"wheel_{side}"
+            spin = R("Z", math.pi / 2)  # rings lie in the Y/Z plane
+            part(rig, bone, torus(WHEEL_R - 0.05, 0.085), DARK, spin, 0.3)
+            part(rig, bone, torus(WHEEL_R - 0.16, 0.07), WOOD, spin)
+            for k in range(SPOKES):
+                part(rig, bone, box(0.09, 0.09, WHEEL_R - 0.14, 0.02), WOOD,
+                     R("X", 2 * math.pi * k / SPOKES) @ T((0, 0, (WHEEL_R - 0.14) / 2)))  # fmt: skip
+            part(rig, bone, ball(0.17, 0.15, 0.15), BRASS, shine=0.35)
+        part(rig, "carriage", tube([(-0.71, 0, WHEEL_R), (0.71, 0, WHEEL_R)], [0.09, 0.09]), DARK)
+        # side cheeks in team colour, sloping back into a wooden trail that rests on the ground
+        cheek = [(-0.46, 0.46), (-0.34, 0.90), (0.14, 0.94), (0.86, 0.46), (0.82, 0.24), (0.02, 0.36)]  # (y, z)
+        for sx in (-1, 1):
+            part(rig, "carriage", plate(cheek, 0.14), col, T((sx * 0.36 - 0.07, 0, 0)) @ R("Z", math.pi / 2))
+            part(rig, "carriage", tube([(sx * 0.29, 0.55, 0.45), (sx * 0.12, 1.10, 0.09)], [0.10, 0.09]), WOOD)
+        part(rig, "carriage", box(0.60, 0.50, 0.16, 0.04), WOOD, T((0, 0.06, 0.48)))
+        part(rig, "carriage", box(0.40, 0.16, 0.14, 0.04), DARK, T((0, 1.12, 0.09)), 0.2)
+        # barrel: +Z is the muzzle direction, pivot at the trunnions
+        barrel = [(0.02, -0.66), (0.11, -0.62), (0.09, -0.54), (0.31, -0.48), (0.34, -0.30), (0.27, 0.10), (0.215, 0.72),
+                  (0.27, 0.80), (0.29, 0.96), (0.20, 0.98)]  # fmt: skip
+        part(rig, "barrel", lathe(barrel, 24), "#626c79", shine=0.55)
+        for r, z in ((0.355, -0.33), (0.255, 0.46)):
+            part(rig, "barrel", lathe([(r, z - 0.06), (r, z + 0.06)], 24), BRASS, shine=0.35)
+        rig.add("barrel", lathe([(0.165, 0.975), (0.01, 0.99)], 20), flat("#14131a"), line=0)
+        # cloth over the breech: team colour seen from every side and from above
+        part(rig, "barrel", lathe([(0.375, -0.30), (0.34, 0.12)], 20, arc=(-25, 205)), col)
+        # pennant; the cloth turns to face the camera whatever the cannon's heading
+        part(rig, "pole", tube([(0, 0, 0), (0, 0, 1.32)], [0.05, 0.04]), WOOD)
+        part(rig, "pole", ball(0.075), BRASS, T((0, 0, 1.35)), 0.35)
+        part(rig, "flag", plate([(0.02, 0.0), (0.62, 0.02), (0.48, -0.22), (0.62, -0.46), (0.02, -0.44)], 0.05), col,
+             T((0, 0.02, 0)))  # fmt: skip
+        for rx, rz, z, hex_, power in ((0.34, 0.50, 0.34, "#ff8a2a", 0.80), (0.20, 0.36, 0.24, "#fff0b8", 1.0)):
+            rig.add("flash", ball(rx, rx, rz), glow(hex_, power), T((0, 0, z)), line=0)
+        for n, (x, y, z, r) in enumerate(((0.0, 0.0, 0.0, 0.22), (0.20, 0.06, 0.14, 0.16), (-0.18, -0.04, 0.16, 0.14))):
+            part(rig, f"smoke{n % 2}", ball(r * 1.25), "#77716c", T((x, y, z)))
+
+    def siege_pose(clip: str, i: int, yaw: float) -> tuple[dict[str, Matrix], Matrix]:
+        roll = -2 * (2 * math.pi / SPOKES) * i / 8 if clip == "walk" else 0.0  # two spokes per cycle, so it loops
+        recoil, elev, tilt, bounce, dip = 0.0, 0.14, 0.0, 0.0, 0.0
+        flash = smoke = 0.0
+        flag_wave = 0.0
+        if clip == "idle":
+            flag_wave = 0.10 * i
+        elif clip == "walk":
+            bounce = 0.022 * abs(math.sin(2 * math.pi * i / 8))
+            flag_wave = 0.14 * math.sin(2 * math.pi * i / 8)
+        elif clip == "attack":
+            recoil = keys([0.0, -0.03, 0.26, 0.30, 0.16, 0.04], i)
+            elev = keys([0.18, 0.24, 0.30, 0.24, 0.18, 0.14], i)
+            flash = keys([0.0, 0.0, 1.55, 0.90, 0.0, 0.0], i)
+            smoke = keys([0.0, 0.0, 0.0, 0.8, 1.2, 0.9], i)
+        elif clip == "death":  # the left wheel comes off and the gun slumps onto that side
+            tilt = keys([0.04, 0.16, 0.34, 0.46, 0.42, 0.42], i)
+            elev = keys([0.34, 0.40, 0.10, -0.20, -0.30, -0.30], i)
+            dip = keys([0.0, 0.02, 0.10, 0.18, 0.18, 0.18], i)
+            smoke = keys([0.9, 1.2, 1.3, 1.0, 0.7, 0.45], i)
+        frame = T((0, recoil, bounce - dip)) @ T((0, 0, 0.40)) @ R("Y", tilt) @ T((0, 0, -0.40))
+        bones: dict[str, Matrix] = {"carriage": frame}
+        for side, sx in (("r", -1), ("l", 1)):
+            bones[f"wheel_{side}"] = frame @ T((sx * 0.69, 0, WHEEL_R)) @ R("X", roll + recoil * 2)
+        barrel = frame @ T((0, -0.08, 0.98)) @ R("X", math.pi / 2 - elev)  # +Z forward (-Y), raised by elev
+        if clip == "death":  # the barrel jumps its trunnions and ends up on the ground, askew
+            s = smooth(1, 4, i)
+            lying = T((-0.30, -0.42, 0.30)) @ R("Z", -0.75) @ R("X", math.pi / 2)
+            loose = barrel.to_quaternion().slerp(lying.to_quaternion(), s).to_matrix().to_4x4()
+            barrel = T(barrel.to_translation().lerp(lying.to_translation(), s) + V((0, 0, 0.5 * math.sin(math.pi * s)))) @ loose
+        bones["barrel"] = barrel
+        pole = frame @ T((-0.42, 0.62, 0.45))
+        if clip == "death":
+            s = smooth(0, 3, i)
+            fallen = T((1.02, 0.12, 0.12)) @ R("Y", math.pi / 2)  # flat on the ground beside the carriage
+            start = bones["wheel_l"]
+            loose = start.to_quaternion().slerp(fallen.to_quaternion(), s).to_matrix().to_4x4()
+            bones["wheel_l"] = T(start.to_translation().lerp(fallen.to_translation(), s)) @ loose
+            pole = pole @ R("Y", -1.25 * s) @ R("X", -0.3 * s)
+        bones["pole"] = pole
+        top = pole @ V((0, 0, 1.27))
+        bones["flag"] = T(top) @ R("Z", -yaw + flag_wave) @ R("Y", 0.55 * smooth(0, 3, i) if clip == "death" else 0.0)
+        muzzle = barrel @ V((0, 0, 1.0))
+        ahead = (barrel.to_3x3() @ V((0, 0, 1))).normalized()
+        if flash:
+            bones["flash"] = look(muzzle, muzzle + ahead) @ S(flash, flash, flash)
+        if smoke:
+            at = muzzle + ahead * 0.20 if clip == "attack" else frame @ V((0, 0.1, 1.0))
+            for n in range(2):
+                drift = V((0, 0, 0.10 * i + 0.12 * n))
+                bones[f"smoke{n}"] = T(at + drift) @ S(*[smoke * (0.9 - 0.2 * n)] * 3)
+        return bones, Matrix()
+
+    # model units -> world units, set so the idle figure stands `tall` above its ground point
+    KINDS = {"melee": (128, 90, 1.0, 0.493), "caster": (128, 90, 1.0, 0.445),
+             "siege": (192, 120, 1.2, 0.630), "super": (192, 128, 1.35, 0.645)}  # fmt: skip
+
+    def minion_job(kind: str, team: str) -> Callable[[], dict[str, Any]]:
+        cell, foot, tall, k = KINDS[kind]
+        build = {"melee": melee_build, "caster": caster_build, "super": super_build, "siege": siege_build}[kind]
+
+        def pose(clip: str, i: int, yaw: float) -> tuple[dict[str, Matrix], Matrix]:
+            bones, root = siege_pose(clip, i, yaw) if kind == "siege" else soldier_pose(kind, clip, i, yaw)
+            return bones, S(k, k, k) @ root
+
+        return lambda: unit_sheet(f"minion-{kind}-{team}", "minion", cell, foot, tall, lambda rig: build(rig, team), pose,
+                                  False, folder=out or MINIONS, clips_spec=MINION_CLIPS, ppu=MINION_PPU,
+                                  drift=0.0 if kind == "siege" else 0.42 * k, finish=edged, samples=32, colors=96, balance=0.5)  # fmt: skip
 
     # ---- wolves ----------------------------------------------------------
     # pack layout: (x, y, size, phase); the lead wolf stands in front (-Y)
@@ -1020,28 +1401,32 @@ def render(out: Path, only: list[str], dirs: list[int] | None) -> None:
             rubble(12, 1.25, 0.17)
 
     # ---- render loop -----------------------------------------------------
-    def camera_for(cell: int, foot: int) -> None:
-        cam.data.ortho_scale = cell / PPU
+    def camera_for(cell: int, foot: int, ppu: int = PPU) -> None:
+        cam.data.ortho_scale = cell / ppu
         cam.data.shift_y = (foot - cell / 2) / cell
         scene.render.resolution_x = scene.render.resolution_y = cell * SS
 
     tmp_dir = tempfile.TemporaryDirectory(prefix="pilot-")  # honours TMPDIR
     tmp = Path(tmp_dir.name)
 
-    def shot() -> np.ndarray:
+    def shot(finish: Callable[[np.ndarray], np.ndarray] = downsample) -> np.ndarray:
         scene.render.filepath = str(tmp / "f.png")
         bpy.ops.render.render(write_still=True)
-        return downsample(np.array(Image.open(tmp / "f.png").convert("RGBA")))
+        return finish(np.array(Image.open(tmp / "f.png").convert("RGBA")))
 
     def unit_sheet(uid: str, kind: str, cell: int, foot: int, tall: float, build: Callable[[Rig], None],
-                   pose: Callable[[str, int, float], tuple[dict[str, Matrix], Matrix]], own_cast: bool) -> dict[str, Any]:  # fmt: skip
+                   pose: Callable[[str, int, float], tuple[dict[str, Matrix], Matrix]], own_cast: bool,
+                   folder: Path = out or OUT, clips_spec: dict[str, tuple[int, int]] = CLIPS, ppu: int = PPU,
+                   drift: float = 0.42, finish: Callable[[np.ndarray], np.ndarray] = downsample,
+                   samples: int = 12, colors: int = 255, balance: float = 1.0) -> dict[str, Any]:  # fmt: skip
         rig = Rig()
         build(rig)
-        camera_for(cell, foot)
-        rendered = [c for c in CLIPS if own_cast or c != "cast"]
+        camera_for(cell, foot, ppu)
+        scene.cycles.samples = samples
+        rendered = [c for c in clips_spec if own_cast or c != "cast"]
         clips = {}
         for k, name in enumerate(rendered):
-            clips[name] = {"row": k * DIRS, "frames": CLIPS[name][0], "fps": CLIPS[name][1]}
+            clips[name] = {"row": k * DIRS, "frames": clips_spec[name][0], "fps": clips_spec[name][1]}
         if not own_cast:
             clips["cast"] = dict(clips["attack"])
         sheet = np.zeros((len(rendered) * DIRS * cell, 8 * cell, 4), np.uint8)
@@ -1050,19 +1435,21 @@ def render(out: Path, only: list[str], dirs: list[int] | None) -> None:
                 yaw = -d * 2 * math.pi / DIRS  # clockwise from screen-down
                 for f in range(clips[name]["frames"]):
                     bones, root = pose(name, f, yaw)
-                    drift = 0.42 * smooth(0, 4, f) if name == "death" else 0.0
-                    rig.set(bones, T((0, drift, 0)) @ R("Z", yaw) @ root)
+                    back = drift * smooth(0, 4, f) if name == "death" else 0.0
+                    rig.set(bones, T((0, back, 0)) @ R("Z", yaw) @ root)
                     y = (clips[name]["row"] + d) * cell
-                    sheet[y : y + cell, f * cell : (f + 1) * cell] = shot()
+                    sheet[y : y + cell, f * cell : (f + 1) * cell] = shot(finish)
             print(f"{uid} {name}", file=sys.stderr, flush=True)
         rig.remove()
-        save_palette_png(sheet, out / f"{uid}.png")
+        folder.mkdir(parents=True, exist_ok=True)
+        save_palette_png(sheet, folder / f"{uid}.png", colors, balance)
         return {"id": uid, "kind": kind, "image": f"{uid}.png", "cell": cell, "directions": DIRS,
-                "clips": {c: clips[c] for c in CLIPS}, "footY": foot, "unitsTall": tall, "pxPerUnit": PPU}  # fmt: skip
+                "clips": {c: clips[c] for c in CLIPS}, "footY": foot, "unitsTall": tall, "pxPerUnit": ppu}  # fmt: skip
 
     def tower_sheet(uid: str, team: str) -> dict[str, Any]:
         cell, foot = 240, 204
         camera_for(cell, foot)
+        scene.cycles.samples = 12
         sheet = np.zeros((3 * cell, cell, 4), np.uint8)
         for row, state in enumerate(TOWER_STATES):
             rig = Rig()
@@ -1070,7 +1457,7 @@ def render(out: Path, only: list[str], dirs: list[int] | None) -> None:
             rig.set({"t": Matrix()}, S(0.80, 0.80, 1.0))
             sheet[row * cell : (row + 1) * cell] = shot()
             rig.remove()
-        save_palette_png(sheet, out / f"{uid}.png")
+        save_palette_png(sheet, (out or OUT) / f"{uid}.png")
         clips = {s: {"row": r, "frames": 1, "fps": 1} for r, s in enumerate(TOWER_STATES)}
         return {"id": uid, "kind": "tower", "image": f"{uid}.png", "cell": cell, "directions": 1,
                 "clips": clips, "footY": foot, "unitsTall": 3.3, "pxPerUnit": PPU}  # fmt: skip
@@ -1079,28 +1466,27 @@ def render(out: Path, only: list[str], dirs: list[int] | None) -> None:
         "huntress": lambda: unit_sheet("huntress", "champion", 192, 142, 2.3, huntress_build,
                                        huntress_pose, True),  # fmt: skip
         "rhedan": lambda: unit_sheet("rhedan", "champion", 192, 140, 2.3, rhedan_build, rhedan_pose, True),
-        **{
-            f"minion-melee-{team}": lambda team=team: unit_sheet(
-                f"minion-melee-{team}", "minion", 128, 88, 1.3, lambda rig: minion_build(rig, team),
-                lambda c, i, yaw: minion_pose(team, c, i, yaw), False)  # fmt: skip
-            for team in ("blue", "red")
-        },
         "wolves": lambda: unit_sheet("wolves", "camp", 208, 134, 1.3, wolves_build, lambda c, i, yaw: wolves_pose(c, i), False),
         "tower-blue-outer": lambda: tower_sheet("tower-blue-outer", "blue"),
     }
-    out.mkdir(parents=True, exist_ok=True)
-    path = out / "manifest.json"
-    entries = {e["id"]: e for e in json.loads(path.read_text())} if path.exists() else {}
-    for uid, job in jobs.items():
-        if not only or uid in only:
-            entries[uid] = job()
+    minion_jobs = {f"minion-{kind}-{team}": minion_job(kind, team) for kind in KINDS for team in TEAM}
+    for folder, group in ((out or OUT, jobs), (out or MINIONS, minion_jobs)):
+        wanted = [uid for uid in group if not only or uid in only]
+        if not wanted:
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        fresh = {uid: group[uid]() for uid in wanted}
+        path = folder / "manifest.json"
+        entries = {e["id"]: e for e in json.loads(path.read_text())} if path.exists() else {}
+        entries.update(fresh)
+        order = [*jobs, *minion_jobs]
+        path.write_text(json.dumps(sorted(entries.values(), key=lambda e: order.index(e["id"])), indent=2) + "\n")
     tmp_dir.cleanup()
-    path.write_text(json.dumps([entries[u] for u in jobs if u in entries], indent=2) + "\n")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--out", type=Path, help="write (and check) here instead of the asset folders")
     ap.add_argument("--only", nargs="*", default=[], help="unit ids to (re)render")
     ap.add_argument("--dirs", nargs="*", type=int, help="render only these directions (preview)")
     ap.add_argument("--check", action="store_true")
@@ -1109,12 +1495,16 @@ def main() -> int:
         render(args.out, args.only, args.dirs)
         if args.dirs is not None:
             return 0
-    errors = check(args.out)
-    total = sum(p.stat().st_size for p in args.out.iterdir())
-    for e in errors[:40]:
-        print(e)
-    print(f"check: {len(errors)} problem(s), {total} bytes in {args.out}")
-    return 1 if errors else 0
+    failed = 0
+    folders = [args.out] if args.out else [OUT, MINIONS]
+    for folder in folders:
+        errors = check(folder, MINION_MAX_BYTES if folder == MINIONS else MAX_BYTES)
+        total = sum(p.stat().st_size for p in folder.iterdir())
+        for e in errors[:40]:
+            print(e)
+        print(f"check: {len(errors)} problem(s), {total} bytes in {folder}")
+        failed += len(errors)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
