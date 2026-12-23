@@ -443,6 +443,8 @@ export interface MobaTeamAi {
   fightPlaces?: Record<string, { x: number; y: number }>;
   /** Who is sent to the objective that is about to spawn, or has just spawned. */
   setup?: Setup | null;
+  /** Lanes where a structure needs a champion (engage.ts updateSieges). */
+  besieged?: Lane[];
 }
 
 export interface MobaTeamSummary {

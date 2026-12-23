@@ -418,7 +418,7 @@ function plan(flight: Flight): Point[] {
  * it is kept, minus the waypoints reached, unless every half second a fresh one
  * is found to be clearly better. Meant to be asked every tick.
  */
-export function retreatRoute(state: MobaState, c: MobaChampion, previous: readonly Waypoint[] = []): Waypoint[] {
+export function retreatRoute(state: MobaState, c: MobaChampion, previous: readonly Waypoint[] = [], homeOnly = false): Waypoint[] {
   // Built only when something has to be judged: most ticks the kept route is just handed back.
   let built: Flight | undefined;
   const judge = (): Flight => (built ??= { state, c, cells: cellsFor(state, c.team), havens: [] });
@@ -435,7 +435,7 @@ export function retreatRoute(state: MobaState, c: MobaChampion, previous: readon
   if (kept.length > 0 && (state.tick + SLOTS.indexOf(c.slot)) % TUNE.rethinkTicks !== 0) return kept;
   const flight = judge();
   const fresh = (): Waypoint[] => {
-    flight.havens = havensOf(state, c);
+    flight.havens = homeOnly ? [{ x: FOUNTAIN[c.team].x, y: FOUNTAIN[c.team].y }] : havensOf(state, c);
     return marked(flight, plan(flight));
   };
   const end = kept[kept.length - 1];

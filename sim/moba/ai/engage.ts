@@ -8,9 +8,10 @@ import { FOUNTAIN, inFountain, MOBA_MAP, NEXUS_POS } from "../map.js";
 import { hasLineOfSight, isWalkable, nearestWalkable } from "../map/grid.js";
 import { clearNavLine, findNavPath } from "../navigation.js";
 import { enemyOf, ROLE_HOME_LANE } from "../rules.js";
-import { MOBA_TICK_RATE, type Lane, type MobaCamp, type MobaChampion, type MobaState, type MobaTeam, type Role } from "../types.js";
+import { LANES, MOBA_TICK_RATE, type Lane, type MobaCamp, type MobaChampion, type MobaState, type MobaTeam, type Role } from "../types.js";
 import { isChampionVisibleTo, visibleEnemyChampions } from "../vision.js";
 import { championsAsKnown, knownEnemies, LOCATION_S, locatedEnemies } from "./perception.js";
+import { followTicks } from "./skill.js";
 import { championPower, hpRatio, isArmed, structureRange } from "./valuations.js";
 
 interface Point {
@@ -29,6 +30,8 @@ export interface Engage {
   startTick: number;
   expiresTick: number;
   members: string[];
+  /** Members who were already following the call this one took over from: no new delay. */
+  followers?: string[];
 }
 
 export interface Setup {
@@ -43,6 +46,15 @@ const TUNE = {
   odds: 1.3,
   keepOdds: 1,
   lifeS: 4,
+  /** A normal wave is six minions, seven with a siege one: a standing tower holds that alone. */
+  siegeWave: 8,
+  /** Once besieged, a lane stays so until the wave is this small. */
+  clearedWave: 3,
+  /** A tower under this health share holds no wave alone. */
+  weakTower: 0.35,
+  /** An enemy champion this far outside a structure's range is at it; farther, once it is besieged. */
+  nearStructure: 2,
+  leftStructure: 4,
   /** A member must reach its range this soon, leaving part of the call to fight in. */
   arriveS: 2.5,
   togetherS: 1.5,
@@ -83,6 +95,13 @@ const TUNE = {
   body: 0.9,
   tooNear: 0.6,
 } as const;
+
+/** How long a call runs before it is looked at again. */
+export const CALL_TICKS = TUNE.lifeS * MOBA_TICK_RATE;
+
+/** Whether the player has taken the call in. */
+export const takenIn = (state: MobaState, call: Engage, c: MobaChampion): boolean =>
+  !!call.followers?.includes(c.id) || state.tick >= call.startTick + followTicks(c);
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -188,7 +207,7 @@ export function planEngage(state: MobaState, team: MobaTeam): Engage | null {
       dirX: dx / d,
       dirY: dy / d,
       startTick: state.tick,
-      expiresTick: state.tick + TUNE.lifeS * MOBA_TICK_RATE,
+      expiresTick: state.tick + CALL_TICKS,
       members: group.map((c) => c.id),
     };
   }
@@ -267,15 +286,32 @@ export function planSetup(state: MobaState, team: MobaTeam): Setup | null {
   return { campId: camp.id, arriveByTick: Math.round(camp.respawnAt * MOBA_TICK_RATE), members: members.sort(), wardAt };
 }
 
-/** Enemies, as the team knows them, in range of one of our towers or inhibitors in `lane`. */
+/**
+ * Whether one of our towers or inhibitors in `lane` needs a champion: an enemy one is at it, or a
+ * wave is there that neither it nor any ally can hold. `was` widens both, so the answer settles.
+ */
+function besieged(state: MobaState, team: MobaTeam, lane: Lane, was: boolean): boolean {
+  const enemies = locatedEnemies(state, team);
+  return state.structures.some((s) => {
+    if (!s.alive || s.team !== team || s.lane !== lane) return false;
+    const range = state.rules.towerRange;
+    const near = (o: Point, pad = 0): boolean => dist(o.x, o.y, s.x, s.y) <= range + pad;
+    if (enemies.some((e) => near(e, was ? TUNE.leftStructure : TUNE.nearStructure))) return true;
+    const wave = state.minions.filter((m) => m.alive && m.team !== team && near(m)).length;
+    if (was) return wave >= TUNE.clearedWave;
+    const holds = isArmed(s) && s.hp >= s.maxHp * TUNE.weakTower ? TUNE.siegeWave : 1;
+    return wave >= holds && !state.champions.some((c) => c.alive && c.team === team && !c.retreating && near(c));
+  });
+}
+
+/** Brings the team's besieged lanes up to date. Run about once a second. */
+export function updateSieges(state: MobaState, team: MobaTeam): void {
+  const before = state.teams[team].besieged ?? [];
+  state.teams[team].besieged = LANES.filter((lane) => besieged(state, team, lane, before.includes(lane)));
+}
+
 export function underAttack(state: MobaState, team: MobaTeam, lane: Lane | null): boolean {
-  if (!lane) return false;
-  const enemies = [...state.minions.filter((m) => m.alive && m.team !== team), ...locatedEnemies(state, team)];
-  return state.structures.some(
-    (s) =>
-      s.alive && s.team === team && s.lane === lane &&
-      enemies.some((e) => dist(e.x, e.y, s.x, s.y) <= state.rules.towerRange),
-  );
+  return !!lane && !!state.teams[team].besieged?.includes(lane);
 }
 
 /** How long after it spawns the members stay to take an objective. */

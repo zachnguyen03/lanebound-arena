@@ -8,7 +8,7 @@ import { groupAnchor, laneAnchor } from "./anchors.js";
 import { decisionDue } from "./decision.js";
 import { locatedEnemies } from "./perception.js";
 import { followTicks } from "./skill.js";
-import { farBehind, underAttack } from "./engage.js";
+import { farBehind, takenIn, underAttack } from "./engage.js";
 import { activeWards } from "../wards.js";
 import { canAffordNextItem, hpRatio, inOwnFountain, safeToRecall } from "./valuations.js";
 
@@ -339,7 +339,7 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
   // A fight call comes before any job, once the player has taken it in.
   const call = state.teams[team].engage;
   const place = state.teams[team].fightPlaces?.[c.id];
-  if (call && place && state.tick >= call.startTick + followTicks(c)) {
+  if (call && place && takenIn(state, call, c)) {
     return { ...base, anchorX: place.x, anchorY: place.y, mode: "fight", node: "jobs.engage", reason: "team fight call", calledTargetId: call.targetId };
   }
 
@@ -455,9 +455,10 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
   }
   if (job === "jungle") {
     let camp = c.campTargetId ? findCamp(state, c.campTargetId) : null;
-    if (!camp || !camp.alive) {
+    // An objective picked before the team fell far behind is given up.
+    if (!camp || !camp.alive || (camp.kind === "objective" && farBehind(state, team))) {
       camp = chooseCampForChampion(state, c, { preferCamps: true });
-      if (camp) c.campTargetId = camp.id;
+      c.campTargetId = camp?.id ?? null;
     }
     if (camp) {
       return {

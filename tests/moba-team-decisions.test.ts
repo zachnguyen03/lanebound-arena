@@ -1,6 +1,6 @@
 /** The team rules as the live AI uses them, and the faults that came with connecting them. */
 import { describe, expect, it } from "vitest";
-import { tickChampion, tickMobaAi } from "../sim/moba/ai/index.js";
+import { tickCall, tickChampion, tickMobaAi } from "../sim/moba/ai/index.js";
 import { entersShot, followTicks } from "../sim/moba/ai/skill.js";
 import { computeDirective } from "../sim/moba/ai/jobs.js";
 import { laneAnchor } from "../sim/moba/ai/anchors.js";
@@ -10,7 +10,7 @@ import { strikePoint, towerThreatAt } from "../sim/moba/ai/micro/movement.js";
 import { attackPhase, holdAnchorPhase } from "../sim/moba/ai/micro/spacing.js";
 import { missingDefenders } from "../sim/moba/ai/objectives.js";
 import { updateSightings } from "../sim/moba/ai/perception.js";
-import { fightSlots, keepSetup } from "../sim/moba/ai/engage.js";
+import { fightSlots, keepEngage, keepSetup, planEngage, underAttack, updateSieges } from "../sim/moba/ai/engage.js";
 import { diveSafety } from "../sim/moba/ai/outplay.js";
 import { selectTargets } from "../sim/moba/ai/micro/targeting.js";
 import { chooseCampForChampion } from "../sim/moba/camp_ai_helpers.js";
@@ -121,6 +121,8 @@ describe("retreating", () => {
     const from = d(c, FOUNTAIN.blue);
     walk(state, c, 90, () => false);
     expect(d(c, FOUNTAIN.blue)).toBeLessThan(from - 5);
+    // Still routed, with home the only haven.
+    expect(c.fleeRoute?.at(-1)).toEqual(FOUNTAIN.blue);
   });
 
   it("ends a flight that has reached its haven with health enough and nobody near", () => {
@@ -226,6 +228,59 @@ describe("team fights", () => {
     expect(state.teams.blue.engage!.expiresTick).toBeGreaterThan(first.expiresTick + 40);
   });
 
+  /** A running call in a fight too even to start now: odds between holding (1.0) and calling (1.3). */
+  function even() {
+    const scene = lone();
+    hold(scene.state, scene.target, 20);
+    const base = scene.target.maxHp;
+    let factor = 1;
+    while (planEngage(scene.state, "blue") && factor < 20) {
+      factor += 0.1;
+      scene.target.maxHp = scene.target.hp = base * factor;
+    }
+    expect(planEngage(scene.state, "blue")).toBeNull();
+    expect(keepEngage(scene.state, "blue", scene.state.teams.blue.engage!)).toBeTruthy();
+    return scene;
+  }
+
+  it("runs on in an even fight for as long as it holds", () => {
+    const { state, target } = even();
+    const first = state.teams.blue.engage!;
+    hold(state, target, 100, () => {
+      expect(state.teams.blue.engage).toMatchObject({ targetId: target.id, startTick: first.startTick });
+      for (const id of first.members) champ(state, id).hp = champ(state, id).maxHp;
+    });
+    expect(state.teams.blue.engage!.expiresTick).toBeGreaterThan(first.expiresTick + 40);
+  });
+
+  for (const [why, end] of [
+    ["the target dies", (s: MobaState, t: MobaChampion) => void (t.alive = false)],
+    ["the target is out of reach", (s: MobaState, t: MobaChampion) => void (place(t, FOUNTAIN.blue), updateSightings(s))],
+    ["the odds drop below holding", (_: MobaState, t: MobaChampion) => void (t.maxHp = t.hp = t.maxHp * 10)],
+    ["the members flee", (s: MobaState) => void s.champions.filter((c) => c.team === "blue").forEach((c) => (c.retreating = true))],
+  ] as const) {
+    it(`ends a call once ${why}`, () => {
+      const { state, target } = even();
+      state.tick = state.teams.blue.engage!.expiresTick;
+      end(state, target);
+      tickCall(state, "blue");
+      expect(state.teams.blue.engage).toBeNull();
+    });
+  }
+
+  it("asks no new delay of a member already following when the target changes", () => {
+    const { state, target } = lone();
+    hold(state, target, 20);
+    const next = place(champ(state, "red:mid"), BASE);
+    updateSightings(state);
+    target.alive = false;
+    state.tick += 1;
+    tickCall(state, "blue");
+    const call = state.teams.blue.engage!;
+    expect(call).toMatchObject({ targetId: next.id, startTick: state.tick });
+    for (const id of call.members) expect(computeDirective(state, champ(state, id)).calledTargetId).toBe(next.id);
+  });
+
   it("goes on calling it a team fight while the target is out of sight", () => {
     const { state, target } = lone();
     hold(state, target, 20);
@@ -329,8 +384,9 @@ describe("objectives", () => {
     expect(heads(mid)).toBeLessThan(6);
     expect(chooseCampForChampion(state, jungle)?.id).toBe(pit.id);
     expect(heads(jungle)).toBeLessThan(6);
+    expect(jungle.campTargetId ?? pit.id).toBe(pit.id);
+    jungle.campTargetId = pit.id;
     behind(state);
-    jungle.campTargetId = null;
     expect(heads(mid)).toBeGreaterThan(6);
     expect(chooseCampForChampion(state, jungle)).toBeNull();
     expect(heads(jungle)).toBeGreaterThan(6);
@@ -360,19 +416,48 @@ describe("objectives", () => {
     expect(keepSetup(state, "blue", setup)).not.toBeNull();
   });
 
-  it("lets a member go to its own lane's tower when that is under attack", () => {
-    const { state, pit, setup } = atPit();
-    place(champ(state, "red:jungle"), { x: pit.x + 1, y: pit.y });
-    const mid = champ(state, "blue:mid");
+  /** A member on defence with a full normal wave, and nobody else, at its mid tower. */
+  function waveAtTower() {
+    const scene = atPit();
+    const mid = champ(scene.state, "blue:mid");
     mid.job = "defend";
     mid.jobLane = "mid";
+    const tower = scene.state.structures.find((s) => s.id === "blue:mid:outer")!;
+    const wave = (n: number): void => {
+      scene.state.minions = Array.from({ length: n }, (_, i) => minion("red", { x: tower.x + 3 + i * 0.1, y: tower.y - 3 }));
+      updateSieges(scene.state, "blue");
+    };
+    return { ...scene, mid, tower, wave };
+  }
+
+  it("does not let a member go for a normal wave", () => {
+    const { state, setup, mid, wave } = waveAtTower();
+    wave(7);
     expect(computeDirective(state, mid).node).toBe("jobs.setup.objective");
-    const tower = state.structures.find((s) => s.id === "blue:mid:outer")!;
-    state.minions = [minion("red", { x: tower.x + 3, y: tower.y - 3 })];
+    expect(keepSetup(state, "blue", setup)!.members).toContain("blue:mid");
+  });
+
+  it("lets a member go to its own lane's tower for an enemy champion there, or a wave nothing holds", () => {
+    const { state, setup, mid, tower, wave } = waveAtTower();
+    const foe = place(champ(state, "red:mid"), { x: tower.x + 2, y: tower.y - 2 });
+    updateSightings(state);
+    wave(0);
     expect(computeDirective(state, mid).node).toBe("jobs.defend.lane");
     const kept = keepSetup(state, "blue", setup)!.members;
     expect(kept).not.toContain("blue:mid");
     expect(kept).toContain("blue:jungle");
+    foe.alive = false;
+    updateSightings(state);
+    wave(0);
+    expect(underAttack(state, "blue", "mid")).toBe(false);
+    wave(8);
+    expect(underAttack(state, "blue", "mid")).toBe(true);
+    // Once needed, needed until the wave is nearly gone, ally or not.
+    place(mid, tower);
+    wave(4);
+    expect(underAttack(state, "blue", "mid")).toBe(true);
+    wave(2);
+    expect(underAttack(state, "blue", "mid")).toBe(false);
   });
 
   // Guards the rally rule that was there before 11b; it passes without the setup code.

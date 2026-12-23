@@ -60,7 +60,8 @@ describe("MOBA Exhibition — inhibitors", () => {
   });
 
   it("destroys, respawns and empowers supers when an inhibitor falls", () => {
-    const config = defaultMobaConfig(20261221);
+    // A seed whose match takes an inhibitor: a match can also be won without.
+    const config = defaultMobaConfig(20261222);
     const match = runMoba(config, { noFrames: true });
     expect(match.events.some((e) => e.type === "inhibitor_destroyed")).toBe(true);
     const destroyed = match.events.find((e) => e.type === "inhibitor_destroyed")!;

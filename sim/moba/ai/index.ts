@@ -1,9 +1,10 @@
 import type { CombatHooks } from "../combat.js";
 import { orderKey } from "../rules.js";
+import { FOUNTAIN } from "../map.js";
 import { buyItemsAtBase } from "../economy.js";
 import type { MobaAiTrace, MobaChampion, MobaConfig, MobaState, MobaTeam } from "../types.js";
 import { updateAssignments } from "./assignment.js";
-import { fightSlots, keepEngage, keepSetup, planEngage } from "./engage.js";
+import { CALL_TICKS, fightSlots, keepEngage, keepSetup, planEngage, takenIn, updateSieges } from "./engage.js";
 import { computeDirective, type JobDirective } from "./jobs.js";
 import { runChampionMicro } from "./micro/index.js";
 import { assessPhase } from "./phase.js";
@@ -67,6 +68,7 @@ export function tickTeamPlanning(
   if (state.tick >= ai.nextStrategyTick) {
     updateTeamStrategy(state, team, trace, { hook: options?.objectiveHook });
     ai.engage ??= planEngage(state, team);
+    updateSieges(state, team);
     ai.setup = keepSetup(state, team, ai.setup);
     ai.nextStrategyTick = state.tick + 10;
   }
@@ -81,12 +83,19 @@ export function tickCall(state: MobaState, team: MobaTeam): void {
   const ai = state.teams[team];
   const before = ai.engage;
   if (!before) return;
-  ai.engage = keepEngage(state, team, before);
+  // A call whose time is up runs on while it still holds: asking for the starting odds again
+  // stopped calls in even fights.
+  ai.engage = keepEngage(state, team, state.tick < before.expiresTick ? before : { ...before, expiresTick: state.tick + CALL_TICKS });
   if (!ai.engage) {
-    // Planned again at once: a gap would send everyone back to their jobs and out again. On the
-    // same target the call goes on, so nobody waits to take it in a second time.
+    // Planned again at once: a gap would send everyone back to their jobs and out again. Those
+    // already following do not wait again, and on the same target the call goes on.
     ai.engage = planEngage(state, team);
-    if (ai.engage?.targetId === before.targetId) ai.engage.startTick = before.startTick;
+    if (ai.engage) {
+      ai.engage.followers = state.champions
+        .filter((c) => ai.engage!.members.includes(c.id) && before.members.includes(c.id) && takenIn(state, before, c))
+        .map((c) => c.id);
+      if (ai.engage.targetId === before.targetId) ai.engage.startTick = before.startTick;
+    }
   }
   // A new call has its own side and members: the old places are no guide to it.
   const places = ai.engage && before.startTick === ai.engage.startTick && before.startTick !== state.tick ? ai.fightPlaces : {};
@@ -105,12 +114,13 @@ function updateFlight(state: MobaState, c: MobaChampion): void {
     if (c.havenTick !== undefined) delete c.havenTick;
     return;
   }
-  // Waited long enough: with no route stored, the way is home.
+  const end = c.fleeRoute?.at(-1);
+  // Waited long enough: home is the only haven left, and a route to any other is dropped.
   if (c.havenTick !== undefined && state.tick - c.havenTick > HAVEN_WAIT_TICKS) {
-    if (c.fleeRoute) delete c.fleeRoute;
+    const home = FOUNTAIN[c.team];
+    c.fleeRoute = retreatRoute(state, c, end && end.x === home.x && end.y === home.y ? c.fleeRoute : [], true);
     return;
   }
-  const end = c.fleeRoute?.at(-1);
   // Waiting at an ally or a tower for the health to "recover" kept champions standing there.
   if (end && Math.hypot(c.x - end.x, c.y - end.y) < 1) {
     c.havenTick ??= state.tick;

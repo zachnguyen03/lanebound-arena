@@ -278,9 +278,9 @@ function fightTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): void {
   }
   if (!plan.target && job === "jungle") {
     let camp = c.campTargetId ? findCamp(state, c.campTargetId) : null;
-    if (!camp || !camp.alive) {
+    if (!camp || !camp.alive || (camp.kind === "objective" && farBehind(state, c.team))) {
       camp = chooseCampForChampion(state, c, { preferCamps: true });
-      if (camp) c.campTargetId = camp.id;
+      c.campTargetId = camp?.id ?? null;
     }
     if (camp) plan.campEngage = camp;
   }
