@@ -4,6 +4,7 @@ import { tickChampion, tickMobaAi } from "../sim/moba/ai/index.js";
 import { entersShot, followTicks } from "../sim/moba/ai/skill.js";
 import { computeDirective } from "../sim/moba/ai/jobs.js";
 import { laneAnchor } from "../sim/moba/ai/anchors.js";
+import { gankOpening } from "../sim/moba/ai/assignment.js";
 import { buildContext, ownTowerNear, type MicroPlan } from "../sim/moba/ai/micro/context.js";
 import { strikePoint, towerThreatAt } from "../sim/moba/ai/micro/movement.js";
 import { attackPhase, holdAnchorPhase } from "../sim/moba/ai/micro/spacing.js";
@@ -159,6 +160,31 @@ describe("team fights", () => {
     tick(state, []);
     expect(state.teams.blue.engage ?? null).toBeNull();
     expect(state.champions.filter((c) => c.team === "blue").every((c) => c.intent !== "Team fight")).toBe(true);
+  });
+});
+
+describe("ganks", () => {
+  it("sees an opening only for a lane enemy past the river that the jungler can reach", () => {
+    for (const [team, foe] of [["blue", "red"], ["red", "blue"]] as const) {
+      const state = fresh();
+      const jungle = champ(state, `${team}:jungle`);
+      const enemy = champ(state, `${foe}:mid`);
+      const at = (s: number): boolean => {
+        place(enemy, lanePoint("mid", team === "blue" ? s : 1 - s));
+        // Standing on the spot to see it, then a few units back.
+        place(jungle, enemy);
+        state.tick += 100;
+        state.t = state.tick / 10;
+        updateSightings(state);
+        place(jungle, { x: enemy.x + 3, y: enemy.y + 3 });
+        return gankOpening(state, jungle, "mid");
+      };
+      expect(at(0.38)).toBe(true);
+      expect(at(0.62)).toBe(false);
+      at(0.38);
+      place(jungle, FOUNTAIN[team]);
+      expect(gankOpening(state, jungle, "mid")).toBe(false);
+    }
   });
 });
 

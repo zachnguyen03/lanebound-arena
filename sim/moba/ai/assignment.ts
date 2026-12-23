@@ -1,6 +1,6 @@
 import { dist } from "../combat.js";
 import { chooseCampForChampion } from "../camp_ai_helpers.js";
-import { FOUNTAIN, NEXUS_POS } from "../map.js";
+import { closestLanePoint, FOUNTAIN, NEXUS_POS } from "../map.js";
 import { ROLE_HOME_LANE, enemyOf } from "../rules.js";
 import {
   LANES,
@@ -14,6 +14,7 @@ import {
 import { laneAnchor, type AnchorKind } from "./anchors.js";
 import { idHash, pushAiTrace, seededNoise } from "./decision.js";
 import { evaluateRecallUtility, readCombat, type CombatRead } from "./outplay.js";
+import { locatedEnemies } from "./perception.js";
 import { buildTeamPlan, type ObjectiveScoringHook, type TeamPlan } from "./objectives.js";
 import { activeCallBias } from "./strategy.js";
 import {
@@ -84,6 +85,21 @@ function pairBonus(state: MobaState, c: MobaChampion, lane: Lane): number {
 
 function fmtChoice(kind: JobKind, lane: Lane | null): string {
   return kind + (lane ? `:${lane}` : "");
+}
+
+const GANK_OPENING = 0.3;
+const GANK_ARRIVE_S = 8;
+
+/**
+ * A lane enemy seen past the river whom the jungler can reach within 8 s.
+ * ponytail: straight-line time; walk the nav path if ganks start through walls.
+ */
+export function gankOpening(state: MobaState, c: MobaChampion, lane: Lane): boolean {
+  return locatedEnemies(state, c.team).some((e) => {
+    const at = closestLanePoint(e.x, e.y);
+    const past = c.team === "blue" ? at.s < 0.47 : at.s > 0.53;
+    return past && at.lane === lane && at.dist < 6 && dist(c.x, c.y, e.x, e.y) / Math.max(0.1, c.stats.ms) <= GANK_ARRIVE_S;
+  });
 }
 
 /**
@@ -233,6 +249,7 @@ function buildCandidates(
     const gankBase = c.slot === "jungle" ? 0.37 : c.slot === "support" ? 0.23 : c.slot === "mid" ? 0.16 : 0.05;
     let gank =
       gankBase +
+      (c.slot === "jungle" && gankOpening(state, c, lane) ? GANK_OPENING : 0) +
       p.killWindow * 0.55 +
       aff * 0.15 -
       travel * 0.8 +
