@@ -298,8 +298,9 @@ function besieged(state: MobaState, team: MobaTeam, lane: Lane, was: boolean): b
     const near = (o: Point, pad = 0): boolean => dist(o.x, o.y, s.x, s.y) <= range + pad;
     if (enemies.some((e) => near(e, was ? TUNE.leftStructure : TUNE.nearStructure))) return true;
     const wave = state.minions.filter((m) => m.alive && m.team !== team && near(m)).length;
-    if (was) return wave >= TUNE.clearedWave;
     const holds = isArmed(s) && s.hp >= s.maxHp * TUNE.weakTower ? TUNE.siegeWave : 1;
+    // Never a higher bar to stay on than to come on, or a lone minion at an inhibitor flickers.
+    if (was) return wave >= Math.min(TUNE.clearedWave, holds);
     return wave >= holds && !state.champions.some((c) => c.alive && c.team === team && !c.retreating && near(c));
   });
 }

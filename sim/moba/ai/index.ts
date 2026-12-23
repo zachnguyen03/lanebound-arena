@@ -83,13 +83,15 @@ export function tickCall(state: MobaState, team: MobaTeam): void {
   const ai = state.teams[team];
   const before = ai.engage;
   if (!before) return;
-  // A call whose time is up runs on while it still holds: asking for the starting odds again
-  // stopped calls in even fights.
-  ai.engage = keepEngage(state, team, state.tick < before.expiresTick ? before : { ...before, expiresTick: state.tick + CALL_TICKS });
+  // A call whose time is up is planned afresh, for a better target or a late ally; failing that it
+  // runs on while it holds, as asking for the starting odds again stopped calls in even fights.
+  const expired = state.tick >= before.expiresTick;
+  const anew = expired ? planEngage(state, team) : null;
+  ai.engage = anew ? null : keepEngage(state, team, expired ? { ...before, expiresTick: state.tick + CALL_TICKS } : before);
   if (!ai.engage) {
     // Planned again at once: a gap would send everyone back to their jobs and out again. Those
     // already following do not wait again, and on the same target the call goes on.
-    ai.engage = planEngage(state, team);
+    ai.engage = anew ?? planEngage(state, team);
     if (ai.engage) {
       ai.engage.followers = state.champions
         .filter((c) => ai.engage!.members.includes(c.id) && before.members.includes(c.id) && takenIn(state, before, c))

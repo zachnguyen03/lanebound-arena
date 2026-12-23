@@ -281,6 +281,32 @@ describe("team fights", () => {
     for (const id of call.members) expect(computeDirective(state, champ(state, id)).calledTargetId).toBe(next.id);
   });
 
+  it("takes a better target when a call's time is up", () => {
+    const { state, target } = lone();
+    hold(state, target, 20);
+    const weak = place(champ(state, "red:mid"), BASE);
+    weak.hp = weak.maxHp * 0.1;
+    updateSightings(state);
+    state.tick = state.teams.blue.engage!.expiresTick;
+    tickCall(state, "blue");
+    expect(state.teams.blue.engage).toMatchObject({ targetId: weak.id, startTick: state.tick });
+  });
+
+  it("adds an ally who has arrived when a call's time is up, without making the others wait", () => {
+    const { state, target } = lone();
+    const late = champ(state, "blue:adc");
+    hold(state, target, 20);
+    const first = state.teams.blue.engage!;
+    expect(first.members).not.toContain(late.id);
+    place(late, { x: BASE.x + 3, y: BASE.y - 2 });
+    state.tick = first.expiresTick;
+    tickCall(state, "blue");
+    const call = state.teams.blue.engage!;
+    expect(call).toMatchObject({ targetId: target.id, startTick: first.startTick });
+    expect(call.members).toContain(late.id);
+    for (const id of first.members) expect(computeDirective(state, champ(state, id)).calledTargetId).toBe(target.id);
+  });
+
   it("goes on calling it a team fight while the target is out of sight", () => {
     const { state, target } = lone();
     hold(state, target, 20);
@@ -435,6 +461,20 @@ describe("objectives", () => {
     wave(7);
     expect(computeDirective(state, mid).node).toBe("jobs.setup.objective");
     expect(keepSetup(state, "blue", setup)!.members).toContain("blue:mid");
+  });
+
+  it("stays on for one minion at an inhibitor until it is gone", () => {
+    const state = createInitialState(defaultMobaConfig(7));
+    const inhibitor = state.structures.find((s) => s.id === "blue:mid:inhibitor")!;
+    for (const c of state.champions) place(c, FOUNTAIN[c.team === "blue" ? "red" : "blue"]);
+    state.minions = [minion("red", { x: inhibitor.x + 3, y: inhibitor.y - 3 })];
+    for (let i = 0; i < 4; i++) {
+      updateSieges(state, "blue");
+      expect(underAttack(state, "blue", "mid")).toBe(true);
+    }
+    state.minions = [];
+    updateSieges(state, "blue");
+    expect(underAttack(state, "blue", "mid")).toBe(false);
   });
 
   it("lets a member go to its own lane's tower for an enemy champion there, or a wave nothing holds", () => {
