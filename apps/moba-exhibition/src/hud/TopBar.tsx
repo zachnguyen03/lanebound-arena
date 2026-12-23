@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import type { MobaFrame, MobaTeam } from "@sim/moba/index";
-import { bossTimers } from "../hudModel";
+import type { MobaEvent, MobaFrame, MobaTeam } from "@sim/moba/index";
+import { bossTimers, clockCue, teamBuffs } from "../hudModel";
 import { mobaArtUrl } from "../moba-assets";
 import { callLabel, formatClock, teamHud, titleCase, type TeamHud } from "../model";
 
@@ -49,7 +49,8 @@ export function TopBar({ frame, time }: { frame: MobaFrame; time: number }): Rea
           return (
             <div key={boss.archetype} title={name}>
               <img src={mobaArtUrl(`hud/icon-obj-${boss.archetype === "serpent" ? "dragon" : "baron"}.png`)} alt={name} />
-              {boss.alive ? "Alive" : formatClock(boss.respawnIn)}
+              {/* Rounded up, as the chip on the map is. */}
+              {boss.alive ? "Alive" : formatClock(Math.ceil(boss.respawnIn))}
             </div>
           );
         })}
@@ -58,12 +59,21 @@ export function TopBar({ frame, time }: { frame: MobaFrame; time: number }): Rea
   );
 }
 
-/** What is in force right now: calls with their time left, team buffs, and the state of the match. */
-export function StatusChips({ frame, time, busy }: { frame: MobaFrame; time: number; busy: boolean }): ReactElement {
+/** More would reach down into the portraits. */
+const CHIPS = 4;
+
+/**
+ * What is in force right now, most pressing first: calls and buffs with their time left, countdowns,
+ * then the state of the match. Only the first few are shown.
+ */
+export function StatusChips({ frame, events, time, busy }: { frame: MobaFrame; events: readonly MobaEvent[]; time: number; busy: boolean }): ReactElement {
   const chips: Array<{ key: string; team: MobaTeam | null; text: string }> = [];
   for (const c of frame.activeCalls) {
     const who = c.team === "blue" ? "Coach" : "Red call";
     chips.push({ key: `call-${c.team}-${c.kind}-${c.lane}`, team: c.team, text: `${who}: ${callLabel(c.kind, c.lane)}, ${Math.ceil(c.expiresIn)}s` });
+  }
+  for (const b of teamBuffs(frame.champions)) {
+    chips.push({ key: `${b.kind}-${b.team}`, team: b.team, text: `${titleCase(b.team)} ${b.name}, ${formatClock(Math.ceil(b.expiresIn))}` });
   }
   for (const team of ["blue", "red"] as const) {
     const name = titleCase(team);
@@ -71,8 +81,12 @@ export function StatusChips({ frame, time, busy }: { frame: MobaFrame; time: num
     if (progress && progress.maelstromUntil > time) chips.push({ key: `maelstrom-${team}`, team, text: `${name} maelstrom, ${formatClock(progress.maelstromUntil - time)}` });
     if (progress && progress.bannerUntil > time) chips.push({ key: `banner-${team}`, team, text: `${name} banner, ${formatClock(progress.bannerUntil - time)}` });
     if (progress?.tidecall) chips.push({ key: `tidecall-${team}`, team, text: `${name} tidecall` });
+  }
+  const cue = clockCue(events, time);
+  if (cue) chips.push({ key: "clock", team: null, text: `${cue.label} in ${formatClock(Math.ceil(cue.in))}` });
+  for (const team of ["blue", "red"] as const) {
     const nexus = frame.structures.find((s) => s.team === team && s.kind === "nexus");
-    if (nexus?.alive && nexus.exposed) chips.push({ key: `nexus-${team}`, team, text: `${name} nexus exposed` });
+    if (nexus?.alive && nexus.exposed) chips.push({ key: `nexus-${team}`, team, text: `${titleCase(team)} nexus exposed` });
   }
   if (frame.suddenDeath) chips.push({ key: "sudden", team: null, text: "Sudden death" });
   else if (frame.pressure) chips.push({ key: "pressure", team: null, text: "Pressure clock running" });
@@ -82,7 +96,7 @@ export function StatusChips({ frame, time, busy }: { frame: MobaFrame; time: num
       <div className="stage-busy" role="status">
         {busy ? "Re-simulating…" : ""}
       </div>
-      {chips.map((chip) => (
+      {chips.slice(0, busy ? CHIPS - 1 : CHIPS).map((chip) => (
         <div key={chip.key} className={`chip ${chip.team ?? ""}`}>
           {chip.text}
         </div>

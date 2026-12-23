@@ -155,3 +155,19 @@ describe("the art scale", () => {
     expect([body!.x, body!.y]).toEqual([20 * 15, 20 * 15 * (9 / 16)]);
   });
 });
+
+describe("minion health bars", () => {
+  it("keep one size on screen at any zoom, under the champions' 53 x 6", () => {
+    const widthAt = (scale: number) => {
+      const on = { ...layers(), foreFx: new Container() } as Layers;
+      const units = new Units(on, { ...art, minion: () => Texture.WHITE } as unknown as Textures);
+      const unit = { id: "m", team: "red", kind: "siege", hp: 100, maxHp: 100 };
+      const minions = [{ unit, x: 20, y: 20, clip: "walk", dir: 0, frame: 0, fade: 1 }];
+      const shown = { champions: [], minions, dying: [], frame: { structures: [], camps: [] } } as unknown as Shown;
+      units.update(shown, [], 1, false, undefined, { scale, mode: "camera" });
+      const fill = on.foreFx.children.at(-1) as Sprite;
+      return [fill.width * scale, fill.height * scale];
+    };
+    for (const scale of [1, 2, 4]) expect(widthAt(scale).map((n) => Math.round(n))).toEqual([32, 4]);
+  });
+});

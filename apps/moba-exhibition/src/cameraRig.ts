@@ -283,11 +283,11 @@ function fallbackView(): CameraView {
 export function cameraRigViewAt(rig: CameraRig | null | undefined, t: number, table = true): CameraView {
   const view = framedViewAt(rig, t);
   if (table) return view;
-  // The path leaves room for the table. Without it the view moves back up, unless it rests on the
-  // bottom of the map, where moving up could lose what is there.
+  // The path leaves room for the table. Without it the view moves back up, by no more than the room
+  // left above the bottom of the map: at that edge moving up could lose what is there.
   const half = CAMERA_DESIGN_H / view.zoom / 2;
-  if (view.y >= CAMERA_DESIGN_H - half - 1e-6) return view;
-  return { ...view, y: Math.max(half, view.y - (HUD_INSETS.table / HUD_INSETS.height) * half) };
+  const shift = (HUD_INSETS.table / HUD_INSETS.height) * half;
+  return { ...view, y: Math.max(half, view.y - Math.min(shift, CAMERA_DESIGN_H - half - view.y)) };
 }
 
 function framedViewAt(rig: CameraRig | null | undefined, t: number): CameraView {

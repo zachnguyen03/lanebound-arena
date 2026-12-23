@@ -17,6 +17,14 @@ const GOLD = 0xf2c14e;
 export { UNIT_HEIGHT };
 /** Shadow half-widths in world units (art-style.md). */
 const SHADOW_HALF = { champion: 0.38, melee: 0.27, caster: 0.27, siege: 0.44, super: 0.44 } as const;
+/** Health bars of the larger minions, in CSS px: under the champions' 53 x 6 and 34 x 5 (hud-overlay-2d). */
+const MINION_BAR = { camera: [32, 4], full: [22, 3] } as const;
+/** How design px reach the screen. */
+export interface Screen {
+  /** CSS px per design px. */
+  scale: number;
+  mode: "full" | "camera";
+}
 /** Banner-empowered minions are drawn larger. */
 const BANNER_SIZE = 1.15;
 /** Pose strips: 128 px cells, feet near y = 119, a standing body about 112 px tall. */
@@ -149,6 +157,7 @@ export class Units {
   private minions = new Map<string, MinionView>();
   private spare: MinionView[] = [];
   private pass = 0;
+  private screen: Screen = { scale: 1, mode: "full" };
 
   constructor(private layers: Layers, private textures: Textures) {}
 
@@ -160,7 +169,8 @@ export class Units {
   }
 
   /** `breathe` while the replay runs and motion is wanted; `saw` as for effects. */
-  update(sample: Shown, events: MobaEvent[], time: number, breathe = false, saw?: (id: string, t: number) => boolean): void {
+  update(sample: Shown, events: MobaEvent[], time: number, breathe = false, saw?: (id: string, t: number) => boolean, screen = this.screen): void {
+    this.screen = screen;
     this.pass++;
     this.updateChampions(sample, events, time, breathe, saw);
     this.updateMinions(sample);
@@ -399,14 +409,16 @@ export class Units {
     const bar = alive && (m.kind === "super" || m.kind === "siege" || banner);
     v.barBack.visible = v.barFill.visible = bar;
     if (bar) {
-      const wide = 1.2 * MINION_SCALE;
-      const left = s.x * PX - (wide / 2) * ART_PX;
+      // A fixed size on screen, like the champion bars and lighter than them.
+      const px = 1 / this.screen.scale;
+      const [w, h] = this.screen.mode === "camera" ? MINION_BAR.camera : MINION_BAR.full;
+      const left = s.x * PX - (w / 2) * px;
       const top = s.y * CAMERA_PY - (UNIT_HEIGHT[m.kind] * size + 0.25) * ART_PX;
-      v.barBack.position.set(left - 1, top - 1);
-      v.barBack.setSize(wide * ART_PX + 2, 0.14 * ART_PX + 2);
+      v.barBack.position.set(left - px, top - px);
+      v.barBack.setSize((w + 2) * px, (h + 2) * px);
       v.barBack.tint = 0x03070c;
       v.barFill.position.set(left, top);
-      v.barFill.setSize(wide * ART_PX * Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp))), 0.14 * ART_PX);
+      v.barFill.setSize(w * px * Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp))), h * px);
       v.barFill.tint = banner ? GOLD : TEAM_TINT[m.team];
     }
   }

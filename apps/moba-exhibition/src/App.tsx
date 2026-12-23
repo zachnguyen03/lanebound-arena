@@ -80,6 +80,10 @@ export default function App(): ReactElement {
   const [active, setActive] = useState(false);
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
+  /** Whether the controls were up when the pointer came over the table: they stay so while it is there. */
+  const [held, setHeld] = useState<boolean | null>(null);
+  const panelRef = useRef(panel);
+  panelRef.current = panel;
   const idleTimer = useRef(0);
   /** Redraws when a fog camera has arrived in `result.fogRigs`. */
   const [, setFogRigs] = useState(0);
@@ -177,17 +181,28 @@ export default function App(): ReactElement {
     });
   }, []);
 
+  /** The keyboard goes back to the button that opens the panel. */
+  const closePanel = useCallback(() => {
+    if (panelRef.current) document.querySelector<HTMLElement>(`[data-panel="${panelRef.current}"]`)?.focus();
+    setPanel(null);
+  }, []);
+
+  // A table that goes away takes no pointer-leave with it.
+  useEffect(() => setHeld(null), [stats, viewMode]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPanel(null);
+      onActivity();
+      setHeld(null);
+      if (e.key === "Escape") closePanel();
       const typing = e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox";
       if (e.key.toLowerCase() === "s" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing && !(e.target instanceof HTMLSelectElement)) toggleStats();
     };
-    const onActivity = () => {
+    function onActivity() {
       setActive(true);
       window.clearTimeout(idleTimer.current);
       idleTimer.current = window.setTimeout(() => setActive(false), CONTROLS_HIDE_MS);
-    };
+    }
     const onResize = () => setScale(fit());
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointermove", onActivity);
@@ -200,7 +215,7 @@ export default function App(): ReactElement {
       window.removeEventListener("pointerdown", onActivity);
       window.removeEventListener("resize", onResize);
     };
-  }, [toggleStats]);
+  }, [toggleStats, closePanel]);
 
   // Tick-accurate replay track shared by the stage and the 10 Hz HUD frame reads.
   const renderFrames = useMemo(
@@ -300,7 +315,9 @@ export default function App(): ReactElement {
   const atEnd = !!result && playhead >= duration - 1e-9;
   // The end card waits for the tail, in which the nexus falls.
   const matchEnded = !!result && result.state.ended && playhead >= duration + END_TAIL_S - 1e-9;
-  const shown = controlsVisible({ playing, idleMs: active ? 0 : CONTROLS_HIDE_MS, hover, focus, panelOpen: panel !== null });
+  const wanted = controlsVisible({ playing, idleMs: active ? 0 : CONTROLS_HIDE_MS, hover, focus, panelOpen: panel !== null });
+  // Raising the controls moves the table, which must not move under the pointer.
+  const shown = held !== null && !focus && panel === null ? held : wanted;
   const champOf = (id: unknown) => champs.get(String(id))?.champ ?? null;
   // Three real seconds at any speed: what must not flicker is timed by it.
   const banner = result && !matchEnded ? bannerAt(result.events, playhead, 3 * speed, (id) => titleCase(champOf(id) ?? "Champion")) : null;
@@ -320,7 +337,7 @@ export default function App(): ReactElement {
     >
       <div
         className={`screen-16x9 ${view}`}
-        style={{ "--scale": scale, "--top": `${HUD_INSETS.top}px`, "--table": `${HUD_INSETS.table}px`, "--side": `${HUD_INSETS.side}px` } as CSSProperties}
+        style={{ "--scale": scale, "--top": `${HUD_INSETS.top}px`, "--table": `${HUD_INSETS.table}px` } as CSSProperties}
       >
         {!result || !frame ? (
           <div className="hud">{error ? errorCard : <LoadingScreen />}</div>
@@ -340,14 +357,7 @@ export default function App(): ReactElement {
               cameraRig={cameraRig}
             />
             <div className={`hud ${view} ${shown ? "ui" : ""} ${panel ? `open-${panel}` : ""}`}>
-              <TopBar frame={frame} time={currentTime} />
-              <StatusChips frame={frame} time={currentTime} busy={busy} />
-              <Roster team="blue" champions={frame.champions} />
-              <Roster team="red" champions={frame.champions} />
-              <EventBanner banner={banner} champ={champOf(banner?.unit)} />
-              <KillFeed entries={feedWindow(result.events, playhead)} champOf={champOf} />
-              {zoomed && stats ? <StatsTable champions={frame.champions} /> : null}
-              {zoomed ? <Minimap frame={frame} camera={cameraView} fog={fogMode} /> : null}
+              {/* First in the tab order, and the open panel after them. */}
               <div
                 className="controls"
                 onPointerEnter={() => setHover(true)}
@@ -373,7 +383,7 @@ export default function App(): ReactElement {
                   onView={setViewMode}
                   onFog={() => setFogMode((m) => (m === "off" ? "blue" : m === "blue" ? "red" : "off"))}
                   onStats={toggleStats}
-                  onPanel={(p) => setPanel((open) => (open === p ? null : p))}
+                  onPanel={(p) => (panel === p ? closePanel() : setPanel(p))}
                 />
               </div>
               {panel === "coach" ? (
@@ -393,7 +403,7 @@ export default function App(): ReactElement {
                 <AnalysisDrawer
                   tab={tab}
                   onTab={setTab}
-                  onClose={() => setPanel(null)}
+                  onClose={closePanel}
                   feed={feed}
                   aiEvents={aiEvents}
                   champs={champs}
@@ -403,6 +413,14 @@ export default function App(): ReactElement {
                   digest={result.digest}
                 />
               ) : null}
+              <TopBar frame={frame} time={currentTime} />
+              <StatusChips frame={frame} events={result.events} time={currentTime} busy={busy} />
+              <Roster team="blue" champions={frame.champions} />
+              <Roster team="red" champions={frame.champions} />
+              <EventBanner banner={banner} champ={champOf(banner?.unit)} />
+              <KillFeed entries={feedWindow(result.events, playhead)} champOf={champOf} />
+              {zoomed && stats ? <StatsTable champions={frame.champions} onEnter={() => setHeld(shown)} onLeave={() => setHeld(null)} /> : null}
+              {zoomed ? <Minimap frame={frame} camera={cameraView} fog={fogMode} /> : null}
               {/* Not while a run is pending: its buttons stay reachable by keyboard and would start another. */}
               {matchEnded && !busy && panel !== "match" ? (
                 <EndScreen

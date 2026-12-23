@@ -5,10 +5,18 @@ import { titleCase } from "../model";
 import { Items } from "./items";
 import { Portrait } from "./Portrait";
 
-export function StatsTable({ champions }: { champions: readonly MobaChampionFrame[] }): ReactElement {
+export function StatsTable({
+  champions,
+  onEnter,
+  onLeave,
+}: {
+  champions: readonly MobaChampionFrame[];
+  onEnter: () => void;
+  onLeave: () => void;
+}): ReactElement {
   const leads = laneLeads(champions);
   return (
-    <div className="stats" role="table" aria-label="Players by role: items, minions, kills, deaths and assists, gold difference">
+    <div className="stats" onPointerEnter={onEnter} onPointerLeave={onLeave} role="table" aria-label="Players by role: items, minions, kills, deaths and assists, gold difference">
       {ROLES.map((role, i) => {
         const [blue, red] = (["blue", "red"] as const).map((team) => champions.find((c) => c.team === team && c.slot === role));
         if (!blue || !red) return null;

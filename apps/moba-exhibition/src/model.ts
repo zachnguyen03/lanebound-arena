@@ -91,7 +91,6 @@ export function championMap(frame: MobaFrame | null): Map<string, MobaChampionFr
 export interface FeedItem {
   seq: number;
   t: number;
-  kind: string;
   tone: "blue" | "red" | "gold" | "neutral";
   text: string;
 }
@@ -104,14 +103,14 @@ export function feedItems(events: MobaEvent[], champs: Map<string, MobaChampionF
     if (c) return titleCase(c.champ);
     return fallback;
   };
-  const push = (ev: MobaEvent, kind: string, tone: FeedItem["tone"], text: string) => {
-    out.push({ seq: ev.seq, t: ev.t, kind, tone, text });
+  const push = (ev: MobaEvent, tone: FeedItem["tone"], text: string) => {
+    out.push({ seq: ev.seq, t: ev.t, tone, text });
   };
   for (const ev of events) {
     if (ev.t > untilT + 1e-6) break;
     switch (ev.type) {
       case "match_start":
-        push(ev, "match", "neutral", `Match started · seed ${String(ev.seed)} · pressure clock ${formatClock(Number(ev.pressure_at ?? 960))}`);
+        push(ev, "neutral", `Match started · seed ${String(ev.seed)} · pressure clock ${formatClock(Number(ev.pressure_at ?? 960))}`);
         break;
       case "champion_killed": {
         const victim = nameOf(ev.victim_id);
@@ -120,9 +119,8 @@ export function feedItems(events: MobaEvent[], champs: Map<string, MobaChampionF
         const assists = Array.isArray(ev.assists) ? ev.assists.map((a) => nameOf(a, "")).filter(Boolean) : [];
         push(
           ev,
-          "kill",
           team,
-          `${killer}${assists.length ? ` + ${assists.join(", ")}` : ""} killed ${victim} · respawn ${Number(ev.respawn_at ?? 0).toFixed(0)}s`,
+          `${killer}${assists.length ? ` + ${assists.join(", ")}` : ""} killed ${victim} · back at ${formatClock(Number(ev.respawn_at ?? 0))}`,
         );
         break;
       }
@@ -132,86 +130,86 @@ export function feedItems(events: MobaEvent[], champs: Map<string, MobaChampionF
         const tier = typeof ev.tier === "string" ? `${titleCase(ev.tier)} ` : "";
         const kind = ev.structure_kind === "nexus" ? "Nexus" : ev.structure_kind === "inhibitor" ? "Inhibitor" : `${tier}Tower`;
         const tone = ev.killer_team === "blue" ? "blue" : ev.killer_team === "red" ? "red" : "neutral";
-        push(ev, "structure", tone, `${lane}${kind} destroyed · ${owner} loses a structure`);
+        push(ev, tone, `${lane}${kind} destroyed · ${owner} loses a structure`);
         break;
       }
       case "nexus_exposed": {
         const team = ev.team === "blue" ? "Blue" : "Red";
-        push(ev, "objective", team === "Blue" ? "red" : "blue", `${team} nexus exposed`);
+        push(ev, team === "Blue" ? "red" : "blue", `${team} nexus exposed`);
         break;
       }
       case "nexus_destroyed": {
         const winner = ev.winner === "blue" ? "Blue" : "Red";
-        push(ev, "objective", winner === "Blue" ? "blue" : "red", `${winner} destroy the enemy nexus`);
+        push(ev, winner === "Blue" ? "blue" : "red", `${winner} destroy the enemy nexus`);
         break;
       }
       case "coach_call": {
         const team = ev.team === "blue" ? "Blue" : "Red";
         const lane = typeof ev.lane === "string" ? ` ${titleCase(ev.lane)}` : "";
-        push(ev, "call", team === "Blue" ? "blue" : "red", `Coach call · ${team} · ${titleCase(String(ev.kind))}${lane}`);
+        push(ev, team === "Blue" ? "blue" : "red", `Coach call · ${team} · ${titleCase(String(ev.kind))}${lane}`);
         break;
       }
       case "pressure_start":
-        push(ev, "objective", "gold", "Pressure clock begins · waves strengthen, super minions deploy");
+        push(ev, "gold", "Pressure clock begins · waves strengthen, super minions deploy");
         break;
       case "sudden_death":
-        push(ev, "objective", "gold", "Sudden death · both nexuses exposed");
+        push(ev, "gold", "Sudden death · both nexuses exposed");
         break;
       case "hard_cap":
-        push(ev, "objective", "neutral", "Hard cap reached · decision on structures and gold");
+        push(ev, "neutral", "Hard cap reached · decision on structures and gold");
         break;
       case "match_end": {
         const winner = ev.winner === "blue" ? "Blue" : ev.winner === "red" ? "Red" : "Draw";
-        push(ev, "end", "gold", `Full time · ${winner} win · ${String(ev.reason).replaceAll("_", " ")}`);
+        push(ev, "gold", `Full time · ${winner} win · ${String(ev.reason).replaceAll("_", " ")}`);
         break;
       }
       case "ward_placed": {
         const team = ev.team === "blue" ? "blue" : "red";
-        push(ev, "ward", team, `${nameOf(ev.unit_id)} placed ${ev.kind === "control" ? "control" : "stealth"} ward`);
+        push(ev, team, `${nameOf(ev.unit_id)} placed ${ev.kind === "control" ? "control" : "stealth"} ward`);
         break;
       }
       case "ward_killed": {
         const team = ev.killer_team === "blue" ? "blue" : "red";
-        push(ev, "ward", team, `${nameOf(ev.killer_id)} cleared ${ev.kind === "control" ? "control" : "stealth"} ward · +${Number(ev.gold ?? 0)}g`);
+        push(ev, team, `${nameOf(ev.killer_id)} cleared ${ev.kind === "control" ? "control" : "stealth"} ward · +${Number(ev.gold ?? 0)}g`);
         break;
       }
       case "inhibitor_destroyed": {
         const team = ev.owner === "blue" ? "red" : "blue";
-        push(ev, "structure", team, `${ev.owner === "blue" ? "Blue" : "Red"} ${String(ev.lane)} inhibitor destroyed · supers active`);
+        push(ev, team, `${ev.owner === "blue" ? "Blue" : "Red"} ${String(ev.lane)} inhibitor destroyed · supers active`);
         break;
       }
       case "plate_destroyed": {
         const team = ev.team === "blue" ? "blue" : "red";
-        push(ev, "structure", team, `${team === "blue" ? "Blue" : "Red"} ${String(ev.lane)} plating · +${Number(ev.gold ?? 0)}g team`);
+        push(ev, team, `${team === "blue" ? "Blue" : "Red"} ${String(ev.lane)} plating · +${Number(ev.gold ?? 0)}g team`);
         break;
       }
       case "first_tower_bonus": {
         const team = ev.team === "blue" ? "blue" : "red";
-        push(ev, "structure", team, `First Bulwark · ${team === "blue" ? "Blue" : "Red"} +${Number(ev.gold ?? 0)}g`);
+        push(ev, team, `First Bulwark · ${team === "blue" ? "Blue" : "Red"} +${Number(ev.gold ?? 0)}g`);
         break;
       }
       case "aspect_gained":
-        push(ev, "objective", ev.team === "blue" ? "blue" : "red", `${ev.team === "blue" ? "Blue" : "Red"} claim ${String(ev.aspect)} (${Number(ev.aspects ?? 0)}/4)${ev.bonus === true ? " · comeback" : ""}`);
+        push(ev, ev.team === "blue" ? "blue" : "red", `${ev.team === "blue" ? "Blue" : "Red"} claim ${String(ev.aspect)} (${Number(ev.aspects ?? 0)}/4)${ev.bonus === true ? " · comeback" : ""}`);
         break;
       case "tidecall_claimed":
-        push(ev, "objective", ev.team === "blue" ? "blue" : "red", `${ev.team === "blue" ? "Blue" : "Red"} complete Tidecall`);
+        push(ev, ev.team === "blue" ? "blue" : "red", `${ev.team === "blue" ? "Blue" : "Red"} complete Tidecall`);
         break;
       case "maelstrom_granted":
-        push(ev, "objective", ev.team === "blue" ? "blue" : "red", `${ev.team === "blue" ? "Blue" : "Red"} Maelstrom · 90s`);
+        push(ev, ev.team === "blue" ? "blue" : "red", `${ev.team === "blue" ? "Blue" : "Red"} Maelstrom · 90s`);
         break;
       case "banner_granted":
-        push(ev, "objective", ev.team === "blue" ? "blue" : "red", `${ev.team === "blue" ? "Blue" : "Red"} Colossus Banner · ${Number(ev.waves ?? 2)} waves`);
+        push(ev, ev.team === "blue" ? "blue" : "red", `${ev.team === "blue" ? "Blue" : "Red"} Colossus Banner · ${Number(ev.waves ?? 2)} waves`);
         break;
       case "overtime_start":
-        push(ev, "objective", "gold", "Overtime · objectives forced alive");
+        push(ev, "gold", "Overtime · objectives forced alive");
         break;
       case "item_buy":
-        push(ev, "item", ev.team === "blue" ? "blue" : "red", `${nameOf(ev.unit_id)} bought ${String(ev.name)}`);
+        push(ev, ev.team === "blue" ? "blue" : "red", `${nameOf(ev.unit_id)} bought ${String(ev.name)}`);
         break;
       case "camp_killed": {
         const tone = ev.killer_team === "blue" ? "blue" : ev.killer_team === "red" ? "red" : "neutral";
         const gold = Number(ev.gold ?? 0);
-        push(ev, "camp", tone, `${nameOf(ev.killer_id)} cleared ${String(ev.camp_name ?? "camp")}${gold > 0 ? ` · +${gold}g` : ""}`);
+        push(ev, tone, `${nameOf(ev.killer_id)} cleared ${String(ev.camp_name ?? "camp")}${gold > 0 ? ` · +${gold}g` : ""}`);
         break;
       }
       case "objective_killed": {
@@ -220,7 +218,6 @@ export function feedItems(events: MobaEvent[], champs: Map<string, MobaChampionF
         const teamGold = Number(ev.team_gold ?? 0);
         push(
           ev,
-          "objective",
           tone,
           `${nameOf(ev.killer_id)} claimed ${String(ev.camp_name ?? "objective")}${buff}${teamGold > 0 ? ` · +${teamGold}g team` : ""}`,
         );
@@ -228,13 +225,13 @@ export function feedItems(events: MobaEvent[], champs: Map<string, MobaChampionF
       }
       case "objective_spawn": {
         const name = String(ev.camp_name ?? "Objective");
-        push(ev, "objective", "gold", `${name} ${ev.first === true ? "spawned" : "returned"} in the river`);
+        push(ev, "gold", `${name} ${ev.first === true ? "spawned" : "returned"} in the river`);
         break;
       }
       case "team_buff_started": {
         const team = ev.team === "blue" ? "Blue" : "Red";
         const duration = Number(ev.duration_s ?? 0);
-        push(ev, "objective", ev.team === "blue" ? "blue" : "red", `${team} gain ${String(ev.name ?? "team buff")}${duration > 0 ? ` · ${duration}s` : ""}`);
+        push(ev, ev.team === "blue" ? "blue" : "red", `${team} gain ${String(ev.name ?? "team buff")}${duration > 0 ? ` · ${duration}s` : ""}`);
         break;
       }
       default:

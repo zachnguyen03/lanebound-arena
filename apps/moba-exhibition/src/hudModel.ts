@@ -146,3 +146,24 @@ export function controlsVisible(s: {
   return !s.playing || s.hover || s.focus || s.panelOpen || s.idleMs < CONTROLS_HIDE_MS;
 }
 
+/** Match seconds before the pressure clock and the hard cap in which they are counted down. */
+const COUNTDOWN_S = 60;
+
+/** The pressure clock or the hard cap about to arrive, from the times `match_start` announces. */
+export function clockCue(events: readonly MobaEvent[], t: number): { label: string; in: number } | null {
+  const start = events.find((e) => e.type === "match_start");
+  for (const [label, at] of [["Pressure clock", start?.pressure_at], ["Hard cap", start?.hard_cap]] as const) {
+    if (typeof at === "number" && at > t && at - t <= COUNTDOWN_S) return { label, in: at - t };
+  }
+  return null;
+}
+
+/** The team buffs that run on a timer, once per team, read off the champions who carry them. */
+export function teamBuffs(champions: readonly MobaChampionFrame[]): Array<{ team: MobaTeam; kind: string; name: string; expiresIn: number }> {
+  return (["blue", "red"] as const).flatMap((team) =>
+    ["tide_serpent", "abyssal_command"].flatMap((kind) => {
+      const buff = champions.filter((c) => c.team === team).flatMap((c) => c.buffs ?? []).find((b) => b.kind === kind);
+      return buff ? [{ team, kind, name: buff.name, expiresIn: buff.expiresIn }] : [];
+    }),
+  );
+}

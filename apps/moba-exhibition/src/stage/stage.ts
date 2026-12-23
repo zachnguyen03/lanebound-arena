@@ -157,7 +157,7 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
       // First: the scenery reads its shade.
       fog.update(sample.frame, team);
       structures.update(shown, recent, events, time, mode, fog.shade, sees);
-      units.update(shown, events, time, input.playing && !motion.matches, saw);
+      units.update(shown, events, time, input.playing && !motion.matches, saw, { scale: view.scale, mode });
       occluders.update(recent, fog.shade);
       effects.update(events, time, shown, team, sees, motion.matches, saw);
       app.render();

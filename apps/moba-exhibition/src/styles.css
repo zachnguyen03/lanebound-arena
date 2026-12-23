@@ -41,12 +41,12 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: defaul
 .screen-16x9 { position: relative; width: min(100vw, 100vh * 16 / 9); aspect-ratio: 16 / 9; overflow: hidden; }
 .moba-stage-3d { position: absolute; inset: 0; }
 /* The full map starts under the top bar, so that nothing at its top is covered. */
-.screen-16x9.full .moba-stage-3d { top: calc(100% * 64 / 1080); }
+.screen-16x9.full .moba-stage-3d { top: calc(var(--top) * var(--scale)); }
 .moba-stage-3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Designed at 1920 x 1080 and scaled as a whole. */
 .hud { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; transform: scale(var(--scale)); transform-origin: 0 0; z-index: 2; pointer-events: none; }
 .hud > * { position: absolute; }
-.hud button, .hud select, .hud input, .hud label, .player, .stat, .bosses > div, .pips, .item, .drawer, .panel, .controls, .card, .error { pointer-events: auto; }
+.hud button, .hud select, .hud input, .hud label, .player, .stat, .bosses > div, .pips, .item, .stats, .drawer, .panel, .controls, .card, .error { pointer-events: auto; }
 .hud.camera::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#05090bb0, transparent 120px, transparent 800px, #05090bb8); }
 .hud.full::before { content: ""; position: absolute; inset: 0 0 auto; height: var(--top); background: var(--field); }
 .blue { --team: var(--blue); }
@@ -71,8 +71,9 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: defaul
 .bosses { top: 14px; right: 18px; display: flex; gap: 10px; }
 .bosses > div { display: flex; align-items: center; gap: 8px; background: var(--panel); padding: 5px 14px 5px 6px; font-size: 26px; font-weight: 700; }
 .bosses img { height: 38px; }
-.chips { top: 14px; left: 18px; display: flex; flex-wrap: wrap; align-items: start; gap: 6px; width: 466px; }
-.chip, .stage-busy:not(:empty) { background: var(--panel); padding: 6px 12px; font-size: 20px; border-left: 4px solid var(--team, var(--brass)); }
+.chips { top: 14px; left: 18px; display: flex; flex-direction: column; align-items: start; gap: 4px; max-width: 450px; white-space: nowrap; }
+.stage-busy:empty { position: absolute; }
+.chip, .stage-busy:not(:empty) { background: var(--panel); padding: 3px 12px; font-size: 20px; border-left: 4px solid var(--team, var(--brass)); }
 
 /* ---- portrait columns ---- */
 .roster { top: 150px; display: grid; gap: 14px; }
@@ -85,6 +86,7 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: defaul
 .portrait { display: grid; place-items: center; position: relative; width: 100%; height: 100%; overflow: hidden; font-size: 28px; font-weight: 700; background: var(--panel-2); }
 .portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .portrait.art img { object-fit: contain; }
+.face-named { display: block; width: 100%; height: 100%; }
 .level { position: absolute; bottom: -3px; left: -3px; min-width: 30px; padding: 1px 3px; background: var(--panel); border: 3px solid var(--team); font-size: 20px; font-weight: 700; text-align: center; }
 .roster.red .level { left: auto; right: -3px; }
 .hp { display: flex; height: 10px; margin-top: 4px; background: #26150f; }
@@ -158,7 +160,7 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: defaul
 @keyframes banner-in { from { transform: translateY(-16px); opacity: 0; } }
 
 /* ---- controls ---- */
-.controls { inset: auto 0 0; height: var(--controls); display: flex; align-items: center; gap: 14px; padding: 0 18px; background: var(--panel); border-top: 1px solid var(--line); opacity: 0; transition: opacity 0.15s; white-space: nowrap; }
+.controls { inset: auto 0 0; z-index: 2; height: var(--controls); display: flex; align-items: center; gap: 14px; padding: 0 18px; background: var(--panel); border-top: 1px solid var(--line); opacity: 0; transition: opacity 0.15s; white-space: nowrap; }
 .hud .controls, .hud:not(.ui) .controls * { pointer-events: none; }
 .hud.ui .controls { opacity: 1; pointer-events: auto; }
 .hud.ui .controls * { pointer-events: auto; }
@@ -177,7 +179,7 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: defaul
 .timeline s.tower { width: 10px; height: 10px; transform: translateX(-50%) rotate(45deg); }
 
 /* ---- panels ---- */
-.panel { right: 18px; top: 300px; width: 350px; display: grid; gap: 12px; padding: 18px; background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--brass); }
+.panel { right: 18px; top: 300px; z-index: 3; width: 350px; display: grid; gap: 12px; padding: 18px; background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--brass); }
 .panel.coach { border-top-color: var(--blue); }
 .panel h2 { font-size: 26px; }
 .panel p { font-weight: 500; font-size: 19px; color: var(--dim); }
@@ -188,7 +190,7 @@ button:disabled, select:disabled, input:disabled { opacity: 0.45; cursor: defaul
 .panel input { width: 100%; height: 38px; padding: 0 10px; font-size: 21px; background: var(--field); border: 1px solid var(--line); }
 /* The red column and the feed give way to a panel. */
 .hud.open-coach .roster.red, .hud.open-match .roster.red, .hud.open-coach .feed, .hud.open-match .feed, .hud.open-analysis .feed { display: none; }
-.drawer { top: 76px; right: 0; bottom: var(--controls); width: 520px; z-index: 4; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); border-top: 4px solid var(--brass); }
+.drawer { top: calc(var(--top) + 12px); right: 0; bottom: var(--controls); width: 440px; z-index: 4; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); border-top: 4px solid var(--brass); }
 .drawer-head { display: flex; gap: 8px; padding: 12px; }
 .drawer-head .close { margin-left: auto; }
 .drawer-body { flex: 1; overflow-y: auto; padding: 0 12px 12px; font-weight: 500; font-size: 19px; }

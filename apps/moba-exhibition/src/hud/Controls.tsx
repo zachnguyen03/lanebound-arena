@@ -26,8 +26,10 @@ interface Props {
   onPanel: (panel: PanelKind) => void;
 }
 
-const Toggle = ({ on, onClick, children, title }: { on: boolean; onClick: () => void; children: string; title?: string }): ReactElement => (
-  <button type="button" className={on ? "on" : ""} aria-pressed={on} onClick={onClick} title={title}>
+type ToggleProps = { on: boolean; onClick: () => void; children: string; title?: string; panel?: PanelKind };
+
+const Toggle = ({ on, onClick, children, title, panel }: ToggleProps): ReactElement => (
+  <button type="button" className={on ? "on" : ""} aria-pressed={on} onClick={onClick} title={title} data-panel={panel}>
     {children}
   </button>
 );
@@ -78,13 +80,13 @@ export function Controls(p: Props): ReactElement {
       <Toggle on={p.stats} onClick={p.onStats} title="Player table (S)">
         Stats
       </Toggle>
-      <Toggle on={p.panel === "coach"} onClick={() => p.onPanel("coach")}>
+      <Toggle panel="coach" on={p.panel === "coach"} onClick={() => p.onPanel("coach")}>
         Coach
       </Toggle>
-      <Toggle on={p.panel === "analysis"} onClick={() => p.onPanel("analysis")}>
+      <Toggle panel="analysis" on={p.panel === "analysis"} onClick={() => p.onPanel("analysis")}>
         Analysis
       </Toggle>
-      <Toggle on={p.panel === "match"} onClick={() => p.onPanel("match")}>
+      <Toggle panel="match" on={p.panel === "match"} onClick={() => p.onPanel("match")}>
         New match
       </Toggle>
     </>

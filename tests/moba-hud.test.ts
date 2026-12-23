@@ -5,10 +5,12 @@ import { ITEM_GLYPHS } from "../apps/moba-exhibition/src/hud/items.js";
 import {
   bannerAt,
   bossTimers,
+  clockCue,
   CONTROLS_HIDE_MS,
   controlsVisible,
   feedWindow,
   laneLeads,
+  teamBuffs,
   timelineMarks,
 } from "../apps/moba-exhibition/src/hudModel.js";
 import { ITEMS, type MobaCampFrame, type MobaChampionFrame, type MobaEvent, type MobaFrame } from "../sim/moba/index.js";
@@ -71,6 +73,21 @@ describe("broadcast overlay model", () => {
     ]);
   });
 
+  it("counts down the pressure clock and the hard cap in the last 60 s before each", () => {
+    const events = [event(0, "match_start", { pressure_at: 600, hard_cap: 840 })];
+    expect(clockCue(events, 539)).toBeNull();
+    expect(clockCue(events, 540)).toEqual({ label: "Pressure clock", in: 60 });
+    expect(clockCue(events, 600)).toBeNull();
+    expect(clockCue(events, 800)).toEqual({ label: "Hard cap", in: 40 });
+  });
+
+  it("lists a timed team buff once for its team", () => {
+    const buff = (kind: string) => ({ kind, name: kind, expiresIn: 50 });
+    const c = (team: string, ...kinds: string[]) => ({ team, buffs: kinds.map(buff) }) as unknown as MobaChampionFrame;
+    const found = teamBuffs([c("blue", "tide_serpent", "ember_fervor"), c("blue", "tide_serpent"), c("red", "abyssal_command")]);
+    expect(found.map((b) => [b.team, b.kind, b.expiresIn])).toEqual([["blue", "tide_serpent", 50], ["red", "abyssal_command", 50]]);
+  });
+
   it("hides the controls only while playing with nothing to keep them", () => {
     const idle = { playing: true, idleMs: CONTROLS_HIDE_MS, hover: false, focus: false, panelOpen: false };
     expect(controlsVisible(idle)).toBe(false);
@@ -107,5 +124,14 @@ describe("camera insets", () => {
     expect(cameraRigViewAt(rig(30), 0).y).toBeCloseTo(toDesign(0, 30).y, 9);
     expect(cameraRigViewAt(rig(30), 0, false).y).toBeCloseTo(toDesign(0, 30).y - (HUD_INSETS.table / HUD_INSETS.height) * half, 9);
     expect(cameraRigViewAt(rig(56), 0, false).y).toBeCloseTo(toDesign(0, 56).y, 9);
+  });
+
+  it("has no jump near the bottom of the map when the table is hidden", () => {
+    const rig = (y: number) => ({ frames: [at(30, y)], states: [{ x: 30, y, zoom: 4 }], cues: [], duration: 0 }) as unknown as CameraRig;
+    // World y from well above the edge clamp (56) through it, in small steps.
+    const ys = Array.from({ length: 801 }, (_, i) => cameraRigViewAt(rig(48 + i / 100), 0, false).y);
+    const steps = ys.slice(1).map((y, i) => y - ys[i]!);
+    expect(Math.max(...steps.map(Math.abs))).toBeLessThanOrEqual(2 * (toDesign(0, 0.01).y) + 1e-9);
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(-1e-9);
   });
 });
