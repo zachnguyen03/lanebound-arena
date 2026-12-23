@@ -772,7 +772,10 @@ function applyEffects(
 ): { score: number; enemyScore: number } {
   const owner = ownerOverride ?? (`${team}:${card.owner}` as UnitId);
   let score = 0,
-    enemyScore = 0;
+    enemyScore = 0,
+    // Points a copied card's own applyEffects call already added to the match score.
+    paid = 0,
+    enemyPaid = 0;
   for (const e of effects) {
     const tt = e.target === "enemy" ? other(team) : team,
       v = e.v ?? 0;
@@ -845,8 +848,8 @@ function applyEffects(
             v: x.v != null && x.stat !== "score" ? Math.round(x.v * 1.3 * 1000) / 1000 : x.v,
           }));
         const g = applyEffects(state, rt, team, card, boosted);
-        score += g.score;
-        enemyScore += g.enemyScore;
+        paid += g.score;
+        enemyPaid += g.enemyScore;
       }
     } else if (e.stat === "ascended_mvp") {
       // Pillar of the Split: permanent +dmg, +lifesteal, and Last Man Standing shield/reset
@@ -1088,7 +1091,7 @@ function applyEffects(
     if (team === "blue") state.score_red += enemyScore;
     else state.score_blue += enemyScore;
   }
-  return { score, enemyScore };
+  return { score: score + paid, enemyScore: enemyScore + enemyPaid };
 }
 
 function fire(

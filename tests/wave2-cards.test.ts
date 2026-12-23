@@ -32,6 +32,14 @@ const run = (seed: number, blue: CardSpec[]) => simulate({ ...arena(seed), cards
 const LIVE = 1e9;
 
 describe("wave-2 sim WHEN/THEN", () => {
+  it("Mirror Heist copying a scoring card pays its points once", () => {
+    const score2 = card({ on: "time", t: 1 }, [{ stat: "score", v: 2, target: "team" }], "closing-time");
+    const heist = card({ on: "enemy_card_fire" }, [{ stat: "mirror_heist", v: 1.3, target: "team" }], "mirror-heist");
+    const f = fires(simulate({ ...arena(3), cards: { blue: [score2], red: [heist] } }).events);
+    // Both fire in the first seconds, before anything else can score.
+    expect(f.map((e) => [e.card_id, e.score, e.score_after])).toEqual([["closing-time", 2, 2], ["mirror-heist", 2, 2]]);
+  });
+
   it("fires clock WHENs once with expected team mods", () => {
     const bell = card({ on: "close", t: 195, x: 2 }, [{ stat: "dmg", v: 0.05, target: "team", dur: 45 }], "bell-lap");
     const clean = card({ on: "alive", t: 120 }, [{ stat: "dmg", v: 0.3, target: "owner", dur: 45 }], "clean-sheet", "mid");
