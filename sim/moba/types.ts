@@ -5,6 +5,7 @@
  * It reuses champion definitions and structured ability data, but owns its map,
  * actors, economy, waves, structures, AI, checkpoints and event log.
  */
+import type { Engage } from "./ai/engage.js";
 import type { PlayerAttrs, Team } from "../types.js";
 
 export type MobaTeam = Team;
@@ -433,6 +434,9 @@ export interface MobaTeamAi {
   desires: Record<Lane, LaneDesire>;
   nextStrategyTick: number;
   nextAssignmentTick: number;
+  /** The fight the team has called (engage.ts), and the places its members were given. */
+  engage?: Engage | null;
+  fightPlaces?: Record<string, { x: number; y: number }>;
 }
 
 export interface MobaTeamSummary {

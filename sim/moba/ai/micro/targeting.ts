@@ -454,17 +454,30 @@ function keepClosing({ state, c, getDive }: MicroContext, focus: Focus, plan: Mi
   plan.shouldChase = true;
 }
 
+/**
+ * A called champion goes for the called target and nothing else: the call has
+ * weighed the odds and left towers out, so the lone-wolf safety checks do not apply.
+ * Unseen for a moment, it walks on to its place.
+ */
+function calledTargets({ state, c, directive }: MicroContext, plan: MicroPlan): void {
+  const e = state.champions.find((x) => x.id === directive.calledTargetId);
+  if (!e?.alive || !isChampionVisibleTo(state, c.team, e)) return;
+  plan.championTarget = plan.championEngage = plan.target = e;
+  plan.attackReason = "Team fight";
+}
+
 /** Mode-specific target decision tree. True when retreating with nothing to hit back at. */
 export function selectTargets(ctx: MicroContext, plan: MicroPlan): boolean {
   const { state, c, mode } = ctx;
   const focus = readFocus(ctx);
-  if (mode === "retreat") {
+  if (ctx.directive.calledTargetId) calledTargets(ctx, plan);
+  else if (mode === "retreat") {
     if (retreatTargets(ctx, focus, plan)) return true;
   } else if (mode === "fight") fightTargets(ctx, focus, plan);
   else if (mode === "push") pushTargets(ctx, focus, plan);
   else if (mode === "defend") defendTargets(ctx, focus, plan);
   else farmTargets(ctx, focus, plan);
-  if (mode !== "retreat") keepClosing(ctx, focus, plan);
+  if (mode !== "retreat" && !ctx.directive.calledTargetId) keepClosing(ctx, focus, plan);
 
   // Persist/clear focus target memory for team focus fire.
   if (plan.championTarget) {

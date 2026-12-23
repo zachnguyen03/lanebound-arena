@@ -216,10 +216,17 @@ export function attackPhase(ctx: MicroContext, plan: MicroPlan): boolean {
   if (!tgt) return false;
   const d = dist(c.x, c.y, tgt.x, tgt.y);
   const inRange = d <= c.stats.range + 0.25;
+  // Called to a fight: hit when ready, otherwise walk to the given place, so attackers fan out.
+  const called = directive.calledTargetId === tgt.id;
   // Feet stay put until the hands are done with the last attack: longer for poor execution.
   const recovering = state.t < c.autoCd - attackInterval(state, c) + afterAttackS(c.attrs.execution) - 1e-9;
-  if (inRange) {
+  if (inRange || called) {
     if (attackIfReady(state, c, tgt, hooks, plan.attackReason)) return true;
+    if (called) {
+      if (!rooted && !recovering && dist(c.x, c.y, anchor.x, anchor.y) > 0.4) moveHero(state, c, anchor.x, anchor.y);
+      finishIntent(c, plan.attackReason);
+      return true;
+    }
     // Waiting for attack cooldown: orb-walk / kite between autos.
     if (tgt.kind === "champion") {
       const moved = !recovering && kiteStep(ctx, tgt);

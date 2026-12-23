@@ -20,6 +20,8 @@ export interface JobDirective {
   mode: DirectiveMode;
   /** This leg of a flight crosses a tower range: walk it without stepping round the tower. */
   underTower?: boolean;
+  /** The champion this one was called to fight; the anchor is its place around them. */
+  calledTargetId?: string;
   /** Can the micro layer attack enemy structures while executing this job? */
   allowStructure: boolean;
   /** True when the hero should not move, attack or cast this tick. */
@@ -325,6 +327,13 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
       };
     }
     return { ...base, ...flee(c), mode: "retreat", lane, node: "jobs.retreat.run", reason: "retreating to safety" };
+  }
+
+  // A fight call comes before any job, once the player has taken it in.
+  const call = state.teams[team].engage;
+  const place = state.teams[team].fightPlaces?.[c.id];
+  if (call && place && state.tick >= call.startTick + followTicks(c)) {
+    return { ...base, anchorX: place.x, anchorY: place.y, mode: "fight", node: "jobs.engage", reason: "team fight call", calledTargetId: call.targetId };
   }
 
   if (ownFountain) {

@@ -3,6 +3,7 @@ import { orderKey } from "../rules.js";
 import { buyItemsAtBase } from "../economy.js";
 import type { MobaAiTrace, MobaChampion, MobaConfig, MobaState, MobaTeam } from "../types.js";
 import { updateAssignments } from "./assignment.js";
+import { fightSlots, keepEngage, planEngage } from "./engage.js";
 import { computeDirective, type JobDirective } from "./jobs.js";
 import { runChampionMicro } from "./micro/index.js";
 import { assessPhase } from "./phase.js";
@@ -37,6 +38,8 @@ export function tickMobaAi(
   consumeCoachCalls(state, config, trace, (type, payload) => hooks.emit(type, payload));
 
   for (const team of ["blue", "red"] as const) tickTeamPlanning(state, team, trace, options);
+  // Both teams' calls are settled before anyone acts, so both read the same world.
+  for (const team of ["blue", "red"] as const) tickCall(state, team);
 
   // Resolve champion actions in a seeded, tick-varying order so neither team has first-mover advantage.
   const actionOrder = state.champions.slice().sort((a, b) => {
@@ -60,12 +63,24 @@ export function tickTeamPlanning(
   const ai = state.teams[team];
   if (state.tick >= ai.nextStrategyTick) {
     updateTeamStrategy(state, team, trace, { hook: options?.objectiveHook });
+    ai.engage ??= planEngage(state, team);
     ai.nextStrategyTick = state.tick + 10;
   }
   if (state.tick >= ai.nextAssignmentTick) {
     updateAssignments(state, team, trace, { hook: options?.objectiveHook });
     ai.nextAssignmentTick = state.tick + 10;
   }
+}
+
+/** Ends a team's fight call when its reason is gone, and otherwise places its members. */
+export function tickCall(state: MobaState, team: MobaTeam): void {
+  const ai = state.teams[team];
+  const before = ai.engage;
+  if (!before) return;
+  ai.engage = keepEngage(state, team, before);
+  // A new call has its own side and members: the old places are no guide to it.
+  const places = ai.engage && before.startTick === ai.engage.startTick && before.startTick !== state.tick ? ai.fightPlaces : {};
+  ai.fightPlaces = ai.engage ? fightSlots(state, ai.engage, places) : {};
 }
 
 /** A health share this good, at the end of a flight with nobody near, ends it: below it the champion recalls. */

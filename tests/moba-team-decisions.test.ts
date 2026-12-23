@@ -1,6 +1,7 @@
 /** The team rules as the live AI uses them, and the faults that came with connecting them. */
 import { describe, expect, it } from "vitest";
-import { tickChampion } from "../sim/moba/ai/index.js";
+import { tickChampion, tickMobaAi } from "../sim/moba/ai/index.js";
+import { entersShot, followTicks } from "../sim/moba/ai/skill.js";
 import { computeDirective } from "../sim/moba/ai/jobs.js";
 import { laneAnchor } from "../sim/moba/ai/anchors.js";
 import { buildContext, ownTowerNear, type MicroPlan } from "../sim/moba/ai/micro/context.js";
@@ -8,7 +9,6 @@ import { strikePoint, towerThreatAt } from "../sim/moba/ai/micro/movement.js";
 import { attackPhase, holdAnchorPhase } from "../sim/moba/ai/micro/spacing.js";
 import { missingDefenders } from "../sim/moba/ai/objectives.js";
 import { updateSightings } from "../sim/moba/ai/perception.js";
-import { entersShot } from "../sim/moba/ai/skill.js";
 import { abilityForChampion, type CombatHooks } from "../sim/moba/combat.js";
 import { FOUNTAIN, lanePoint } from "../sim/moba/map.js";
 import { isWalkable } from "../sim/moba/map/grid.js";
@@ -89,6 +89,76 @@ describe("retreating", () => {
     c.hp = c.maxHp * 0.75;
     expect(walk(state, c, 150, () => !c.retreating)).toBeLessThanOrEqual(150);
     expect(c.fleeRoute).toBeUndefined();
+  });
+});
+
+describe("team fights", () => {
+  const BASE: P = { x: 12, y: 52 };
+  const mirror = (p: P): P => ({ x: p.y, y: p.x });
+
+  /** A lone red top (mirrored for red) in sight of three allies; everyone else far off. */
+  function lone(team: "blue" | "red" = "blue"): { state: MobaState; target: MobaChampion } {
+    const state = fresh();
+    const m = (p: P): P => (team === "blue" ? p : mirror(p));
+    const foe = team === "blue" ? "red" : "blue";
+    for (const [role, at] of [["top", { x: 16, y: 52 }], ["jungle", { x: 12, y: 48 }], ["mid", { x: 17, y: 48 }]] as const) {
+      place(champ(state, `${team}:${role}`), m(at));
+    }
+    for (const role of ["adc", "support"] as const) place(champ(state, `${team}:${role}`), m({ x: 34, y: 58 }));
+    const target = place(champ(state, `${foe}:top`), m(BASE));
+    for (const c of state.champions) if (c.team === foe && c !== target) place(c, FOUNTAIN[foe]);
+    updateSightings(state);
+    return { state, target };
+  }
+
+  function tick(state: MobaState, events: Array<[string, Record<string, unknown>]>): void {
+    state.tick += 1;
+    state.t = state.tick / 10;
+    updateSightings(state);
+    const record = (type: string, payload: Record<string, unknown>) => events.push([type, payload]);
+    tickMobaAi(state, defaultMobaConfig(7), { emit: record, onChampionHitChampion: () => {} } as unknown as CombatHooks);
+  }
+
+  for (const team of ["blue", "red"] as const) {
+    it(`has three allies all on the target within 1.5 s of each other (${team})`, () => {
+      const { state, target } = lone(team);
+      const events: Array<[string, Record<string, unknown>]> = [];
+      const first: Record<string, number> = {};
+      for (let i = 0; i < 40; i++) {
+        tick(state, events);
+        for (const [type, p] of events.splice(0)) {
+          if (type === "basic_attack" && p.target_id === target.id) first[p.unit_id as string] ??= state.tick;
+        }
+        // Held where it was seen: it would otherwise walk home.
+        place(target, team === "blue" ? BASE : mirror(BASE));
+        target.hp = target.maxHp;
+      }
+      const times = Object.values(first);
+      expect(times).toHaveLength(3);
+      expect(Math.max(...times) - Math.min(...times)).toBeLessThanOrEqual(15);
+      // Fanned out, not stacked.
+      const at = Object.keys(first).map((id) => champ(state, id));
+      for (const a of at) for (const b of at) if (a !== b) expect(d(a, b)).toBeGreaterThan(1);
+    });
+  }
+
+  it("moves nobody on a call before the player has taken it in", () => {
+    const { state } = lone();
+    tick(state, []);
+    expect(state.teams.blue.engage).toBeTruthy();
+    const c = champ(state, "blue:top");
+    expect(computeDirective(state, c).node).not.toBe("jobs.engage");
+    state.tick = state.teams.blue.engage!.startTick + followTicks(c);
+    expect(computeDirective(state, c).node).toBe("jobs.engage");
+  });
+
+  it("makes no call with the numbers against it", () => {
+    const { state, target } = lone();
+    for (const c of state.champions) if (c.team === "red") place(c, { x: target.x - 1, y: target.y });
+    updateSightings(state);
+    tick(state, []);
+    expect(state.teams.blue.engage ?? null).toBeNull();
+    expect(state.champions.filter((c) => c.team === "blue").every((c) => c.intent !== "Team fight")).toBe(true);
   });
 });
 
