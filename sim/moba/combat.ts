@@ -696,7 +696,7 @@ export function resolveAbility(state: MobaState, cast: MobaPendingCast, hooks: C
       }
       const speed = ab.ballistic_missile?.speed ?? HOMING_SPEED;
       const damage = abilityDamage(ab, caster) * (1 - weakenFraction(caster, state.t));
-      spawnProjectile(state, { ...homing(caster, primary, speed), kind: "skill", skill, damage, ...(cast.unseen && { to: aim }) }, hooks);
+      spawnProjectile(state, { ...homing(caster, cast.unseen ? { ...primary, ...aim } : primary, speed), kind: "skill", skill, damage, ...(cast.unseen && { to: aim }) }, hooks);
       break;
     }
     case "ally_target": {

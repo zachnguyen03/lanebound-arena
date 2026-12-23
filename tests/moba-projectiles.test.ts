@@ -368,6 +368,8 @@ describe("at the release", () => {
     const d = released("mirren", "R", 4, [[4, 1], [7, 0]], 5);
     expect(d.hit).toBe(false);
     expect(d.of("projectile_spawn")).toHaveLength(1);
+    // The direction shown is toward the seen place, not the hidden target.
+    expect(d.of("projectile_spawn")[0]).toMatchObject({ dx: 0.97, dy: 0.243 });
     expect(d.of("projectile_end")[0]).toMatchObject({ reason: "expired", x: X + 4, y: Y + 1, target_id: null });
     expect(released("mirren", "R", 4, [[4, 1]], 5).hit).toBe(true);
   });
