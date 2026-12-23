@@ -271,6 +271,7 @@ const rows: Record<string, (side: MobaTeam) => number[]> = {
     get(state, foe!).statuses.push({ kind: "shield", until: FOREVER, value: 200 });
     const out = hit(state, me!, foe!);
     expect(out).toBeCloseTo(100 * (1 + KITS.rhedan!.passive.skill_shield_break!.bonus_dmg!));
+    expect(hit(state, me!, foe!, "attack")).toBe(0); // only a skill strips the shield, which soaks this whole
     return [out];
   },
   brannoch: (side) => {
@@ -285,6 +286,8 @@ const rows: Record<string, (side: MobaTeam) => number[]> = {
     const s = cast(state, me!, "Q", foe!);
     const out = hit(s, foe!, mate!);
     expect(out).toBeCloseTo(100 * (1 - KITS.ysol!.passive.inner_peace_dr!));
+    const healed = cast(state, me!, "R", null); // the caster is one of the allies it heals
+    expect(get(healed, me!).passive.peace_dr).toBe(KITS.ysol!.passive.inner_peace_dr);
     return [out];
   },
   saelo: (side) => {
@@ -352,6 +355,8 @@ const rows: Record<string, (side: MobaTeam) => number[]> = {
     const s = cast(state, me!, "W", mate!);
     const out = hit(s, foe!, mate!, "physical");
     expect(out).toBeCloseTo(100 * (100 / (100 + KITS.wenna!.passive.hedge_res!)));
+    const warded = cast(state, me!, "W", me!); // the caster can ward itself
+    expect(hit(warded, foe!, me!, "physical")).toBeCloseTo(100 * (100 / (100 + KITS.wenna!.passive.hedge_res!)));
     return [out];
   },
   ostra: (side) => {
@@ -442,6 +447,7 @@ const rows: Record<string, (side: MobaTeam) => number[]> = {
     applyDamage(state, foe!, mate!, 100, "magic", stub);
     const out = hit(state, me!, foe!);
     expect(out).toBeCloseTo(100 * (1 + KITS.fenwick!.passive.lantern_lit_amp!));
+    expect(hit(state, me!, foe!, "attack")).toBeCloseTo(100); // a basic attack is not a skill
     return [out];
   },
 };
@@ -475,7 +481,7 @@ describe("moba champion passives in play", () => {
     expect(swing()).toBeCloseTo(interval(c, 1 + 2 * KITS.pell!.passive.rhythm_as!));
   });
 
-  it.each([["tolle", "W"], ["mirren", "W"], ["mirren", "R"]] as const)("%s %s locks its target: banish and hex act as a stun", (champ, skill) => {
+  it.each([["tolle", "W"], ["mirren", "W"], ["mirren", "R"], ["saelo", "R"]] as const)("%s %s locks its target: banish, hex and time-stop act as a stun", (champ, skill) => {
     const { state, ids: [me, foe] } = scene("blue", [[champ, "mine", 0], ["torun", "theirs", 4]]);
     const s = cast(state, me!, skill, foe!);
     expect(get(s, foe!).statuses.some((x) => x.kind === "stun" && x.until > s.t)).toBe(true);

@@ -486,8 +486,8 @@ export function applyAbilityPayload(
     if (enemy.kind === "champion" && enemy.alive) {
       for (const cc of ab.cc ?? []) {
         const kind = cc.kind.toLowerCase();
-        // MOBA has no banish or hex status; a stun is the nearest.
-        if (kind.includes("banish") || kind.includes("hex") || kind.includes("stun") || kind.includes("knock") || kind.includes("sleep") || kind.includes("fear") || kind.includes("taunt") || kind.includes("petrify") || kind.includes("suppress") || kind.includes("charm")) {
+        // MOBA has no banish, hex or time-stop status; a stun is the nearest.
+        if (kind.includes("banish") || kind.includes("hex") || kind.includes("timestop") || kind.includes("stun") || kind.includes("knock") || kind.includes("sleep") || kind.includes("fear") || kind.includes("taunt") || kind.includes("petrify") || kind.includes("suppress") || kind.includes("charm")) {
           addStatus(enemy, { kind: "stun", until: state.t + Math.min(1.6, cc.duration_s), value: 0 }, state.t);
           appliedCc.push("stun");
         } else if (kind.includes("root") || kind.includes("bind") || kind.includes("snare") || kind.includes("leash")) {
