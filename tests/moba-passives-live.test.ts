@@ -74,8 +74,10 @@ vi.mock("../sim/moba/passives.js", async (original) => {
   };
 });
 
+// Not breakShields: it needs a Rhedan skill to land on a champion in the few seconds it is shielded, which
+// eight matches need not hold. rows.rhedan proves it through combat.
 const HOOKS = [
-  "outgoingMult", "incomingMult", "passiveResist", "breakShields", "onDamaged", "onCast", "onSkillHit",
+  "outgoingMult", "incomingMult", "passiveResist", "onDamaged", "onCast", "onSkillHit",
   "onAttackHit", "atkMult", "onTakedown", "asMult", "msMult", "healMult", "tickPassives",
 ];
 
@@ -272,7 +274,16 @@ const rows: Record<string, (side: MobaTeam) => number[]> = {
     const out = hit(state, me!, foe!);
     expect(out).toBeCloseTo(100 * (1 + KITS.rhedan!.passive.skill_shield_break!.bonus_dmg!));
     expect(hit(state, me!, foe!, "attack")).toBe(0); // only a skill strips the shield, which soaks this whole
-    return [out];
+    // His own skill, cast and landed: the shield share (all of it) is gone and the bonus damage is dealt.
+    const after = cast(state, me!, "Q", foe!);
+    const bare = structuredClone(state);
+    get(bare, foe!).statuses.pop();
+    const plain = MAX_HP - get(cast(bare, me!, "Q", foe!), foe!).hp;
+    const dealt = MAX_HP - get(after, foe!).hp;
+    expect(plain).toBeGreaterThan(0);
+    expect(dealt).toBeCloseTo(plain * (1 + KITS.rhedan!.passive.skill_shield_break!.bonus_dmg!), 1);
+    expect(get(after, foe!).statuses.filter((x) => x.kind === "shield")).toEqual([]);
+    return [out, dealt];
   },
   brannoch: (side) => {
     const { state, ids: [me, foe] } = scene(side, [["brannoch", "mine", 0], ["torun", "theirs", 1.5]]);
