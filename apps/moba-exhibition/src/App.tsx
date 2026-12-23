@@ -80,8 +80,8 @@ export default function App(): ReactElement {
   const [active, setActive] = useState(false);
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
-  /** Whether the controls were up when the pointer came over the table: they stay so while it is there. */
-  const [held, setHeld] = useState<boolean | null>(null);
+  /** Controls that were up when the pointer came over the table stay up, so it does not move under it. */
+  const [held, setHeld] = useState(false);
   const panelRef = useRef(panel);
   panelRef.current = panel;
   const idleTimer = useRef(0);
@@ -188,12 +188,11 @@ export default function App(): ReactElement {
   }, []);
 
   // A table that goes away takes no pointer-leave with it.
-  useEffect(() => setHeld(null), [stats, viewMode]);
+  useEffect(() => setHeld(false), [stats, viewMode]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       onActivity();
-      setHeld(null);
       if (e.key === "Escape") closePanel();
       const typing = e.target instanceof HTMLInputElement && e.target.type !== "range" && e.target.type !== "checkbox";
       if (e.key.toLowerCase() === "s" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !typing && !(e.target instanceof HTMLSelectElement)) toggleStats();
@@ -315,9 +314,7 @@ export default function App(): ReactElement {
   const atEnd = !!result && playhead >= duration - 1e-9;
   // The end card waits for the tail, in which the nexus falls.
   const matchEnded = !!result && result.state.ended && playhead >= duration + END_TAIL_S - 1e-9;
-  const wanted = controlsVisible({ playing, idleMs: active ? 0 : CONTROLS_HIDE_MS, hover, focus, panelOpen: panel !== null });
-  // Raising the controls moves the table, which must not move under the pointer.
-  const shown = held !== null && !focus && panel === null ? held : wanted;
+  const shown = controlsVisible({ playing, idleMs: active ? 0 : CONTROLS_HIDE_MS, hover, focus, panelOpen: panel !== null, held });
   const champOf = (id: unknown) => champs.get(String(id))?.champ ?? null;
   // Three real seconds at any speed: what must not flicker is timed by it.
   const banner = result && !matchEnded ? bannerAt(result.events, playhead, 3 * speed, (id) => titleCase(champOf(id) ?? "Champion")) : null;
@@ -419,7 +416,7 @@ export default function App(): ReactElement {
               <Roster team="red" champions={frame.champions} />
               <EventBanner banner={banner} champ={champOf(banner?.unit)} />
               <KillFeed entries={feedWindow(result.events, playhead)} champOf={champOf} />
-              {zoomed && stats ? <StatsTable champions={frame.champions} onEnter={() => setHeld(shown)} onLeave={() => setHeld(null)} /> : null}
+              {zoomed && stats ? <StatsTable champions={frame.champions} onEnter={() => setHeld(shown)} onLeave={() => setHeld(false)} /> : null}
               {zoomed ? <Minimap frame={frame} camera={cameraView} fog={fogMode} /> : null}
               {/* Not while a run is pending: its buttons stay reachable by keyboard and would start another. */}
               {matchEnded && !busy && panel !== "match" ? (

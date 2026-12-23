@@ -63,11 +63,16 @@ export function TopBar({ frame, time }: { frame: MobaFrame; time: number }): Rea
 const CHIPS = 4;
 
 /**
- * What is in force right now, most pressing first: calls and buffs with their time left, countdowns,
- * then the state of the match. Only the first few are shown.
+ * What is in force right now: the match clock's countdown and sudden death, then calls and buffs with
+ * their time left, then exposed nexuses. Only the first few are shown.
  */
 export function StatusChips({ frame, events, time, busy }: { frame: MobaFrame; events: readonly MobaEvent[]; time: number; busy: boolean }): ReactElement {
   const chips: Array<{ key: string; team: MobaTeam | null; text: string }> = [];
+  // First, so that the cap never drops them.
+  const cue = clockCue(events, time);
+  if (cue) chips.push({ key: "clock", team: null, text: `${cue.label} in ${formatClock(Math.ceil(cue.in))}` });
+  if (frame.suddenDeath) chips.push({ key: "sudden", team: null, text: "Sudden death" });
+  else if (frame.pressure) chips.push({ key: "pressure", team: null, text: "Pressure clock running" });
   for (const c of frame.activeCalls) {
     const who = c.team === "blue" ? "Coach" : "Red call";
     chips.push({ key: `call-${c.team}-${c.kind}-${c.lane}`, team: c.team, text: `${who}: ${callLabel(c.kind, c.lane)}, ${Math.ceil(c.expiresIn)}s` });
@@ -82,14 +87,10 @@ export function StatusChips({ frame, events, time, busy }: { frame: MobaFrame; e
     if (progress && progress.bannerUntil > time) chips.push({ key: `banner-${team}`, team, text: `${name} banner, ${formatClock(progress.bannerUntil - time)}` });
     if (progress?.tidecall) chips.push({ key: `tidecall-${team}`, team, text: `${name} tidecall` });
   }
-  const cue = clockCue(events, time);
-  if (cue) chips.push({ key: "clock", team: null, text: `${cue.label} in ${formatClock(Math.ceil(cue.in))}` });
   for (const team of ["blue", "red"] as const) {
     const nexus = frame.structures.find((s) => s.team === team && s.kind === "nexus");
     if (nexus?.alive && nexus.exposed) chips.push({ key: `nexus-${team}`, team, text: `${titleCase(team)} nexus exposed` });
   }
-  if (frame.suddenDeath) chips.push({ key: "sudden", team: null, text: "Sudden death" });
-  else if (frame.pressure) chips.push({ key: "pressure", team: null, text: "Pressure clock running" });
   return (
     <div className="chips">
       {/* Always mounted: a screen reader announces changes to a live region, not its arrival. */}

@@ -88,6 +88,15 @@ describe("broadcast overlay model", () => {
     expect(found.map((b) => [b.team, b.kind, b.expiresIn])).toEqual([["blue", "tide_serpent", 50], ["red", "abyssal_command", 50]]);
   });
 
+  it("lets the table's hold keep the controls up, never keep them down", () => {
+    const idle = { playing: true, idleMs: CONTROLS_HIDE_MS, hover: false, focus: false, panelOpen: false };
+    expect(controlsVisible({ ...idle, held: true })).toBe(true);
+    expect(controlsVisible({ ...idle, held: false })).toBe(false);
+    // The pointer came over the table while they were hidden: a move, a pause or the end still raise them.
+    expect(controlsVisible({ ...idle, held: false, idleMs: 0 })).toBe(true);
+    expect(controlsVisible({ ...idle, held: false, playing: false })).toBe(true);
+  });
+
   it("hides the controls only while playing with nothing to keep them", () => {
     const idle = { playing: true, idleMs: CONTROLS_HIDE_MS, hover: false, focus: false, panelOpen: false };
     expect(controlsVisible(idle)).toBe(false);

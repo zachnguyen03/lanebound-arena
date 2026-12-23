@@ -142,8 +142,10 @@ export function controlsVisible(s: {
   /** Keyboard focus inside the controls. */
   focus: boolean;
   panelOpen: boolean;
+  /** The pointer is over the table and the controls were up when it came: it may only keep them up. */
+  held?: boolean;
 }): boolean {
-  return !s.playing || s.hover || s.focus || s.panelOpen || s.idleMs < CONTROLS_HIDE_MS;
+  return s.held === true || !s.playing || s.hover || s.focus || s.panelOpen || s.idleMs < CONTROLS_HIDE_MS;
 }
 
 /** Match seconds before the pressure clock and the hard cap in which they are counted down. */

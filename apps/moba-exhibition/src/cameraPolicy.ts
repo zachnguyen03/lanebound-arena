@@ -46,8 +46,8 @@ export type CameraTransition = "init" | "cut" | "snap" | "pan" | "hold";
  * the exhibition map) and all times are in simulation seconds.
  *
  * `zoom` is a multiplier over the full-map width: at zoom 1 the full map width
- * is visible; at zoom 2 the visible world width is mapWidth / 2. For a 16:9
- * frame the visible world height is visibleWidth / aspect.
+ * is visible; at zoom 2 the visible world width is mapWidth / 2. The visible
+ * world height is visibleWidth / aspect.
  */
 export interface CameraPolicyConfig {
   mode: MobaCameraMode;
