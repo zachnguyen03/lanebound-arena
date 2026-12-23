@@ -229,7 +229,7 @@ export function crestURL(t, showTag = true) {
       ${showTag && tag ? `<g>
         <rect x="6" y="45" width="52" height="15" fill="${tagBg}" opacity=".88"/>
         <line x1="6" y1="45" x2="58" y2="45" stroke="${trim}" stroke-width="1.2" opacity=".75"/>
-        <text x="32" y="56.5" text-anchor="middle" font-family="Saira Semi Condensed,Arial Narrow,sans-serif" font-weight="800" font-size="${fontSize}" letter-spacing="0.6" fill="${tagTextColor}">${escXml(tag)}</text>
+        <text x="32" y="56.5" text-anchor="middle" font-family="Barlow Condensed,Arial Narrow,sans-serif" font-weight="800" font-size="${fontSize}" letter-spacing="0.6" fill="${tagTextColor}">${escXml(tag)}</text>
       </g>` : ''}
     </g>
     <path d="${d}" fill="none" stroke="url(#rim)" stroke-width="2.6" stroke-linejoin="round"/>
