@@ -1,5 +1,9 @@
 # MOBA Exhibition — Spectator Quality Harness & Checklist
 
+> **Status:** the harness is in the repo. Since parts of this note were written the map became 64×64, the stage moved
+> to PixiJS with an angled 16:9 view, and the HUD became a broadcast overlay. Results, including win rates, are not
+> measured for the current state.
+
 This document defines the objective spectator/watchability quality signals for the
 MOBA Exhibition and explains how to run and read `lab/moba-spectator-quality.ts`.
 The harness runs deterministic matches through the public `simulateMoba` API only
@@ -7,9 +11,6 @@ The harness runs deterministic matches through the public `simulateMoba` API onl
 new sim fields (for example jungle camps/objectives) and remains valid while the
 sim, AI, HUD and camera policy evolve.
 
-Current baseline (after the 64×64 scale, fog/wards/inhibitors and objective-cadence work):
-`npx tsx lab/moba-spectator-quality.ts --seeds 16` passes **22/22 checks** (median duration
-~13.5 min, ~1.0 kills/min, 50% of matches with a ±500 g lead swing, all matches ending by nexus).
 Rate-based checks are noisy at the default 8 seeds; use 16 for gating.
 
 ## Quick start
@@ -95,7 +96,7 @@ nearest HUD frame) and an interest weight of the harness's own (the camera weigh
 ultimate cast `2.4`, other cast `1.25`, champion basic attack `0.45`, kill `2.2`.
 
 **Action windows.** Fight events are clustered with single-linkage time/space
-clustering (`timeGapSec = 6`, `spaceRadius = 12` world units; map is 48×48).
+clustering (`timeGapSec = 6`, `spaceRadius = 12` world units; map is 64×64).
 A cluster qualifies as an **action window** when it involves both teams, at least
 2 distinct champions and at least 2 fight events, **or** contains any kill.
 Window fields include `startT`, `endT`, `durationSec`, centroid `x/y`, `region`
@@ -114,7 +115,7 @@ Window fields include `startT`, `endT`, `durationSec`, centroid `x/y`, `region`
 | `teamfightConcentration.eventShare` | Share of all fight events occurring in `>= 4`-champion windows. |
 | `teamfightConcentration.killShare` | Share of kills occurring in `>= 4`-champion windows. |
 | `teamfightConcentration.timeShare` | Share of action-window duration spent in `>= 4`-champion windows. |
-| `actionHotspots[]` | Top 5 spatial cells (12×12 world grid, clamped to 4×4) with `cell`, `x/y`, majority `region`, event `count`, `share` of positioned action-window events. |
+| `actionHotspots[]` | Top 5 spatial cells (12×12 world cells, 6×6 over the map) with `cell`, `x/y`, majority `region`, event `count`, `share` of positioned action-window events. |
 | `hotspotCount`, `topHotspotShare` | Distinct occupied cells and share of the single hottest cell. |
 | `laneActionShare` | Fraction of action-window events by lane proximity (`top`/`mid`/`bot`), `river` (off-lane), `unknown` (no position). |
 | `splitLane.simultaneousPairs` | Pairs of spatially separated action windows (`distance >= 12` or different regions) that overlap or start within `4 s` of each other. |
@@ -173,7 +174,7 @@ non-zero exit code.
 | `nexus_end_rate` | `>= 75%` | Most games should close via nexus, not clock. |
 | `hard_cap_rate` | `<= 25%` | Hard-cap endings should stay exceptional. |
 | `median_duration` | median `12–20 min` (sweet spot `15–18`) | Broadcast-length match; enough time for items/levels, not a stalemate. |
-| `median_kills_per_min` | median `1–6` kills/min | Readable kill cadence (current baseline ~2/min). |
+| `median_kills_per_min` | median `1–6` kills/min | Readable kill cadence. |
 | `median_first_kill` | median `<= 420 s` | First blood should land in the early game. |
 | `median_first_tower` | median `<= 780 s` | Towers should fall before the mid-game drags. |
 | `max_level` | every match `maxLevel >= 8` | Power spike and full kit access reached. |
@@ -201,10 +202,7 @@ non-zero exit code.
   lane; high goal/assignment churn means AI jobs flip before they read on screen.
 - **Compare before/after** on the same seeds and command (`--json` files are stable
   to diff except wall-clock `sim.ms`). Increase `--seeds` for tighter medians.
-- **Current baseline is fight-dense:** action windows cover most of the match
-  (~2–6% dead time with a 5 s pad), bot-lane 2v2s contribute many `>= 4`-champion
-  windows, and `teamfights (>=6)` occur multiple times per match. Thresholds are
-  guardrails; use raw medians/p90s to judge headroom.
+- **Thresholds are guardrails;** use raw medians/p90s to judge headroom.
 - **`--no-frames` trade-offs:** pacing, AI and trace metrics stay stable; kill
   positions and gold timeline fall back to event reconstruction, so
   `towerDiveDeaths`, `enemyHalfDeaths` and exact `splitLane`/hotspots can differ
@@ -326,7 +324,7 @@ exposes the same building blocks so a policy can be validated objectively:
   (beyond `ability_cast`/`ability_hit`/`basic_attack`/`champion_killed`), extend
   `extractFightEvents`; unrelated new event types are already counted in
   `eventCount` and matched against the objective regex. `--seeds` keeps batch
-  runtime roughly linear (full frames ≈ 1.5–2 s/match on this machine).
+  runtime roughly linear.
 
 ## Tests
 

@@ -1,12 +1,15 @@
 # MOBA Exhibition — Action-Focus Camera Policy
 
+> **Status:** built. Since the first version the map became 64×64, the stage moved to PixiJS, the ground is now seen
+> from an angle so the square world fills 16:9, and the HUD is a broadcast overlay the camera frames around.
+> Values in the code (`DEFAULT_CAMERA_POLICY`) win over this note.
+
 This document researches how top MOBA/sports broadcasts and fighting games drive spectator
 cameras, distils the findings into concrete rules, and specifies the deterministic policy
 implemented in `apps/moba-exhibition/src/cameraPolicy.ts`. The module is pure and DOM-free; it
 feeds both the 16:9 dynamic action camera and the full-map focus pointer, and is already wired
 into the HUD through `apps/moba-exhibition/src/cameraRig.ts`. The tuned bounds for the 64×64 world
-are `zoomMin: 2.0` / `zoomMax: 3.1` (≈2.4× baseline), preserving the original visible world width
-of the 48×48/1.8× camera.
+are `zoomMin: 8/3` / `zoomMax: 62/15` (about 2.67–4.13×).
 
 The goal is not to imitate a specific game's opaque director, but to make an explainable,
 replay-stable camera that:
@@ -142,15 +145,15 @@ replay-stable camera that:
 | Hierarchical event importance | Weighted normalized action events (casts, hits, attacks, kills, structure destruction/damage, nexus, generic importance); time-decayed past + anticipated future weights |
 | Hero/group framing, both sides of a fight | Connected champion components (link radius 9 u); events attach every component with a member within 10.5 u; union includes the whole fight |
 | Weighted bbox/centroid | Champion centroid weighted by event involvement; bbox covers every member + attached action anchor; zoom fits bbox with 1.35 padding |
-| Wide baseline for spread fights / tight for duels | `visibleW = mapWidth / zoom`; fit required width/height via 16:9 aspect; clamp to `zoomMin..zoomMax` (default 2.0–3.1, configurable) |
+| Wide baseline for spread fights / tight for duels | `visibleW = mapWidth / zoom`; fit required width/height via `aspect` (1: the foreshortened ground fills 16:9); clamp to `zoomMin..zoomMax` (configurable) |
 | Look-ahead / space ahead | Smoothed actor velocity (τ = 0.25 s, speed clamp 20 u/s) × 0.35 s, capped at 2 u |
 | Action weighting | 0.8 per participant, +2.2 mixed-team bonus, +2.2 boss fight, +2.4 per enemy pair proximity (within 8.5 u), +0.2 low-HP member, + event heat |
 | Quiet-phase split-push weighting | `quiet = 1 - maxActionHeat / 4.5`; single-team candidate near enemy structure / isolated / push job gets scaled bonus when quiet |
 | Stable scene tracking | Stable candidate keys + member-overlap continuation; minimum dwell 1.5 s; switch margin max(0.75, 15% held score); urgent bypass margin 3.0 |
-| Smooth, speed-limited pan | Exponential follow τ = 0.72 s plus max pan speed 18 u/s; exponential zoom τ = 0.55 s, max rate 1.6 zoom/s; settle/hold |
-| Intentional hard cuts | Major event priorities: nexus 100, nexus exposed 90, multikill 85, tower 70; freshness 1.0 s / lead 0.35 s; cooldown 3.0 s; one cut per event key |
+| Smooth, speed-limited pan | Exponential follow τ = 0.72 s plus max pan speed 18 u/s; exponential zoom τ = 0.55 s, max rate 32/15 zoom/s; settle/hold |
+| Intentional hard cuts | Major event priorities: nexus 100, nexus exposed 90, multikill 85, objective kill 75, tower 70; freshness 1.0 s / lead 0.35 s; cooldown 3.0 s; one cut per event key |
 | Snap on teleport / large jump | Member displacement > 10 u (excluding recall), raw target jump > 14 u, mode change, time jump > 2 s or backward |
-| Map bounds | Action camera center clamped so the 16:9 viewport stays inside map at current/target zoom; full-map pointer clamped to map [0,width]×[0,height] |
+| Map bounds | Action camera center clamped so the viewport stays inside map at current/target zoom; full-map pointer clamped to map [0,width]×[0,height] |
 | Deterministic tie-break | Sorted ids/events/candidates; comparator score → event heat → member count → stable key; no clocks/RNG |
 | Full-map focus pointer | `mode: "full"` keeps zoom = 1 and clamps pointer to map bounds; same scoring/hysteresis/cut logic |
 
@@ -162,13 +165,13 @@ replay-stable camera that:
 
 - Policy coordinates are **world/map units** (64×64 on the exhibition map; configurable via
   `mapWidth` / `mapHeight`). The renderer converts to 960 design px with
-  `world * (960 / mapWidth)` (15 px/unit on the default map).
+  `x * (960 / mapWidth)` across and, foreshortened, `y * (540 / mapHeight)` down (`toDesign` in `cameraRig.ts`;
+  15 and 8.4375 px/unit).
 - `zoom` is a multiplier over the full-map width: `visibleWorldWidth = mapWidth / zoom`,
-  `visibleWorldHeight = visibleWorldWidth / aspect` (default aspect 16/9). At zoom 1 the whole
-  map width is visible; larger zoom is tighter. Default bounds are **2.0–3.1**; the HUD chip shows
-  the current zoom. Any bounds (for example 2.0–2.6) can be passed through
+  `visibleWorldHeight = visibleWorldWidth / aspect` (default aspect 1). At zoom 1 the whole
+  map width is visible; larger zoom is tighter. Default bounds are **8/3–62/15**. Other bounds can be passed through
   `CameraPolicyConfig`.
-- `mode: "action"` clamps the camera center so the 16:9 viewport stays inside the map.
+- `mode: "action"` clamps the camera center so the viewport stays inside the map.
   `mode: "full"` disables zoom adaptation (zoom always 1) and treats `x,y` as a focus-pointer
   position clamped to the map bounds, using the same director scoring for the pointer. Switching
   modes triggers a snap.
@@ -191,6 +194,7 @@ the real MOBA event payloads (`ability_cast`, `ability_hit`, `basic_attack`, `ch
 | `champion_killed` | `x/y` → victim frame position → killer position | 7.0 (+3.0 when flagged multikill) |
 | `structure_destroyed` (tower) | `x/y` → structure frame position | outer 7.5, inner 9.5 |
 | `structure_destroyed` (nexus) | `x/y` → nexus position | 16 |
+| `objective_killed` | `x/y` | 8.5 |
 | `nexus_exposed` | `x/y` → exposed team's nexus | 10 |
 | `nexus_destroyed` | `x/y` → destroyed team's nexus | 20 |
 | Generic / custom | `x/y` required | `importance` value |
@@ -268,7 +272,7 @@ For each candidate:
 
 1. **Major-event cut:** collect fresh major events (age ≤ `cutFreshness` 1.0 s or within
    `cutLead` 0.35 s ahead; not the already-handled event key and not older than the last cut
-   event). Sort by priority (nexus 100 → nexus exposed 90 → multikill 85 → tower 70), latest
+   event). Sort by priority (nexus 100 → nexus exposed 90 → multikill 85 → objective kill 75 → tower 70), latest
    time, seq, key. If a major event exists and `time - lastCutTime >= cutCooldown` (3.0 s), hard
    cut to that event's candidate: set `cut = true`, `urgent = true`, `transition = "cut"`,
    position and zoom to the new target immediately, reset dwell, record last cut time/key.
@@ -292,7 +296,7 @@ For each candidate:
    `transition = "snap"`, position/zoom to the new target, bypassing easing.
 4. **Normal pan/ease:** move toward the target with exponential alpha
    `1 - exp(-dt / 0.72)` capped to `maxPanSpeed * dt` (18 u/s); snap exactly to target when within
-   1e-3 u. Zoom moves with `1 - exp(-dt / 0.55)` capped to `maxZoomRate * dt` (1.6/s) and is
+   1e-3 u. Zoom moves with `1 - exp(-dt / 0.55)` capped to `maxZoomRate * dt` (32/15 per s) and is
    clamped to `zoomMin..zoomMax`. Re-clamp the center with the new zoom. If movement is below
    tolerance, `transition = "hold"`; otherwise `"pan"`. `dt <= 0` holds the current frame.
 5. **Initialization:** `prev === null` positions directly on the best candidate with
@@ -307,9 +311,7 @@ framing until the boundary tick and then jump, versus interpolating between samp
 - No `Math.random`, wall-clock time, locale comparison or object insertion order affects output.
 - `tracking` is stored in the returned state (per champion position/velocity/flags) rather than
   mutated; each step returns a new object.
-- Cost is O(champions² + events in window) per call; champions are at most 10. On a full
-  10–18 minute replay (~10k tick frames) `computeCameraPath` takes roughly 0.4–0.5 s in Node
-  (about 0.04 ms/frame), and `computeCameraPath` uses a moving event-window index so it does not
+- Cost is O(champions² + events in window) per call; champions are at most 10. `computeCameraPath` uses a moving event-window index so it does not
   rescan the full event log each frame.
 
 ---
@@ -347,8 +349,8 @@ targetY, targetZoom` (raw desired this step), `focusKey`, `focusMembers`, `reaso
 (`lastCutTime`, `lastCutEventKey`, `lastCutEventTime`) and `tracking` (per-champion velocity
 cache for look-ahead/teleport snap).
 
-Important `DEFAULT_CAMERA_POLICY` values: map 64×64, aspect 16/9, zoom 2.0–3.1, pan τ 0.72 s,
-max pan 18 u/s, zoom τ 0.55 s, max zoom rate 1.6/s, look-back 2.0 s, look-ahead 0.75 s, event
+Important `DEFAULT_CAMERA_POLICY` values: map 64×64, aspect 1, zoom 8/3–62/15, pan τ 0.72 s,
+max pan 18 u/s, zoom τ 0.55 s, max zoom rate 32/15 per s, look-back 2.0 s, look-ahead 0.75 s, event
 decay 0.85 s, lead 0.35 s / max 2 u, cluster link 9 u, engagement 8.5 u, event attach 10.5 u,
 fit padding 1.35, min dwell 1.5 s, switch margin 0.75 + 15%, urgent switch 3.0, cut cooldown
 3.0 s, cut freshness 1.0 s, cut lead 0.35 s, multikill window 10 s, quiet threshold 4.5,
@@ -362,9 +364,9 @@ speed 20 u/s.
 The HUD/camera integration already present on this branch uses the adapter
 `apps/moba-exhibition/src/cameraRig.ts`:
 
-1. `buildCameraRig(frames, events)` calls `computeCameraPath(frames, events)` from
-   `cameraPolicy.ts` and snapshots `states` plus `cues` per replay frame.
-2. `cameraRigViewAt(rig, t)` returns design-pixel `{ x, y, zoom }` (`world * 960 / 64`) at any
+1. `buildCameraRig(frames, events, team)` calls `computeCameraPath` from `cameraPolicy.ts`, passing the HUD
+   insets (and, under fog, the team), and snapshots `states` plus `cues` per replay frame.
+2. `cameraRigViewAt(rig, t)` returns design-pixel `{ x, y, zoom }` (`toDesign`) at any
    clock time. It linearly interpolates between adjacent 10 Hz replay frames for smooth 60 fps
    motion, but when the next state has `urgent` / `cut` / `snap` / `transition === "cut" | "snap"`
    it holds the previous framing until the frame boundary and then steps instantly (no smearing
@@ -374,8 +376,9 @@ The HUD/camera integration already present on this branch uses the adapter
 4. `MobaStage` calls `cameraRigViewAt` every frame and, while playing, follows it with
    `1 - exp(-10 * dt)`; pause, scrub and a mode change jump to it. `viewTransform`
    (`src/stage/stage.ts`, shared by the PixiJS stage and the HUD canvas) is
-   `scale = W * view.zoom / 960` with translation `W/2 - view.x * scale`, `H/2 - view.y * scale`.
-   `Minimap` draws the viewport rectangle at `DESIGN / zoom` around the view center.
+   `scale = W * view.zoom / 960` with translation `W/2 - view.x * scale`, `H/2 - view.y * scale` (clamped to the map).
+   With the player table hidden the view moves back up.
+   `Minimap` draws the viewport rectangle around the view center.
 
 Direct integration without the adapter looks like:
 
@@ -392,11 +395,7 @@ const states = computeCameraPath(frames, events, {
 // - use state.x, state.y, state.zoom in world units (or multiply by 960 / mapWidth for design px)
 // - if the next state is urgent/cut/snap, hold previous framing until that frame's t, then cut
 // - normal pan/zoom can be linearly interpolated between ticks
-const view = {
-  x: state.x * (960 / MOBA_MAP.width),
-  y: state.y * (960 / MOBA_MAP.height),
-  zoom: state.zoom,
-};
+const view = { ...toDesign(state.x, state.y), zoom: state.zoom };
 // 16:9 action mode, on a 2D canvas:
 const scale = (W * view.zoom) / 960;
 ctx.setTransform(scale, 0, 0, scale, W / 2 - view.x * scale, H / 2 - view.y * scale);
@@ -404,10 +403,10 @@ ctx.setTransform(scale, 0, 0, scale, W / 2 - view.x * scale, H / 2 - view.y * sc
 
 - **Full-map focus pointer:** call `stepCamera(prev, { frame, events, mode: "full" })` (or
   `computeCameraPath(..., { mode: "full" })`); leave the full-map transform untouched and draw a
-  focus ring/pointer at `state.x * (960 / mapWidth)`, `state.y * (960 / mapHeight)`. Zoom is 1 and
+  focus ring/pointer at `toDesign(state.x, state.y)`. Zoom is 1 and
   `cameraViewRect` returns the full map.
 - **Tuning:** pass `Partial<CameraPolicyConfig>` to `computeCameraPath`/`stepCamera`. For example
-  `{ zoomMin: 2.0, zoomMax: 2.6 }` gives a wider-framed 2.0–2.6 range while retaining all scoring,
+  `{ zoomMin: 2.0, zoomMax: 2.6 }` gives a wider frame while retaining all scoring,
   hysteresis, cut and clamp logic; map dimensions are configurable for any future map size.
 - **Scrub/pause stability:** because `computeCameraPath` is a pure function of frames + events,
   rebuilding for a seek or pause is byte-identical; don't maintain wall-clock smoothing state in

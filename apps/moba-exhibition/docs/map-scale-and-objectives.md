@@ -4,16 +4,15 @@ Scope: realistic map scale, jungle layout, neutral objectives, and objective cad
 Grounded in current branch code (`sim/moba/map.ts`, `navigation.ts`, `rules.ts`, `simulate.ts`) and the
 v1 rules in `sim/moba/README.md`.
 
-> **Implementation status:** this spec has now been implemented on the branch. The world is 64×64
-> (`WORLD_SCALE` in `sim/moba/map.ts`, 128×128 nav grid), the action camera is adaptive 2.0–3.1×,
-> and the objective cadence layer (plating, First Bulwark,
-> Aspects/Tidecall/Maelstrom, Colossus Banner waves, comeback safeguards, sudden-death respawn
-> clamps and overtime) is live in `sim/moba`. Remaining art items are tracked by the Nano Banana
-> prompt pack in `apps/moba-exhibition/assets-prompts/`.
-> For the renderer see `art-style.md` and `camera-action-focus.md`.
+> **Status:** built in part, and not as written. The world is 64×64, but its geometry now comes from the traced map
+> (`sim/moba/map/sanctum.json`, 128×128 walk grid), not a `WORLD_SCALE` factor, so coordinates and lane lengths
+> below differ. Six camps and two river objectives were built (`sim/moba/camps.ts`), with other names and numbers
+> than in §2–§3. The objective cadence (plating, first-tower bonus, Aspects/Tidecall/Maelstrom, Colossus Banner,
+> comeback safeguards, sudden-death respawn clamp, overtime) is live. "Current" below means the 48×48 state this
+> spec started from. For what exists now see `sim/moba/README.md`, `art-style.md` and `camera-action-focus.md`.
 
 Conventions:
-- **64-space** = proposed final world coordinates (64×64 map). **48-space** = current coordinates (= 64-space × 0.75).
+- **64-space** = proposed final world coordinates (64×64 map). **48-space** = the coordinates at the time of writing (= 64-space × 0.75).
 - 1 world unit (u) stays the same everywhere. Champion footprint stays **1.5 u**; hero movement speed, ranges, tower
   range and minion stats are **not** rescaled. Only map geometry grows (×4/3).
 - `m` = elapsed match minutes; `t` = elapsed match seconds; `i` = 0-based spawn index of an epic monster.
