@@ -11,7 +11,7 @@ while (await simTo(W, fast, { until: 'season', autoUser: true }) === 'sacked') t
 
 const types = new Set(W.news.map(n => n.type));
 for (const t of ['result', 'title', 'patch', 'award']) assert.ok(types.has(t), `story type ${t}`);
-assert.ok(W.news.length <= 60, 'feed capped');
+assert.ok(W.news.length <= 120, 'feed capped');
 // At most 3 news stories reach the inbox per week.
 const perDay = {};
 for (const m of W.inbox.filter(m => m.data?.news)) perDay[`${m.year}-${m.day}`] = (perDay[`${m.year}-${m.day}`] ?? 0) + 1;

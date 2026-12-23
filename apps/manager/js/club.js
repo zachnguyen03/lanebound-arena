@@ -3,11 +3,11 @@
 import { ROLE_WEIGHTS, ROLES, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO, roleLabel, isV2 } from './data.js';
 import { AI_WEEKS, moraleRules, planKeyOf, devFactor, recordCoachSpell, replaceCoach } from './coach.js';
 import { metaFit } from './meta.js';
-import { scrimWeekly } from './scrims.js';
+import { aiBookScrimsWeekly, hasOfficialMatchOn, upcomingScrims, SCRIM_COND_PER_GAME } from './scrims.js';
 import { absDay, weeklyMastery } from './mastery.js';
 import { weeklyDigest } from './highlights.js';
 import { newsTransfer, newsWeekly } from './news.js';
-import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale, initFinance } from './finance.js';
+import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale, initFinance, isCapEmbargoed } from './finance.js';
 import { moraleWeekly } from './morale.js';
 import {
   transferWindow, smartAskingPrice, sellerAcceptRatio, checkBiddingWar,
@@ -15,19 +15,19 @@ import {
 } from './transfers.js';
 import { patchWeekly } from './meta.js';
 import { ensureTransferState, renewDecision, clubPlan, runTransferAI, protectedIdsOf } from './transfer-ai.js';
-import { devLabWeekly } from './devlab.js';
+import { devLabWeekly, aiMentorshipWeekly } from './devlab.js';
 import { buildSponsorPackage, sponsorEventsWeekly, resolveSponsorEvent } from './sponsors.js';
 import { fansWeekly } from './fans.js';
-import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly } from './people.js';
+import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly, personalityProfile, evolvePersonalitiesWeekly } from './people.js';
 import { agentLikelihoodBonus, agentFeeFactor, recordAgentDeal, agentHeadsUpWeekly, removeAgentClient } from './agents.js';
 import { maybeReturnAsCoach } from './history.js';
 import { snapshotOnRetire } from './records.js';
 import { isUnavailable, healthWeekly } from './health.js';
-import { migrateSoloqPlayer } from './soloq.js';
+import { migrateSoloqPlayer, getSoloqPlan, SOLOQ_LIMITS } from './soloq.js';
 import {
   rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
   allPlayers, autoStarters, mail, payroll, wageCap, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, FACILITIES, STAFF_ROLES, sponsorName, sponsorBase, TRAITS, fmtDate,
-  coachAttr, roleRating, ensureCoach, moveLockKey, isMoveLocked,
+  coachAttr, roleRating, ensureCoach, moveLockKey, isMoveLocked, dayOfDate, weekday,
 } from './world.js';
 
 // ---------------- Finances ----------------
@@ -56,98 +56,187 @@ export const DRILLS = {
 };
 export const DEFAULT_PLAN = ['aim', 'vod', 'mechanics', 'teamfight', 'macro', 'champion', 'teamfight', 'mental', 'vod', 'rest'];
 export const SESSION_LABEL = ['Mon AM', 'Mon PM', 'Tue AM', 'Tue PM', 'Wed AM', 'Wed PM', 'Thu AM', 'Thu PM', 'Fri AM', 'Fri PM'];
-export const FOCUS_COST = { attr: 2, champ: 1 };
+export const FOCUS_COST = { attr: 2, maintain: 1, champ: 1 };
 export const FOCUS_POINTS = 15;
-// With W, an AI club follows the fixed week for its plan; without W (or for the user club) the club's own plan.
-export const trainingPlan = (t, W) => (!W || t.id === W.userTeamId ? t.training.plan ?? DEFAULT_PLAN : AI_WEEKS[planKeyOf(t.plan)] ?? DEFAULT_PLAN);
-export const focusSpent = (W, t) => allPlayers(W, t).reduce((n, p) => n + (p.focus ? (CHAMP_IDS.includes(p.focus) ? FOCUS_COST.champ : FOCUS_COST.attr) : 0), 0);
+// Compatibility shim: drills are removed from active gameplay, kept for legacy imports.
+export const trainingPlan = (t, W) => (!W || t.id === W.userTeamId ? t.training?.plan ?? DEFAULT_PLAN : AI_WEEKS[planKeyOf(t.plan)] ?? DEFAULT_PLAN);
+const focusCostOf = focus => {
+  if (!focus) return 0;
+  if (focus === 'maintain') return FOCUS_COST.maintain;
+  if (ATTRS.includes(focus)) return FOCUS_COST.attr;
+  if (CHAMP_IDS.includes(focus)) return FOCUS_COST.champ;
+  return 0;
+};
+export const focusSpent = (W, t) => allPlayers(W, t).reduce((n, p) => n + focusCostOf(p.focus), 0);
 
 export function setFocus(W, pid, focus) {
   const u = userTeam(W), p = W.players[pid];
+  if (!u || !p) return 'Player not found.';
+  if (focus && focus !== 'maintain' && !ATTRS.includes(focus)) {
+    return 'Invalid focus. Choose an attribute, maintain, or clear.';
+  }
   const old = p.focus; p.focus = null;
-  const cost = focus ? (CHAMP_IDS.includes(focus) ? FOCUS_COST.champ : FOCUS_COST.attr) : 0;
-  if (focusSpent(W, u) + cost > FOCUS_POINTS) { p.focus = old; return `Not enough focus points (${FOCUS_POINTS - focusSpent(W, u)} left). They refill each Monday; swapping a focus is free.`; }
+  const cost = focusCostOf(focus);
+  if (focusSpent(W, u) + cost > FOCUS_POINTS) {
+    p.focus = old;
+    return `Not enough focus points (${FOCUS_POINTS - focusSpent(W, u)} left). Focus budget is a squad cap; clear or swap another player's focus.`;
+  }
   p.focus = focus || null;
   return null;
 }
-export function setSession(W, i, drill) { const u = userTeam(W); u.training.plan = [...trainingPlan(u)]; u.training.plan[i] = drill; }
+// Compatibility shim: drills are removed from active gameplay.
+export function setSession(W, i, drill) {
+  const u = userTeam(W);
+  if (!u) return;
+  u.training ??= {};
+  u.training.plan = [...trainingPlan(u)];
+  u.training.plan[i] = drill;
+}
 
-// Daily: weekday sessions cost condition; weekends and rest restore it. Matches cost condition separately.
+const daysInYear = y => dayOfDate(y, 12, 1);
+function addCalendarDays(year, day, offset) {
+  let y = year, d = day + offset;
+  while (d >= daysInYear(y)) { d -= daysInYear(y); y++; }
+  while (d < 0) { y--; d += daysInYear(y); }
+  return { year: y, day: d, dow: weekday(y, d) };
+}
+
+// Daily baseline recovery (drills removed from active gameplay).
+// Fatigue comes from scrims, official matches, high SoloQ volume, and Dev Lab.
 export function dailyCondition(W, t, dow) {
-  const plan = trainingPlan(t, W);
-  const sessions = dow >= 1 && dow <= 5 ? [plan[(dow - 1) * 2], plan[(dow - 1) * 2 + 1]] : [];
-  const log = t.training.log = [...(t.training.log ?? []), ...sessions].slice(-10);
-  const mr = moraleRules(t), mental = sessions.filter(d => d === 'mental').length;
-  if (mental) for (const id of t.starters) { const p = W.players[id]; if (p) p.morale = Math.max(p.morale, clamp(p.morale + mental, mr.lo, mr.hi)); }
-  const fatigue = sessions.reduce((n, d) => n + DRILLS[d].fatigue, 0);
+  const rec = dow === 0 || dow === 6 ? 7 : 4;
   for (const p of allPlayers(W, t)) {
     if (isUnavailable(p)) continue; // resting/sidelined players recover in healthDaily
-    const prof = 1.2 - p.professionalism / 50;
-    p.condition = clamp(p.condition - Math.max(fatigue, -20) * prof * 0.5 + (dow === 0 || dow === 6 ? 9 : 5), 20, 100);
+    p.condition = clamp(p.condition + rec, 20, 100);
   }
 }
 export const matchFatigue = (W, pids) => { for (const pid of pids) { const p = W.players[pid]; if (p) p.condition = clamp(p.condition - 7, 20, 100); } };
 
-// Condition forecast for the next n days (for the training screen).
-export function conditionForecast(W, t, p, days) {
-  let c = p.condition; const out = [];
+// Truthful condition forecast for the next n days (baseline recovery, matches, scrims, SoloQ, Dev Lab).
+export function conditionForecast(W, t, p, days = 7) {
+  let c = p.condition;
+  const out = [];
+  const isStarter = t.starters.includes(p.id);
+  const scrims = upcomingScrims(W, t.id);
+  const plan = getSoloqPlan(p, W);
+  const profMult = 1.15 - (p.professionalism ?? 10) / 50;
   for (let d = 1; d <= days; d++) {
-    const dow = (new Date(Date.UTC(W.year, 0, 1 + W.day + d)).getUTCDay());
-    const plan = trainingPlan(t, W);
-    const s = dow >= 1 && dow <= 5 ? DRILLS[plan[(dow - 1) * 2]].fatigue + DRILLS[plan[(dow - 1) * 2 + 1]].fatigue : 0;
-    c = clamp(c - Math.max(s, -20) * (1.2 - p.professionalism / 50) * 0.5 + (dow === 0 || dow === 6 ? 9 : 5), 20, 100);
+    const { year: y, day: dy, dow } = addCalendarDays(W.year, W.day, d);
+    // Baseline daily recovery
+    c += dow === 0 || dow === 6 ? 7 : 4;
+    // Official match fatigue
+    const isMatchDay = hasOfficialMatchOn(W, t.id, y, dy);
+    if (isMatchDay && isStarter) c -= 7;
+    // Booked scrim blocks
+    for (const b of scrims) {
+      if (b.year === y && b.day === dy) {
+        const lineup = b.teamA === t.id ? b.lineupA : b.lineupB;
+        if (isStarter || lineup === 'mixed') {
+          c -= SCRIM_COND_PER_GAME * b.games * profMult;
+        }
+      }
+    }
+    // SoloQ extra volume drain
+    const target = isMatchDay ? plan.matchDay : plan.offDay;
+    const safe = isMatchDay ? SOLOQ_LIMITS.safeMatchDay : SOLOQ_LIMITS.safeOffDay;
+    if (target > safe) c += (target - safe) * SOLOQ_LIMITS.extraCondPerGame;
+    // Active Dev Lab weekly Monday tick drain
+    if (p.devLab && !p.devLab.paused && dow === 1) c -= 1.5;
+    c = clamp(c, 20, 100);
     out.push(Math.round(c));
   }
   return out;
 }
 
+// Squad workload & fatigue summary over the next 7 days (for Tab 1 card).
+export function squadWorkloadSummary(W, t) {
+  const starters = t.starters.map(id => W.players[id]).filter(Boolean);
+  const scrims = upcomingScrims(W, t.id);
+  const next7 = [];
+  for (let d = 1; d <= 7; d++) next7.push(addCalendarDays(W.year, W.day, d));
+
+  const scrimsIn7 = scrims.filter(b => next7.some(x => x.year === b.year && x.day === b.day));
+  const scrimBlocks = scrimsIn7.length;
+  const scrimGames = scrimsIn7.reduce((n, b) => n + (b.games ?? 0), 0);
+  const matchCount = next7.filter(x => hasOfficialMatchOn(W, t.id, x.year, x.day)).length;
+
+  let recovery = 0, matches = 0, scrimDelta = 0, soloq = 0, devLab = 0;
+  for (const p of starters) {
+    const plan = getSoloqPlan(p, W);
+    const profMult = 1.15 - (p.professionalism ?? 10) / 50;
+    for (const { year: y, day: dy, dow } of next7) {
+      recovery += dow === 0 || dow === 6 ? 7 : 4;
+      const isMatchDay = hasOfficialMatchOn(W, t.id, y, dy);
+      if (isMatchDay) matches -= 7;
+      for (const b of scrimsIn7) {
+        if (b.year === y && b.day === dy) {
+          scrimDelta -= SCRIM_COND_PER_GAME * b.games * profMult;
+        }
+      }
+      const target = isMatchDay ? plan.matchDay : plan.offDay;
+      const safe = isMatchDay ? SOLOQ_LIMITS.safeMatchDay : SOLOQ_LIMITS.safeOffDay;
+      if (target > safe) soloq += (target - safe) * SOLOQ_LIMITS.extraCondPerGame;
+      if (p.devLab && !p.devLab.paused && dow === 1) devLab -= 1.5;
+    }
+  }
+  const n = Math.max(1, starters.length);
+  const breakdown = {
+    recovery: +(recovery / n).toFixed(1),
+    matches: +(matches / n).toFixed(1),
+    scrims: +(scrimDelta / n).toFixed(1),
+    soloq: +(soloq / n).toFixed(1),
+    devLab: +(devLab / n).toFixed(1),
+  };
+  const netDelta = +(breakdown.recovery + breakdown.matches + breakdown.scrims + breakdown.soloq + breakdown.devLab).toFixed(1);
+  return {
+    netDelta,
+    avgCondDelta: netDelta,
+    breakdown,
+    scrimBlocks,
+    scrimGames,
+    matchCount,
+  };
+}
+
 const rawOverall = p => ATTRS.reduce((n, k) => n + p[k] * ROLE_WEIGHTS[p.role][k], 0);
 function devTeamCtx(W, t) {
-  const plan = t ? trainingPlan(t, W) : [];
-  const drillCount = {};
-  let champSessions = 0;
-  for (const d of plan) {
-    if (d === 'champion') champSessions++;
-    for (const a of DRILLS[d].attrs) drillCount[a] = (drillCount[a] ?? 0) + 1;
-  }
   const hasMentor = t ? t.players.some(id => { const x = W.players[id]; return x && has(x, 'mentor'); }) : false;
   const devCoach = t?.staff?.development;
   const macroCoachEligible = !!(t && devCoach &&
     (coachAttr(devCoach, 'development') >= 13 || devCoach.traits?.includes('Youth Whisperer')));
-  return { drillCount, champSessions, hasMentor, macroCoachEligible };
+  return { hasMentor, macroCoachEligible };
 }
 
-// Weekly growth: age, potential gap, professionalism, staff, facilities, playing time, the week's drills and focus.
+// Weekly growth: age, potential gap, FM personality, staff, facilities, playing time, and focus.
 export function develop(W, p, _ctx = null) {
   const t = p.teamId && team(W, p.teamId), starter = t && t.starters.includes(p.id), academy = p.squad === 'academy';
   const ctx = _ctx ?? devTeamCtx(W, t);
   const ovr0 = overall(p), below = ovr0 < p.potential, gap = Math.max(0, p.potential - ovr0) / 20;
+  const pers = personalityProfile(p);
   let devF = 1;
   const raw0 = rawOverall(p);
   const age = p.age;
   let rate = age <= 21 ? 0.3 * gap : age <= 25 ? 0.12 * gap : age <= 28 ? 0 : -0.07 * (age - 28);
+  if (rate < 0 && p.focus === 'maintain') rate *= 0.5;
   if (rate > 0 && t) {
     rate *= 1 + 0.05 * ((academy ? t.facilities.academy : t.facilities.training) - 1);
     rate *= devF = devFactor(t, p);
-    rate *= 0.8 + p.professionalism / 50;
+    rate *= pers.trainEff;
     if (p.traits.includes('Professional')) rate *= 1.15;
-    if (has(p, 'lazy')) rate *= 0.85;
     if (academy && ctx.hasMentor) rate *= 1.15;
     if (p.loan) rate *= 1.25; // loan stage time boosts prospect development
   }
-  const { drillCount, champSessions, macroCoachEligible } = ctx;
+  const { macroCoachEligible } = ctx;
   const macroCoachBoost = macroCoachEligible && rate > 0 && age <= 20 &&
     ((p.aim + p.execution) / 2 > (p.decision + p.teamwork) / 2 + 12);
   for (const k of ATTRS) {
     let d = rate * rand(0.3, 1.7) * (starter ? 1.2 : academy ? 1 : 0.8);
-    if (rate > 0 && below) d += (drillCount[k] ?? 0) * 0.06 * Math.min(1, gap + 0.3);
     if (macroCoachBoost && (k === 'decision' || k === 'teamwork')) d = d * 1.35 + 0.1;
-    if (p.focus === k && d > -0.2) d += 0.25;
+    if (p.focus === k && rate > 0 && below) d += 0.25 * pers.trainEff;
     p[k] = clamp(+(p[k] + d).toFixed(2), 8, 99);
   }
   const delta = +(rawOverall(p) - raw0).toFixed(2);
   p.growth = [...(p.growth ?? []), { week: Math.floor(W.day / 7), delta, dev: delta > 0 && devF > 1 ? +(delta * (devF - 1) / devF).toFixed(2) : 0 }].slice(-4);
-  p.champSessions = champSessions;
   weeklyMastery(p, absDay(W));
   if (t && !starter && p.squad === 'first' && t.id === W.userTeamId) p.morale = clamp(p.morale - 0.5, 20, 100);
 }
@@ -282,6 +371,7 @@ export const playerAsk = (p, t) => Math.round(wageFor(p) * (1 + Math.max(0, (60 
 
 export function renew(W, pid, terms) {
   const u = userTeam(W), p = W.players[pid];
+  if (isCapEmbargoed(u)) return { ok: false, likelihood: 0, msg: 'Wage cap embargo: the club cannot renew contracts until payroll is compliant.' };
   const l = termsLikelihood(W, p, u, terms);
   if (payroll(W, u) - p.wage + terms.wage > effectiveWageBudget(u)) return { ok: false, likelihood: l, msg: 'That wage would break the wage budget.' };
   if (terms.bonus > u.cash) return { ok: false, likelihood: l, msg: 'Not enough cash for the signing bonus.' };
@@ -331,6 +421,8 @@ export function askingPrice(W, p) {
   return Math.max(5000, Math.round(base * agentFeeFactor(W, p, userTeam(W)) * (1 + clamp(metaFit(W, p), -0.1, 0.25)) / 1000) * 1000);
 }
 export function offerPreContract(W, pid, terms) {
+  const u = userTeam(W);
+  if (isCapEmbargoed(u)) return { ok: false, msg: 'Wage cap embargo: the club cannot sign pre-contracts until payroll is compliant.' };
   return signPreContract(W, pid, terms, termsLikelihood);
 }
 // Step 1: the selling club's answer to a fee (optionally with one of your players as part-exchange).
@@ -364,6 +456,7 @@ export function clubResponse(W, pid, { fee, swapPid = null }) {
 // Step 2: player terms; completes the transfer when accepted.
 export function offerTerms(W, pid, terms) {
   const p = W.players[pid], u = userTeam(W), neg = W.negotiations[pid], free = !p.teamId;
+  if (isCapEmbargoed(u)) return { ok: false, msg: 'Wage cap embargo: the club cannot sign players until payroll is compliant.' };
   if (isMoveLocked(W, p)) return { ok: false, msg: `${p.name} must stay at least one split at their current club before another move.` };
   if (!free && neg?.stage !== 'terms') return { ok: false, msg: 'Agree a fee with the club first.' };
   if (u.players.length + u.academy.length >= FIRST_TEAM_MAX + ACADEMY_MAX) return { ok: false, msg: 'Your squad is full (20).' };
@@ -616,7 +709,7 @@ export function poachCoach(W, role, cid, { years = 2 } = {}) {
   c._ratingRef = c.rating;
   u.staff[role] = c;
   if (role === 'head') u.coachSince = W.year * 400 + W.day;
-  if (oldClub && oldRole === 'head') replaceCoach(W, oldClub, 'poached');
+  if (oldClub && oldRole === 'head') replaceCoach(W, oldClub, 'poached', c);
   mail(W, `Poached ${c.name} as ${STAFF_ROLES[role]}`, `Paid ${fmtMoney(fee)} buyout to ${oldClub?.name ?? 'their former club'}. Signed until ${c.contractEnd}.`, 'news');
   return { ok: true, fee, msg: `${c.name} joins as ${STAFF_ROLES[role]} (${fmtMoney(fee)} buyout).` };
 }
@@ -705,12 +798,14 @@ export function weekly(W) {
   }
   runTransferAI(W, { money, join, removeFromClub, autoStarters, aiMarket });
   peopleWeekly(W);
+  evolvePersonalitiesWeekly(W);
   moraleWeekly(W);
   patchWeekly(W);
   devLabWeekly(W);
+  aiMentorshipWeekly(W);
   sponsorEventsWeekly(W);
   fansWeekly(W);
-  scrimWeekly(W);
+  aiBookScrimsWeekly(W);
   healthWeekly(W);
   weeklyDigest(W);
   newsWeekly(W);

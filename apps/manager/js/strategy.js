@@ -33,7 +33,7 @@ export const DOCTRINES = {
     beats: 'hold_the_pit',
     losesTo: 'hunt',
     summary: '2-1-2 cross-map macro. Out-rotates Fortress, vulnerable to Hunt picks.',
-    buffs: '+20% cap speed · +6% move speed · −3% dmg',
+    buffs: '+35% cap speed · +10% move speed',
     likes: ['Fighter', 'Assassin', 'Marksman'],
   },
   siege: {
@@ -215,8 +215,8 @@ export const DOCTRINE_DEFAULT_BLUEPRINTS = {
     },
   },
   starve: {
-    spacing: 'wide',
-    posture: 'kite_back',
+    spacing: 'balanced',
+    posture: 'front_to_back',
     engage_patience: 'wait_cc',
     peel_priority: 'carry_only',
     focus_convergence: 'standard',
@@ -355,7 +355,8 @@ export const RULE_BY_ID = Object.fromEntries(RULE_TEMPLATES.map(r => [r.id, r]))
 /** Default conditional rules for an AI team based on its plan doctrine. */
 export function defaultAiRules(doctrine) {
   if (doctrine === 'hunt') return [RULE_BY_ID.ahead_fortress, RULE_BY_ID.late_close_carry];
-  if (doctrine === 'starve') return [RULE_BY_ID.behind_hunt, RULE_BY_ID.late_pit];
+  // Ahead of a Fortress that pivots to Hunt, Fortress is the answer; pivoting to Hunt ourselves would be countered.
+  if (doctrine === 'starve') return [RULE_BY_ID.ahead_fortress, RULE_BY_ID.late_pit];
   if (doctrine === 'siege') return [RULE_BY_ID.enemy_maj_hunt, RULE_BY_ID.late_close_carry];
   return [RULE_BY_ID.behind_hunt, RULE_BY_ID.ahead_fortress];
 }

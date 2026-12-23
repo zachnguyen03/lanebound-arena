@@ -159,13 +159,13 @@ describe("Q2 Manager-config scenarios", () => {
   });
 
   it("a low-HP unit latches into Retreat and does not flip back inside the commit window", () => {
-    // Blue is on the starve blueprint (posture kite_back), which enables low-HP retreat.
+    // Blue is on the siege blueprint (posture kite_back), which enables low-HP retreat.
     const cfg = managerConfig(20261122, {
       "blue:top": { champ: "brannoch", x: 12, y: 5, hp: 300 },
       "red:mid": { champ: "tolle", x: 14, y: 5 },
       "red:top": { champ: "rhedan", x: 14.5, y: 5.5 },
       "red:jungle": { champ: "helvar", x: 13.8, y: 4.5 },
-    }, { T: 5, planBlue: { doctrine: "starve" } });
+    }, { T: 5, planBlue: { doctrine: "siege" } });
     // Set a low-HP cap directly via override after build: use hp from Place (relative to max HP).
     const r = simulate(cfg);
     const unit = "blue:top";

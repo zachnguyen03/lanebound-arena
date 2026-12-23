@@ -4,6 +4,7 @@ import { overall, REGIONS, REGION_INFO } from './data.js';
 import { team, nationalityOf, mail } from './world.js';
 import { ensureClubHistory } from './history.js';
 import { story } from './news.js';
+import { shrinkRating } from './engine-math.ts';
 
 export const HOF_THRESHOLD = 150;
 export const HOF_IMMORTAL = 300;
@@ -340,7 +341,7 @@ export function careerTotalsOf(W, p, scope = 'all', region = '') {
     ...out,
     kda: out.gp ? (out.k + out.a) / Math.max(1, out.d) : 0,
     winPct: out.gp ? Math.round((out.w / out.gp) * 100) : 0,
-    avgRating: out.gp ? out.ratingSum / out.gp : 0,
+    avgRating: out.gp ? shrinkRating(out.ratingSum / out.gp, out.gp) : 0,
     dpm: out.mins > 0 ? Math.round(out.dmg / out.mins) : 0,
   };
 }

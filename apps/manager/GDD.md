@@ -44,7 +44,7 @@ Every full-engine match runs on `sim/simulate.ts` via `apps/manager/js/engine.ts
   - Six core attributes (`Aim`, `Reflexes`, `Execution`, `Decision Making`, `Positioning`, `Teamwork`) map from career 1–99 to sim scale (`+10`, so career 60 = sim 70), modified by traits, morale, condition, off-role penalty, team chemistry, coach rating (`Decision`), and daily form roll (`Resilience` narrows variance; `Clutch` boosts high-stakes series).
   - `attrDamageMult` scales combat damage dealt and taken around 70 so roster skill gaps strongly drive win rates (~61% at gap 4, ~68–70% at gap 8, ~84–87% at gap 16).
 - **Career Balance Layer (`engine.ts`):** Layers `BASE_MODS`, class damage/heal multipliers (`CLASS_DMG`), per-champion trims (`CHAMP_DMG`), `KIT_OVERRIDES`, and 3 seasonal patches on top of `SANDBOX_KIT_PATCH`.
-- **Class-Relative Match Ratings (`CLASS_MEANS`, `rate()`):** Every player receives a 1–10 rating benchmarked against their specific `Role/Class` per-minute baseline (e.g. `Warden/Tank` vs `Warden/Enchanter`, `Rover/Assassin` vs `Rover/Tank`), combining K/D/A, kill participation, damage share, frontline soak, healing, objective time, shutdowns, anchor time, and match result. Every role and class can fairly earn MVP.
+- **Class-Relative Match Ratings (`CLASS_MEANS`, `CLASS_RATING_PROFILES`, `rate()`):** Every player receives an outcome-independent 1–10 rating benchmarked against their specific `Role/Class` baseline (e.g. `Warden/Tank` vs `Warden/Enchanter`, `Rover/Assassin` vs `Rover/Tank`). Separate log/logit-standardised facets — combat participation `(K+A)/min`, inverted deaths/min, damage share, objective/min, and healing/min only for sustain-capable classes (`CLASS_MEANS.heal >= 100`, currently Jungle/Tank, Support/Enchanter, Support/Mage) — are z-clamped to ±2.5 and equally weighted, then scaled per class so every class sits at mean 6.0 / SD ~1.0. Single-game ratings are unshrunk and ignore match result; game MVP is still picked from the winning team. Aggregate/season/series/award ratings use empirical-Bayes shrinkage `n/(n+k)` toward 6.0 (`shrinkRating`, shared `DEFAULT_RATING_SHRINK_K = 6`). Regenerate baselines with `npx tsx apps/manager/test/rating-fit.mjs all 150` (full engine) and `... fast 150` (fast engine).
 - **Fast Statistical Engine (`js/fastsim.js`):** Used for bulk lower-tier / background matches (configurable in Settings: *Fast*, *Top leagues* [default], or *Every game*). Models win probability via calibrated logistic regression over lineup strength, patch value, Tactic Cards, training/coach passives, and **strategy matchup + comp fit**. Your own matches always run on the full sim.
 
 ---
@@ -59,7 +59,7 @@ Every full-engine match runs on `sim/simulate.ts` via `apps/manager/js/engine.ts
 |---|---|---|---|---|---|
 | **Pit Fortress** | `hold_the_pit` | Stack & fortify Centre point | `−7%` dmg taken · `+18%` cap · `−4%` MS | Skirmish Hunt | Map Starve |
 | **Skirmish Hunt** | `hunt` | Roaming kill-squad hunting picks & enemy points | `+9%` dmg · `+8%` MS · `+6%` dmg taken | Map Starve | Pit Fortress |
-| **Map Starve** | `starve` | 2-1-2 cross-map split avoiding outnumbered fights | `+35%` cap · `+10%` MS · `−6%` dmg | Pit Fortress | Skirmish Hunt |
+| **Map Starve** | `starve` | 2-1-2 cross-map split avoiding outnumbered fights | `+35%` cap · `+10%` MS | Pit Fortress | Skirmish Hunt |
 | **Siege & Scale** | `siege` | Backline protection & ult combo discipline (`Hold R`) | `+20%` CD recovery · `−10%` Carry/Striker taken · `−10%` cap · `−4%` MS | Neutral | Neutral |
 
 - **Counter-Matchup Edge:** When your active doctrine counters the opponent's (`Fortress > Hunt > Starve > Fortress`), you gain **`+6%` damage, `−5%` damage taken, and `+18%` capture speed**, while the countered side takes **`−2%` damage and `+2%` damage taken**.
@@ -93,6 +93,7 @@ While watching a live match (`ui/matchday.js` + `ui/watch.jsx`), the **Live Stra
   - **Fortify & Peel:** Full carry peel, `−20%` dmg taken, `+25%` CD recovery, `Hold R` — *tradeoff:* `−10%` dmg, `−10%` MS.
 - **Deterministic Branching:** Issuing a pivot or shout appends a `LiveOrder` to `MatchConfig.strategy.live_orders` at `currentTick + 1` and re-simulates instantly (~20 ms). All past ticks `[0..currentTick]` remain byte-identical while the future branches immediately, and every call is preserved in saved replays.
 - **AI Mid-Game Adaptation:** AI opponents run style-matched default rules and can counter-pivot mid-game (at 1:10 and 2:20, probability scaled by coach rating) when countered or trailing by 4+.
+- **Pre-Game Scouting:** Once one doctrine fills 60% of your last 8 games this season (at least 3), opponents may open with its counter if their draft reaches 58% Comp Fit for it. The chance runs from 33% to 100% with the better analytics rating of their head coach and analyst. The draft room's scouting panel warns you. Mixing doctrines hides your habit, and Siege has no counter.
 
 ### 4.5 Measured Impact (`apps/manager/test/strategy.test.mjs`)
 
@@ -114,6 +115,7 @@ On even teams (identical player attributes):
 
 - **12-Step Order:** 1 ban each (B, R), then picks `B R R B B R R B B R`. Higher seed starts Blue; sides alternate in Bo3/Bo5 series.
 - **Draft HUD:** Displays your loaded Tactic Cards (`Live` / `Dead` / `Likely %`), live **Comp Fit %** for your doctrine, Strategy Coach pick/ban suggestions, opponent scouting intel (recent picks, coach style, resting cards, comfort pools), slot swapping after draft, and a pre-game **Team Talk**.
+- **AI Drafting:** AI clubs weigh patch strength, player mastery, team shape and how well each champion's class suits their game plan. Opponents answering your habit draft for the counter plan, and the Strategy Coach's suggestions account for your own plan.
 
 ---
 

@@ -220,6 +220,82 @@ export function aiTransfers(W, moneyFn, joinFn, removeFn) {
 export const isAcademyPlayer = p => p.squad === 'academy' || !!p.loan?.academy;
 // Same day as calendar.js SPLIT_START.summer (not imported: calendar -> club -> transfers would cycle).
 const currentSplit = W => (W.day < dayOfDate(W.year, 6, 6) ? 'spring' : 'summer');
+const splitForDay = (year, day) => (day < dayOfDate(year, 6, 6) ? 'spring' : 'summer');
+const splitOrder = (year, split) => year * 2 + (split === 'summer' ? 1 : 0);
+const nextSplitAfter = (year, split) => (split === 'spring' ? { year, split: 'summer' } : { year: year + 1, split: 'spring' });
+const splitLabel = split => (split === 'summer' ? 'Summer' : 'Spring');
+const SPLIT_START_DAY = { spring: [0, 5], summer: [6, 6] };
+const splitStartAbs = (year, split) => { const [m, d] = SPLIT_START_DAY[split]; return year * 400 + dayOfDate(year, m, d); };
+
+/** Split eligibility fields for a loan starting in `year`/`split`: recall opens after that split ends. */
+function loanRecallFields(year, split) {
+  const next = nextSplitAfter(year, split);
+  return {
+    startYear: year,
+    startSplit: split,
+    split,
+    recallFrom: next.split,
+    recallFromYear: next.year,
+    recallFromDay: splitStartAbs(next.year, next.split),
+  };
+}
+
+/**
+ * Lazily migrate legacy loan records: derive the starting split from the latest loan transfer
+ * (or default to the current split, meaning recall unlocks next split), then fill recall fields.
+ */
+function ensureLoanRecall(W, p) {
+  const loan = p?.loan;
+  if (!loan || !W) return null;
+  let startYear = loan.startYear ?? null;
+  let startSplit = [loan.startSplit, loan.split, loan.untilSplit].find(s => s === 'spring' || s === 'summer') ?? null;
+  const move = (p.transfers ?? []).find(t => t && t.kind === 'loan' && (!loan.from || !t.fromId || t.fromId === loan.from));
+  if (!startSplit) {
+    if (move && move.year != null) {
+      startYear = move.year;
+      startSplit = splitForDay(move.year, move.day ?? 0);
+    } else {
+      startYear = startYear ?? W.year;
+      startSplit = currentSplit(W);
+    }
+  } else if (startYear == null) {
+    startYear = move?.year ?? W.year;
+  }
+  Object.assign(loan, loanRecallFields(startYear, startSplit));
+  return loan;
+}
+
+/** Recall eligibility and timing for a loaned-out player (migrates legacy records in place). */
+export function loanRecallInfo(W, p) {
+  if (!W || !p?.loan) return null;
+  const loan = ensureLoanRecall(W, p);
+  const eligible = splitOrder(W.year, currentSplit(W)) >= splitOrder(loan.recallFromYear, loan.recallFrom);
+  const startLabel = splitLabel(loan.startSplit);
+  const recallFromLabel = splitLabel(loan.recallFrom);
+  return {
+    ...loan,
+    eligible,
+    startLabel,
+    recallFromLabel,
+    reason: eligible
+      ? `Recall available (after the ${startLabel} split).`
+      : `Cannot recall until the ${startLabel} split ends (available from the ${recallFromLabel} ${loan.recallFromYear} split).`,
+  };
+}
+
+/** Whether a loaned-out player can be recalled right now. */
+export function canRecallLoan(W, p) {
+  return !!loanRecallInfo(W, p)?.eligible;
+}
+
+/** Restore a returning loanee to their parent club using the existing squad-placement rules. */
+function placeReturnedPlayer(p, club, origSquad) {
+  club.players = club.players.filter(id => id !== p.id);
+  club.academy = club.academy.filter(id => id !== p.id);
+  p.teamId = club.id;
+  p.squad = origSquad === 'first' && club.players.length < FIRST_TEAM_MAX ? 'first' : 'academy';
+  (p.squad === 'first' ? club.players : club.academy).push(p.id);
+}
 
 export function loanTargets(W, p) {
   const u = userTeam(W);
@@ -249,23 +325,26 @@ export function loanOutPlayer(W, pid, targetTeamId) {
   if (academy && !loanTargets(W, p).some(t => t.id === dest.id)) return { ok: false, msg: 'Academy players can only be loaned to lower-tier clubs in your region.' };
 
   const origSquad = p.squad;
+  const startedSplit = currentSplit(W);
   u.players = u.players.filter(id => id !== p.id);
   u.academy = u.academy.filter(id => id !== p.id);
   p.teamId = dest.id;
   p.squad = 'first';
   dest.players.push(p.id);
-  p.loan = { from: u.id, origSquad, untilYear: W.year, wageShare: 0.7 };
-  if (academy) Object.assign(p.loan, { academy: true, untilSplit: currentSplit(W) });
+  p.loan = { from: u.id, origSquad, untilYear: W.year, wageShare: 0.7, ...loanRecallFields(W.year, startedSplit) };
+  if (academy) Object.assign(p.loan, { academy: true, untilSplit: startedSplit });
   recordTransfer(W, p, u.id, dest.id, 0, 'loan');
   autoStarters(W, dest);
-  mail(W, `Loan agreed: ${p.name} → ${dest.name}`, `${p.name} joins ${dest.name} on loan until the end of ${academy ? `the ${currentSplit(W) === 'spring' ? 'Spring' : 'Summer'} split` : W.year}. They will cover 70% of wages while ${p.name} gets stage time.`, 'squad');
+  mail(W, `Loan agreed: ${p.name} → ${dest.name}`, `${p.name} joins ${dest.name} on loan until the end of ${academy ? `the ${splitLabel(startedSplit)} split` : W.year}. They will cover 70% of wages while ${p.name} gets stage time.`, 'squad');
   return { ok: true, msg: `${p.name} loaned to ${dest.name}.` };
 }
 
-/** Recall a loaned-out player back to your club. */
+/** Recall a loaned-out player back to your club (only after the split in which the loan started ends). */
 export function recallLoan(W, pid) {
   const u = userTeam(W), p = W.players[pid];
   if (!u || !p || !p.loan || p.loan.from !== u.id) return { ok: false, msg: 'Player is not out on loan from your club.' };
+  const info = loanRecallInfo(W, p);
+  if (!info.eligible) return { ok: false, msg: `${p.name}: ${info.reason}` };
   const dest = team(W, p.teamId);
   if (dest) {
     dest.players = dest.players.filter(id => id !== p.id);
@@ -274,9 +353,7 @@ export function recallLoan(W, pid) {
   }
   const origSquad = p.loan.origSquad ?? 'academy';
   delete p.loan;
-  p.teamId = u.id;
-  p.squad = origSquad === 'first' && u.players.length < FIRST_TEAM_MAX ? 'first' : 'academy';
-  (p.squad === 'first' ? u.players : u.academy).push(p.id);
+  placeReturnedPlayer(p, u, origSquad);
   return { ok: true, msg: `${p.name} recalled from loan.` };
 }
 
@@ -290,9 +367,7 @@ function returnLoan(W, p) {
   const origSquad = p.loan.origSquad ?? 'academy';
   delete p.loan;
   if (!home || p.retired) return false;
-  p.teamId = home.id;
-  p.squad = origSquad === 'first' && home.players.length < FIRST_TEAM_MAX ? 'first' : 'academy';
-  (p.squad === 'first' ? home.players : home.academy).push(p.id);
+  placeReturnedPlayer(p, home, origSquad);
   if (home.id === W.userTeamId) mail(W, `Loan ended: ${p.name} returns`, `${p.name} has returned from loan to ${home.name}.`, 'squad');
   return true;
 }
@@ -333,7 +408,7 @@ export function aiAcademyLoans(W) {
       parent.academy = parent.academy.filter(id => id !== p.id);
       if (parent.starters.includes(p.id)) { parent.starters = parent.starters.filter(id => id !== p.id); autoStarters(W, parent); }
       p.teamId = best.id; p.squad = 'first'; best.players.push(p.id);
-      p.loan = { from: parent.id, origSquad: 'academy', untilYear: W.year, wageShare: 0.7, academy: true, untilSplit: split };
+      p.loan = { from: parent.id, origSquad: 'academy', untilYear: W.year, wageShare: 0.7, academy: true, untilSplit: split, ...loanRecallFields(W.year, split) };
       autoStarters(W, best);
       if (!best.starters.includes(p.id)) { returnLoan(W, p); continue; } // not actually starting -> no loan
       taken.add(best.id);
@@ -344,8 +419,16 @@ export function aiAcademyLoans(W) {
   return n;
 }
 
-/** List players currently loaned out from team `t`. */
-export const loanedOutPlayers = (W, t) => Object.values(W.players).filter(p => !p.retired && p.loan?.from === t.id);
+/** List players currently loaned out from team `t` (normalizes legacy recall fields). */
+export function loanedOutPlayers(W, t) {
+  const out = [];
+  for (const p of Object.values(W.players ?? {})) {
+    if (!p || p.retired || p.loan?.from !== t?.id) continue;
+    ensureLoanRecall(W, p);
+    out.push(p);
+  }
+  return out;
+}
 
 // ---------------- 6. Bosman Pre-Contracts ----------------
 /** Whether a player can be approached on a $0 pre-contract (final year, second half of season). */

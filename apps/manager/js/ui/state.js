@@ -4,11 +4,37 @@ import { fastMatch } from '../fastsim-core.js';
 import { loadSettings, saveSettings, writeSave } from './store.js';
 import { modal, download, toast } from './dom.js';
 
-export const state = { W: null, slot: 'slot1', settings: loadSettings(), busy: false, stop: false, rerender: () => {}, cleanupView: null };
+// slot: the manual slot this career saves to; null = none yet, so it only goes to the autosave.
+export const state = { W: null, slot: null, settings: loadSettings(), busy: false, stop: false, rerender: () => {}, cleanupView: null };
 export const applySettings = () => { CFG.simDetail = state.settings.simDetail; saveSettings(state.settings); };
 applySettings();
 
 export const go = hash => { if (location.hash === hash) state.rerender(); else location.hash = hash; };
+
+// ---------- Inbox deep links ----------
+export const INBOX_FILTER_DEFAULTS = { cat: 'all', archived: false, actionOnly: false, query: '', sel: null };
+/** Reset transient inbox filters/search/selection and target one message. */
+export function resetInboxFilters(filters = {}, targetId = null) {
+  Object.assign(filters, INBOX_FILTER_DEFAULTS, { sel: targetId ?? null });
+  return filters;
+}
+/** Target a specific inbox message: clear stale filters, select it and mark it read. */
+export function applyInboxTarget(targetId, filters, inbox) {
+  const msg = (inbox ?? []).find(m => m?.id === targetId) ?? null;
+  resetInboxFilters(filters, msg?.id ?? null);
+  if (msg && !msg.read) msg.read = true;
+  return msg;
+}
+/** Find the inbox mail that carries a sponsor offer (prefer an unarchived copy). */
+export function sponsorOfferMailId(W, offerId) {
+  const matches = (W?.inbox ?? []).filter(m => m?.data?.offer === offerId);
+  return (matches.find(m => !m.archived) ?? matches[0])?.id ?? null;
+}
+/** Dashboard sponsor Review target: specific inbox mail or safe Club finance fallback. */
+export function sponsorOfferReviewTarget(W, offerId) {
+  const targetId = sponsorOfferMailId(W, offerId);
+  return targetId == null ? { href: '#/club/finance', targetId: null } : { href: '#/inbox', targetId };
+}
 
 // ---------- Worker pool (least-loaded dispatch) ----------
 const workers = [];
@@ -104,7 +130,7 @@ export function runResummarize(config, teamA, teamB, patchMods = null) {
 }
 
 // ---------- Saving ----------
-export async function save(slot = state.slot, { quiet = true } = {}) {
+export async function save(slot = state.slot ?? 'auto', { quiet = true } = {}) {
   if (!state.W) return;
   try {
     await writeSave(slot, state.W, userTeam(state.W));

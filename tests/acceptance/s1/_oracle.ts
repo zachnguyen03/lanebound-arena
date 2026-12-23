@@ -12,7 +12,7 @@ export type Category = "lock" | "bind" | "handicap";
 
 /** §6.2 class growth table (L370-377): per-level growth, exact fractions (Mid pack / 6). */
 export const CLASS_GROWTH: Record<string, { hp: number; atk: number; pow: number; pres: number; mres: number; as_: number; crit: number; regen: number }> = {
-  Marksman: { hp: 200 / 6, atk: 28 / 6, pow: 4 / 6, pres: 10 / 6, mres: 8 / 6, as_: 0.6 / 6, crit: 0.06 / 6, regen: 0.12 },
+  Marksman: { hp: 200 / 6, atk: 28 / 6, pow: 4 / 6, pres: 10 / 6, mres: 8 / 6, as_: 0.9 / 6, crit: 0.06 / 6, regen: 0.12 },
   Mage: { hp: 180 / 6, atk: 6 / 6, pow: 30 / 6, pres: 8 / 6, mres: 10 / 6, as_: 0.3 / 6, crit: 0, regen: 0.1 },
   Assassin: { hp: 180 / 6, atk: 26 / 6, pow: 12 / 6, pres: 8 / 6, mres: 8 / 6, as_: 0.7 / 6, crit: 0.05 / 6, regen: 0.12 },
   Fighter: { hp: 260 / 6, atk: 22 / 6, pow: 4 / 6, pres: 16 / 6, mres: 12 / 6, as_: 0.4 / 6, crit: 0.03 / 6, regen: 0.18 },
@@ -80,14 +80,14 @@ export const ABILITIES: Ability[] = [
   // 7.1 Huntress
   A({ champ: "huntress", key: "Q", name: "Keen Bolt", line: 552, unlock: 1, shape: "line", range: 8, width: 0.5, pierce: "all", school: "physical", base: 110, atk: 0.8, cd: 8, cast: 0.33, markDur: 4 }),
   A({ champ: "huntress", key: "W", name: "Switchback", line: 554, unlock: 1, shape: "self_dash", range: 0, dash: 2, cd: 11, cast: 0.15 }),
-  A({ champ: "huntress", key: "R", name: "Horizon Volley", line: 556, unlock: 5, shape: "cone_skill", range: 8.5, angle: 56, pierce: "all", school: "physical", base: 230, atk: 1.05, asScale: 2, cd: 55, cast: 0.6, markBonus: 1.35 }),
+  A({ champ: "huntress", key: "R", name: "Horizon Volley", line: 556, unlock: 5, shape: "cone_skill", range: 8.5, angle: 56, pierce: "all", school: "physical", base: 230, atk: 1.05, asScale: 1.5, cd: 55, cast: 0.6, markBonus: 1.35 }),
   // 7.2 Maelis
-  A({ champ: "maelis", key: "Q", name: "Prism Split", line: 573, unlock: 1, shape: "line", range: 7.8, width: 0.55, pierce: "all", school: "magic", base: 160, atk: 2.25, cd: 7, cast: 0.3 }),
+  A({ champ: "maelis", key: "Q", name: "Prism Split", line: 573, unlock: 1, shape: "line", range: 7.8, width: 0.55, pierce: "all", school: "magic", base: 160, atk: 1.85, cd: 7, cast: 0.3 }),
   A({ champ: "maelis", key: "W", name: "Glass Veil", line: 575, unlock: 1, shape: "self_dash", range: 0, dash: 2.5, cd: 11, cast: 0.15, shield: { base: 80, pow: 0.4, dur: 2.5 } }),
-  A({ champ: "maelis", key: "R", name: "Duskburst", line: 577, unlock: 5, shape: "line", range: 9.5, width: 1.5, pierce: "all", school: "magic", base: 350, atk: 2.83, cd: 55, cast: 0.55, finisher: 0.2 }),
+  A({ champ: "maelis", key: "R", name: "Duskburst", line: 577, unlock: 5, shape: "line", range: 9.5, width: 1.5, pierce: "all", school: "magic", base: 350, atk: 2.35, cd: 55, cast: 0.55, finisher: 0.2 }),
   // 7.3 Isra
   A({ champ: "isra", key: "Q", name: "Fuse Shot", line: 594, unlock: 1, shape: "circle_point", range: 8.5, radius: 1.4, school: "physical", base: 90, atk: 0.7, cd: 8, cast: 0.3, land_delay: 1.0 }),
-  A({ champ: "isra", key: "W", name: "Recoil Step", line: 596, unlock: 1, shape: "self_dash", range: 0, dash: 2.5, cd: 12, cast: 0.15 }),
+  A({ champ: "isra", key: "W", name: "Recoil Step", line: 596, unlock: 1, shape: "self_dash", range: 0, dash: 1.8, cd: 12, cast: 0.15 }),
   A({ champ: "isra", key: "R", name: "Starfall Mortar", line: 598, unlock: 5, shape: "circle_point", range: 12, radius: 3.4, school: "physical", base: 145, atk: 0.75, cd: 60, cast: 0.5, land_delay: 1.2 }),
   // 7.4 Sedge
   A({ champ: "sedge", key: "Q", name: "Lantern Sweep", line: 615, unlock: 1, shape: "circle_target", range: 5.5, radius: 2.2, school: "magic", base: 115, pow: 0.9, cd: 6.8, cast: 0.28 }),
@@ -107,12 +107,12 @@ export const ABILITIES: Ability[] = [
   A({ champ: "helvar", key: "R", name: "Cliffwake", line: 686, unlock: 5, shape: "line", range: 9, width: 2.2, pierce: "all", school: "magic", base: 230, pow: 1.15, cd: 65, cast: 0.5, knockback: 2.2 }),
   // 7.8 Calder
   A({ champ: "calder", key: "Q", name: "Ashbreath", line: 703, unlock: 1, shape: "cone_skill", range: 6.4, angle: 60, school: "magic", base: 115, pow: 0.95, cd: 6.5, cast: 0.28 }),
-  A({ champ: "calder", key: "W", name: "Smoke Drink", line: 705, unlock: 1, shape: "self", range: 0, radius: 0, cd: 12.5, cast: 0.2, heal: { base: 75, pow: 0.45 } }),
+  A({ champ: "calder", key: "W", name: "Smoke Drink", line: 705, unlock: 1, shape: "self", range: 0, radius: 0, cd: 15, cast: 0.2, heal: { base: 75, pow: 0.45 } }),
   A({ champ: "calder", key: "R", name: "Ash Panic", line: 707, unlock: 5, shape: "cone_skill", range: 7.2, angle: 72, pierce: "all", school: "magic", base: 215, pow: 1.1, cd: 58, cast: 0.45, cc: [{ kind: "fear", category: "lock", dur: 1.6, school: "magic" }] }),
   // 7.9 Kerrig
-  A({ champ: "kerrig", key: "Q", name: "Latch Line", line: 724, unlock: 1, shape: "line", range: 6.5, width: 0.45, pierce: "first", school: "physical", base: 110, atk: 0.85, cd: 7.5, cast: 0.28, cc: [{ kind: "leash", category: "bind", dur: 2.8, school: "physical" }], markDur: 2.8 }),
+  A({ champ: "kerrig", key: "Q", name: "Latch Line", line: 724, unlock: 1, shape: "line", range: 6.5, width: 0.45, pierce: "first", school: "physical", base: 110, atk: 0.85, cd: 6.5, cast: 0.28, cc: [{ kind: "leash", category: "bind", dur: 2.8, school: "physical" }], markDur: 2.8 }),
   A({ champ: "kerrig", key: "W", name: "Spool Cut", line: 726, unlock: 1, shape: "circle_target", range: 1.8, radius: 1.2, school: "physical", base: 95, atk: 0.9, cd: 7, cast: 0.12, slow: { pct: 0.3, dur: 0.8, school: "physical" } }),
-  A({ champ: "kerrig", key: "R", name: "Reeling Cut", line: 728, unlock: 5, shape: "streak", range: 5.5, dash: 5, school: "physical", base: 330, atk: 1.4, pow: 0.15, cd: 42, cast: 0.7, needsMark: true, finisher: 0.35 }),
+  A({ champ: "kerrig", key: "R", name: "Reeling Cut", line: 728, unlock: 5, shape: "streak", range: 5.5, dash: 5, school: "physical", base: 330, atk: 1.4, pow: 0.15, cd: 42, cast: 0.45, needsMark: true, finisher: 0.35 }),
   // 7.10 Mirren
   A({ champ: "mirren", key: "Q", name: "Glaze Spit", line: 745, unlock: 1, shape: "circle_target", range: 6, radius: 1.6, school: "magic", base: 115, pow: 0.9, cd: 7, cast: 0.28 }),
   A({ champ: "mirren", key: "W", name: "Jarring", line: 747, unlock: 1, shape: "target", range: 6, radius: 0, cd: 15, cast: 0.25, cc: [{ kind: "hex", category: "lock", dur: 1.6, school: "magic" }] }),
@@ -121,15 +121,16 @@ export const ABILITIES: Ability[] = [
   // 2026-12-14 Top CC buff: rhedan W/R, brannoch Q/W/R durations below differ from the spec lines (Q/W CC x1.5, R CC x2).
   A({ champ: "rhedan", key: "Q", name: "Tide-Cleave", line: 768, unlock: 1, shape: "cone_target", range: 3, angle: 70, school: "physical", base: 135, atk: 0.75, cd: 7, cast: 0.25 }),
   A({ champ: "rhedan", key: "W", name: "Wake Hook", line: 770, unlock: 1, shape: "line", range: 5.5, width: 0.5, pierce: "first", school: "physical", base: 68, atk: 0.3, cd: 12, cast: 0.3, cc: [{ kind: "root", category: "bind", dur: 1.05, school: "physical" }], pull: 4 }),
-  A({ champ: "rhedan", key: "R", name: "Keelbreak", line: 772, unlock: 5, shape: "streak", range: 5.0, school: "physical", base: 225, atk: 0.9, cd: 50, cast: 0.4, cc: [{ kind: "knockup", category: "lock", dur: 1.8, school: "physical" }] }),
+  A({ champ: "rhedan", key: "R", name: "Keelbreak", line: 772, unlock: 5, shape: "streak", range: 5.0, knockback: 1.5, school: "physical", base: 225, atk: 0.9, cd: 50, cast: 0.4, cc: [{ kind: "knockup", category: "lock", dur: 1.8, school: "physical" }] }),
   // 7.12 Brannoch
   A({ champ: "brannoch", key: "Q", name: "Quarry Throw", line: 789, unlock: 1, shape: "line", range: 6.5, width: 0.6, pierce: "all", school: "physical", base: 188, atk: 0.65, cd: 8, cast: 0.3, slow: { pct: 0.35, dur: 2.25, school: "physical" } }),
   A({ champ: "brannoch", key: "W", name: "Cairn Toss", line: 791, unlock: 1, shape: "streak", range: 3.5, school: "physical", base: 135, atk: 0.45, cd: 12, cast: 0.2, cc: [{ kind: "knockup", category: "lock", dur: 0.9, school: "physical" }] }),
   A({ champ: "brannoch", key: "R", name: "Stonefast", line: 793, unlock: 5, shape: "circle_self", range: 2.6, radius: 2.6, school: "magic", base: 255, atk: 0.2, pow: 0.45, cd: 60, cast: 0.4, cc: [{ kind: "stun", category: "lock", dur: 3.2, school: "magic", note: "petrify tag: kind may be reported as 'stun' or 'petrify' (L458 'Petrify is a stun (Lock)')" }] }),
   // 7.13 Ysol
-  A({ champ: "ysol", key: "Q", name: "Kiln Bell", line: 810, unlock: 1, shape: "cone_target", range: 7.2, angle: 80, school: "magic", base: 60, pow: 0.4, cd: 12.5, cast: 0.3, cc: [{ kind: "silence", category: "handicap", dur: 1.0, school: "magic" }] }),
-  A({ champ: "ysol", key: "W", name: "Ember Mending", line: 812, unlock: 1, shape: "circle_ally", range: 6.5, radius: 1.2, cd: 13, cast: 0.25, heal: { base: 95, pow: 0.45 }, dispel: "strong" }),
-  A({ champ: "ysol", key: "R", name: "Vowbreak", line: 814, unlock: 5, shape: "circle_point", range: 6, radius: 2.6, school: "magic", base: 105, pow: 0.7, cd: 70, cast: 0.45, cc: [{ kind: "knockup", category: "lock", dur: 1.05, school: "magic" }] }),
+  // 2026-12-20 Ysol rework (owner-approved 2026-12-22): W and R are new abilities; the spec lines describe the old ones.
+  A({ champ: "ysol", key: "Q", name: "Kiln Bell", line: 810, unlock: 1, shape: "cone_target", range: 7.2, angle: 80, school: "magic", base: 55, pow: 0.35, cd: 9.5, cast: 0.3, cc: [{ kind: "silence", category: "handicap", dur: 1.0, school: "magic" }], heal: { base: 45, pow: 0.3 } }),
+  A({ champ: "ysol", key: "W", name: "Karmic Debt", line: 812, unlock: 1, shape: "circle_point", range: 6.5, radius: 2.4, school: "magic", base: 50, pow: 0.3, cd: 15, cast: 0.3, slow: { pct: 0.25, dur: 2.5, school: "magic" } }),
+  A({ champ: "ysol", key: "R", name: "Great Vow", line: 814, unlock: 5, shape: "self", range: 0, cd: 75, cast: 0.45, heal: { base: 80, pow: 0.35 }, dispel: "strong" }),
   // 7.14 Saelo
   A({ champ: "saelo", key: "Q", name: "Second Hand", line: 831, unlock: 1, shape: "line", range: 7, width: 0.5, pierce: "all", school: "magic", base: 105, pow: 0.8, cd: 8, cast: 0.3, slow: { pct: 0.3, dur: 1.2, school: "magic" } }),
   A({ champ: "saelo", key: "W", name: "Unwind", line: 833, unlock: 1, shape: "ally_target", range: 6.5, radius: 0, cd: 14, cast: 0.25, heal: { base: 65, pow: 0.35 }, dispel: "basic" }),

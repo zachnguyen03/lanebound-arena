@@ -1,4 +1,4 @@
-import type { MatchResult, SeriesFormat } from "@lanebound/match-contract";
+import { shrinkRating, type MatchResult, type SeriesFormat } from "@lanebound/match-contract";
 
 export function winsTarget(format: SeriesFormat): number {
   if (format === "bo1") return 1;
@@ -28,8 +28,13 @@ export function meanMapRating(total: number, maps: number): number {
   return total / maps;
 }
 
+/** Empirical-Bayes shrunk mean map rating: n/(n+k) toward 6.0. */
+export function shrunkMapRating(total: number, maps: number): number {
+  return shrinkRating(meanMapRating(total, maps), maps);
+}
+
 /**
- * Highest mean map rating, then more maps, then higher mean z, then lower
+ * Highest shrunk mean map rating, then more maps, then higher mean z, then lower
  * player id. §14.4 names the mean; C-R-6 supplies the tie-break used for
  * Finals MVP, and every series MVP uses that same order so the final's
  * mvp_player_id is the Finals MVP.
@@ -46,8 +51,8 @@ export function seriesMvp(games: readonly MatchResult[]): string {
     }
   }
   const ranked = [...acc.entries()].sort((a, b) => {
-    const am = meanMapRating(a[1].rating, a[1].maps);
-    const bm = meanMapRating(b[1].rating, b[1].maps);
+    const am = shrunkMapRating(a[1].rating, a[1].maps);
+    const bm = shrunkMapRating(b[1].rating, b[1].maps);
     if (am !== bm) return bm - am;
     if (a[1].maps !== b[1].maps) return b[1].maps - a[1].maps;
     const az = meanMapRating(a[1].z, a[1].maps);

@@ -191,6 +191,17 @@ assert.ok(wcGames.some(g => g.cards?.loadouts?.length > 0), 'Tactic Cards loaded
 const finalMatch = wcComp.matches.find(m => m.id === 'F');
 const finalSeries = W.series[finalMatch.sid];
 assert.ok(finalSeries.games.some(gid => W.reports[gid]), 'Final game reports stored in W.reports');
+assert.equal(finalSeries.mvp, wcComp.finalsMvp, 'World Cup final series MVP matches Finals MVP');
+// Every AI-vs-AI World Cup / Play-In series game has a report and every Bo3/Bo5 has a winner-side Series MVP.
+const wcEventSeries = Object.values(W.series).filter(s => s && (s.comp === wcComp.key || s.comp === piComp.key) && s.winner);
+for (const s of wcEventSeries) {
+  for (const gid of s.games) assert.ok(W.reports[gid], `${s.label} game ${gid} report stored`);
+  if (s.bestOf >= 3) {
+    assert.ok(s.mvp && W.players[s.mvp], `${s.label} Series MVP recorded`);
+    const nat = team(W, s.winner);
+    assert.ok(ed.nations[nat.country].players.includes(s.mvp), `${s.label} MVP belongs to series winner`);
+  }
+}
 
 // Verify awards, signature card, wcCaps, p.stats['YYYY-wc']
 const champNation = ed.nations[ed.champion];

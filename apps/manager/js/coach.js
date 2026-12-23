@@ -5,6 +5,7 @@ import { aiChoice } from './draft.js';
 import { makeStaff, STAFF_ROLES, roleRating, coachAttr, ensureCoach } from './world.js';
 import { newsCoach } from './news.js';
 import { DRAFT_CFG, readMeta } from './draftmeta.js';
+import { DOCTRINES, compFit, doctrineOfPlan } from './strategy.js';
 
 export const PLAN_KEYS = ['standard', 'early', 'scale', 'split', 'objective'];
 export const DRAFT_STYLES = ['comfort', 'meta', 'counter', 'wildcard'];
@@ -33,6 +34,42 @@ export const styleScale = r => 1 / 3 + (2 / 3) * clamp((r - 3) / 17, 0, 1);
 export const planKeyOf = plan => PLAN_KEYS.find(k => PLAN_PRESETS[k].preset === plan?.preset && PLAN_PRESETS[k].posture === plan?.posture) ?? null;
 
 export const headOf = t => t.staff?.head ?? null;
+
+// ---------- Adaptive opponents: AI clubs read the user's habits and may answer with the counter doctrine ----------
+/** The doctrine a side spent most of a game on (live pivots and rules included). */
+export function playedDoctrine(sum, side) {
+  const time = {};
+  let doc = sum.strategy.start[side], from = 0;
+  for (const e of sum.events) if (e.type === 'strategy_shift' && e.side === side) { time[doc] = (time[doc] ?? 0) + e.t - from; doc = e.doctrine; from = e.t; }
+  time[doc] = (time[doc] ?? 0) + sum.duration - from;
+  return Object.keys(time).reduce((a, b) => (time[b] > time[a] ? b : a));
+}
+/** The doctrine a club leans on this season: { doctrine, n, of } once it fills 60% of its last 8 games (3 or more), else null. */
+export function planHabit(W, t) {
+  const docs = W.games.filter(g => g.docs && (g.blue === t.id || g.red === t.id)).slice(-8).map(g => g.docs[g.blue === t.id ? 0 : 1]);
+  const count = d => docs.filter(x => x === d).length;
+  const doctrine = docs.find(d => count(d) >= 0.6 * docs.length);
+  return docs.length >= 3 && doctrine ? { doctrine, n: count(doctrine), of: docs.length } : null;
+}
+/** What club t reads from the user's habit, and the counter doctrine it may switch to (null: Siege has none, or it already plays it). */
+export function habitRead(W, t) {
+  const u = W.teams.find(x => x.id === W.userTeamId), habit = u && planHabit(W, u);
+  if (!habit) return null;
+  const answer = DOCTRINES[habit.doctrine].losesTo;
+  return { ...habit, answer: answer === doctrineOfPlan(t.plan) ? null : answer };
+}
+/** The plan club t takes into the next game of series s; without picks, the one it drafts for. Only the user's opponents adapt: AI clubs never change plan, so adapting to each other would erase coach styles. */
+export function matchPlan(W, s, t, picks) {
+  if (t.id === W.userTeamId || (s.a !== W.userTeamId && s.b !== W.userTeamId)) return t.plan;
+  const answer = habitRead(W, t)?.answer;
+  if (!answer || (picks && compFit(picks, answer) < 58)) return t.plan; // same draft bar as the mid-game adaptation in sim/strategy.ts
+  const { head, analyst } = t.staff ?? {};
+  const chance = styleScale(Math.max(coachAttr(head, 'analytics'), coachAttr(analyst, 'analytics')));
+  // Hashed, not random: reopening the same game gives the same decision.
+  if (hash(`${W.year}:${s.id}:${s.games.length}:${t.id}:adapt`) / 2 ** 32 >= chance) return t.plan;
+  // The presets' own rules leave the doctrine when ahead or behind, which throws the counter away.
+  return { ...clonePlan(Object.values(PLAN_PRESETS).find(p => p.doctrine === answer)), rules: ['late_close_carry'] };
+}
 
 const DRAFT_DELTAS = { comfort: { comfort: 0.5 }, meta: { meta: 0.5 }, counter: { counter: 1 }, wildcard: { noise: 2 } };
 /** Draft-noise multiplier a strategy coach of this rating applies. */
@@ -100,18 +137,64 @@ export const AI_WEEKS = {
   objective: ['macro', 'vod', 'macro', 'teamfight', 'macro', 'champion', 'macro', 'mental', 'vod', 'rest'],
 };
 
-export const SHARP = { teamfight: ['dmg', 0.002], aim: ['dmg', 0.001], mechanics: ['dmg', 0.001], aggression: ['ms', 0.015], macro: ['cap', 0.03], vod: ['taken', -0.003] };
-/** Match bonuses from the last 10 training sessions: each drill counts up to 3 times. Performance coach discipline boosts sharpness efficiency. */
-export function sharpness(t) {
-  const s = { dmg: 0, ms: 0, cap: 0, taken: 0 }, n = {};
+export const SHARP = { teamfight: ['dmg', 0.002], aim: ['dmg', 0.001], mechanics: ['dmg', 0.001], aggression: ['ms', 0.015], macro: ['cap', 0.03], vod: ['taken', -0.002] };
+const DOCTRINE_SHARP_MAP = {
+  siege: ['teamfight', 'vod'],
+  hold_the_pit: ['teamfight', 'vod'],
+  hunt: ['aggression', 'teamfight'],
+  starve: ['macro', 'vod'],
+};
+/** Sharpness log entries earned from a scrim block under `doctrine` (2 entries for 3g, 3 entries for 5g). */
+export function doctrineSharpnessTicks(doctrine, games = 3) {
+  const pair = DOCTRINE_SHARP_MAP[doctrine] ?? DOCTRINE_SHARP_MAP.siege;
+  const count = games >= 5 ? 3 : 2;
+  return Array.from({ length: count }, (_, i) => pair[i % pair.length]);
+}
+const sharpEffOf = t => {
   const perf = t?.staff?.performance;
   const disc = perf ? coachAttr(perf, 'discipline') : 0;
-  const eff = disc >= 13 ? 1 + (disc - 12) * 0.015 : 1; // up to +12% at discipline 20
-  for (const d of t.training?.log ?? []) {
+  return disc >= 13 ? 1 + (disc - 12) * 0.015 : 1; // up to +12% at discipline 20
+};
+const computeSharpness = (log, eff) => {
+  const s = { dmg: 0, ms: 0, cap: 0, taken: 0 }, n = {}, counts = { dmg: 0, ms: 0, cap: 0, taken: 0 };
+  for (const d of log) {
     const e = SHARP[d];
-    if (e && (n[d] = (n[d] ?? 0) + 1) <= 3) s[e[0]] = +(s[e[0]] + e[1] * eff).toFixed(4);
+    if (e && (n[d] = (n[d] ?? 0) + 1) <= 3) {
+      s[e[0]] = +(s[e[0]] + e[1] * eff).toFixed(4);
+      counts[e[0]] = Math.min(3, counts[e[0]] + 1);
+    }
   }
-  return s;
+  return { stats: s, counts };
+};
+/** Match bonuses from the last 10 training sessions: each drill counts up to 3 times. Performance coach discipline boosts sharpness efficiency. */
+export function sharpness(t) {
+  return computeSharpness(t?.training?.log ?? [], sharpEffOf(t)).stats;
+}
+/** Current sharpness plus projected sharpness after currently booked upcoming scrims in W.scrims.bookings. */
+export function projectedSharpness(W, t) {
+  const eff = sharpEffOf(t);
+  const effPct = Math.round((eff - 1) * 100);
+  const baseLog = t?.training?.log ?? [];
+  const cur = computeSharpness(baseLog, eff);
+  const future = [];
+  const curAbs = (W?.year ?? 0) * 400 + (W?.day ?? 0);
+  const bookings = (W?.scrims?.bookings ?? [])
+    .filter(b => (b.teamA === t?.id || b.teamB === t?.id) && (b.year * 400 + b.day) >= curAbs)
+    .sort((a, b) => (a.year * 400 + a.day) - (b.year * 400 + b.day) || (a.slot === b.slot ? 0 : a.slot === 'AM' ? -1 : 1));
+  const fallbackDoc = doctrineOfPlan(t?.plan);
+  for (const b of bookings) {
+    const doc = (b.teamA === t.id && b.doctrineA) ? b.doctrineA : fallbackDoc;
+    future.push(...doctrineSharpnessTicks(doc, b.games ?? 3));
+  }
+  const projLog = [...baseLog, ...future].slice(-10);
+  const proj = computeSharpness(projLog, eff);
+  return {
+    current: cur.stats,
+    projected: proj.stats,
+    counts: cur.counts,
+    projectedCounts: proj.counts,
+    effPct,
+  };
 }
 
 /** Player growth multiplier of a development coach (accepts rating number, coach object, or team; missing coach counts as rating 6). */
@@ -167,9 +250,9 @@ export function strategyHint(d, side, mine, theirs, prefs, ratingOrCoach, seed =
 }
 
 // Draft preferences of a club: the staff's read of the patch's real win rates plus the club's coach-driven weights.
-export function draftPrefs(W, t) {
+export function draftPrefs(W, t, plan = t.plan) {
   const w = draftWeights(t);
-  return { meta: readMeta(W, t, w.read), w };
+  return { meta: readMeta(W, t, w.read), w, doctrine: doctrineOfPlan(plan) };
 }
 
 // ---------------- Visibility ----------------
@@ -236,8 +319,8 @@ export function sackCheck(W, t, reason) {
   if (t.coachSince != null && dayKey(W) - t.coachSince < SACK_GRACE) return; // missing coachSince: hired long ago
   if (reason === 'streak' ? (t.seriesLossStreak ?? 0) >= SACK_STREAK : reason === 'table' && t.tier === 0) replaceCoach(W, t, reason);
 }
-/** Replace an AI club's head coach: old coach enters free-agent pool in W.coaches with closed history spell; prefers hiring a fitting free agent from W.coaches before falling back to makeStaff. */
-export function replaceCoach(W, t, reason = 'streak') {
+/** Replace an AI club's head coach: old coach enters free-agent pool in W.coaches with closed history spell; prefers hiring a fitting free agent from W.coaches before falling back to makeStaff. When the coach has already left the job (retired, poached), pass them as `departed`. */
+export function replaceCoach(W, t, reason = 'streak', departed = null) {
   const old = t.staff.head;
   W.coaches ??= {};
   if (old) {
@@ -270,7 +353,7 @@ export function replaceCoach(W, t, reason = 'streak') {
   t.seriesLossStreak = 0;
   t.coachSince = dayKey(W);
   t.lastSackYear = W.year;
-  newsCoach(W, t, old, neu, reason);
+  newsCoach(W, t, old ?? departed, neu, reason);
 }
 
 /** Offseason coach aging, retirement (>=62), and contract expirations. */
@@ -302,7 +385,7 @@ export function offseasonCoaches(W) {
         } else if (prevRole === 'head') {
           c.retired = true; c.teamId = null; c.role = null;
           retired.push(c.id);
-          replaceCoach(W, t, 'expired');
+          replaceCoach(W, t, 'retired', c);
           continue;
         }
       }

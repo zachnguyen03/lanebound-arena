@@ -41,13 +41,16 @@ test("career: tabs, a full match, the rest of the season", async ({ page }) => {
   }
 
   // Sim to the first fixture, then play every game of the series.
-  while ((await page.locator("#continue").textContent())?.includes("Continue")) {
+  // The header controls are disabled while the sim runs; it may pause for mail on the way.
+  const ready = page.locator("#continue:not([disabled])");
+  while (!(await ready.textContent())?.includes("Play vs")) {
     await page.locator("#simmenu").click();
     await page.locator('[data-mode="match"]').click();
-    await expect(page.locator("#continue")).toBeVisible({ timeout: 120_000 });
+    await expect(ready).toBeVisible({ timeout: 120_000 });
   }
   await page.locator("#continue").click();
   for (let game = 0; game < 5; game++) {
+    await page.locator("#arNext").click(); // arena reveal
     // Tactic Cards: the analyst pre-loads a legal loadout; cards loaded earlier in the series are greyed out.
     await expect(page.locator(".cards-select")).toBeVisible();
     await fits(page, "card select");
@@ -55,7 +58,7 @@ test("career: tabs, a full match, the rest of the season", async ({ page }) => {
     expect(await page.locator(".cs-card.on").count()).toBeGreaterThan(0);
     if (game > 0) expect(await page.locator(".cs-card.used").count()).toBeGreaterThan(0);
     await page.locator("#lockcards").click();
-    await expect(page.locator(".draft")).toBeVisible();
+    await expect(page.locator(".dv2-wrap")).toBeVisible();
     if (game === 0) await shot(page, "draft");
     while (!(await page.locator("#start").count())) {
       if (await page.locator("#lock").count()) await page.locator("#lock").click();
@@ -97,7 +100,7 @@ test("career: tabs, a full match, the rest of the season", async ({ page }) => {
   while (!(await review.count())) { // the sim pauses on new offers: resume until the review
     await page.locator("#simmenu").click();
     await page.locator('[data-mode="season"]').click();
-    await expect(review.or(page.locator("#continue"))).toBeVisible({ timeout: 540_000 });
+    await expect(review.or(ready)).toBeVisible({ timeout: 540_000 });
   }
   console.log(`rest of season: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   await fits(page, "season review");

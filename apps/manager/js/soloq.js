@@ -7,11 +7,14 @@ import { isUnavailable, healthAttrPenalty } from './health.js';
 import { fastMatch } from './fastsim-core.js';
 import { story } from './news.js';
 import { isAcademyPlayer } from './transfers.js';
+import { personalityProfile } from './people.js';
+
+export const SOLOQ_LIMITS = { offDay: [0, 8], matchDay: [0, 3], safeOffDay: 4, safeMatchDay: 1, extraCondPerGame: -1.2 };
 
 export const SOLOQ_POLICIES = {
-  light:    { id: 'light',    label: 'Light',    desc: 'Half SoloQ volume for first-team pros to preserve condition.', gameMult: 0.5, extraGames: 0, extraCond: 0 },
-  standard: { id: 'standard', label: 'Standard', desc: 'Balanced daily SoloQ routine (3–4 rest days, 0–1 match days).', gameMult: 1.0, extraGames: 0, extraCond: 0 },
-  grind:    { id: 'grind',    label: 'Grind',    desc: '+2 SoloQ games/day for faster mastery & LP climb (−2 condition/day).', gameMult: 1.0, extraGames: 2, extraCond: -2 },
+  light:    { id: 'light',    label: 'Light',    desc: 'Reduced SoloQ volume for first-team pros (2 off-day, 0 match-day).', offDay: 2, matchDay: 0, gameMult: 0.5, extraGames: 0, extraCond: 0 },
+  standard: { id: 'standard', label: 'Standard', desc: 'Balanced daily SoloQ routine (4 off-day, 1 match-day).', offDay: 4, matchDay: 1, gameMult: 1.0, extraGames: 0, extraCond: 0 },
+  grind:    { id: 'grind',    label: 'Grind',    desc: 'High-volume SoloQ grind (6 off-day, 2 match-day) for faster mastery & LP climb.', offDay: 6, matchDay: 2, gameMult: 1.0, extraGames: 2, extraCond: -2 },
 };
 
 const AMATEURS_PER_REGION = 45;
@@ -123,7 +126,7 @@ export function ensureSoloQ(W, _bootcamp = null) {
   sq.ladders ??= {};
   sq.matches ??= {};
   sq.amateurs ??= [];
-  if (!SOLOQ_POLICIES[sq.policy]) sq.policy = 'standard';
+  if (!SOLOQ_POLICIES[sq.policy] && sq.policy !== 'custom') sq.policy = 'standard';
   sq.nextMatchId ??= 0;
   sq.lastScoutTipDay ??= -999;
 
@@ -208,12 +211,91 @@ export function migrateSoloqPlayer(W, p, newRegion) {
   }
 }
 
+/** Default per-player SoloQ plan based on pro vs academy/youth status. */
+export function defaultSoloqPlan(p, _W = null) {
+  const isAcademyOrYouth = !!(p?.amateur || isAcademyPlayer(p) || (p?.age ?? 22) <= 20);
+  return {
+    champ: null,
+    offDay: isAcademyOrYouth ? 6 : 4,
+    matchDay: isAcademyOrYouth ? 2 : 1,
+  };
+}
+
+/** Normalized per-player SoloQ plan merging `p.soloqPlan` over defaults. */
+export function getSoloqPlan(p, W = null) {
+  const base = defaultSoloqPlan(p, W);
+  const raw = p?.soloqPlan;
+  if (!raw || typeof raw !== 'object') return base;
+  const champ = raw.champ && CHAMP_IDS.includes(raw.champ) ? raw.champ : null;
+  const offDay = Number.isFinite(Number(raw.offDay))
+    ? clamp(Math.round(Number(raw.offDay)), SOLOQ_LIMITS.offDay[0], SOLOQ_LIMITS.offDay[1])
+    : base.offDay;
+  const matchDay = Number.isFinite(Number(raw.matchDay))
+    ? clamp(Math.round(Number(raw.matchDay)), SOLOQ_LIMITS.matchDay[0], SOLOQ_LIMITS.matchDay[1])
+    : base.matchDay;
+  return { champ, offDay, matchDay };
+}
+
+/** Update a player's SoloQ plan (champion focus & daily game targets). */
+export function setSoloqPlan(W, pid, patch = {}) {
+  const p = W?.players?.[pid];
+  if (!p) return { ok: false, msg: 'Player not found.' };
+  const next = getSoloqPlan(p, W);
+  let volumeChanged = false;
+
+  if ('champ' in patch) {
+    if (patch.champ === null || patch.champ === '') {
+      next.champ = null;
+    } else if (CHAMP_IDS.includes(patch.champ)) {
+      next.champ = patch.champ;
+    } else {
+      return { ok: false, msg: `Invalid champion: ${patch.champ}` };
+    }
+  }
+  if ('offDay' in patch && patch.offDay != null) {
+    const raw = Number(patch.offDay);
+    if (!Number.isFinite(raw)) return { ok: false, msg: 'Invalid offDay value.' };
+    const v = clamp(Math.round(raw), SOLOQ_LIMITS.offDay[0], SOLOQ_LIMITS.offDay[1]);
+    if (v !== next.offDay) volumeChanged = true;
+    next.offDay = v;
+  }
+  if ('matchDay' in patch && patch.matchDay != null) {
+    const raw = Number(patch.matchDay);
+    if (!Number.isFinite(raw)) return { ok: false, msg: 'Invalid matchDay value.' };
+    const v = clamp(Math.round(raw), SOLOQ_LIMITS.matchDay[0], SOLOQ_LIMITS.matchDay[1]);
+    if (v !== next.matchDay) volumeChanged = true;
+    next.matchDay = v;
+  }
+
+  p.soloqPlan = next;
+  if (volumeChanged && W.userTeamId && p.teamId === W.userTeamId) {
+    const sq = ensureSoloQ(W);
+    sq.policy = 'custom';
+  }
+  return { ok: true, plan: next };
+}
+
+/** Batch-apply a SoloQ volume preset ('light' | 'standard' | 'grind') to user first-team players while preserving champion focus. */
+export function applyTeamSoloqPreset(W, presetId) {
+  const sq = ensureSoloQ(W);
+  const preset = SOLOQ_POLICIES[presetId];
+  if (!preset) throw new Error(`Invalid SoloQ policy: ${presetId}`);
+  sq.policy = presetId;
+  const u = userTeam(W);
+  if (u) {
+    for (const pid of u.players ?? []) {
+      const p = W.players[pid];
+      if (!p) continue;
+      const cur = getSoloqPlan(p, W);
+      p.soloqPlan = { champ: cur.champ, offDay: preset.offDay, matchDay: preset.matchDay };
+    }
+  }
+  return sq.policy;
+}
+
 /** Update user club's SoloQ policy ('light' | 'standard' | 'grind'). */
 export function setSoloqPolicy(W, policy) {
-  const sq = ensureSoloQ(W);
-  if (!SOLOQ_POLICIES[policy]) throw new Error(`Invalid SoloQ policy: ${policy}`);
-  sq.policy = policy;
-  return sq.policy;
+  return applyTeamSoloqPreset(W, policy);
 }
 
 function patchScore(id, mods) {
@@ -221,20 +303,30 @@ function patchScore(id, mods) {
   return m ? (m.hp ?? 0) + (m.atk ?? 0) - (m.cd ?? 0) : 0;
 }
 
+function focusChampOf(p) {
+  const c = p?.soloqPlan?.champ;
+  if (c && CHAMP_IDS.includes(c)) return c;
+  return CHAMP_IDS.includes(p?.focus) ? p.focus : null;
+}
+
 function pickSoloqChamp(p, role, taken, patchMods, rng) {
   const pool = CHAMPS_BY_ROLE[role].filter(id => !taken.has(id));
   const cands = pool.length ? pool : CHAMP_IDS.filter(id => !taken.has(id));
   if (!cands.length) return CHAMPS_BY_ROLE[role][0];
 
-  // 15% limit-testing chance: pick a random available role-valid champion (slightly favoring lower prof).
-  if (rng() < 0.15) {
+  const focusChamp = focusChampOf(p);
+  const focusAvailable = !!(focusChamp && cands.includes(focusChamp));
+
+  // 15% limit-testing chance (halved to 7.5% when focusChamp is set & available).
+  const limitTestChance = focusAvailable ? 0.075 : 0.15;
+  if (rng() < limitTestChance) {
     return cands[Math.floor(rng() * cands.length)];
   }
 
   let best = cands[0], bestSc = -Infinity;
   for (const id of cands) {
     const prof = p.prof?.[id] ?? 0.7;
-    const focusBonus = p.focus === id ? 0.35 : 0;
+    const focusBonus = focusChamp === id ? 0.55 : 0;
     const metaBonus = patchScore(id, patchMods) * 1.5;
     const sc = prof + focusBonus + metaBonus + (styleFits(p, id) ? 0.08 : 0) + rng() * 0.12;
     if (sc > bestSc) { bestSc = sc; best = id; }
@@ -242,9 +334,12 @@ function pickSoloqChamp(p, role, taken, patchMods, rng) {
   return best;
 }
 
-function soloqEnginePlayer(p, slot, champ) {
+function soloqEnginePlayer(p, slot, champ, entry = null, pers = null) {
+  const pProf = pers ?? personalityProfile(p);
+  const tilted = !!(entry && entry.streak <= -3 && pProf.scrimTilt >= 1.25);
+  const tiltMult = tilted ? 0.97 : 1;
   const pos = p.role === ROLES[slot] ? 1 : 0.88;
-  const m = (0.9 + (p.condition ?? 100) * 0.001) * pos * (1 + healthAttrPenalty(p));
+  const m = (0.9 + (p.condition ?? 100) * 0.001) * pos * (1 + healthAttrPenalty(p)) * tiltMult;
   const out = {
     id: p.id,
     name: p.name,
@@ -277,22 +372,63 @@ function sideComms(sideItems) {
 }
 
 /**
- * Determine active bootcamp region and set of team IDs temporarily queuing there.
- * Triggered by W.soloq.bootcampRegion or an active international competition in W.comps.
+ * Explicit user bootcamp region (W.soloq.bootcampRegion). International competitions no longer
+ * auto-route attending clubs into a host region: those clubs stay on their home ladders and are
+ * locked out of SoloQ while the event is active.
  */
 function activeBootcamp(W, sq) {
+  if (!sq.bootcampRegion || !REGIONS.includes(sq.bootcampRegion)) return null;
   const teams = new Set();
-  let region = sq.bootcampRegion && REGIONS.includes(sq.bootcampRegion) ? sq.bootcampRegion : null;
+  if (W.userTeamId) teams.add(W.userTeamId);
+  return teams.size > 0 ? { region: sq.bootcampRegion, teams } : null;
+}
+
+/** Club team IDs currently attending an active international competition. */
+function activeIntlTeamIds(W) {
+  const ids = new Set();
   for (const c of Object.values(W.comps ?? {})) {
     if (c && c.kind === 'intl' && !c.done) {
-      if (!region) region = (c.region && REGIONS.includes(c.region)) ? c.region : 'Eastern Crown';
-      for (const tid of c.teams ?? []) teams.add(tid);
+      for (const tid of c.teams ?? []) ids.add(tid);
     }
   }
-  if (sq.bootcampRegion && REGIONS.includes(sq.bootcampRegion) && W.userTeamId) {
-    teams.add(W.userTeamId);
+  return ids;
+}
+
+/** Player IDs called up to any nation in an active World Cup edition. */
+function activeWorldCupPlayerIds(W) {
+  const ids = new Set();
+  const editions = W.worldcup?.editions ?? {};
+  const wcComps = Object.values(W.comps ?? {}).filter(c => c && (c.kind === 'worldcup' || c.kind === 'wc-playin'));
+  const active = wcComps.filter(c => !c.done);
+  const editionsToLock = [];
+  if (wcComps.length) {
+    if (!active.length) return ids; // every World Cup comp is done -> release all call-ups
+    for (const c of active) {
+      const ed = editions[c.year] ?? editions[W.year] ?? Object.values(editions).find(e => e && e.year === c.year);
+      if (ed) editionsToLock.push(ed);
+    }
+  } else {
+    // Saves/tests without explicit comp records: lock the current active edition while it is in progress.
+    const ed = editions[W.year];
+    if (ed?.nations && Object.keys(ed.nations).length && !['done', 'coaches'].includes(ed.phase)) editionsToLock.push(ed);
   }
-  return region && teams.size > 0 ? { region, teams } : null;
+  for (const ed of editionsToLock) {
+    for (const n of Object.values(ed.nations ?? {})) {
+      for (const pid of n?.players ?? []) ids.add(pid);
+    }
+  }
+  return ids;
+}
+
+/** SoloQ lock status: attending international clubs and called-up World Cup players cannot play. */
+export function soloqLockedPlayers(W) {
+  const teamIds = activeIntlTeamIds(W);
+  const playerIds = activeWorldCupPlayerIds(W);
+  return {
+    teamIds,
+    playerIds,
+    isLocked: p => !!(p && ((p.teamId && teamIds.has(p.teamId)) || playerIds.has(p.id))),
+  };
 }
 
 /**
@@ -307,6 +443,7 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
   const playing = playingTodayTeamIds instanceof Set ? playingTodayTeamIds : new Set(playingTodayTeamIds ?? []);
   const policy = SOLOQ_POLICIES[sq.policy] ?? SOLOQ_POLICIES.standard;
   const activeBc = bootcamp ?? activeBootcamp(W, sq);
+  const locked = soloqLockedPlayers(W);
   const patchMods = W.patch?.mods ?? null;
 
   // Build per-region queues grouped by role.
@@ -315,6 +452,8 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
   for (const pid in W.players) {
     const p = W.players[pid];
     if (!p || p.retired) continue;
+    // Attending international clubs and World Cup call-ups are locked out of SoloQ for the event.
+    if (locked.isLocked(p)) continue;
     // Skip unavailable players EXCEPT visa_delay.
     if (isUnavailable(p) && p.health?.id !== 'visa_delay') continue;
 
@@ -322,24 +461,48 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
     const isPro = !!(t && t.tier <= 1 && p.squad !== 'academy' && !p.loan?.academy);
     const isYouthOrAmateur = !!(p.amateur || isAcademyPlayer(p) || (p.age ?? 22) <= 20);
     const isPlayingToday = !!(p.teamId && playing.has(p.teamId));
+    const isUserPlayer = !!(p.teamId && p.teamId === W.userTeamId);
+    const hasExplicitPlan = !!(p.soloqPlan && typeof p.soloqPlan === 'object');
+    const pers = personalityProfile(p);
 
     let games = 0;
-    if (isPro) {
-      // Pros: varied 0-4 games on rest days, 0-1 on match days.
-      games = isPlayingToday ? (rng() < 0.45 ? 1 : 0) : Math.floor(rng() * 5);
-      if (p.teamId === W.userTeamId) {
-        if (policy.id === 'light') {
-          games = Math.floor(games * policy.gameMult);
-        } else if (policy.id === 'grind') {
-          games += policy.extraGames;
-          if (games > 0) p.condition = clamp((p.condition ?? 90) + policy.extraCond, 20, 100);
+    if (isUserPlayer || hasExplicitPlan) {
+      const plan = getSoloqPlan(p, W);
+      const target = isPlayingToday ? plan.matchDay : plan.offDay;
+      const maxGames = isPlayingToday ? SOLOQ_LIMITS.matchDay[1] : SOLOQ_LIMITS.offDay[1];
+      games = target;
+      if (pers.soloqCompliance < 1) {
+        const skipChance = clamp(1 - pers.soloqCompliance, 0, 0.4);
+        let kept = 0;
+        for (let g = 0; g < target; g++) {
+          if (rng() >= skipChance) kept++;
+        }
+        games = kept;
+      } else if (pers.soloqCompliance > 1.05 && target > 0) {
+        if (rng() < (pers.soloqCompliance - 1) * 3) {
+          games = Math.min(maxGames, games + 1);
         }
       }
+    } else if (isPro) {
+      // Pros: varied 0-4 games on rest days, 0-1 on match days, modulated by personality compliance.
+      const base = isPlayingToday ? (rng() < 0.45 ? 1 : 0) : Math.floor(rng() * 5);
+      games = Math.round(base * pers.soloqCompliance);
     } else if (isYouthOrAmateur) {
       // Amateurs, academy & young grinders: varied 0-7 games on rest days (0-2 on match days).
-      games = isPlayingToday ? Math.floor(rng() * 3) : Math.floor(rng() * 8);
+      const base = isPlayingToday ? Math.floor(rng() * 3) : Math.floor(rng() * 8);
+      games = Math.round(base * pers.soloqCompliance);
     } else {
-      games = isPlayingToday ? (rng() < 0.45 ? 1 : 0) : Math.floor(rng() * 5);
+      const base = isPlayingToday ? (rng() < 0.45 ? 1 : 0) : Math.floor(rng() * 5);
+      games = Math.round(base * pers.soloqCompliance);
+    }
+
+    // Extra condition drain for user/pro players exceeding safe daily volume.
+    if (isUserPlayer || isPro) {
+      const safeLimit = isPlayingToday ? SOLOQ_LIMITS.safeMatchDay : SOLOQ_LIMITS.safeOffDay;
+      const extra = Math.max(0, games - safeLimit);
+      if (extra > 0) {
+        p.condition = clamp((p.condition ?? 90) + extra * SOLOQ_LIMITS.extraCondPerGame, 20, 100);
+      }
     }
 
     if (games <= 0) continue;
@@ -355,6 +518,7 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
       pid: p.id,
       p,
       entry,
+      pers,
       role,
       teamId: p.teamId ?? null,
       gamesLeft: games,
@@ -450,11 +614,11 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
         for (let ri = 0; ri < 5; ri++) {
           const cb = pickSoloqChamp(blue[ri].p, ROLES[ri], taken, patchMods, rng);
           taken.add(cb);
-          blueLineup[ri] = soloqEnginePlayer(blue[ri].p, ri, cb);
+          blueLineup[ri] = soloqEnginePlayer(blue[ri].p, ri, cb, blue[ri].entry, blue[ri].pers);
 
           const cr = pickSoloqChamp(red[ri].p, ROLES[ri], taken, patchMods, rng);
           taken.add(cr);
-          redLineup[ri] = soloqEnginePlayer(red[ri].p, ri, cr);
+          redLineup[ri] = soloqEnginePlayer(red[ri].p, ri, cr, red[ri].entry, red[ri].pers);
         }
 
         const blueC = sideComms(blue);
@@ -499,9 +663,11 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
           cs.gp++;
           if (won) cs.w++;
 
-          // Champion mastery gain (diminishing toward the player's ceiling; focus champ trains harder).
+          // Champion mastery gain (diminishing toward ceiling; focus champ & personality trainEff boost).
           p.prof ??= {};
-          grind(p, pl.champ, absDay(W), p.focus === pl.champ ? 1.25 + 0.05 * (p.champSessions ?? 0) : 1);
+          const focusChamp = focusChampOf(p);
+          const masteryMult = (pl.champ === focusChamp ? 1.35 : 1) * item.pers.trainEff;
+          grind(p, pl.champ, absDay(W), masteryMult);
 
           // Prodigy signal for rising amateurs.
           if (p.amateur && entry.gp >= 10 && (entry.lp >= 1400 || entry.w / entry.gp >= 0.58)) {
@@ -537,7 +703,7 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
     let topEntry = null;
     for (const entry of Object.values(ladder)) {
       const p = W.players[entry.pid];
-      if (!p || p.retired) continue;
+      if (!p || p.retired || locked.isLocked(p)) continue;
       if (entry.gp > 0 && (!topEntry || entry.lp > topEntry.lp)) topEntry = entry;
 
       // 5-win streak signal for user players or top pros

@@ -8,8 +8,8 @@ import {
   takeJob, confLabel, applyChoice, gameSummary,
   primaryContinueState, nextMilestones, calendarStripDays, simBaseline, simStopCheck, collectDayTicker,
 } from '../career.js';
-import { state, go, run, save, autosave, applySettings } from './state.js';
-import { listSaves, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
+import { state, go, run, save, autosave, applySettings, applyInboxTarget } from './state.js';
+import { listSaves, homeSlot, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
 import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody, scoreGraph } from './dom.js';
 import * as S from './screens.js';
 import { CHAMPS, roleLabel } from '../data.js';
@@ -378,6 +378,8 @@ async function advance(mode, opts = {}) {
   };
 
   state.busy = true; state.stop = false;
+  // The header isn't redrawn until the sim ends: its controls would look live but do nothing.
+  for (const b of app.querySelectorAll('.cont button')) b.disabled = true;
   let res = 'day';
   let stopInfo = { stop: false, reason: null, route: null };
 
@@ -456,8 +458,8 @@ async function mainMenu() {
   on(app, '[data-load]', 'click', async b => {
     const r = await readSave(b.dataset.load);
     if (r.error) return modal(`<div class="ch"><h3>Can't load this save</h3></div><div class="mbody">${esc(r.error)}</div><div class="mfoot"><button class="btn btn-ghost" data-close>Close</button><a class="btn btn-primary" href="#/new" data-close>New career</a></div>`);
-    state.W = r.W; state.slot = b.dataset.load === 'auto' ? 'slot1' : b.dataset.load;
-    void ensureEsportsNames();
+    state.W = r.W; state.slot = b.dataset.load === 'auto' ? homeSlot(saves) : b.dataset.load;
+    await ensureEsportsNames();
     if (r.fromBackup) toast('The main save was unreadable; loaded its backup.');
     go('#/home');
   });
@@ -467,7 +469,7 @@ async function mainMenu() {
     const f = e.target.files[0]; if (!f) return;
     const r = importSave(await f.text());
     if (r.error) return toast(r.error, true);
-    state.W = r.W; state.slot = 'slot1'; void ensureEsportsNames(); toast('Save imported. Save it to a slot to keep it.'); go('#/home');
+    state.W = r.W; state.slot = null; await ensureEsportsNames(); toast('Save imported. Save it to a slot to keep it.'); go('#/home');
   };
 }
 
@@ -476,8 +478,7 @@ let pending = null; // world generated for the new-career flow
 async function newCareer(region, mySeq) {
   if (!pending) {
     app.innerHTML = `<main class="focus"><div class="focus-head"><span class="caps">New career</span><h1 class="disp">Loading leagues…</h1><p class="dim">Fetching regional clubs, rosters, and coaches.</p></div></main>`;
-    void ensureEsportsNames();
-    await ensureWorldData();
+    await Promise.all([ensureWorldData(), ensureEsportsNames()]);
     if (mySeq != null && mySeq !== routeSeq) return;
     if (!pending) { pending = createWorld(); newSeason(pending); }
   }
@@ -524,8 +525,9 @@ async function newCareer(region, mySeq) {
       setUserTeam(W, sel);
       state.W = W; pending = null;
       const saves = await listSaves();
-      state.slot = SLOTS.slice(0, 3).find(s => !saves[s]) ?? 'slot1';
+      state.slot = SLOTS.slice(0, 3).find(s => !saves[s]) ?? null;
       await save();
+      if (!state.slot) toast('All slots are full, so this career is only autosaved. Pick a slot in Settings to keep it.', true);
       go('#/home');
     };
   };
@@ -582,14 +584,15 @@ function msgStoryInfo(W, m) {
 function inbox(el) {
   const W = state.W, u = userTeam(W);
   if (state.inboxTarget != null) {
-    inboxCat = 'all'; showArchived = false; inboxActionOnly = false; inboxQuery = '';
-    inboxSel = state.inboxTarget;
+    const filters = { cat: inboxCat, archived: showArchived, actionOnly: inboxActionOnly, query: inboxQuery, sel: inboxSel };
+    applyInboxTarget(state.inboxTarget, filters, W.inbox);
+    inboxCat = filters.cat; showArchived = filters.archived; inboxActionOnly = filters.actionOnly; inboxQuery = filters.query; inboxSel = filters.sel;
     state.inboxTarget = null;
   }
   const cats = [['all', 'All'], ['offer', 'Offers'], ['scouting', 'Scouting'], ['news', 'News'], ['squad', 'Squad'], ['highlights', 'Highlights'], ['board', 'Board']];
   const q = inboxQuery.trim().toLowerCase();
   const list = W.inbox.filter(m => {
-    if (!!m.archived !== showArchived) return false;
+    if (m.id !== inboxSel && !!m.archived !== showArchived) return false;
     if (inboxCat !== 'all' && m.cat !== inboxCat) return false;
     if (inboxActionOnly && !msgNeedsAction(W, m)) return false;
     if (q && !`${m.title} ${m.body}`.toLowerCase().includes(q)) return false;

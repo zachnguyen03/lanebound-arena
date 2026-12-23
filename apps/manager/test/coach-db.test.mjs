@@ -7,7 +7,7 @@ import {
   createWorld, setUserTeam, userTeam, team, teamPlayers,
   STAFF_ROLES, COACH_ATTRS, COACH_ATTR_LABEL, COACH_TRAITS,
   roleRating, ensureCoach, makeStaff,
-  draftWeights, coachFit, devFactor, staffLines, coachInjuryMult, coachMentalMult, offseasonCoaches,
+  draftWeights, coachFit, devFactor, staffLines, coachInjuryMult, coachMentalMult, offseasonCoaches, replaceCoach,
   staffMarket, employedCoaches, buyoutOf, hireStaff, poachCoach, renewCoach, fireStaff,
   develop, scoutReport, healthWeekly, maybeReturnAsCoach,
 } from '../js/career.js';
@@ -170,12 +170,18 @@ const u = userTeam(W);
   assert.equal(coachMentalMult(lowStaffClub), 1);
   assert.equal(coachMentalMult(elitePerfClub), 0.72);
 
-  // Verify in healthWeekly: rng value 0.04 triggers wrist_strain with no performance coach,
-  // but is prevented with an elite discipline-20 performance coach (0.04266 * 0.72 = 0.0307 < 0.04).
+  // Verify in healthWeekly: with 12 recent scrim games (scrimLoad=0.024) and cond=55, prof=10,
+  // rng value 0.038 triggers wrist_strain with no performance coach (0.04479),
+  // but is prevented with an elite discipline-20 performance coach (0.04479 * 0.72 = 0.03225 < 0.038).
   const savedStaff = u.staff;
-  const savedPlan = u.training.plan;
-  u.training.plan = ['mechanics', 'mechanics', 'mechanics', 'mechanics', 'vod', 'vod', 'vod', 'vod', 'rest', 'rest'];
-  for (const p of teamPlayers(W, u)) { delete p.health; p.condition = 55; p.professionalism = 10; p.morale = 80; }
+  const savedScrims = W.scrims;
+  const oppScrim = W.teams.find(t => t.id !== u.id);
+  W.scrims = {
+    bookings: [],
+    history: [{ id: 801, teamA: u.id, teamB: oppScrim.id, year: W.year, day: W.day - 1, games: 12 }],
+    nextId: 802,
+  };
+  for (const p of teamPlayers(W, u)) { delete p.health; delete p.soloqPlan; p.condition = 55; p.professionalism = 10; p.morale = 80; }
 
   u.staff = { head: null, performance: null };
   healthWeekly(W, () => 0.038);
@@ -187,7 +193,7 @@ const u = userTeam(W);
   assert.equal(teamPlayers(W, u).some(p => p.health?.id === 'wrist_strain'), false, 'elite performance coach should prevent wrist RSI at 0.038');
 
   u.staff = savedStaff;
-  u.training.plan = savedPlan;
+  W.scrims = savedScrims;
 }
 
 // 6. Alumni pro retiring into W.coaches with derived 6 attributes
@@ -245,6 +251,25 @@ const u = userTeam(W);
   const off = offseasonCoaches(W);
   assert.equal(elder.retired, true, 'coach reaching age 62 should retire in offseasonCoaches');
   assert.ok(off.retired.includes(elder.id));
+
+  // An AI club's head coach retiring is replaced, with one closed spell and a story that says "retire", not "sacked".
+  const club = W.teams.find(t => t.id !== W.userTeamId && t.staff.head);
+  const old = club.staff.head;
+  old.age = 61; old.contractEnd = W.year + 5; W.newsQ = [];
+  const spells = (old.history ?? []).length;
+  offseasonCoaches(W);
+  assert.equal(old.retired, true);
+  assert.equal(old.teamId, null);
+  assert.ok(club.staff.head && club.staff.head.id !== old.id, 'a new head coach takes over');
+  assert.deepEqual(old.history.slice(spells).map(h => h.how), ['retired']);
+  const tale = W.newsQ.find(n => n.type === 'coach' && n.clubs.includes(club.id));
+  assert.match(tale.body, /retire/i);
+
+  // Poaching an AI club's head coach leaves the job empty before the replacement is hired: same path.
+  club.staff.head = null; W.newsQ = [];
+  replaceCoach(W, club, 'poached', old);
+  assert.ok(club.staff.head);
+  assert.match(W.newsQ.at(-1).body, /poached/i);
 }
 
 console.log('coach-db.test.mjs ok');

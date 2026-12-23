@@ -241,7 +241,7 @@ console.log('coach.test OK');
   const t = userTeam(W), h = t.staff.head, keep = [h.rating, t.training];
   h.rating = 6; const fit = bonusPct(FIT_DMG * styleScale(6));
   t.training = { log: ['vod'] };
-  assert.ok(sharpLine(t).includes('−0.3% damage taken'), sharpLine(t));
+  assert.ok(sharpLine(t).includes('−0.2% damage taken'), sharpLine(t));
   assert.ok(staffLines(W, t).find(l => l.role === 'Head coach').text.includes(`fit ${fit} damage`));
   assert.equal(fit, '+0.8%');
   [h.rating, t.training] = keep;

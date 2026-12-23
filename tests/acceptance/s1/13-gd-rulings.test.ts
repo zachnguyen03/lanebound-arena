@@ -55,7 +55,7 @@ const meanSpeed = (r: Run, id: UId, t0: number, t1: number) => {
 /* ───────────────────────────────────────────── OQ-1 ───────────────────────────────────────────── */
 describe("OQ-1 (Appendix R #2 L1897): 'off under Break' is a Break on the passive's OWNER; Break on the victim or the attacker does nothing", () => {
   describe("Mirren Kiln-Cured (also covered in kiln-cured-ruled.test.ts; M1 test 14 breaks Mirren)", () => {
-    const hq = 190 * mit(66);
+    const hq = rawDamage(ab("huntress", "Q"), 7) * mit(66);
     const sc = (brk?: UId): Scenario => ({ T: 4, units: { [MI]: { champ: "mirren", level: 7, x: 6, y: 8 }, [V]: { champ: "torun", level: 7, x: 9, y: 8 }, [H]: { champ: "huntress", level: 7, x: 6, y: 9 } },
       casts: [{ tick: 3, by: MI, key: "W", target: V }, { tick: 10, by: H, key: "Q", aim: [9, 8] }],
       ...(brk ? { cc: [{ tick: 1, target: brk, kind: "break", duration: 10, source: V }] } : {}) });
@@ -95,9 +95,9 @@ describe("OQ-1 (Appendix R #2 L1897): 'off under Break' is a Break on the passiv
     // Shooter must be hostile: Huntress Q does not hit same-team targets.
     const SHOOT = "red:adc" as UId;
     const hit = (extra: Partial<Scenario> = {}) => run({ T: 3, units: { [BR]: { champ: "brannoch", level: 7, x: 9, y: 8, hp: { frac: 0.48 } }, [SHOOT]: { champ: "huntress", level: 7, x: 6, y: 8 } }, casts: [{ tick: 5, by: SHOOT, key: "Q", aim: [9, 8] }], ...extra }).skillHits(SHOOT, BR)[0]!;
-    it("Break on Brannoch (owner): +20 PRes is off, mitigation uses 68", () => expect(Math.abs(hit({ cc: [{ tick: 1, target: BR, kind: "break", duration: 10, source: SHOOT }] }).mitigated - 190 * mit(68))).toBeLessThanOrEqual(0.02));
-    it("Break on Huntress (attacker): +20 PRes still on, mitigation uses 88", () => expect(Math.abs(hit({ cc: [{ tick: 1, target: SHOOT, kind: "break", duration: 10, source: BR }] }).mitigated - 190 * mit(88))).toBeLessThanOrEqual(0.02));
-    it("no Break, 48% HP: uses 88", () => expect(Math.abs(hit().mitigated - 190 * mit(88))).toBeLessThanOrEqual(0.02));
+    it("Break on Brannoch (owner): +20 PRes is off, mitigation uses 68", () => expect(Math.abs(hit({ cc: [{ tick: 1, target: BR, kind: "break", duration: 10, source: SHOOT }] }).mitigated - rawDamage(ab("huntress", "Q"), 7) * mit(68))).toBeLessThanOrEqual(0.02));
+    it("Break on Huntress (attacker): +20 PRes still on, mitigation uses 88", () => expect(Math.abs(hit({ cc: [{ tick: 1, target: SHOOT, kind: "break", duration: 10, source: BR }] }).mitigated - rawDamage(ab("huntress", "Q"), 7) * mit(88))).toBeLessThanOrEqual(0.02));
+    it("no Break, 48% HP: uses 88", () => expect(Math.abs(hit().mitigated - rawDamage(ab("huntress", "Q"), 7) * mit(88))).toBeLessThanOrEqual(0.02));
   });
 
   describe("Saelo Rewound Moment (25% max HP shield for 2.5 s when HP crosses 30%, L829)", () => {
@@ -372,10 +372,10 @@ describe("OQ-6 (Appendix R #2 L1902): point circles, mortars and dash end points
     expect(Math.abs(p.x - 10), "clamped dash end").toBeLessThanOrEqual(0.15);
     expect(Math.abs(p.y - 8)).toBeLessThanOrEqual(0.15);
   });
-  it("Isra W dash (2.5 tiles): aimed far +x, ends 2.5 tiles along the aim line", () => {
+  it("Isra W dash (1.8 tiles): aimed far +x, ends 1.8 tiles along the aim line", () => {
     const r = run({ abs: true, T: 3, pos: true, units: { [C]: { champ: "isra", level: 7, x: 8, y: 8 } }, casts: [{ tick: 5, by: C, key: "W", aim: [20, 8] }] });
     const p = r.posAt(C, 2.9);
-    expect(Math.abs(p.x - 10.5)).toBeLessThanOrEqual(0.15);
+    expect(Math.abs(p.x - 9.8)).toBeLessThanOrEqual(0.15);
     expect(Math.abs(p.y - 8)).toBeLessThanOrEqual(0.15);
   });
   it("Huntress Q (line, length 8): aimed only 3 tiles away STILL reaches a unit 7.5 along the same line (full authored length); a unit 10 along it is not hit (does not extend)", () => {

@@ -1,13 +1,14 @@
-// Run: npx tsx apps/manager/test/soloq.test.mjs
+// Run: npx tsx apps/manager/test/soloq.test.mjs   (SEED=n plays a different random world)
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { REGIONS, REGION_INFO, ROLES } from '../js/data.js';
 import { createWorld, team, wageFor, ACADEMY_MAX } from '../js/world.js';
 import { applyHealthStatus, healthWeekly } from '../js/health.js';
-import { endDay, newSeason } from '../js/calendar.js';
+import { endDay, newSeason, setUserTeam } from '../js/calendar.js';
 import { offerTerms } from '../js/club.js';
 import { scoutReport } from '../js/scrims.js';
 import { fastMatch } from '../js/fastsim.js';
+import { rngFrom } from '../js/engine-math.ts';
 import { game } from './fit.mjs';
 import {
   ensureSoloQ,
@@ -21,7 +22,11 @@ import {
   soloqTier,
   SOLOQ_POLICIES,
   topChallengerAmateurs,
+  soloqLockedPlayers,
 } from '../js/soloq.js';
+
+// Seeded, so a failure can be replayed.
+Math.random = rngFrom(+(process.env.SEED ?? 1));
 
 // 1. Upgraded fastsim tests
 {
@@ -90,9 +95,12 @@ import {
   assert.ok(duoWins > plainWins + 15, `comms/duo edge should clearly raise win rate (${duoWins} vs ${plainWins} / 400)`);
 
   // 1d. Speed check: <0.2ms/match.
-  const t0 = performance.now();
-  for (let i = 1; i <= 500; i++) fastMatch(teamA, teamB, i, { soloq: true });
-  const msPerMatch = (performance.now() - t0) / 500;
+  // Best of 3 rounds: other work on the machine only ever makes a round slower.
+  const msPerMatch = Math.min(...[0, 1, 2].map(() => {
+    const t0 = performance.now();
+    for (let i = 1; i <= 500; i++) fastMatch(teamA, teamB, i, { soloq: true });
+    return (performance.now() - t0) / 500;
+  }));
   console.log(`fastMatch speed: ${msPerMatch.toFixed(4)} ms/match`);
   assert.ok(msPerMatch < 0.2, `fastMatch too slow: ${msPerMatch.toFixed(4)} ms/match`);
 }
@@ -218,7 +226,7 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   soloqDaily(W, new Set());
   const grindDelta = soloqPlayerEntry(W, starter.id).gp - gpBeforeGrind;
   assert.ok(grindDelta >= 2 && grindDelta <= 6, `grind policy should give 2-6 pro games (got ${grindDelta})`);
-  assert.equal(starter.condition, 88, 'grind policy should cost -2 condition/day');
+  assert.equal(starter.condition, 87.6, 'grind policy (6 off-day, 2 extra games) should cost -2.4 condition/day');
 
   setSoloqPolicy(W, 'standard');
 }
@@ -249,13 +257,12 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
 
 // 7. offseasonSoloQ: Rank 1 award, soft LP reset, amateur cycling
 {
-  // Age 3 amateurs in Eastern Crown to 22 so they cycle out.
-  const ecAmateurs = W.soloq.amateurs.map(id => W.players[id]).filter(p => p.region === 'Eastern Crown');
+  // Age 3 amateurs in Eastern Crown to 22 so they cycle out (not the Rank 1 player: their entry is checked after the reset).
+  const topBefore = soloqLeaderboard(W, 'Eastern Crown', { limit: 1 })[0];
+  const ecAmateurs = W.soloq.amateurs.map(id => W.players[id]).filter(p => p.region === 'Eastern Crown' && p.id !== topBefore.pid);
   const agedOut = ecAmateurs.slice(0, 3);
   for (const p of agedOut) p.age = 22;
 
-  // Record pre-reset Rank 1 in Eastern Crown and a high-LP player.
-  const topBefore = soloqLeaderboard(W, 'Eastern Crown', { limit: 1 })[0];
   const lpBefore = topBefore.lp;
 
   const off = offseasonSoloQ(W);
@@ -288,17 +295,20 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
 {
   const W2 = createWorld();
   const uTeam = W2.teams.find(t => t.region === 'Eastern Crown' && t.tier === 0);
-  W2.userTeamId = uTeam.id;
   newSeason(W2);
+  setUserTeam(W2, uTeam.id); // endDay needs the manager record on Mondays
 
   // 8a. endDay(W2) advances SoloQ
   ensureSoloQ(W2);
   const starter0 = W2.players[uTeam.starters[0]];
   const gpBefore = soloqPlayerEntry(W2, starter0.id).gp;
   const matchesBefore = soloqRecentMatches(W2, uTeam.region, 40).length;
-  endDay(W2);
-  const gpAfter = soloqPlayerEntry(W2, starter0.id).gp;
-  const matchesAfter = soloqRecentMatches(W2, uTeam.region, 40).length;
+  let gpAfter = gpBefore, matchesAfter = matchesBefore;
+  for (let i = 0; i < 5 && (gpAfter <= gpBefore || matchesAfter <= matchesBefore); i++) {
+    endDay(W2);
+    gpAfter = soloqPlayerEntry(W2, starter0.id).gp;
+    matchesAfter = soloqRecentMatches(W2, uTeam.region, 40).length;
+  }
   assert.ok(matchesAfter > matchesBefore, `endDay should advance SoloQ matches (${matchesBefore} -> ${matchesAfter})`);
   assert.ok(gpAfter > gpBefore, `endDay should advance starter SoloQ games (${gpBefore} -> ${gpAfter})`);
 
@@ -314,21 +324,29 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   assert.deepEqual(rep.players[2].pocketPicks.map(x => x.champ), ['helvar'], 'scoutReport should include opponent starter pocketPicks');
 
   // 8c. policy === 'grind' increases wrist RSI risk vs standard/light
-  // Set starter0 to low condition and heavy drills (neutral staff) so wristChance is clearly bounded.
+  // Seed 12 recent scrim games (replacing legacy heavyDrills) and low condition with neutral staff.
   const savedStaff = uTeam.staff;
   uTeam.staff = {};
-  uTeam.training.plan = ['mechanics', 'mechanics', 'mechanics', 'mechanics', 'vod', 'vod', 'vod', 'vod', 'rest', 'rest'];
+  const savedScrims = W2.scrims;
+  W2.scrims = {
+    bookings: [],
+    history: [
+      { id: 901, teamA: uTeam.id, teamB: opp.id, year: W2.year, day: W2.day - 1, games: 12 },
+    ],
+    nextId: 902,
+  };
   for (const id of uTeam.players) {
     const p = W2.players[id];
     delete p.health;
+    delete p.soloqPlan;
     p.condition = 55;
     p.professionalism = 10;
   }
-  // Base wristChance for cond=55, heavyDrills=4, prof=10:
+  // Base wristChance for cond=55, scrimGames=12 (scrimLoad=0.024), prof=10:
   // profFactor = 1.15 - 10/40 = 0.9
-  // base = (0.015 + 2*0.012 + 7*0.0012) * 0.9 = 0.0474 * 0.9 = 0.04266
-  // standard = 0.04266, grind = 0.057591, light = 0.031995
-  // Pick a deterministic rng returning 0.05: triggers under grind (0.05 < 0.0576), does NOT trigger under standard (0.05 >= 0.0427) or light (0.05 >= 0.032).
+  // base = (0.015 + 0.024 + 7*0.0012) * 0.9 = 0.0474 * 0.9 = 0.04266
+  // standard (4->1.05x) = 0.04479, grind (6->1.35x) = 0.05759, light (2->0.75x) = 0.03200
+  // Pick a deterministic rng returning 0.05: triggers under grind (0.05 < 0.0576), does NOT trigger under standard or light.
   setSoloqPolicy(W2, 'standard');
   healthWeekly(W2, () => 0.05);
   assert.equal(uTeam.players.some(id => W2.players[id].health?.id === 'wrist_strain'), false, 'standard policy should not trigger wrist RSI at rng=0.05');
@@ -341,6 +359,7 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   healthWeekly(W2, () => 0.05);
   assert.equal(uTeam.players.some(id => W2.players[id].health?.id === 'wrist_strain'), true, 'grind policy should raise wrist RSI risk (1.35x)');
   for (const id of uTeam.players) delete W2.players[id].health;
+  W2.scrims = savedScrims;
   uTeam.staff = savedStaff;
   setSoloqPolicy(W2, 'standard');
 
@@ -350,6 +369,7 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   assert.ok(am && am.amateur && !am.teamId, 'selected unsigned amateur <= 20');
   // Ensure user club has room and cash
   uTeam.cash = Math.max(uTeam.cash, 500000);
+  for (const id of [...uTeam.players, ...uTeam.academy]) W2.players[id].wage *= 0.5; // wage-budget room
   if (uTeam.academy.length >= ACADEMY_MAX) {
     const dropId = uTeam.academy.pop();
     W2.players[dropId].teamId = null;
@@ -385,6 +405,108 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   for (let d = 0; d < 3; d++) soloqDaily(W3, new Set(), () => 0.9);
   const gp = soloqPlayerEntry(W3, ap.id).gp - gp0;
   assert.ok(gp > 12, `loaned academy player plays youth volume (got ${gp} games in 3 days)`);
+}
+
+// 10. International SoloQ lock: attending clubs cannot play, stay on home ladders, release when done.
+{
+  const W4 = createWorld();
+  const u4 = W4.teams.find(t => t.region === 'Eastern Crown' && t.tier === 0);
+  W4.userTeamId = u4.id;
+  const attend = W4.teams.find(t => t.id !== u4.id && t.tier === 0 && t.region !== u4.region);
+  assert.ok(attend, 'Need an attending club outside the user region');
+  W4.comps['test-intl'] = {
+    key: 'test-intl', name: 'Test International', kind: 'intl', event: 'vernal', format: 'swiss',
+    year: W4.year, teams: [attend.id], done: false,
+  };
+  ensureSoloQ(W4);
+  const attendPlayers = attend.players.map(id => W4.players[id]).filter(p => p && !p.retired);
+  assert.ok(attendPlayers.length >= 5, 'Attending club should have players');
+  for (const p of attendPlayers) {
+    assert.ok(W4.soloq.ladders[attend.region]?.[p.id], `${p.name} keeps a home-region ladder entry`);
+    for (const r of REGIONS) {
+      if (r === attend.region) continue;
+      assert.ok(!W4.soloq.ladders[r]?.[p.id], `${p.name} must not be auto-routed to ${r} during an international`);
+    }
+  }
+  assert.equal(soloqPlayerEntry(W4, attendPlayers[0].id).region, attend.region, 'UI sees player on home ladder');
+  assert.equal(soloqLockedPlayers(W4).isLocked(attendPlayers[0]), true);
+
+  const before = new Map(attendPlayers.map(p => {
+    const e = soloqPlayerEntry(W4, p.id);
+    return [p.id, { lp: e.lp, gp: e.gp, w: e.w, l: e.l, lastDay: e.lastDay, champStats: JSON.stringify(e.champStats), prof: JSON.stringify(p.prof ?? {}), morale: p.morale }];
+  }));
+  const nextMatchBefore = W4.soloq.nextMatchId;
+  const resLocked = soloqDaily(W4, new Set(), () => 0.999);
+  assert.ok(W4.soloq.nextMatchId > nextMatchBefore, 'Other regions still play SoloQ while one club is locked');
+  const attendIds = new Set(attendPlayers.map(p => p.id));
+  for (const r of REGIONS) {
+    for (const m of W4.soloq.matches[r] ?? []) {
+      if (m.id <= nextMatchBefore) continue;
+      assert.ok(!m.players.some(pl => attendIds.has(pl[0])), 'Locked club players must not appear in new match records');
+    }
+  }
+  for (const p of attendPlayers) {
+    const e = soloqPlayerEntry(W4, p.id);
+    const b = before.get(p.id);
+    assert.equal(e.lp, b.lp, `${p.name} LP must not change while locked`);
+    assert.equal(e.gp, b.gp, `${p.name} games must not accrue while locked`);
+    assert.equal(e.w, b.w); assert.equal(e.l, b.l); assert.equal(e.lastDay, b.lastDay);
+    assert.equal(JSON.stringify(e.champStats), b.champStats, 'No champion stats accrue while locked');
+    assert.equal(JSON.stringify(p.prof ?? {}), b.prof, 'No mastery gain while locked');
+  }
+  assert.ok(resLocked.matchesPlayed > 0);
+
+  // Releasing the competition lock lets them play again.
+  W4.comps['test-intl'].done = true;
+  assert.equal(soloqLockedPlayers(W4).isLocked(attendPlayers[0]), false);
+  soloqDaily(W4, new Set(), () => 0.999);
+  assert.ok(attendPlayers.some(p => soloqPlayerEntry(W4, p.id).gp > before.get(p.id).gp), 'Attending club plays once comp is done');
+
+  // Explicit bootcampRegion still works independently (user club queues on chosen super server).
+  W4.soloq.bootcampRegion = 'Frontier';
+  ensureSoloQ(W4);
+  soloqDaily(W4, new Set(), () => 0.999);
+  const uStarter = W4.players[u4.starters[0]];
+  assert.equal(soloqPlayerEntry(W4, uStarter.id).region, 'Frontier', 'Explicit bootcampRegion routes user club');
+}
+
+// 11. World Cup called-up players are locked while an edition is active, released when done.
+{
+  const W5 = createWorld();
+  const club = W5.teams.find(t => t.tier === 0);
+  W5.userTeamId = club.id;
+  const called = W5.players[club.starters[0]];
+  const mate = W5.players[club.starters[1]];
+  W5.worldcup = {
+    editions: { [W5.year]: { year: W5.year, phase: 'groups', nations: { Testland: { players: [called.id] } } } },
+    medals: {}, points: {},
+  };
+  W5.comps['wc-test'] = { key: 'wc-test', name: 'Test World Cup', kind: 'worldcup', year: W5.year, teams: ['wc-test-nation'], done: false };
+  ensureSoloQ(W5);
+  const calledEntryBefore = W5.soloq.ladders[club.region][called.id];
+  const calledBefore = { lp: calledEntryBefore.lp, gp: calledEntryBefore.gp, champStats: JSON.stringify(calledEntryBefore.champStats) };
+  const calledProf = JSON.stringify(called.prof ?? {});
+  const nextBefore = W5.soloq.nextMatchId;
+  soloqDaily(W5, new Set(), () => 0.999);
+  const calledAfter = soloqPlayerEntry(W5, called.id);
+  assert.equal(calledAfter.gp, calledBefore.gp, 'World Cup call-up cannot play SoloQ');
+  assert.equal(calledAfter.lp, calledBefore.lp, 'World Cup call-up cannot gain/lose LP');
+  assert.equal(JSON.stringify(calledAfter.champStats), calledBefore.champStats);
+  assert.equal(JSON.stringify(called.prof ?? {}), calledProf);
+  for (const r of REGIONS) {
+    for (const m of W5.soloq.matches[r] ?? []) {
+      if (m.id <= nextBefore) continue;
+      assert.ok(!m.players.some(pl => pl[0] === called.id), 'Call-up must not appear in match records');
+    }
+  }
+  assert.ok(soloqLockedPlayers(W5).isLocked(called));
+  assert.equal(soloqLockedPlayers(W5).isLocked(mate), false, 'Non-called teammate is not locked');
+  // Once the World Cup comp is done, the player is released.
+  W5.comps['wc-test'].done = true;
+  assert.equal(soloqLockedPlayers(W5).isLocked(called), false);
+  const gpBeforeRelease = calledAfter.gp;
+  soloqDaily(W5, new Set(), () => 0.999);
+  assert.ok(soloqPlayerEntry(W5, called.id).gp > gpBeforeRelease, 'Call-up plays once World Cup is done');
 }
 
 console.log('soloq.test.mjs ok');

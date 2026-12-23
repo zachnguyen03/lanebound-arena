@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { cpus } from 'node:os';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { simAiHash, STAMP_PATH } from './fit-hash.mjs';
+import { simAiHash, readStamp, STAMP_PATH } from './fit-hash.mjs';
 
 const n = +(process.argv[2] ?? 600), chunk = 100, fit = fileURLToPath(new URL('./fit.mjs', import.meta.url));
 const jobs = [];
@@ -25,6 +25,7 @@ const merge = execFile('npx', ['tsx', fit, 'merge'], { maxBuffer: 1 << 26 }, (e,
     refit_at: new Date().toISOString(),
     games_per_case: n,
     source: 'npm run manager:refit',
+    rating_calibration: readStamp().rating_calibration, // owned by rating-fit.mjs
   };
   writeFileSync(STAMP_PATH, JSON.stringify(stamp, null, 2) + '\n');
   console.error(`fit-stamp updated: ${stamp.hash} (${stamp.refit_at})`);

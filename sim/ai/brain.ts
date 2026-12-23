@@ -69,7 +69,12 @@ export interface ChaseState {
    * Q6: targets skipped when re-targeting after chase stops, with expiry time.
    * Carried across target switches so a unit cannot ping-pong A↔B on leashes.
    */
-  leash_skip?: Array<{ id: UnitId; until: number }>;
+  leash_skip?: LeashSkip[];
+}
+
+export interface LeashSkip {
+  id: UnitId;
+  until: number;
 }
 
 /** Q6: how long a chase-stopped target is skipped before it can be chased again. */
@@ -156,6 +161,8 @@ export function brainDecide(
     peelDiverId: UnitId | null;
     peeling: boolean;
     chase: ChaseState | null;
+    /** Q6 skip memory from earlier ticks; falls back to the one on `chase`. */
+    leashSkip?: LeashSkip[];
     tactic: "hold_the_pit" | "hunt" | "starve";
     fightIds: UnitId[];
     intentTarget: Partial<Record<UnitId, UnitId | null>>;
@@ -658,8 +665,8 @@ export function brainDecide(
   // leash-stopped targets). Fall back to the full pool if nothing else is legal.
   // Under fire, ignore the old leash/skip state and acquire the attacker.
   const nowT = state.t;
-  const leashSkip = new Set<UnitId>();
-  for (const s of opts.chase?.leash_skip ?? []) if (s.until > nowT + 1e-9) leashSkip.add(s.id);
+  const liveSkip = (opts.leashSkip ?? opts.chase?.leash_skip ?? []).filter((s) => s.until > nowT + 1e-9);
+  const leashSkip = new Set<UnitId>(liveSkip.map((s) => s.id));
   const leashActive = !!opts.chase?.leashed && !respondThreat;
   if (leashActive && opts.chase) leashSkip.add(opts.chase.target_id);
   const pickable = (e: UnitState): boolean =>
@@ -674,13 +681,18 @@ export function brainDecide(
     if (alternatives.length === 0) stayLeashedId = opts.chase.target_id;
     else pool = alternatives;
   } else if (!respondThreat && leashSkip.size > 0) {
-    const filtered = basePool.filter((e) => !leashSkip.has(e.id) && pickable(e));
+    // The skip only bars chasing: a skipped enemy that is in attack range stays a valid target.
+    const filtered = basePool.filter(
+      (e) => (!leashSkip.has(e.id) || dist(u.x, u.y, e.x, e.y) <= u.stats.range) && pickable(e),
+    );
     pool = filtered.length > 0 ? filtered : basePool;
   }
+  // A unit already in range has no chase; without its last target it would re-pick from scratch every tick.
+  const currentId = opts.chase?.target_id ?? u.ai_target_id ?? null;
   const currentTargetForPick = respondThreat
     ? threat!.id
-    : opts.chase && !leashSkip.has(opts.chase.target_id)
-      ? opts.chase.target_id
+    : currentId && !leashSkip.has(currentId)
+      ? currentId
       : null;
 
   // R #4 Teamwork: follow focus via call_score vs local_score threshold (not a hard ≥50 stick).
@@ -765,7 +777,6 @@ export function brainDecide(
   // Open chase tracking only inside FIGHT_RADIUS (or an active fight). Far Hunt
   // walk-ins use Approach without the §9.4 ttk leash — otherwise est_ttk > 2
   // would Idle before the unit ever moves (R #4 far-body acquisition).
-  const carriedSkip = (opts.chase?.leash_skip ?? []).filter((s) => s.until > state.t + 1e-9);
   const inChaseBand = d <= opts.c.FIGHT_RADIUS || opts.fightIds.length > 0;
   if (!chase || chase.target_id !== targetId || chase.leashed) {
     if (effectiveCommit === "engage" && d > u.stats.range && inChaseBand) {
@@ -774,7 +785,6 @@ export function brainDecide(
         start_x: u.x,
         start_y: u.y,
         start_t: state.t,
-        ...(carriedSkip.length > 0 ? { leash_skip: carriedSkip } : {}),
       };
     } else if (!chase || chase.target_id !== targetId) {
       chase = inChaseBand ? chase : null;
@@ -789,7 +799,7 @@ export function brainDecide(
       !!opts.chase && opts.chase.target_id === targetId && !opts.chase.leashed;
     const stop = chaseShouldStop(u, target, chase, opts.c, ttk, false, chaseRelax(state, u, target));
     if (stop.stop && (stop.reason !== "ttk" || continuing) && !respondThreat) {
-      const skipped = [...carriedSkip.filter((s) => s.id !== targetId), { id: targetId, until: state.t + LEASH_SKIP_S }];
+      const skipped = [...liveSkip.filter((s) => s.id !== targetId), { id: targetId, until: state.t + LEASH_SKIP_S }];
       const stopped = {
         target_id: targetId,
         start_x: chase.start_x,

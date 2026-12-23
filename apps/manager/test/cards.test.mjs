@@ -91,13 +91,13 @@ assert.equal(playerCards(sp).length, Math.min(3, n0 + 1)); // the Signature take
 // Repeat MVP upgrades pillar-of-the-split to Lv 2 (1.3x) and auto-equips over Lv 1 finals-poise
 grantSignature(sp, 'pillar-of-the-split');
 assert.deepEqual(playerCards(sp).filter(c => c.rarity === 'signature'), [{ id: 'pillar-of-the-split', rarity: 'signature', lv: 2 }]);
-assert.equal(cardSpec({ id: 'pillar-of-the-split', rarity: 'signature', lv: 2, slot: 0, pid: sp.id }).effects[0].v, +(0.4 * 1.3).toFixed(3));
+assert.equal(cardSpec({ id: 'pillar-of-the-split', rarity: 'signature', lv: 2, slot: 0, pid: sp.id }).effects[0].v, +(CARDS['pillar-of-the-split'].effects[0].v * 1.3).toFixed(3));
 // Earning a different Lv 1 signature keeps Lv 2 equipped; 3rd MVP reaches Lv 3 (1.6x), 4th stays capped at 3
 grantSignature(sp, 'crown-of-the-split');
 assert.equal(sp.sig, 'pillar-of-the-split');
 grantSignature(sp, 'pillar-of-the-split');
 assert.deepEqual(playerCards(sp).filter(c => c.rarity === 'signature'), [{ id: 'pillar-of-the-split', rarity: 'signature', lv: 3 }]);
-assert.equal(cardSpec({ id: 'pillar-of-the-split', rarity: 'signature', lv: 3, slot: 0, pid: sp.id }).effects[0].v, +(0.4 * 1.6).toFixed(3));
+assert.equal(cardSpec({ id: 'pillar-of-the-split', rarity: 'signature', lv: 3, slot: 0, pid: sp.id }).effects[0].v, +(CARDS['pillar-of-the-split'].effects[0].v * 1.6).toFixed(3));
 grantSignature(sp, 'pillar-of-the-split');
 assert.equal(sp.sigLevels['pillar-of-the-split'], 3, 'capped at Lv 3');
 delete sp.sig; delete sp.sigLevels;
@@ -112,6 +112,7 @@ assert.equal(runFull(a, b, 3).config.cards, undefined, 'no cards: no MatchConfig
 
 // A season on the fast engine with cards, then Classic mode has none.
 assert.equal(await simTo(W, fast, { until: 'match' }), 'match');
+await simTo(W, fast, { until: { year: W.year, day: 14 }, autoUser: true }); // the user's first match can come before any other game
 const C = createWorld(); newSeason(C); C.classic = true;
 assert.deepEqual(aiLoadout(C, s, C.teams[0]), []);
 await simTo(C, fast, { until: { year: C.year, day: 40 }, autoUser: true });

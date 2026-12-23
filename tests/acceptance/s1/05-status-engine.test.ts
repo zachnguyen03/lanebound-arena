@@ -72,14 +72,14 @@ describe("M1-19 Lock budget: lock_owed ≥ 7.5 (applied Lock in the trailing 7.5
   });
 });
 
-describe("M1-10 Sedge R sleeps allies except the caster; Ysol W strong-dispels; Saelo W basic-dispel does not remove sleep (spec L619, L498-500, L1711)", () => {
+describe("M1-10 Sedge R sleeps allies except the caster; Ysol R strong-dispels; Saelo W basic-dispel does not remove sleep (spec L619, L498-500, L1711)", () => {
   const units = (): Scenario["units"] => ({
     "blue:jungle": { champ: "sedge", level: 7, x: 6, y: 8 },
     "blue:mid": { champ: "torun", level: 7, x: 10, y: 8 },      // ally in radius
     "blue:adc": { champ: "torun", level: 7, x: 10.8, y: 9 },    // ally in radius
     "red:mid": { champ: "torun", level: 7, x: 10, y: 7 },       // enemy in radius
     // Healers must sit outside Sedge R's r=3.8 + body 0.4 around aim [7,8]
-    // (dist 5.83 > 4.2) but inside Ysol/Saelo W range 6.5 of blue:mid at (10,8) (dist 5.0).
+    // (dist 5.83 > 4.2) but inside Saelo W range 6.5 of blue:mid at (10,8) (dist 5.0).
     "blue:support": { champ: "ysol", level: 7, x: 10, y: 13 },
     "blue:top": { champ: "saelo", level: 7, x: 10, y: 3 },
   });
@@ -89,8 +89,8 @@ describe("M1-10 Sedge R sleeps allies except the caster; Ysol W strong-dispels; 
     for (const id of ["blue:mid", "blue:adc", "red:mid"] as UId[]) { const a = r.status(id, "sleep"); expect(a.length, id).toBe(1); expect(a[0]!.raw_duration).toBeCloseTo(2.8, 6); }
     expect(r.status("blue:jungle").length).toBe(0);
   });
-  it("Ysol W (strong dispel) removes the sleep early: dispel event strength=strong lists sleep; sleep ends before 2.8 s", () => {
-    const r = R({ casts: [{ tick: 15, by: "blue:support", key: "W", target: "blue:mid" }] });
+  it("Ysol R (strong dispel) removes the sleep early: dispel event strength=strong lists sleep; sleep ends before 2.8 s", () => {
+    const r = R({ casts: [{ tick: 15, by: "blue:support", key: "R" }] });
     const d = r.of("dispel", (e) => e.target_id === "blue:mid"); expect(d.length).toBeGreaterThanOrEqual(1);
     expect(d[0]!.strength).toBe("strong"); expect(d[0]!.removed).toContain("sleep");
     const ap = r.status("blue:mid", "sleep")[0]!; const ex = r.expires("blue:mid", "sleep")[0]!;
@@ -107,7 +107,7 @@ describe("M1-10 Sedge R sleeps allies except the caster; Ysol W strong-dispels; 
 
 describe("Dispel rules (spec L498-502)", () => {
   const dispelRun = (healer: "ysol" | "saelo", kinds: [string, number][]) => run({ T: 6, units: { "blue:support": { champ: healer, level: 7, x: 6, y: 8 }, "blue:adc": { champ: "torun", level: 7, x: 9, y: 8, hp: { frac: 0.5 } }, "red:mid": { champ: "torun", level: 7, x: 14, y: 8 } },
-    cc: kinds.map(([k, d]) => ({ tick: 2, target: "blue:adc" as UId, kind: k, duration: d, source: "red:mid" as UId })), casts: [{ tick: 10, by: "blue:support", key: "W", target: "blue:adc" }] });
+    cc: kinds.map(([k, d]) => ({ tick: 2, target: "blue:adc" as UId, kind: k, duration: d, source: "red:mid" as UId })), casts: [healer === "ysol" ? { tick: 10, by: "blue:support", key: "R" } : { tick: 10, by: "blue:support", key: "W", target: "blue:adc" }] });
   it("basic removes Handicap (silence) but not Lock (stun) or Bind (root)", () => {
     const r = dispelRun("saelo", [["silence", 4], ["stun", 4], ["root", 4]]);
     const d = r.of("dispel", (e) => e.target_id === "blue:adc")[0]!; expect(d.strength).toBe("basic");
@@ -122,6 +122,7 @@ describe("Dispel rules (spec L498-502)", () => {
     for (const k of ["knockup", "banish", "timestop"]) {
       const r = dispelRun("ysol", [[k, 4]]);
       const d = r.of("dispel", (e) => e.target_id === "blue:adc"); const removed = d.flatMap((e) => e.removed as string[]);
+      expect(r.casts("blue:support", "R").length, "the dispel was really cast").toBe(1);
       expect(removed, k).not.toContain(k);
       const ap = r.status("blue:adc", k)[0]!; const ex = r.expires("blue:adc", k)[0];
       expect(ex && ex.t < ap.t + ap.applied_duration - 0.5, `${k} must run its natural duration`).toBeFalsy();
@@ -129,7 +130,7 @@ describe("Dispel rules (spec L498-502)", () => {
   });
   it("a removed stun really ends: the unit can cast right after a strong dispel", () => {
     const r = run({ T: 6, units: { "blue:support": { champ: "ysol", level: 7, x: 6, y: 8 }, "blue:adc": { champ: "huntress", level: 7, x: 9, y: 8 }, "red:mid": { champ: "torun", level: 7, x: 12, y: 8 } },
-      cc: [{ tick: 2, target: "blue:adc", kind: "stun", duration: 4.0, source: "red:mid" }], casts: [{ tick: 10, by: "blue:support", key: "W", target: "blue:adc" }, { tick: 20, by: "blue:adc", key: "Q", aim: [12, 8] }] });
+      cc: [{ tick: 2, target: "blue:adc", kind: "stun", duration: 4.0, source: "red:mid" }], casts: [{ tick: 10, by: "blue:support", key: "R" }, { tick: 20, by: "blue:adc", key: "Q", aim: [12, 8] }] });
     expect(r.casts("blue:adc", "Q").length).toBe(1);
   });
   it("basic dispel removes silence: the silenced unit can cast right after Saelo W", () => {

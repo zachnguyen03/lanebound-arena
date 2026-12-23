@@ -134,24 +134,30 @@ describe("R #4 S2-R4-4 L1930 — fight_call.focus_id is the score winner after t
 
 describe("R #4 S2-R4-2 L1926 — no 1.3 base threshold; disengage always followed; Teamwork is isolated", () => {
   it("Teamwork 90, a much greener in-range local vs a winning Focus slot: this unit hits the local (not always-follow at 50+)", () => {
-    // S2-R4-4 case (1): both reds full HP, RA (Focus) sits on the shotcaller, so
-    // focus_id is the slot. BA stands next to RM, far from RA, so this unit's
-    // local score on RM (call 1.00, short eta) can beat call_score on RA
-    // (call 1.30, long eta) at Teamwork 90. A 1.3 base threshold or a TW≥50
-    // hard gate would still stick to RA.
+    // S2-R4-4 case (1): RA (Focus) sits on the shotcaller, so focus_id is the
+    // slot. BA stands next to a wounded RM, far from RA, so this unit's local
+    // score on RM (call 1.00, short eta) beats call_score on RA (call 1.30, long
+    // eta) at Teamwork 90. A 1.3 base threshold or a TW≥50 hard gate would still
+    // stick to RA. RM must be wounded: at full HP three attackers make RA the
+    // better target even locally. Blue Decision is about 20 (the two units on the
+    // pad included) and highest on BM: BM is the shotcaller and calls the closest
+    // enemy (RA), so the wound does not move the call. T ends before RM
+    // can die.
     const r = runAi({
-      T: 4.0,
+      T: 1.5,
       tactics: { blue: { preset: "hunt", focus: "adc" } },
       units: {
         // Cluster stays inside one G9 fight (all within 8 of the centroid).
         // BA→RA is ~7.3 tiles (eta > 1.5 s, reach < 1/1.30) so TW 90 can
         // freelance onto adjacent RM; BM sits on RA so the slot still wins L1.
-        [BM]: { champ: SAME, level: 7, x: 15.0, y: PIT.y, attrs: { teamwork: 90, decision: 90 } },
-        [BJ]: { champ: SAME, level: 7, x: 14.4, y: PIT.y + 0.6, attrs: { teamwork: 90 } },
-        [BA]: { champ: SAME, level: 7, x: 8.5, y: PIT.y, auto: true, attrs: { teamwork: 90 } },
+        [BM]: { champ: SAME, level: 7, x: 15.0, y: PIT.y, attrs: { teamwork: 90, decision: 21 } },
+        [BJ]: { champ: SAME, level: 7, x: 14.4, y: PIT.y + 0.6, attrs: { teamwork: 90, decision: 20 } },
+        [BA]: { champ: SAME, level: 7, x: 8.5, y: PIT.y, auto: true, attrs: { teamwork: 90, decision: 20 } },
+        ["blue:top" as UId]: { champ: SAME, level: 7, x: 1.5, y: 7.5, attrs: { decision: 20 } },
+        ["blue:support" as UId]: { champ: SAME, level: 7, x: 1.5, y: 8.5, attrs: { decision: 20 } },
         [RA]: { champ: SAME, level: 7, x: 15.8, y: PIT.y },
-        [RM]: { champ: SAME, level: 7, x: 9.3, y: PIT.y },
-        [RJ]: { champ: SAME, level: 7, x: 14.6, y: PIT.y + 0.8 },
+        [RM]: { champ: SAME, level: 7, x: 9.3, y: PIT.y, hp: 300 },
+        [RJ]: { champ: SAME, level: 7, x: 14.6, y: PIT.y + 2.5 },
       },
     });
     const call = r.fightCalls("blue").find((e) => typeof e.focus_id === "string");

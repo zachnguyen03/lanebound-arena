@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { simulate } from '../../../sim/simulate.js';
 import { compFitScore } from '../../../sim/strategy.js';
 import { matchConfig, runFull, resummarizeConfig } from '../js/engine.ts';
+import { CHAMPS, CHAMP_IDS, PLAN_PRESETS, ROLES, clonePlan } from '../js/data.js';
 
 const mkPlayer = (id, role, champ, v = 65) => ({
   id, name: id, role, champ, prof: 0.9,
@@ -66,9 +67,9 @@ const mkTeam = (tag, picks, plan) => ({
   console.log('✓ Conditional rule auto-pivot passed');
 }
 
-// 3. Rock-paper-scissors counterplay win-rate swing (even teams, 40 games per pair).
+// 3. Rock-paper-scissors counterplay win-rate swing (even teams, 100 games per pair: 30 was too few to tell 66% from 61%).
 {
-  const N = 30;
+  const N = 100;
   const pairs = [
     ['hold_the_pit', 'hunt'],
     ['hunt', 'starve'],
@@ -112,4 +113,20 @@ const mkTeam = (tag, picks, plan) => ({
   const pct = Math.round((siegeWins / N) * 100);
   console.log(`✓ Comp synergy (Siege ${fitSiege}% fit vs Hunt ${fitHunt}% fit): ${siegeWins}/${N} (${pct}%)`);
   assert.ok(pct >= 60, `Expected high comp fit to win >= 60%, got ${pct}%`);
+}
+
+// 5. Starve must beat Fortress on its own, with the shipped presets (rules included) and varied drafts:
+//    the triangle average above hid a 29% matchup.
+{
+  const N = 80, byRole = ROLES.map(r => CHAMP_IDS.filter(c => CHAMPS[c].roles[0] === r));
+  let wins = 0;
+  for (let i = 0; i < N; i++) {
+    const mine = byRole.map((l, r) => l[(i * (r + 1) + r) % l.length]);
+    const theirs = byRole.map((l, r) => l[(i * (r + 1) + r + 1 + (i % (l.length - 1))) % l.length]);
+    const starve = mkTeam('S', mine, clonePlan(PLAN_PRESETS.split)), fort = mkTeam('F', theirs, clonePlan(PLAN_PRESETS.standard));
+    const blue = i % 2 === 0;
+    if (runFull(blue ? starve : fort, blue ? fort : starve, 30000 + i * 41).winner === (blue ? 0 : 1)) wins++;
+  }
+  console.log(`✓ Split map vs Standard: ${wins}/${N} (${Math.round(wins / N * 100)}%)`);
+  assert.ok(wins / N > 0.5, `Map Starve should beat Pit Fortress, won ${wins}/${N}`);
 }

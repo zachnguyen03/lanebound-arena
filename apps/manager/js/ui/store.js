@@ -52,9 +52,10 @@ async function unpack(data) {
   if (typeof data === 'string') return JSON.parse(data);
   return JSON.parse(await new Response(data.stream().pipeThrough(new DecompressionStream('gzip'))).text());
 }
-const metaOf = (W, club) => ({ v: W.v, club: club?.name ?? '—', color: club?.color, year: W.year, day: W.day, savedAt: Date.now() });
+const metaOf = (W, club) => ({ v: W.v, career: W.careerId, club: club?.name ?? '—', color: club?.color, year: W.year, day: W.day, savedAt: Date.now() });
 
 export async function writeSave(slot, W, club) {
+  W.careerId ??= newCareerId();
   const meta = metaOf(W, club);
   const rec = { meta, data: await pack(W) };
   try {
@@ -81,6 +82,14 @@ export async function listSaves() {
     } catch { /* none */ }
   }
   return out;
+}
+// Every career has an id, so an autosave can find the manual slot it came from.
+const newCareerId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+/** The manual slot holding the same career as the autosave (the latest one if there are copies), or null if unknown. */
+export function homeSlot(saves) {
+  const id = saves.auto?.career;
+  if (!id) return null;
+  return SLOTS.filter(s => s !== 'auto' && saves[s]?.career === id).sort((a, b) => saves[b].savedAt - saves[a].savedAt)[0] ?? null;
 }
 // Returns { W } or { error } ; tries the .bak copy if the main record is unreadable.
 export async function readSave(slot) {
@@ -115,7 +124,7 @@ export async function deleteSave(slot) {
 const MIGRATIONS = { 6: W => ({ ...renameCardIds(W), v: 7 }), 7: migrateV7, 8: migrateV8, 9: migrateV10, 10: W => ({ ...renameCardIds(W), v: 11 }), 11: W => { for (const p of Object.values(W.players ?? {})) delete p.role2; return { ...W, v: 12 }; }, 12: migrateMasteryV13 };
 // Import a downloaded .json save; returns { W } or { error }.
 export function importSave(text) {
-  try { const W = migrate(JSON.parse(text)); return W ? { W } : { error: 'That save is too old to load.' }; } catch { return { error: 'Not a Lanebreak save file.' }; }
+  try { const W = migrate(JSON.parse(text)); if (!W) return { error: 'That save is too old to load.' }; W.careerId = newCareerId(); return { W }; } catch { return { error: 'Not a Lanebreak save file.' }; }
 }
 export function migrate(W) {
   if (!W || typeof W.v !== 'number' || W.v < 6) return null;

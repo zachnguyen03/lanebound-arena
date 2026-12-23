@@ -10,6 +10,7 @@ import {
 import { state } from './state.js';
 import { esc, $, on, money, num, crest, sprite, flagIcon, bar, empty, card, table, wireTables, download, select, seg, modal, ROLE_SHORT } from './dom.js';
 import { champSprite, pLink, tLink, cLink } from './screens.js';
+import { shrinkRating } from '../engine-math.ts';
 
 const rr = () => state.rerender();
 const ui = { region: null, split: null, event: null, intlYear: null, intlView: 'overview', intlTeam: null, intlMatchStage: 'all', intlMatchTeam: '', intlStatRole: '', intlStatTeam: '', month: null, scope: 'season', year: null, sregion: '', tier: '0', role: '', minGp: 3, awardYear: null, award: null, wcYear: null, wcView: 'overview', wcNation: null, wcMatchStage: 'all', wcMatchNation: '', wcStatRole: '', wcStatNation: '', recScope: 'all', recRegion: '', recCat: 'kills' };
@@ -60,7 +61,7 @@ function league(el, W, u) {
         p,
         t: team(W, a.team ?? p.teamId),
         gp: a.gp,
-        rating: a.rating / a.gp,
+        rating: shrinkRating(a.rating / a.gp, a.gp),
         kda: (a.k + a.a) / Math.max(1, a.d),
         kpg: a.k / a.gp,
         dpm: a.mins ? Math.round(a.dmg / a.mins) : 0,
@@ -104,10 +105,12 @@ function league(el, W, u) {
       const aT = s ? team(W, s.a) : null, bT = s ? team(W, s.b) : null;
       const mine = s && (s.a === u.id || s.b === u.id);
       const href = s?.games?.length ? `#/report/${s.games.at(-1)}` : '#/competitions/bracket';
+      const mvpP = s?.mvp != null && W.players?.[s.mvp] ? W.players[s.mvp] : null;
       return `<a class="lg-po-m ${mine ? 'mine' : ''}" href="${href}">
         <div class="row between small dim"><span>${esc(m.label)}</span><span>${s?.winner ? 'Final' : s ? fmtDate(W.year, s.day) : `Bo${m.bo}`}</span></div>
         <div class="row between small"><span class="tm ${s?.winner === s?.a ? 'good' : ''}">${aT ? `${crest(aT, 14)} <b>${esc(aT.tag)}</b>` : '<span class="dim">TBD</span>'}</span><b class="num">${s ? s.wins[s.a] : '–'}</b></div>
         <div class="row between small"><span class="tm ${s?.winner === s?.b ? 'good' : ''}">${bT ? `${crest(bT, 14)} <b>${esc(bT.tag)}</b>` : '<span class="dim">TBD</span>'}</span><b class="num">${s ? s.wins[s.b] : '–'}</b></div>
+        ${mvpP ? `<div class="small dim" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="Series MVP: ${esc(mvpP.name)}">★ MVP: ${esc(mvpP.name)}</div>` : ''}
       </a>`;
     }).join('')}</div></div>`
   ) : '';
@@ -142,7 +145,7 @@ function league(el, W, u) {
 
     <div class="lg-grid">
       <div class="lg-col">
-        ${card('Standings', c ? (c.done ? 'Final' : `${playedReg}/${totalRegSeries} series`) : 'Not started', c ? `<div class="lg-body"><table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Games</th><th class="n">K-D</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="${x.id === u.id ? 'me' : ''} ${mark(i)}"><td class="num dim">${i + 1}</td><td>${tLink(team(W, x.id))}</td><td class="n num"><b>${x.w}-${x.l}</b></td><td class="n num dim">${x.gw}-${x.gl}</td><td class="n num ${x.k - x.d > 0 ? 'good' : x.k - x.d < 0 ? 'bad' : 'dim'}">${x.k - x.d >= 0 ? '+' : ''}${x.k - x.d}</td></tr>`).join('')}</tbody></table></div>` : `<div class="lg-body">${empty('Split not started', `The ${sp} split hasn't begun yet.`)}</div>`)}
+        ${card('Standings', c ? (c.done ? 'Final' : `${playedReg}/${totalRegSeries} series`) : 'Not started', c ? `<div class="lg-body"><table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Games</th><th class="n">K-D</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="${x.id === u.id ? 'me' : ''} ${mark(i)}"><td class="num dim">${i + 1}</td><td>${tLink(team(W, x.id))}${x.deduct ? ` <span class="tag bad" title="League wage-cap sanction: ${x.deduct} win${x.deduct === 1 ? '' : 's'} deducted">−${x.deduct} cap</span>` : ''}</td><td class="n num"><b>${x.w}-${x.l}</b></td><td class="n num dim">${x.gw}-${x.gl}</td><td class="n num ${x.k - x.d > 0 ? 'good' : x.k - x.d < 0 ? 'bad' : 'dim'}">${x.k - x.d >= 0 ? '+' : ''}${x.k - x.d}</td></tr>`).join('')}</tbody></table></div>` : `<div class="lg-body">${empty('Split not started', `The ${sp} split hasn't begun yet.`)}</div>`)}
       </div>
 
       <div class="lg-col">
@@ -178,7 +181,7 @@ function world(el, W, u) {
     if (!c) return card(esc(tierName(ui.region, tier)), '', `<div class="pad-s">${empty('Not started', `The ${ui.split} split hasn't begun.`)}</div>`);
     const rows = sortedTable(c.table), n = rows.length;
     const mark = i => isV2(W) ? markV2(i, n, tier) : tier === 0 ? (i < 6 ? 'po' : i === n - 1 ? 'down' : i === n - 2 ? 'playin' : '') : tier === 1 ? (i === 0 ? 'up' : i === 1 ? 'playin' : i === n - 1 ? 'down' : '') : (i === 0 ? 'up' : '');
-    return card(esc(tierName(ui.region, tier)), c.done ? 'Final' : `${Object.values(W.series).filter(s => s.comp === c.key && s.winner).length} of ${isV2(W) ? n * (n - 1) / 2 : n * (n - 1)} played`, `<table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Games</th><th class="n">K-D</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="${x.id === u.id ? 'me' : ''} ${mark(i)}"><td>${i + 1}</td><td>${tLink(team(W, x.id))}</td><td class="n">${x.w}-${x.l}</td><td class="n">${x.gw}-${x.gl}</td><td class="n">${x.k - x.d >= 0 ? '+' : ''}${x.k - x.d}</td></tr>`).join('')}</tbody></table>`);
+    return card(esc(tierName(ui.region, tier)), c.done ? 'Final' : `${Object.values(W.series).filter(s => s.comp === c.key && s.winner).length} of ${isV2(W) ? n * (n - 1) / 2 : n * (n - 1)} played`, `<table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Games</th><th class="n">K-D</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="${x.id === u.id ? 'me' : ''} ${mark(i)}"><td>${i + 1}</td><td>${tLink(team(W, x.id))}${x.deduct ? ` <span class="tag bad" title="League wage-cap sanction">−${x.deduct} cap</span>` : ''}</td><td class="n">${x.w}-${x.l}</td><td class="n">${x.gw}-${x.gl}</td><td class="n">${x.k - x.d >= 0 ? '+' : ''}${x.k - x.d}</td></tr>`).join('')}</tbody></table>`);
   };
   el.innerHTML = `<div class="pad"><div class="filters">${regionPick()}${splitPick()}<span class="sp"></span><span class="legend"><i class="po"></i>Playoffs ${isV2(W) ? '' : '<i class="up"></i>Promotion '}<i class="playin"></i>Play-in <i class="down"></i>Relegation</span></div>
     <div class="g3">${[0, 1, 2].map(tbl).join('')}</div><p class="dim small mt">${isV2(W) ? 'Promotion and relegation after every split: last place drops; Challengers and Amateur playoff champions go up; Top 15th v Challengers playoff runner-up and Challengers 9th v Amateur playoff runner-up play Bo5 series.' : `Promotion and relegation use the Summer tables: ${esc(REGION_INFO[ui.region].league)} last ↔ ${esc(REGION_INFO[ui.region].tiers[1])} first, ${esc(REGION_INFO[ui.region].league)} 2nd-last v ${esc(REGION_INFO[ui.region].tiers[1])} 2nd in a Bo5 play-in, ${esc(REGION_INFO[ui.region].tiers[1])} last ↔ ${esc(REGION_INFO[ui.region].tiers[2])} first.`}</p></div>`;
@@ -258,7 +261,8 @@ function bracketView(W, c, u, L) {
     const [cx, y] = P[m.id], x = cx * pitch, s = m.sid && W.series[m.sid];
     const ids = s ? [s.a, s.b] : [resolved(m.a), resolved(m.b)];
     const live = s && !s.winner && s.games.length, mine = ids.includes(u.id);
-    const lab = `${m.id === 'GF' ? 'Grand final · ' : m.id === 'F' ? 'Final · ' : ''}${s?.winner ? 'Final' : live ? `Live · G${s.games.length + 1}` : fmtDate(W.year, s?.day ?? m.day, { day: 'numeric', month: 'short' })} · Bo${m.bo}`;
+    const mvpP = s?.mvp != null && W.players?.[s.mvp] ? W.players[s.mvp] : null;
+    const lab = `${m.id === 'GF' ? 'Grand final · ' : m.id === 'F' ? 'Final · ' : ''}${s?.winner ? 'Final' : live ? `Live · G${s.games.length + 1}` : fmtDate(W.year, s?.day ?? m.day, { day: 'numeric', month: 'short' })} · Bo${m.bo}${mvpP ? ` · ★ MVP ${esc(mvpP.name)}` : ''}`;
     const row = (src, id) => { const t = id && team(W, id), seed = id ? c.seeds.indexOf(id) + 1 : 0, won = s?.winner === id, lost = s?.winner && !won;
       return `<div class="bx-row ${won ? 'win' : ''} ${lost ? 'lost' : ''}"><span class="num dim">${seed || ''}</span>${t ? crest(t, crestSz) : '<span class="crest-ph"></span>'}<span class="bx-name" title="${t ? esc(t.name) : ''}">${t ? esc(t.name) : `<span class="dim">${esc(holder(src, m))}</span>`}</span><b class="num">${s ? s.wins[id] : ''}</b></div>`; };
     const inner = `<span class="bx-lab ${live ? 'gold' : ''}">${lab}</span><div class="bx ${mine ? 'mine' : ''} ${live ? 'live' : ''}">${row(m.a, ids[0])}${row(m.b, ids[1])}</div>`;
@@ -331,7 +335,7 @@ function intlPlayerStat(p, compKey) {
     kda: (k + ast) / Math.max(1, d),
     kpg: k / gp,
     dpm: a.mins > 0 ? Math.round((a.dmg ?? 0) / a.mins) : 0,
-    rating: (a.rating ?? 0) / gp,
+    rating: shrinkRating((a.rating ?? 0) / gp, gp),
     mvp: a.mvp ?? 0,
   };
 }
@@ -480,8 +484,7 @@ function international(el, W, u) {
       ? `<b class="num">${s.wins?.[s.a] ?? 0}–${s.wins?.[s.b] ?? 0}</b>`
       : `<span class="dim small">Bo${s.bestOf}</span>`;
     const lastGid = s.games?.at(-1);
-    const lastG = showMvp && lastGid ? allGames.find(g => g.id === lastGid) : null;
-    const mvpP = lastG?.mvp ? W.players[lastG.mvp] : null;
+    const mvpP = showMvp && s.mvp != null && W.players?.[s.mvp] ? W.players[s.mvp] : null;
     const rep = lastGid ? `<a class="small" href="#/report/${lastGid}">Report ▸</a>` : `<span class="dim small">${fmtDate(year, s.day)}</span>`;
     return `<tr class="${mine ? 'me' : ''}">
       <td class="dim small" style="white-space:nowrap">${fmtDate(year, s.day, { day: 'numeric', month: 'short' })}</td>
@@ -1110,7 +1113,7 @@ function wcPlayerStat(p, year) {
     kda: (k + ast) / Math.max(1, d),
     kpg: k / gp,
     dpm: mins > 0 ? Math.round(dmg / mins) : 0,
-    rating: rating / gp,
+    rating: shrinkRating(rating / gp, gp),
     mvp,
   };
 }
@@ -1254,8 +1257,7 @@ export function worldcup(el, W, u) {
       ? `<b class="num">${s.wins?.[s.a] ?? 0}–${s.wins?.[s.b] ?? 0}</b>`
       : `<span class="dim small">Bo${s.bestOf}</span>`;
     const lastGid = s.games?.at(-1);
-    const lastG = showMvp && lastGid ? allWcGames.find(g => g.id === lastGid) : null;
-    const mvpP = lastG?.mvp ? W.players[lastG.mvp] : null;
+    const mvpP = showMvp && s.mvp != null && W.players?.[s.mvp] ? W.players[s.mvp] : null;
     const rep = lastGid ? `<a class="small" href="#/report/${lastGid}">Report ▸</a>` : `<span class="dim small">${fmtDate(year, s.day)}</span>`;
     return `<tr class="${hasU ? 'me' : ''}">
       <td class="dim small" style="white-space:nowrap">${fmtDate(year, s.day, { day: 'numeric', month: 'short' })}</td>
@@ -1699,10 +1701,12 @@ export function worldcup(el, W, u) {
       const aN = nationById(aId), bN = nationById(bId);
       const rep = s?.games?.length ? `<a class="small" href="#/report/${s.games.at(-1)}">Report ▸</a>` : `<span class="dim small">${s ? fmtDate(year, s.day, { day: 'numeric', month: 'short' }) : fmtDate(year, m.day, { day: 'numeric', month: 'short' })}</span>`;
       const isFinal = m.id === 'F';
+      const mvpP = s?.mvp != null && W.players?.[s.mvp] ? W.players[s.mvp] : null;
       return `<div class="wc-ko-box ${isFinal ? 'wc-ko-final' : ''}">
         <div class="row between small dim"><span>${esc(m.label)}</span>${rep}</div>
         <div class="row between small ${s?.winner && s.winner === aId ? 'good' : s?.winner ? 'dim' : ''}">${aN ? nationBtn(aN.country, { compact: !isFinal, size: 16 }) : '<span class="dim">TBD</span>'}<b class="num">${s ? (s.wins[aId] ?? 0) : '–'}</b></div>
         <div class="row between small ${s?.winner && s.winner === bId ? 'good' : s?.winner ? 'dim' : ''}">${bN ? nationBtn(bN.country, { compact: !isFinal, size: 16 }) : '<span class="dim">TBD</span>'}<b class="num">${s ? (s.wins[bId] ?? 0) : '–'}</b></div>
+        ${mvpP ? `<div class="small dim" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="Series MVP: ${esc(mvpP.name)}">★ MVP: ${esc(mvpP.name)}</div>` : ''}
       </div>`;
     };
 
@@ -1872,7 +1876,7 @@ function awards(el, W, u) {
 
   if (!cup?.done) { // state-empty-awards: what's coming + the MVP race
     const src = intl ? cup : league;
-    const race = src ? Object.values(W.players).filter(p => p.stats[src.key]?.gp).map(p => ({ p, r: p.stats[src.key].rating / p.stats[src.key].gp, t: team(W, p.stats[src.key].team) })).sort((x, y) => y.r - x.r).slice(0, 8) : [];
+    const race = src ? Object.values(W.players).filter(p => p.stats[src.key]?.gp).map(p => ({ p, r: shrinkRating(p.stats[src.key].rating / p.stats[src.key].gp, p.stats[src.key].gp), t: team(W, p.stats[src.key].team) })).sort((x, y) => y.r - x.r).slice(0, 8) : [];
     el.innerHTML = `<div class="pad">${bar}<div class="aw-empty">
       <section class="aw-pending"><span class="caps dim">Not announced yet</span><h2 class="disp xl">Awards come after the ${intl ? esc(EVENTS[pick.slice(5)]) : `${SPLIT_NAME[sp].toLowerCase()}`} final</h2>
         <p class="dim">Champions, Finals MVP, ${intl ? 'Event MVP, All-Event team' : 'Season MVP, All-Pro teams'} and stat leaders are revealed when the final ends.</p>

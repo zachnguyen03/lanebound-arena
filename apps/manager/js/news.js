@@ -5,7 +5,7 @@ import { mail, team, pick, userTeam, overall } from './world.js';
 import { roleLabel } from './data.js';
 
 const $k = n => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}k`);
-const INBOX_PER_WEEK = 3, KEEP = 60;
+const INBOX_PER_WEEK = 3, KEEP = 120; // about half a season: a split MVP story must outlast the weekly solo-queue posts
 const poss = name => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 
 // Queue a story. imp: base importance 0-100. tone: -1 bad news for the clubs named, 0 neutral, 1 good.
@@ -100,6 +100,10 @@ export function newsBiddingWar(W, p, suitors, winner, fee) {
     { clubs: [winner.id], players: [p.id] });
 }
 export function newsCoach(W, t, old, neu, reason) {
+  if (reason === 'retired' || reason === 'poached' || reason === 'expired') {
+    const why = reason === 'retired' ? `${old.name} retires from coaching.` : reason === 'poached' ? `${old.name} was poached by another club.` : `${old.name}'s contract has run out.`;
+    return story(W, 'coach', 40, `${t.name} appoint head coach ${neu.name}`, `${why} ${t.name} hire ${neu.name} (rating ${neu.rating}/20).`, { clubs: [t.id] });
+  }
   const why = reason === 'table' ? `after a bottom-two finish` : `after a run of series defeats`;
   story(W, 'coach', 40, `${t.name} replace head coach ${old.name}`, `${t.name} part ways with ${old.name} ${why} and hire ${neu.name} (rating ${neu.rating}/20).`, { clubs: [t.id], tone: -1 });
 }

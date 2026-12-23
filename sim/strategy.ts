@@ -285,9 +285,10 @@ export const DOCTRINE_DEFAULT_BLUEPRINTS: Record<Doctrine, ResolvedBlueprint> = 
       support: slotOrder("bodyguard", "peel_carry", "peel_save", { bodyguard_slot: "adc" }),
     },
   },
+  // Starve wins on points: it must stand on them, so no kite_back (that posture gives up ground).
   starve: {
-    spacing: "wide",
-    posture: "kite_back",
+    spacing: "balanced",
+    posture: "front_to_back",
     engage_patience: "wait_cc",
     peel_priority: "carry_only",
     focus_convergence: "standard",
@@ -584,9 +585,8 @@ export function applyStrategy(state: MatchState, rt: StrategyRuntime): void {
       ms *= 1.05;
       taken *= 1.03;
     } else if (s.doctrine === "starve") {
-      cap *= 1.20;
-      ms *= 1.06;
-      dmg *= 0.97;
+      cap *= 1.35;
+      ms *= 1.10;
     } else if (s.doctrine === "siege") {
       cd *= 1.12;
       backlineTaken *= 0.95;

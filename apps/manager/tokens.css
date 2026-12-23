@@ -11,7 +11,7 @@
   /* map */
   --m-ground:#0F141D; --m-lane:#1F2839; --m-terrain:#161D2A; --m-terrain-edge:#2A3448; --m-pit:#F2C14E;
   /* type */
-  --f-display:'Saira SemiCondensed',sans-serif; --f-ui:'Geist',sans-serif; --f-mono:'Geist Mono',monospace;
+  --f-display:'Barlow Condensed',sans-serif; --f-ui:'Inter',sans-serif; --f-mono:'JetBrains Mono',monospace;
   --t-xs:11px; --t-sm:12px; --t-md:14px; --t-lg:15px; --t-xl:22px; --t-2xl:30px; --t-3xl:44px; --t-4xl:64px;
   --track-caps:.08em; --track-wide:.14em;
   /* space (4-pt) */

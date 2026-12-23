@@ -3,7 +3,7 @@
 import { REGION_INFO, clamp, overall } from './data.js';
 import {
   userTeam, teamPlayers, academyPlayers, allPlayers, mail, payroll, wageCap, sponsorBase,
-  ROSTER_MIN, ECONOMY_SCALE, valueOf, makePlayer, autoStarters, rand, randInt, moveLockKey,
+  ROSTER_MIN, ECONOMY_SCALE, valueOf, makePlayer, autoStarters, rand, randInt, moveLockKey, isMoveLocked, dayOfDate,
 } from './world.js';
 import { boardDelta } from './board.js';
 import { SENTIMENT_NEUTRAL, sentimentRevMult } from './fans.js';
@@ -19,6 +19,144 @@ function removeFromClub(W, p) {
   }
   p.teamId = null;
   p.squad = null;
+}
+
+// League wage-cap sanctions: deliberately severe and escalating. Tune here, not in the tick.
+export const CAP_SANCTIONS = {
+  resolutionWeeks: 2,
+  fineRate: 0.5,
+  minFine: 100000,
+  boardHit: 15,
+  pointsWins: 3,
+  repeatExtraWins: 3,
+};
+
+export const isCapEmbargoed = t => !!t?.capEmbargo;
+export const isCapBanned = (W, t) => !!t && !!(t.capBreach && payroll(W, t) > wageCap(t));
+export function capStatus(W, t) {
+  const cap = wageCap(t), pay = payroll(W, t), over = Math.max(0, pay - cap), b = t?.capBreach;
+  return {
+    cap, pay, over, breached: over > 0, embargo: isCapEmbargoed(t), banned: isCapBanned(W, t),
+    stage: b?.stage ?? 0, weeksOver: b?.weeksOver ?? 0,
+    weeksLeft: Math.max(0, CAP_SANCTIONS.resolutionWeeks - (b?.weeksOver ?? 0)),
+    sanctions: b?.sanctions ?? [],
+  };
+}
+const splitOfDay = (W) => (W.day < dayOfDate(W.year, 6, 6) ? 'spring' : 'summer');
+
+/** Apply a league-table points deduction (stored as lost wins + audit field). Queues if no league is active. */
+function applyCapPointsDeduction(W, t, wins) {
+  const split = splitOfDay(W);
+  const league = Object.values(W.comps ?? {}).find(c =>
+    c && c.kind === 'league' && c.year === W.year && c.region === t.region && c.tier === t.tier &&
+    (!c.split || c.split === split) && c.table?.[t.id]);
+  if (!league) {
+    (t.capPendingDeduct ??= []).push({ year: W.year, split, wins });
+    return false;
+  }
+  const row = league.table[t.id];
+  row.w = Math.max(0, row.w - wins);
+  row.deduct = (row.deduct ?? 0) + wins;
+  row.capDeduct = (row.capDeduct ?? 0) + wins;
+  return true;
+}
+
+function applyPendingCapDeductions(W, t) {
+  if (!t?.capPendingDeduct?.length) return;
+  const left = [];
+  for (const d of t.capPendingDeduct) {
+    if (d.year !== W.year) continue;
+    const league = Object.values(W.comps ?? {}).find(c =>
+      c && c.kind === 'league' && c.year === d.year && c.region === t.region && c.tier === t.tier &&
+      c.split === d.split && c.table?.[t.id]);
+    if (!league) { left.push(d); continue; }
+    const row = league.table[t.id];
+    row.w = Math.max(0, row.w - d.wins);
+    row.deduct = (row.deduct ?? 0) + d.wins;
+    row.capDeduct = (row.capDeduct ?? 0) + d.wins;
+  }
+  if (left.length) t.capPendingDeduct = left; else delete t.capPendingDeduct;
+}
+
+/** Force-sell highest earners (preserving roster minimum) until compliant or no legal sale remains. */
+function forceCapSales(W, t) {
+  const sold = [];
+  for (let i = 0; i < 8 && payroll(W, t) > wageCap(t); i++) {
+    const pool = allPlayers(W, t).filter(p => !p.retired && !isMoveLocked(W, p))
+      .filter(p => !(p.squad === 'first' && t.players.length <= ROSTER_MIN))
+      .sort((a, b) => (b.wage ?? 0) - (a.wage ?? 0));
+    const p = pool[0];
+    if (!p) break;
+    const r = executeForcedSale(W, t, p.id);
+    if (!r?.ok) break;
+    sold.push({ pid: p.id, name: p.name, fee: r.fee });
+  }
+  return sold;
+}
+
+/** Weekly wage-cap compliance: fine + embargo, then forced sales + points deduction if still over. */
+function capCompliance(W, t, moneyFn) {
+  applyPendingCapDeductions(W, t);
+  const cap = wageCap(t), pay = payroll(W, t), overage = Math.max(0, pay - cap);
+  if (overage <= 0) {
+    if (t.capBreach) {
+      delete t.capBreach;
+      delete t.capEmbargo;
+      if (t.id === W.userTeamId) mail(W, 'Wage cap compliant', `Payroll is now ${fmtMoney(pay)} against the ${fmtMoney(cap)} league wage cap. Transfer and renewal embargo lifted.`, 'board');
+    }
+    return;
+  }
+  const b = (t.capBreach ??= { stage: 0, weeksOver: 0 });
+  b.weeksOver ??= 0;
+  b.overage = overage;
+  b.payroll = pay;
+  b.cap = cap;
+  if (b.stage === 1) b.weeksOver++;
+  if (b.stage === 0) {
+    if (t.capSanctionSeason !== W.year) { t.capSanctionSeason = W.year; t.capSanctionCount = 0; }
+    t.capSanctionCount = (t.capSanctionCount ?? 0) + 1;
+    const fine = Math.max(CAP_SANCTIONS.minFine, Math.round(overage * CAP_SANCTIONS.fineRate / 1000) * 1000);
+    moneyFn(W, t, -fine, 'fines');
+    b.stage = 1;
+    b.firstYear = W.year; b.firstDay = W.day;
+    b.overageAtStart = overage;
+    b.fined = fine;
+    b.weeksOver = 0;
+    b.sanctions = [...(b.sanctions ?? []), { type: 'fine', amount: fine, year: W.year, day: W.day }];
+    t.capEmbargo = true;
+    if (t.id === W.userTeamId) {
+      boardDelta(W, -CAP_SANCTIONS.boardHit, `League wage cap breach (${fmtMoney(overage)} over)`);
+      mail(W, 'Wage cap breach — heavy sanction', `Payroll ${fmtMoney(pay)} exceeds the ${fmtMoney(cap)} league wage cap by ${fmtMoney(overage)}. Fined ${fmtMoney(fine)}, hit with a transfer/renewal embargo, and the board has lost ${CAP_SANCTIONS.boardHit} confidence. Sell players to get compliant; after ${CAP_SANCTIONS.resolutionWeeks} weeks the league will force sales and deduct league wins.`, 'board');
+    }
+  } else if (b.stage === 1 && b.weeksOver >= CAP_SANCTIONS.resolutionWeeks) {
+    // Second-stage sanction: forced sales and league points deduction.
+    const sold = forceCapSales(W, t);
+    const repeat = (t.capSanctionCount ?? 1) > 1;
+    const wins = CAP_SANCTIONS.pointsWins + (repeat ? CAP_SANCTIONS.repeatExtraWins : 0);
+    const applied = applyCapPointsDeduction(W, t, wins);
+    b.stage = 2;
+    b.pointsDeducted = wins;
+    b.forcedSales = sold;
+    b.sanctions = [...(b.sanctions ?? []), { type: 'forced-sale', players: sold, year: W.year, day: W.day }, { type: 'points-deduction', wins, applied, year: W.year, day: W.day }];
+    if (t.id === W.userTeamId) {
+      boardDelta(W, -CAP_SANCTIONS.boardHit, `Wage cap non-compliance — forced sales and ${wins}-win deduction`);
+      mail(W, 'Wage cap non-compliance — forced sales & points deduction', `${sold.length ? `The league forced the sale of ${sold.map(s => s.name).join(', ')}. ` : ''}${wins} league win${wins === 1 ? '' : 's'} have been deducted${applied ? '' : ' (queued for the next league table)'}. The club is ineligible for playoffs and international competition while over the cap.`, 'board');
+    }
+  } else if (b.stage >= 2 && pay > cap) {
+    // Still over after forced sales: keep shedding salary and escalate the deduction each week.
+    const sold = forceCapSales(W, t);
+    if (sold.length) b.forcedSales = [...(b.forcedSales ?? []), ...sold];
+    if (b.lastExtraYear !== W.year || b.lastExtraWeek !== Math.floor((W.day ?? 0) / 7)) {
+      b.lastExtraYear = W.year; b.lastExtraWeek = Math.floor((W.day ?? 0) / 7);
+      applyCapPointsDeduction(W, t, 1);
+    }
+  }
+  if (b.stage === 2 && payroll(W, t) <= wageCap(t)) {
+    t.capSanctionLog = [...(t.capSanctionLog ?? []), ...(b.sanctions ?? [])];
+    delete t.capBreach;
+    delete t.capEmbargo;
+    if (t.id === W.userTeamId) mail(W, 'Wage cap compliant — embargo lifted', `Forced sales brought payroll to ${fmtMoney(payroll(W, t))} within the ${fmtMoney(wageCap(t))} league wage cap. The transfer and renewal embargo has been lifted; league sanctions already applied remain in place.`, 'board');
+  }
 }
 
 export const LOAN_APR = 0.10;
@@ -328,6 +466,9 @@ export function weeklyFinance(W, moneyFn) {
       loan.weeksLeft -= 1;
     }
     t.loans = t.loans.filter(l => l.weeksLeft > 0 && l.remaining > 0);
+
+    // League wage-cap compliance (distinct from the board's lower internal wage budget).
+    capCompliance(W, t, moneyFn);
 
     // Staged cash crisis
     if (t.cash < 0) {

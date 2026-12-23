@@ -2,11 +2,11 @@ export { finalFixture, matchdayPlayOrder, regularSeasonFixtures, seedRankMap, se
 export { championsForSlot, championSlot, CHAMPION_SLOT } from "./champions.js";
 export { compArchetype } from "./archetype.js";
 export { generateFakeMatch, mapMvp, SUDDEN_DEATH_SCORES } from "./fake.js";
-export { FAKE_RATING_OPTIONS, FAKE_ROLE_ADJUSTMENTS, FAKE_ROLE_MEANS } from "./rating.js";
+export { FAKE_RATING_OPTIONS, FAKE_RATING_PROFILES, FAKE_ROLE_ADJUSTMENTS, FAKE_ROLE_MEANS } from "./rating.js";
 export { AI_PRESETS, aiPreset, selectPicks, standinLoadout, tacticsFor, toContractPlayer } from "./lineup.js";
 export { gameSeed, mixU32, seriesSeed, SplitMix32 } from "./rng.js";
 export { simulateCircuit, playSeries, type CircuitResult } from "./runner.js";
-export { meanMapRating, seriesDuration, seriesGameScore, seriesMvp, winsTarget } from "./series.js";
+export { meanMapRating, seriesDuration, seriesGameScore, seriesMvp, shrunkMapRating, winsTarget } from "./series.js";
 export { assignFinish, computeStandings, mapDifferential, rankClubs, type StandingRow, type StandingSeries } from "./standings.js";
 export { pickedMastery, sideBase, STRENGTH_K, tacticEdge, teamStrength, winProbabilityBlue } from "./strength.js";
 export {

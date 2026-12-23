@@ -15,7 +15,7 @@ import { mit, rawDamage, ab } from "./_oracle.js";
 import { run, skillIs, type Scenario, type UId } from "./_harness.js";
 
 const MI = "blue:mid" as UId, V = "red:mid" as UId, H = "blue:adc" as UId, MA = "blue:jungle" as UId;
-const hq = 190 * mit(66); // Huntress Q L7 vs Torun L7 PRes 66, no amp
+const hq = rawDamage(ab("huntress", "Q"), 7) * mit(66); // Huntress Q L7 vs Torun L7 PRes 66, no amp
 
 function scn(extra: Partial<Scenario> = {}): Scenario {
   return { T: 7, units: { [MI]: { champ: "mirren", level: 7, x: 6, y: 8 }, [V]: { champ: "torun", level: 7, x: 9, y: 8 }, [H]: { champ: "huntress", level: 7, x: 6, y: 9 }, [MA]: { champ: "maelis", level: 7, x: 6, y: 7 } },
@@ -30,7 +30,7 @@ const ampOf = (r: ReturnType<typeof run>) => {
 };
 
 describe("OQ-1 reading A is binding (Appendix R #2 L1897): Break on Mirren, not the victim or the attacker (M1 test 14)", () => {
-  it("forced Break on MIRREN (the owner): hex still lands, the third-party Huntress Q is NOT amped (plain 190×mit(66))", () => {
+  it("forced Break on MIRREN (the owner): hex still lands, the third-party Huntress Q is NOT amped (plain 186.8×mit(66))", () => {
     expect(Math.abs(ampOf(run(scn({ cc: [{ tick: 1, target: MI, kind: "break", duration: 10, source: V }] }))) - hq)).toBeLessThanOrEqual(0.02);
   });
   it("forced Break on the HEXED TARGET (victim): amp is still +12% (Break on the victim does nothing)", () => {

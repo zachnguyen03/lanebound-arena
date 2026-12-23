@@ -4,7 +4,7 @@
 import { hashStr, mulberry32, teamPlayers, academyPlayers, team, payroll, autoStarters, ROSTER_MIN, FIRST_TEAM_MAX, ACADEMY_MAX, wageFor, isMoveLocked } from './world.js';
 import { ROLES, overall, clamp } from './data.js';
 import { transferWindow, smartAskingPrice, marketValue, interestScore, recordTransfer } from './transfers.js';
-import { transferRoom, effectiveWageBudget } from './finance.js';
+import { transferRoom, effectiveWageBudget, isCapEmbargoed } from './finance.js';
 import { metaFit } from './meta.js';
 import { isRivalry } from './people.js';
 import { newsTransfer, newsBiddingWar } from './news.js';
@@ -349,6 +349,7 @@ export function resolveTalks(W, hooks) {
       const buyer = team(W, offer.clubId);
       if (!buyer || offer.bid <= 0 || buyer.id === seller.id) continue;
       if (buyer.players.length >= FIRST_TEAM_MAX || buyer.cash < offer.bid || transferRoom(buyer) < offer.bid) { reopenSlot(W, offer); continue; }
+      if (isCapEmbargoed(buyer)) continue;
       const room = Math.max(0, effectiveWageBudget(buyer) - payroll(W, buyer));
       if (room < 5000) { reopenSlot(W, offer); continue; }
       // Try the standard package, then stretch (still inside the wage budget) before giving up.
@@ -526,6 +527,7 @@ export function repairSquad(W, t, role, hooks = {}) {
 
 /** Whether an AI club renews an expiring player, and on what terms. Replaces the flat 70% roll. */
 export function renewDecision(W, t, p) {
+  if (isCapEmbargoed(t)) return { renew: false, reason: 'cap-embargo' };
   const plan = clubPlan(W, t);
   const q = squadQuality(W, t);
   const keeper = plan.protectedIds.includes(p.id) ||
@@ -552,7 +554,7 @@ export function aiPreContracts(W) {
   for (const x of Object.values(W.players)) if (x?.preContract?.to) pendingByClub[x.preContract.to] = (pendingByClub[x.preContract.to] ?? 0) + 1;
   let n = 0;
   for (const t of W.teams) {
-    if (t.id === W.userTeamId) continue;
+    if (t.id === W.userTeamId || isCapEmbargoed(t)) continue;
     if (t.players.length + (pendingByClub[t.id] ?? 0) >= FIRST_TEAM_MAX) continue;
     const slot = clubNeeds(W, t)[0];
     if (!slot) continue;
@@ -593,7 +595,7 @@ export function runFreeAgency(W, hooks) {
     if (isMoveLocked(W, p)) continue; // released before serving one split: cannot sign elsewhere yet
     const suitors = [];
     for (const t of W.teams) {
-      if (t.id === W.userTeamId) continue;
+      if (t.id === W.userTeamId || isCapEmbargoed(t)) continue;
       if (!offSeason && t.players.length >= ROSTER_MIN) continue; // emergency-only in-season
       const squad = p.age <= 20 && t.academy.length < ACADEMY_MAX && overall(p) < 66 ? 'academy' : 'first';
       // A full club may still upgrade: it must drop a clearly weaker non-starter.
@@ -729,7 +731,7 @@ export function runTransferAI(W, hooks = {}) {
   const stats = { clubs: 0, slots: 0, talks: 0, deals: 0, loans: 0, trades: 0, free: 0, preContracts: 0 };
   if (!transferWindow(W).open) return stats;
   const rng = transferRng(W);
-  const aiTeams = W.teams.filter(t => t.id !== W.userTeamId);
+  const aiTeams = W.teams.filter(t => t.id !== W.userTeamId && !isCapEmbargoed(t));
   stats.clubs = aiTeams.length;
 
   // 1. Plans, protection and shop lists.
@@ -784,7 +786,7 @@ export function runTransferAI(W, hooks = {}) {
     const seller = team(W, p.teamId);
     if (!seller) continue;
     const buyers = W.teams
-      .filter(t => t.id !== W.userTeamId && t.id !== seller.id && (t.marketPlan?.windowDeals ?? 0) < TRANSFER_TUNING.maxDealsPerClubPerWindow)
+      .filter(t => t.id !== W.userTeamId && t.id !== seller.id && !isCapEmbargoed(t) && (t.marketPlan?.windowDeals ?? 0) < TRANSFER_TUNING.maxDealsPerClubPerWindow)
       .map(t => ({ club: t, r: interestScore(W, p, t) }))
       .filter(x => x.r)
       .sort((a, b) => b.r.score - a.r.score)

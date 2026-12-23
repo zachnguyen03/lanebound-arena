@@ -11,15 +11,15 @@ describe("M1-13 Brannoch R petrify: stun + 25% damage-taken reduction on the pet
   it("stun 3.2 s (Lock) is applied", () => { const r = RR();
     const a = r.status(V, ["stun", "petrify"]); expect(a.length).toBe(1); expect(a[0]!.applied_duration).toBeCloseTo(3.2, 6); expect(a[0]!.category).toBe("lock");
   });
-  it("a third party's Huntress Q during the petrify deals ×0.75 (raw 190 → 142.5 before resist; mitigated = 142.5×100/166 = 85.84)", () => { const r = RR();
+  it("a third party's Huntress Q during the petrify deals ×0.75 (raw 186.8 → 140.1 before resist; mitigated = 140.1×100/166 = 84.40)", () => { const r = RR();
     const h = r.skillHits(H, V)[0]!; const a = r.status(V, ["stun", "petrify"])[0]!;
     expect(h.t).toBeGreaterThan(a.t); expect(h.t).toBeLessThan(a.t + 3.2);
-    expect(Math.abs(h.mitigated - 190 * 0.75 * mit(66))).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(h.mitigated - rawDamage(ab("huntress", "Q"), 7) * 0.75 * mit(66))).toBeLessThanOrEqual(0.02);
   });
-  it("after the stun ends the reduction is gone (Maelis Q 331.0 raw → 206.9 vs 60 MRes; batch 2: Q scales with ATK 76)", () => { const r = RR();
+  it("after the stun ends the reduction is gone (Maelis Q 300.6 raw → 187.9 vs 60 MRes; batch 2: Q scales with ATK 76)", () => { const r = RR();
     const h = r.skillHits(M, V)[0]!; const a = r.status(V, ["stun", "petrify"])[0]!;
     expect(h.t).toBeGreaterThan(a.t + 3.2);
-    expect(Math.abs(h.mitigated - (160 + 2.25 * 76) * mit(60))).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(h.mitigated - rawDamage(ab("maelis", "Q"), 7) * mit(60))).toBeLessThanOrEqual(0.02);
   });
   it("Brannoch R's OWN damage is NOT cut by its own petrify: damage resolves in phase 8, the new CC lands in phase 9 (spec L143-144; interpretation, see README open question OQ-2)", () => { const r = RR();
     const own = r.skillHits(BR, V).filter((e) => skillIs(e, "brannoch", "R"))[0]!;
@@ -90,8 +90,8 @@ describe("Brannoch Bedrock: while below 50% HP, +20 PRes and +20 MRes; off under
     return r.skillHits(H, BR)[0]!;
   };
   it("physical: at 48% HP mitigation uses PRes 68+20=88; at 60% HP uses 68", () => {
-    expect(Math.abs(hit(0.48, "huntress").mitigated - 190 * mit(88))).toBeLessThanOrEqual(0.02);
-    expect(Math.abs(hit(0.60, "huntress").mitigated - 190 * mit(68))).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(hit(0.48, "huntress").mitigated - rawDamage(ab("huntress", "Q"), 7) * mit(88))).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(hit(0.60, "huntress").mitigated - rawDamage(ab("huntress", "Q"), 7) * mit(68))).toBeLessThanOrEqual(0.02);
   });
   it("magic: MRes 60+20=80 below 50% (Helvar Q raw 100+0.9×102=191.8)", () => {
     const raw = 100 + 0.9 * 102;
@@ -100,7 +100,7 @@ describe("Brannoch Bedrock: while below 50% HP, +20 PRes and +20 MRes; off under
   });
   it("under Break on Brannoch the +20/+20 is off", () => {
     const h = hit(0.48, "huntress", { cc: [{ tick: 1, target: BR, kind: "break", duration: 10, source: H }] });
-    expect(Math.abs(h.mitigated - 190 * mit(68))).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(h.mitigated - rawDamage(ab("huntress", "Q"), 7) * mit(68))).toBeLessThanOrEqual(0.02);
   });
 });
 
@@ -108,15 +108,15 @@ describe("Saelo Rewound Moment: when HP drops below 30%, shield of 25% max HP fo
   const S = "blue:support" as UId, H = "red:adc" as UId, M = "red:mid" as UId;
   const mk = (L: number, hp: number, extra: Partial<Scenario> = {}): Scenario => ({ T: 4, units: { [S]: { champ: "saelo", level: L, x: 6, y: 8, hp }, [H]: { champ: "huntress", level: 7, x: 11, y: 8 }, [M]: { champ: "maelis", level: 7, x: 11, y: 8.9 } },
     casts: [{ tick: 5, by: H, key: "Q", aim: [6, 8] }, { tick: 12, by: M, key: "Q", aim: [6, 8] }], ...extra });
-  it("L7: crossing 30% (hp 340/1080 → Huntress Q 141.8 → 202) grants a 270 shield (25%×1080) lasting 2.5 s", () => {
+  it("L7: crossing 30% (hp 340/1080 → Huntress Q 139.4 → 200) grants a 270 shield (25%×1080) lasting 2.5 s", () => {
     const r = run(mk(7, 340)); const s = r.shields(undefined, S); expect(s.length).toBe(1);
     expect(Math.abs(s[0]!.amount - 270)).toBeLessThanOrEqual(0.02); expect(s[0]!.capped_to).toBeLessThanOrEqual(270 + 1e-6);
     expect(Math.abs(s[0]!.expires_at - s[0]!.t - 2.5)).toBeLessThanOrEqual(0.25);
     const hq = r.skillHits(H, S)[0]!; expect(s[0]!.t).toBeGreaterThanOrEqual(hq.t - 1e-9); expect(s[0]!.t).toBeLessThanOrEqual(hq.t + 0.2);
   });
-  it("the shield then absorbs the next hit (Maelis Q 236.4 mitigated is absorbed up to the 270 shield)", () => {
+  it("the shield then absorbs the next hit (Maelis Q 214.7 mitigated is absorbed up to the 270 shield)", () => {
     const r = run(mk(7, 340)); const h = r.skillHits(M, S)[0]!;
-    expect(h.shield_absorbed).toBeGreaterThan(190); expect(Math.abs(h.mitigated - (160 + 2.25 * 76) * mit(40))).toBeLessThanOrEqual(0.02);
+    expect(h.shield_absorbed).toBeGreaterThan(190); expect(Math.abs(h.mitigated - rawDamage(ab("maelis", "Q"), 7) * mit(40))).toBeLessThanOrEqual(0.02);
   });
   it("not skill-scaled: at L1 the shield is 25%×900 = 225", () => {
     const r = run(mk(1, 290)); const s = r.shields(undefined, S); expect(s.length).toBe(1); expect(Math.abs(s[0]!.amount - 225)).toBeLessThanOrEqual(0.02);

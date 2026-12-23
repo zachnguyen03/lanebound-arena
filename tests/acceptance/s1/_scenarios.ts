@@ -11,7 +11,7 @@ export function abilityRun(a: Ability, L: number, tl = L, extra: Partial<Scenari
   const d = testDist(a);
   const targetsAlly = a.shape === "ally_target" || a.shape === "circle_ally";
   const units: Scenario["units"] = {
-    [CASTER]: { champ: a.champ, level: L, x: CX, y: CY, ...(a.shape === "self" ? { hp: { frac: 0.5 } } : {}) },
+    [CASTER]: { champ: a.champ, level: L, x: CX, y: CY, ...(a.heal && !targetsAlly ? { hp: { frac: 0.5 } } : {}) },
     [FOE]: { champ: TARGET_CHAMP, level: tl, x: CX + d, y: targetsAlly && a.champ !== "tolle" ? CY + 6 : CY },
     [ALLY]: { champ: TARGET_CHAMP, level: tl, x: targetsAlly ? CX + d : CX, y: targetsAlly ? CY : CY + 6, hp: { frac: 0.5 } },
   };

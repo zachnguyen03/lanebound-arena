@@ -13,20 +13,24 @@ setUserTeam(W, u0.id);
 initManager(W);
 const u = userTeam(W);
 
-// 1. P11: Development Lab enroll, 6-week progression, completion gains & age cap
+// 1. P11: Development Lab (Mentorship) enroll, 6-week progression, completion gains & age cap
 {
-  const young = allPlayers(W, u).find(p => p.age <= 23) ?? allPlayers(W, u)[0];
+  const young = allPlayers(W, u).find(p => p.age <= 20) ?? allPlayers(W, u)[0];
   young.age = 20;
   young.aim = 55; young.execution = 55; young.reflexes = 55;
+  young.decision = 55; young.positioning = 55; young.teamwork = 55;
   young.potential = 88;
-  const rEn = enrollDevLab(W, young.id, 'mechanics_camp');
+  const mentor = allPlayers(W, u).find(p => p.id !== young.id);
+  mentor.age = 26;
+  mentor.aim = 80; mentor.execution = 80; mentor.reflexes = 80;
+  const rEn = enrollDevLab(W, young.id, 'role_craft');
   assert.ok(rEn.ok, `Enroll failed: ${rEn.msg}`);
   assert.equal(activeLabPlayers(W, u).length, 1);
 
   // Old player rejected
   const old = allPlayers(W, u).find(p => p.id !== young.id);
   old.age = 28;
-  assert.ok(!enrollDevLab(W, old.id, 'macro_seminar').ok, 'Players over 23 should be rejected');
+  assert.ok(!enrollDevLab(W, old.id, 'role_craft').ok, 'Players over 20 should be rejected');
 
   // Tick 6 weeks with no burnout (rng = 0.99)
   for (let w = 0; w < DEV_LAB_WEEKS; w++) devLabWeekly(W, () => 0.99);
@@ -35,7 +39,7 @@ const u = userTeam(W);
   assert.ok(young.devLabLog?.length === 1, 'Completion should be logged');
 
   // Cancel works
-  enrollDevLab(W, young.id, 'balanced_academy');
+  enrollDevLab(W, young.id, 'personality');
   assert.ok(cancelDevLab(W, young.id).ok && !young.devLab);
   console.log(`✓ P11 Development Lab passed (Aim 55 -> ${young.aim}, Exe 55 -> ${young.execution})`);
 }

@@ -5,7 +5,7 @@ import { patchStats, metaValue } from './meta.js';
 // Read at call time (never destructure): the measurement script mutates this in place.
 export const DRAFT_CFG = {
   K_BASE: 20, K_LAG: 40, ERR_SD: 0.04, PATCH_TO_WR: 0.3, PIONEER_READ: 0.15,
-  MAST_PT: 0.001, FORM_PT: 0.1, TURB: 0.01, DENY: 0.3,
+  MAST_PT: 0.001, FIT_PT: 0.0027, FORM_PT: 0.1, TURB: 0.01, DENY: 0.3,
   dupMarksman: -0.05, thirdClass: -0.05, noFrontline: -0.04, oneDamage: -0.03,
 };
 

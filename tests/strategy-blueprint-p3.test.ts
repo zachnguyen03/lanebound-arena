@@ -129,10 +129,10 @@ describe("Phase 3: Post-Fight Tactical Diagnostics & Rebalanced Strategy Multipl
       expect(nonePeels).toBe(0);
     });
 
-    it("focus_convergence: 'hard' yields higher focus_convergence_pct than 'loose' on a teamfight fixture", () => {
-      const makeClash = (conv: "hard" | "loose"): MatchConfig => {
+    it("focus_convergence: 'hard' yields higher mean focus_convergence_pct than 'loose' over 40 teamfights", () => {
+      const makeClash = (conv: "hard" | "loose", seed: number): MatchConfig => {
         const cfg = makeMatchConfig(
-          30501,
+          seed,
           {
             doctrine: "hold_the_pit",
             blueprint: {
@@ -169,13 +169,18 @@ describe("Phase 3: Post-Fight Tactical Diagnostics & Rebalanced Strategy Multipl
         return cfg;
       };
 
-      const cfgHard = makeClash("hard");
-      const cfgLoose = makeClash("loose");
-      const dHard = extractFightDiagnostics(simulate(cfgHard).events, cfgHard);
-      const dLoose = extractFightDiagnostics(simulate(cfgLoose).events, cfgLoose);
+      // A single fight can go either way (hard wins about 60% of seeds), so compare the mean.
+      const meanConvergence = (conv: "hard" | "loose"): number => {
+        let sum = 0;
+        for (let i = 0; i < 40; i++) {
+          const cfg = makeClash(conv, 30501 + i);
+          sum += extractFightDiagnostics(simulate(cfg).events, cfg).blue.focus_convergence_pct;
+        }
+        return sum / 40;
+      };
 
-      expect(dHard.blue.focus_convergence_pct).toBeGreaterThan(dLoose.blue.focus_convergence_pct);
-    });
+      expect(meanConvergence("hard")).toBeGreaterThan(meanConvergence("loose"));
+    }, 60_000);
   });
 
   describe("extractFightDiagnostics() exact metric semantics on synthetic events", () => {
@@ -260,9 +265,9 @@ describe("Phase 3: Post-Fight Tactical Diagnostics & Rebalanced Strategy Multipl
       const fitStarve = compFitScore(BALANCED_COMP, "starve");
       const dStarve = Math.max(-1, Math.min(1, (fitStarve - 70) / 30));
       const starveUnit = sStarve.units.find((u) => u.id === "blue:top")!;
-      expect(starveUnit.strategy?.dmg).toBeCloseTo(0.97 * (1 + dStarve * 0.06), 6);
-      expect(starveUnit.strategy?.ms).toBeCloseTo(1.06, 6);
-      expect(sStarve.strategy?.team.blue.cap).toBeCloseTo(1.20, 6);
+      expect(starveUnit.strategy?.dmg).toBeCloseTo(1 + dStarve * 0.06, 6);
+      expect(starveUnit.strategy?.ms).toBeCloseTo(1.10, 6);
+      expect(sStarve.strategy?.team.blue.cap).toBeCloseTo(1.35, 6);
     });
 
     it("applies lighter shout stat overlays while keeping behavioral overrides", () => {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createWorld, newSeason, setUserTeam, userTeam, team, loanTargets, loanOutPlayer, returnAcademyLoans, aiAcademyLoans, applyTierMoves } from '../js/career.js';
+import { createWorld, newSeason, setUserTeam, userTeam, team, loanTargets, loanOutPlayer, recallLoan, loanRecallInfo, returnAcademyLoans, aiAcademyLoans, applyTierMoves } from '../js/career.js';
 const W = createWorld(); newSeason(W);
 const u = W.teams.find(t => t.tier === 0 && t.region === 'Westmark' && t.academy.length); setUserTeam(W, u.id);
 const p = W.players[u.academy[0]];
@@ -11,6 +11,12 @@ const top = W.teams.find(t => t.region === u.region && t.tier === 0 && t.id !== 
 assert.equal(loanOutPlayer(W, p.id, top.id).ok, false, 'top league refused');
 assert.ok(loanOutPlayer(W, p.id, dests[0].id).ok);
 assert.ok(p.loan.academy && p.loan.untilSplit === 'spring');
+assert.equal(p.loan.startSplit, 'spring');
+assert.equal(p.loan.recallFrom, 'summer');
+assert.equal(loanRecallInfo(W, p).eligible, false, 'Academy loan cannot be recalled before its starting split ends');
+const earlyRecall = recallLoan(W, p.id);
+assert.equal(earlyRecall.ok, false);
+assert.ok(p.loan, 'Rejected early recall keeps the academy loan intact');
 // Host promoted to top league -> loan ends.
 applyTierMoves(W, [{ id: dests[0].id, to: 0 }]);
 assert.ok(!p.loan && p.teamId === u.id && p.squad === 'academy');

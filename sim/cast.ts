@@ -684,11 +684,13 @@ function applyKnockbackPull(
   source: UnitState,
   target: UnitState,
   ab: AbilityDef,
+  /** Caster position before any dash: a dash that ends on the target leaves no direction to push. */
+  from: { x: number; y: number },
   c: Constants,
   emit: (type: string, payload: Record<string, unknown>) => void,
 ): void {
   if (ab.knockback) {
-    const n = normalize(target.x - source.x, target.y - source.y);
+    const n = normalize(target.x - from.x, target.y - from.y);
     if (n.len > 1e-12) {
       withWallPin(state, target, source.id, c, emit, () =>
         applyDisplacementGuarded(target, n.x * ab.knockback!, n.y * ab.knockback!, c, state.t),
@@ -833,6 +835,7 @@ function resolveOnTargets(
   }
 
   // Dash before damage (use cast aim direction, not land centre)
+  const castPose = { x: source.x, y: source.y };
   if (
     ab.shape === "self_dash" ||
     ab.shape === "streak" ||
@@ -1438,7 +1441,7 @@ function resolveOnTargets(
       );
     }
 
-    if (hostile && ab.path_width === undefined) applyKnockbackPull(state, source, v, ab, c, emit);
+    if (hostile && ab.path_width === undefined) applyKnockbackPull(state, source, v, ab, castPose, c, emit);
   }
 
   if (ab.pull_in_r !== undefined) emit("seawall_pull", { source_id: source.id, x: land_x, y: land_y, pulled });

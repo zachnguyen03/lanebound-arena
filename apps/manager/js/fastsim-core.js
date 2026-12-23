@@ -8,18 +8,45 @@ import { ROLES, ROLE_WEIGHTS, CHAMPS, clamp } from './data.js';
 import { CARD_STATS, winGain } from './cards.js';
 import { PASSIVE_STATS } from './coach.js';
 import { compFit, counterState, doctrineOfPlan } from './strategy.js';
-import { rngFrom, formRoll, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM, classMeans } from './engine-math.ts';
+import { rngFrom, formRoll, simPlayer, rate, SIM_ATTRS, ROLE_MEANS as RM, classMeans, CLASS_RATING_PROFILES } from './engine-math.ts';
 import { modPower } from './meta.js';
 
 const KPM = Object.values(RM).reduce((n, m) => n + m.k, 0); // team kills per minute
-// Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-12-16, attr_scaling 0.5x): logit p(blue wins) =
+// Fitted by `npm run manager:refit` (3,000 full-engine career games, milestones on, 2026-12-22, attr_scaling 0.5x): logit p(blue wins) =
 // c + k·d + kp·x, d = strength gap (a uniform career gap g gives d ≈ g), x = patch value gap (patchValue). Stronger side:
-//   gap 0: full 47.8%, fast 46.0% | gap 4: full 53.7%, fast 58.1% | gap 8: full 61.8%, fast 69.4% | gap 16: full 75.0%, fast 83.7%
-// (fast columns re-measured with this fit). Patched games: the more-buffed side wins full 55.7%, fast 56.8%.
-const FIT = { c: -0.1110, k: 0.0752, kp: 2.1824 };
-const LOSER = { mean: 18.6, sd: 5.5 }, P_CLOCK = 0.000, CLOCK_S = 240, PTS_PER_S = 0.3552, KILL_SHARE = [0.687, 0.784], CAPS_PER_MIN = 5.839, CAP_WIN_SHARE = 0.544;
-const SWEEP_SHARE = [0.194, 0.152]; // sweeps per objective point (winner, loser); shutdowns per game 2.25
-const ANC_PM = { Top: 0.38, Jungle: 0.01, Mid: 0.04, Carry: 0.02, Support: 0.45 }; // anchor seconds per minute
+//   gap 0: full 47.3%, fast 45.8% | gap 4: full 53.2%, fast 52.3% | gap 8: full 60.7%, fast 58.9% | gap 16: full 70.0%, fast 71.2%
+// (fast columns re-measured with this fit). Patched games: the more-buffed side wins full 51.5%, fast 54.2%.
+const FIT = { c: -0.1055, k: 0.0613, kp: 1.1544 };
+const LOSER = { mean: 18.9, sd: 5.3 }, P_CLOCK = 0.000, CLOCK_S = 240, PTS_PER_S = 0.3581, KILL_SHARE = [0.683, 0.784], CAPS_PER_MIN = 6.077, CAP_WIN_SHARE = 0.543;
+const SWEEP_SHARE = [0.210, 0.176]; // sweeps per objective point (winner, loser); shutdowns per game 2.16
+const ANC_PM = { Top: 0.00, Jungle: 0.00, Mid: 0.00, Carry: 0.00, Support: 0.02 }; // anchor seconds per minute
+// Fastsim output calibration: same role/class facet baselines as the full engine, with per-class output
+// scale/offset fitted to the fast engine's stat distribution by
+// `npx tsx apps/manager/test/rating-fit.mjs fast` (600 fast games across gaps 0/4/8/16; every class lands
+// at mean 6.0, sd 1.0).
+const FAST_RATING_OUTPUT = {
+  Carry: { output_scale: 2.063, offset: -0.21 }, // n=1200 mean=6.00 sd=1.00
+  "Carry/Marksman": { output_scale: 2.014, offset: -0.168 }, // n=1148 mean=6.00 sd=1.00
+  Jungle: { output_scale: 1.605, offset: -0.147 }, // n=1200 mean=6.00 sd=1.00
+  "Jungle/Assassin": { output_scale: 1.367, offset: -0.071 }, // n=181 mean=6.00 sd=1.00
+  "Jungle/Fighter": { output_scale: 1.327, offset: -0.193 }, // n=202 mean=6.00 sd=1.00
+  "Jungle/Mage": { output_scale: 1.745, offset: -0.103 }, // n=432 mean=6.00 sd=1.00
+  "Jungle/Tank": { output_scale: 1.665, offset: -0.487 }, // n=379 mean=6.00 sd=1.00
+  Mid: { output_scale: 1.793, offset: -0.223 }, // n=1200 mean=6.00 sd=1.00
+  "Mid/Assassin": { output_scale: 1.532, offset: -0.229 }, // n=367 mean=6.00 sd=1.00
+  "Mid/Mage": { output_scale: 2.004, offset: -0.245 }, // n=810 mean=6.00 sd=1.00
+  Support: { output_scale: 1.976, offset: -0.182 }, // n=1200 mean=6.00 sd=1.00
+  "Support/Enchanter": { output_scale: 2.233, offset: -0.349 }, // n=585 mean=6.00 sd=1.00
+  "Support/Mage": { output_scale: 2.234, offset: -0.039 }, // n=217 mean=6.00 sd=1.00
+  "Support/Tank": { output_scale: 1.636, offset: -0.167 }, // n=387 mean=6.00 sd=1.00
+  Top: { output_scale: 1.616, offset: -0.04 }, // n=1200 mean=6.00 sd=1.00
+  "Top/Fighter": { output_scale: 1.484, offset: -0.108 }, // n=788 mean=6.00 sd=1.00
+  "Top/Tank": { output_scale: 1.445, offset: -0.045 }, // n=352 mean=6.00 sd=1.00
+};
+const FAST_RATING_PROFILES = Object.fromEntries(
+  Object.entries(CLASS_RATING_PROFILES).map(([key, profile]) => [key, { ...profile, ...(FAST_RATING_OUTPUT[key] ?? {}) }]),
+);
+
 
 /** Net balance-patch buff of a lineup's champions (weighted sum of all active stat & kit levers). */
 export const patchValue = (lineup, patch) => lineup.reduce((n, p) => n + modPower(patch?.[p.champ]), 0);
@@ -253,7 +280,7 @@ export function fastMatch(teamA, teamB, seed = 1, opts = {}) {
     x.anc = Math.round(Math.max(0, m.anc * mins * won * macroF * (1 + gauss() * 0.25)));
     delete x._w;
   }
-  const mvp = rate(players, winner, duration), at60 = timeline.filter(x => x.t <= 60).at(-1).s;
+  const mvp = rate(players, winner, duration, FAST_RATING_PROFILES), at60 = timeline.filter(x => x.t <= 60).at(-1).s;
   const dA = doctrineOfPlan(teamA.plan), dB = doctrineOfPlan(teamB.plan);
   const strategy = {
     start: [dA, dB],

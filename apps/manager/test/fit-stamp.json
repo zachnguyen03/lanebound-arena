@@ -1,8 +1,27 @@
 {
-  "hash": "fa118a890f712ad9fa81061e6bd4bd4e52bcf6c5aecb30f63e199110ece521eb",
-  "refit_at": "2026-12-16T10:33:29.298Z",
+  "hash": "de6704f8cf2dc02d912fc37fe55de63ec52ca9b9544706f1c5bca95b04c03bf7",
+  "refit_at": "2026-12-23T01:40:40.960Z",
   "games_per_case": 600,
   "source": "npm run manager:refit",
-  "stamped_at": "2026-12-19T00:00:00.000Z",
-  "note": "Hash re-stamped on master when merging champion-vfx-update: covers ai-decision-making-tweak (under-fire + side-duty release) and feat/tavi-rework (High Tide cast_policy). Hash is over LF (committed) file contents. No fastsim constants refit yet. Run npm run manager:refit before the next constants paste."
+  "rating_calibration": {
+    "calibrated_at": "2026-12-22",
+    "source": "npx tsx apps/manager/test/rating-fit.mjs all 150",
+    "games": 600,
+    "gaps": [
+      0,
+      4,
+      8,
+      16
+    ],
+    "classes_checked": 12,
+    "heal_active_min": 100,
+    "target_mean": 6,
+    "target_sd": 1,
+    "max_abs_mean_error": 0.001,
+    "sd_range": [
+      1,
+      1
+    ],
+    "fast_output_source": "npx tsx apps/manager/test/rating-fit.mjs fast 150"
+  }
 }

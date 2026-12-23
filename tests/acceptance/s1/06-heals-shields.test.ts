@@ -1,6 +1,6 @@
 /** Heals, shields, caps, combat-heal rule, regen, the four "no-op" abilities (spec §6.4 L423-431, M1 16/17 L1721-1722, §7 kits). */
 import { describe, expect, it } from "vitest";
-import { ab, healAmount, mit, shieldAmount, skillScale, statAt } from "./_oracle.js";
+import { ab, healAmount, mit, rawDamage, shieldAmount, skillScale, statAt } from "./_oracle.js";
 import { dist, maxHp, near, run, skillIs, type Scenario, type UId, floorsTo } from "./_harness.js";
 
 describe("M1-16 shield cap: total shield ≤ 25% of current max HP; new shields add, then the total is capped, overflow is lost (spec L429, L1721)", () => {
@@ -15,9 +15,9 @@ describe("M1-16 shield cap: total shield ≤ 25% of current max HP; new shields 
     expect(Math.abs(s[1]!.capped_to - 225)).toBeLessThanOrEqual(0.02);
     expect(s[0]!.capped_to).toBeLessThanOrEqual(225 + 1e-6);
   });
-  it("the pool really is 225: a Maelis R (565.1 raw → 455.7 mitigated vs Huntress L1 MRes 24; batch 2: R scales with ATK 76) absorbs exactly 225", () => {
+  it("the pool really is 225: a Maelis R (528.6 raw → 426.3 mitigated vs Huntress L1 MRes 24; batch 2: R scales with ATK 76) absorbs exactly 225", () => {
     const r = run(mk()); const h = r.skillHits("red:mid", "blue:adc")[0]!;
-    const raw = 350 + 2.83 * 76; const mitigated = raw * mit(statAt("huntress", 1).mres);
+    const raw = rawDamage(ab("maelis", "R"), 7); const mitigated = raw * mit(statAt("huntress", 1).mres);
     expect(Math.abs(h.mitigated - mitigated)).toBeLessThanOrEqual(0.02);
     expect(Math.abs(h.shield_absorbed - 225)).toBeLessThanOrEqual(0.02);
     expect(floorsTo(h.hp_after, 900 - (mitigated - 225)), `hp_after ${h.hp_after} = floor(900 - (${mitigated} - 225)) (spec L124)`).toBe(true);
@@ -34,7 +34,7 @@ describe("Shields absorb damage first, expire on time, and never absorb CC (spec
   it("Maelis W shield (80+0.4×84=113.6, 2.5 s): the next hit is absorbed first, HP only takes the remainder", () => {
     const r = run(base({ casts: [{ tick: 3, by: M, key: "W", aim: [6, 14] }, { tick: 12, by: E, key: "Q", aim: [6, 8] }] }));
     const sh = r.shields(M, M)[0]!; expect(Math.abs(sh.amount - 113.6)).toBeLessThanOrEqual(0.02);
-    const h = r.skillHits(E, M)[0]!; const mit_ = 190 * mit(statAt("maelis", 7).pres);
+    const h = r.skillHits(E, M)[0]!; const mit_ = rawDamage(ab("huntress", "Q"), 7) * mit(statAt("maelis", 7).pres);
     expect(h.t).toBeLessThan(sh.expires_at);
     expect(Math.abs(h.mitigated - mit_)).toBeLessThanOrEqual(0.02);
     expect(Math.abs(h.shield_absorbed - Math.min(113.6, mit_))).toBeLessThanOrEqual(0.02);
@@ -61,9 +61,9 @@ describe("The four no-op abilities (spec L554, L596, L575, L638): each does exac
     expect(r.of("hit").length + r.of("status_apply").length + r.of("heal").length + r.of("shield_apply").length).toBe(0);
     expect(r.casts("blue:mid", "W")[0]!.cast_time).toBeCloseTo(0.15, 6);
   });
-  it("Isra W Recoil Step: dashes 2.5 tiles, nothing else", () => {
+  it("Isra W Recoil Step: dashes 1.8 tiles, nothing else", () => {
     const r = run({ T: 3, pos: true, units: { "blue:mid": { champ: "isra", level: 7, x: 6, y: 8 } }, casts: [{ tick: 5, by: "blue:mid", key: "W", aim: [12, 8] }] });
-    expect(dist(r.posAt("blue:mid", 2.9), { x: 6, y: 8 })).toBeCloseTo(2.5, 1);
+    expect(dist(r.posAt("blue:mid", 2.9), { x: 6, y: 8 })).toBeCloseTo(1.8, 1);
     expect(r.of("hit").length + r.of("status_apply").length + r.of("heal").length + r.of("shield_apply").length).toBe(0);
   });
   it("Maelis W Glass Veil: dashes 2.5 tiles AND shields self 80+40% POW×scale for 2.5 s; no CC", () => {
@@ -110,16 +110,16 @@ describe("M1-17 combat heal ×0.75 inside the 3.0 s window, ×1.0 outside (spec 
     const r = run({ T: 4, units: { [C]: { champ: "calder", level: 7, x: 6, y: 8, hp: { frac: 0.5 } } }, casts: [{ tick: 5, by: C, key: "W" }] });
     expect(r.heals(C, C)[0]!.combat_scaled).toBe(false);
   });
-  it("applies to Saelo W and Ysol W on an ally the same way (0.75 on the already skill-scaled heal)", () => {
-    for (const [champ, amount] of [["saelo", 65 + 0.35 * 100], ["ysol", 95 + 0.45 * 90]] as const) {
+  it("applies to Saelo W and Ysol R on an ally the same way (0.75 on the already skill-scaled heal)", () => {
+    for (const [champ, key, amount] of [["saelo", "W", 65 + 0.35 * 100], ["ysol", "R", 80 + 0.35 * 90]] as const) {
       const r = run({ T: 6, units: { "blue:support": { champ, level: 7, x: 6, y: 8 }, "blue:adc": { champ: "torun", level: 7, x: 8, y: 8, hp: { frac: 0.5 } }, [E]: { champ: "huntress", level: 7, x: 13, y: 8 } },
-        casts: [{ tick: 5, by: E, key: "Q", aim: [8, 8] }, { tick: 20, by: "blue:support", key: "W", target: "blue:adc" }] });
+        casts: [{ tick: 5, by: E, key: "Q", aim: [8, 8] }, { tick: 20, by: "blue:support", key, ...(key === "W" ? { target: "blue:adc" as UId } : {}) }] });
       const h = r.heals("blue:support", "blue:adc")[0]!; expect(Math.abs(h.applied - amount * 0.75), champ).toBeLessThanOrEqual(0.02);
     }
   });
 });
 
-describe("Heal rules: Calder W, Ysol W, Saelo W (spec L705, L812, L833; M1 L1706)", () => {
+describe("Heal rules: Calder W, Ysol R, Saelo W (spec L705, L812, L833; M1 L1706)", () => {
   it("Calder W heals self only (radius 0): an ally standing next to him is not healed (spec L705)", () => {
     const r = run({ T: 3, units: { "blue:mid": { champ: "calder", level: 7, x: 6, y: 8, hp: { frac: 0.5 } }, "blue:adc": { champ: "torun", level: 7, x: 6.5, y: 8, hp: { frac: 0.5 } } }, casts: [{ tick: 5, by: "blue:mid", key: "W" }] });
     expect(r.heals("blue:mid", "blue:mid").length).toBe(1); expect(r.heals(undefined, "blue:adc").length).toBe(0);
@@ -133,18 +133,18 @@ describe("Heal rules: Calder W, Ysol W, Saelo W (spec L705, L812, L833; M1 L1706
   });
   const ysol = (extra: Partial<Scenario> = {}): Scenario => ({ T: 6, units: { "blue:support": { champ: "ysol", level: 7, x: 6, y: 8 }, "blue:adc": { champ: "torun", level: 7, x: 9, y: 8, hp: { frac: 0.5 } },
     "blue:mid": { champ: "torun", level: 7, x: 9.8, y: 8, hp: { frac: 0.5 } }, "blue:top": { champ: "torun", level: 7, x: 12, y: 8, hp: { frac: 0.5 } }, "red:mid": { champ: "torun", level: 7, x: 9, y: 9, hp: { frac: 0.5 } } }, ...extra });
-  it("Ysol W: heals the chosen centre 95+45%×90=135.5; strong-dispels each ally within r=1.2 (centre and the one 0.8 away) but not the ally 3 away or the enemy", () => {
+  it("Ysol R (global since 2026-12-20): heals every living ally 80+35%×90=111.5 and strong-dispels them at any distance, never the enemy", () => {
     const r = run(ysol({ cc: [{ tick: 2, target: "blue:adc", kind: "stun", duration: 4, source: "red:mid" }, { tick: 2, target: "blue:mid", kind: "silence", duration: 4, source: "red:mid" }, { tick: 2, target: "blue:top", kind: "stun", duration: 4, source: "red:mid" }],
-      casts: [{ tick: 10, by: "blue:support", key: "W", target: "blue:adc" }] }));
-    const hc = r.heals("blue:support", "blue:adc")[0]!; expect(Math.abs(hc.raw - 135.5)).toBeLessThanOrEqual(0.02); expect(hc.combat_scaled).toBe(false);
+      casts: [{ tick: 10, by: "blue:support", key: "R" }] }));
+    for (const id of ["blue:adc", "blue:mid", "blue:top"] as UId[]) { const h = r.heals("blue:support", id); expect(h.length, id).toBe(1); expect(Math.abs(h[0]!.raw - 111.5)).toBeLessThanOrEqual(0.02); expect(h[0]!.combat_scaled).toBe(false); }
     const rem = (id: UId) => r.of("dispel", (e) => e.target_id === id).flatMap((e) => e.removed as string[]);
     expect(rem("blue:adc")).toContain("stun"); expect(rem("blue:mid")).toContain("silence");
-    expect(r.of("dispel", (e) => e.target_id === "blue:top").length, "ally 3 tiles away").toBe(0);
+    expect(rem("blue:top"), "ally 6 tiles away").toContain("stun");
     expect(r.of("dispel", (e) => e.target_id === "red:mid").length, "enemy").toBe(0);
     expect(r.heals(undefined, "red:mid").length).toBe(0);
   });
-  it("Ysol W works on an ally standing in their own sanctuary (spec L215 'Allies may be healed / buffed in their own sanctuary by allies')", () => {
-    const r = run({ T: 3, abs: true, units: { "blue:support": { champ: "ysol", level: 7, x: 5, y: 7 }, "blue:adc": { champ: "torun", level: 7, x: 1, y: 7, hp: { frac: 0.5 } } }, casts: [{ tick: 5, by: "blue:support", key: "W", target: "blue:adc" }] });
+  it("Ysol R works on an ally standing in their own sanctuary (spec L215 'Allies may be healed / buffed in their own sanctuary by allies')", () => {
+    const r = run({ T: 3, abs: true, units: { "blue:support": { champ: "ysol", level: 7, x: 5, y: 7 }, "blue:adc": { champ: "torun", level: 7, x: 1, y: 7, hp: { frac: 0.5 } } }, casts: [{ tick: 5, by: "blue:support", key: "R" }] });
     expect(r.heals("blue:support", "blue:adc").length).toBe(1);
   });
   it("Saelo W: heals 65+35%×100=100 and basic-dispels the TARGET ONLY (radius 0): an ally 0.5 away gets neither (spec L833, L835)", () => {

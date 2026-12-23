@@ -194,8 +194,8 @@ export const PLAN_PRESETS = {
   standard: { name: 'Standard', preset: 'hold_the_pit', doctrine: 'hold_the_pit', posture: 'balanced', focus: 'auto', protect: true, combo: 'auto', duties: {}, rules: ['behind_hunt'] },
   early: { name: 'Early aggression', preset: 'hunt', doctrine: 'hunt', posture: 'aggressive', focus: 'auto', protect: false, combo: 'auto', duties: {}, rules: ['ahead_fortress'] },
   scale: { name: 'Scale and teamfight', preset: 'hold_the_pit', doctrine: 'siege', posture: 'defensive', focus: 'Carry', protect: true, combo: 'hold_R', duties: {}, rules: ['late_close_carry'] },
-  split: { name: 'Split map', preset: 'starve', doctrine: 'starve', posture: 'balanced', focus: 'auto', protect: true, combo: 'auto', duties: {}, rules: ['behind_hunt'] },
-  objective: { name: 'Objective control', preset: 'starve', doctrine: 'starve', posture: 'defensive', focus: 'auto', protect: true, combo: 'hold_R', duties: {}, rules: ['late_pit'] },
+  split: { name: 'Split map', preset: 'starve', doctrine: 'starve', posture: 'balanced', focus: 'auto', protect: true, combo: 'auto', duties: {}, rules: ['ahead_fortress'] },
+  objective: { name: 'Objective control', preset: 'starve', doctrine: 'starve', posture: 'defensive', focus: 'auto', protect: true, combo: 'hold_R', duties: {}, rules: ['ahead_fortress', 'late_pit'] },
 };
 export const clonePlan = p => {
   const base = p ?? PLAN_PRESETS.standard;

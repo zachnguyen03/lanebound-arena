@@ -13,8 +13,8 @@ import { mit, rawDamage, ab } from "./_oracle.js";
 import { lazy, occupyTeamAt, run, skillIs, type Scenario, type UId } from "./_harness.js";
 
 const MI = "blue:mid" as UId, V = "red:mid" as UId, H = "blue:adc" as UId, MA = "blue:jungle" as UId, MA2 = "blue:top" as UId;
-const hq = 190 * mit(66);                       // Huntress Q L7 vs Torun L7 PRes 66, no amp
-const mq = (160 + 2.25 * 76) * mit(60);         // Maelis Q L7 vs Torun L7 MRes 60, no amp (batch 2: Prism Split scales with ATK 76)
+const hq = rawDamage(ab("huntress", "Q"), 7) * mit(66);             // Huntress Q L7 vs Torun L7 PRes 66, no amp
+const mq = rawDamage(ab("maelis", "Q"), 7) * mit(60);         // Maelis Q L7 vs Torun L7 MRes 60, no amp (batch 2: Prism Split scales with ATK 76)
 function scn(extra: Partial<Scenario> = {}, mirrenLevel = 7, tl = 7): Scenario {
   const units: Scenario["units"] = { [MI]: { champ: "mirren", level: mirrenLevel, x: 6, y: 8 }, [V]: { champ: "torun", level: tl, x: 9, y: 8 }, [H]: { champ: "huntress", level: 7, x: 6, y: 9, auto: true }, [MA]: { champ: "maelis", level: 7, x: 6, y: 7 }, [MA2]: { champ: "maelis", level: 7, x: 6, y: 6.2 },
     // L1899: occupy unused red slots so V is not yanked toward spawn fillers. Aims stay [9,8].
@@ -34,14 +34,14 @@ describe("Kiln-Cured — unambiguous (spec L743, L397)", () => {
     const h = r.skillHits(MA, V).find((e) => e.t > hex.t && e.t < end)!; expect(h).toBeDefined();
     expect(Math.abs(h.mitigated - mq * 1.12)).toBeLessThanOrEqual(0.02);
   });
-  it("…and autos too: a non-crit Huntress auto inside the hex = ATK 100 × 1.12 × mit(66); the pre-hex auto has no amp", () => { const { hex, end, r } = HX();
+  it("…and autos too: a non-crit Huntress auto inside the hex = ATK 96 × 1.12 × mit(66); the pre-hex auto has no amp", () => { const { hex, end, r } = HX();
     const autos = r.autoHits(H, 0, 7, V).filter((h) => !h.crit);
     // Batch 2: autos on a target carrying Huntress's own Keen Bolt mark deal +15%.
     const markT = r.of("mark_apply", (e) => e.target_id === V)[0]!.t;
     const k = (h: { t: number }) => (h.t > markT ? 1.15 : 1);
     const inHex = autos.find((h) => h.t > hex.t + 0.05 && h.t < end - 0.05)!; expect(inHex, "an auto inside the hex window").toBeDefined();
-    expect(Math.abs(inHex.mitigated - 100 * k(inHex) * 1.12 * mit(66))).toBeLessThanOrEqual(0.02);
-    const pre = autos.find((h) => h.t < hex.t)!; if (pre) expect(Math.abs(pre.mitigated - 100 * k(pre) * mit(66))).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(inHex.mitigated - 96 * k(inHex) * 1.12 * mit(66))).toBeLessThanOrEqual(0.02);
+    const pre = autos.find((h) => h.t < hex.t)!; if (pre) expect(Math.abs(pre.mitigated - 96 * k(pre) * mit(66))).toBeLessThanOrEqual(0.02);
   });
   it("the amp drops when the hex ends: Maelis Q at ≈4.5 s and Huntress R at ≈6 s are plain", () => { const { end, r } = HX();
     const late = r.skillHits(MA2, V).find((e) => e.t > end + 1.0)!; expect(Math.abs(late.mitigated - mq)).toBeLessThanOrEqual(0.02);

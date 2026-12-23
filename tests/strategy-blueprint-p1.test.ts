@@ -56,7 +56,7 @@ describe("Phase 1: Teamfight Blueprint schema, spacing, positioning, posture, pa
       expect(resolveBlueprint("hunt").slots.jungle.sync_slot).toBe("top");
       expect(resolveBlueprint("siege").spacing).toBe("wide");
       expect(resolveBlueprint("siege").focus_convergence).toBe("loose");
-      expect(resolveBlueprint("starve").posture).toBe("kite_back");
+      expect(resolveBlueprint("starve").posture).toBe("front_to_back");
       expect(resolveBlueprint("starve").slots.jungle.position).toBe("flank_north");
     });
 
