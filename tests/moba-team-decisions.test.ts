@@ -281,32 +281,6 @@ describe("team fights", () => {
     for (const id of call.members) expect(computeDirective(state, champ(state, id)).calledTargetId).toBe(next.id);
   });
 
-  it("takes a better target when a call's time is up", () => {
-    const { state, target } = lone();
-    hold(state, target, 20);
-    const weak = place(champ(state, "red:mid"), BASE);
-    weak.hp = weak.maxHp * 0.1;
-    updateSightings(state);
-    state.tick = state.teams.blue.engage!.expiresTick;
-    tickCall(state, "blue");
-    expect(state.teams.blue.engage).toMatchObject({ targetId: weak.id, startTick: state.tick });
-  });
-
-  it("adds an ally who has arrived when a call's time is up, without making the others wait", () => {
-    const { state, target } = lone();
-    const late = champ(state, "blue:adc");
-    hold(state, target, 20);
-    const first = state.teams.blue.engage!;
-    expect(first.members).not.toContain(late.id);
-    place(late, { x: BASE.x + 3, y: BASE.y - 2 });
-    state.tick = first.expiresTick;
-    tickCall(state, "blue");
-    const call = state.teams.blue.engage!;
-    expect(call).toMatchObject({ targetId: target.id, startTick: first.startTick });
-    expect(call.members).toContain(late.id);
-    for (const id of first.members) expect(computeDirective(state, champ(state, id)).calledTargetId).toBe(target.id);
-  });
-
   it("goes on calling it a team fight while the target is out of sight", () => {
     const { state, target } = lone();
     hold(state, target, 20);

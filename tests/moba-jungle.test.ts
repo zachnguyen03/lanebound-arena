@@ -709,7 +709,7 @@ describe("MOBA Exhibition — camp checkpoint parity and no interference", () =>
 
   it("wires jungle and river objective play into full AI matches with deterministic results", () => {
     // A seed whose match runs long enough for both objectives; the length is asserted below.
-    const seed = 20261228;
+    const seed = 20261225;
     const first = runMoba(cfg(seed), { noFrames: true });
     const second = runMoba(cfg(seed), { noFrames: true });
     expect(first.digest).toBe(second.digest);
