@@ -11,6 +11,7 @@ import { sha256Hex } from "../sha256.js";
 import { baseTeamAi } from "./ai/valuations.js";
 import { updateSightings } from "./ai/perception.js";
 import { tickMobaAi } from "./ai/index.js";
+import { playerAttrs } from "./ai/skill.js";
 import { JUNGLE_OBJECTIVE_HOOK } from "./camp_ai_helpers.js";
 import { castPose, makeTickRenderFrames, projectileFrame, TickReplayRecorder, wardFrame, wardTick } from "./replay.js";
 import { activeTeamMinionPowerMult, championFrameBuffs, createInitialCamps, updateCamps, refreshBuffedChampionStats } from "./camps.js";
@@ -128,6 +129,7 @@ function createChampion(
     team,
     slot,
     champ,
+    attrs: playerAttrs(config[team].players, index),
     level: 1,
     xp: 0,
     gold,

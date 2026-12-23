@@ -4,6 +4,7 @@ import { MOBA_DT, type MobaActor, type MobaChampion, type MobaState } from "../.
 import { wasPointVisible } from "../../vision.js";
 import { estimateBurst, focusScore, targetEffectiveHp } from "../outplay.js";
 import { locatedEnemies } from "../perception.js";
+import { afterCast, aimOffset } from "../skill.js";
 import { hpRatio } from "../valuations.js";
 import { finishIntent, ownTowerNear, targetCentricRatio, type MicroContext, type MicroPlan } from "./context.js";
 import { pickMinion } from "./targeting.js";
@@ -18,26 +19,39 @@ const MAX_LEAD_S = 0.8;
 /** Faster than anyone walks or dashes: the unit was teleported, not moving. */
 const TELEPORT_SPEED = 15;
 
+/** How fast the team saw `target` walk over the last tick, or null when it has not seen it walk. */
+function seenVelocity(state: MobaState, c: MobaChampion, target: MobaActor): { x: number; y: number } | null {
+  if (target.kind === "structure" || target.lastX === undefined) return null;
+  // Moved farther than a walk since the tick began (dash, respawn): aim at where it is now.
+  if (dist(target.x, target.y, target.lastX, target.lastY!) > TELEPORT_SPEED * MOBA_DT) return null;
+  // Out of sight a tick ago: the team has not seen it walk.
+  if (!wasPointVisible(state, c.team, target.prevX!, target.prevY!)) return null;
+  const x = (target.lastX - target.prevX!) / MOBA_DT;
+  const y = (target.lastY! - target.prevY!) / MOBA_DT;
+  return Math.hypot(x, y) <= TELEPORT_SPEED ? { x, y } : { x: 0, y: 0 };
+}
+
 /**
  * Where to aim a line or ground skill: where the target will be when it arrives, walking as it did
  * over the last tick. Read from the positions every champion saw at the start of the tick.
  */
 export function leadAim(state: MobaState, c: MobaChampion, def: NonNullable<ReturnType<typeof abilityForChampion>>, target: MobaActor): { x: number; y: number } | undefined {
   if (def.shape !== "line" && def.shape !== "circle_point") return undefined;
-  if (target.kind === "structure" || target.lastX === undefined) return undefined;
-  // Moved farther than a walk since the tick began (dash, respawn): aim at where it is now.
-  if (dist(target.x, target.y, target.lastX, target.lastY!) > TELEPORT_SPEED * MOBA_DT) return undefined;
-  // Out of sight a tick ago: the team has not seen it walk.
-  if (!wasPointVisible(state, c.team, target.prevX!, target.prevY!)) return undefined;
-  const vx = (target.lastX - target.prevX!) / MOBA_DT;
-  const vy = (target.lastY! - target.prevY!) / MOBA_DT;
-  const walking = Math.hypot(vx, vy) <= TELEPORT_SPEED;
+  const v = seenVelocity(state, c, target);
+  if (!v || target.kind === "structure") return undefined;
   const flight =
     def.shape === "line"
       ? dist(c.x, c.y, target.x, target.y) / (def.ballistic_missile?.speed ?? def.tidal_wave?.speed ?? LINE_SPEED)
       : (def.land_delay_s ?? 0);
-  const lead = walking ? Math.min(MAX_LEAD_S, def.cast_s + flight) : 0;
-  return { x: target.lastX + vx * lead, y: target.lastY! + vy * lead };
+  const lead = Math.min(MAX_LEAD_S, def.cast_s + flight);
+  return { x: target.lastX! + v.x * lead, y: target.lastY! + v.y * lead };
+}
+
+/** Where the player actually points: the intended spot, missed by as much as their aim misses. */
+function handAim(state: MobaState, c: MobaChampion, skill: "Q" | "W" | "R", target: MobaActor, at: { x: number; y: number }): { x: number; y: number } {
+  const v = seenVelocity(state, c, target);
+  const off = aimOffset(c.attrs.aim, c, at, v ? Math.hypot(v.x, v.y) : 0, { seed: state.seed, id: c.id, tick: state.tick, skill });
+  return { x: at.x + off.x, y: at.y + off.y };
 }
 
 function lineReaches(c: MobaChampion, def: NonNullable<ReturnType<typeof abilityForChampion>>, at: { x: number; y: number }): boolean {
@@ -178,7 +192,9 @@ function tryOffensiveCasts(ctx: MicroContext, castChampion: MobaChampion | null,
     const aim = leadAim(state, c, ab.def, chosen);
     // A line shot stops at a wall or at its length: not worth casting at what it cannot reach.
     if (ab.def.shape === "line" && !lineReaches(c, ab.def, aim ?? chosen)) continue;
-    if (castAbility(state, c, skill, chosen.id, hooks, aim)) return true;
+    // Only a shot that is pointed can be pointed badly; the rest follow their unit.
+    const pointed = ab.def.shape === "line" || ab.def.shape === "circle_point";
+    if (castAbility(state, c, skill, chosen.id, hooks, pointed ? handAim(state, c, skill, chosen, aim ?? chosen) : undefined)) return true;
   }
   return false;
 }
@@ -205,6 +221,8 @@ function pickCastChampion(ctx: MicroContext, plan: MicroPlan): MobaChampion | nu
 /** Casting layer: support utility, then offensive spells with ult gating and tower/aggro safety. */
 export function castPhase(ctx: MicroContext, plan: MicroPlan): boolean {
   const { state, c, mode, job, ratio, enemyChampsNear } = ctx;
+  // Slow hands need a moment after one cast before the next.
+  if (afterCast(c, state.t)) return false;
   const castChampion = pickCastChampion(ctx, plan);
   const allowWaveClear =
     mode === "defend" ||

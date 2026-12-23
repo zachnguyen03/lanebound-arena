@@ -8,12 +8,12 @@
 import { msMult } from "../passives.js";
 import { autoResetS, comboFollowS, decisionLagS, diveSlack, mistakeBand } from "../../ai/attributes.js";
 import type { PlayerAttrs } from "../../types.js";
-import { abilityForChampion, isRooted, slowFraction, speedBonus } from "../combat.js";
+import { abilityForChampion, BODY_REACH, isRooted, LINE_SPEED, slowFraction, speedBonus } from "../combat.js";
 import { FOUNTAIN } from "../map.js";
 import { hasLineOfSight } from "../map/grid.js";
 import { clearNavLine } from "../navigation.js";
 import { hash01 } from "../rules.js";
-import { MOBA_DT, type MobaChampion, type MobaState, type MobaTeam } from "../types.js";
+import { MOBA_DT, type MobaChampion, type MobaPendingCast, type MobaProjectile, type MobaState, type MobaTeam } from "../types.js";
 import { isPointVisible } from "../vision.js";
 import { towerThreatAt } from "./micro/movement.js";
 
@@ -21,63 +21,24 @@ import { towerThreatAt } from "./micro/movement.js";
 type Curve = readonly [number, number, number];
 
 const TUNE = {
-  /** Aim-point spread in units before the aim factor: base, per unit of distance, per unit/s of target speed. On a 0.5-wide line from 3 to 8 units at a target that does not dodge, a walking target led perfectly is hit about half the time at 35, three in four at 50, nine in ten at 60 and always from 70; a still one about 80% at 35, over 95% at 50 and always from 60. */
-  aimSpread: { base: 0.15, perUnit: 0.09, perSpeed: 0.17 },
+  /** Aim-point spread in units before the aim factor: base, per unit of distance, per unit/s of target speed. About 1.7 at 6 units on a walking target, against a half-width of 0.65: wide enough that aim still shows at 85. */
+  aimSpread: { base: 0.22, perUnit: 0.13, perSpeed: 0.26 },
   /** How aim scales that spread: ((100 - aim) / 50) ^ this. 1 at 50, 0.16 at 85, 1.5 at 35. */
   aimPower: 1.5,
   /** Seconds from seeing a shot to moving. Measured on 0.5-wide, 7-to-8-long line skills that would hit: 20 dodges about 4%, 50 about 25%, 85 about 66%, 99 about 84%. */
   reactS: [0.78, 0.58, 0.39] as Curve,
   /** Seconds before following a group, engage or peel call: from "one fight late" to almost at once. */
   followS: [2.0, 1.0, 0.2] as Curve,
-  /** Largest spacing misjudgement in units: about one melee reach at worst, a body width at 50. */
-  spacingU: [1.2, 0.6, 0.05] as Curve,
-  /** Half-width a line shot hits at least, as combat.ts `inLine` has it today. */
-  minHitHalfWidth: 0.65,
+  /** Largest spacing misjudgement in units. Twice 10a's guess: at half this, positioning did not move match results. */
+  spacingU: [2.4, 1.2, 0.1] as Curve,
   /** How far past the edge a sidestep ends, so it does not stop exactly on it. */
   exitMargin: 0.1,
   /** Radius of a circle skill the kit gives none, as combat.ts has it today. */
   circleRadius: { circle_self: 2.5, other: 2 },
-  /** Line skill speed when the kit names none (task 8). */
-  lineSpeed: 16,
 };
-
-/** A shot in flight, as far as these rules read it. 10b replaces this with the real type. */
-export interface ShotProjectile {
-  team: MobaTeam;
-  sourceId: string;
-  champ: string | null;
-  kind: "skill" | "attack" | "tower" | "minion";
-  skill: "Q" | "W" | "R" | null;
-  x: number;
-  y: number;
-  dx: number;
-  dy: number;
-  speed: number;
-  width: number;
-  remaining: number;
-  targetId: string | null;
-  hitIds: string[];
-}
-
-/** Task 8's `MobaPendingCast`: a windup, or a circle waiting to land. 10b replaces this with the real type. */
-export interface ShotCast {
-  id: string;
-  team: MobaTeam;
-  sourceId: string;
-  champ: string;
-  skill: "Q" | "W" | "R";
-  startedAt: number;
-  releaseAt: number;
-  landAt: number;
-  aimX: number;
-  aimY: number;
-  targetId: string | null;
-}
 
 type Point = { x: number; y: number };
 type Skill = "Q" | "W" | "R";
-type ShotState = MobaState & { projectiles?: ShotProjectile[]; pendingCasts?: ShotCast[] };
-type Player = MobaChampion & { attrs?: PlayerAttrs };
 
 export interface SkillKey {
   seed: number;
@@ -141,6 +102,8 @@ export function reactionTick(seenTick: number, reflexes: number, dither = 0.5): 
 
 /** Seconds between two casts of a sequence (Arena's combo follow-up). */
 export const castGapS: (execution: number) => number = comboFollowS;
+/** Whether the hands are still busy with the last cast, `early` seconds short of the full gap. Before a first cast they never are. */
+export const afterCast = (c: MobaChampion, t: number, early = 0): boolean => c.castLockUntil > 0 && t < c.castLockUntil + castGapS(c.attrs.execution) - early;
 /** Seconds after an attack before the next action (Arena's attack reset). */
 export const afterAttackS: (execution: number) => number = autoResetS;
 /** Seconds a decision stands before it is judged again. */
@@ -163,6 +126,31 @@ export function followDelayS(teamwork: number): number {
   return curve(TUNE.followS, teamwork);
 }
 
+/** Ticks a judgement stands: half Arena's lag, as a MOBA fight is shorter. 4 at 50, 5 at 40, 2 at 80. */
+export const holdTicks = (decision: number): number => Math.max(1, Math.round(decisionHoldS(decision) / 2 / MOBA_DT));
+
+/** True on the ticks this player looks again. The offset is rolled by role, so mirrored champions look alike. */
+export function judgeDue(state: MobaState, c: MobaChampion, salt: number): boolean {
+  const n = holdTicks(c.attrs.decision);
+  return (state.tick + Math.floor(hash01(state.seed, roleIndex(c.id), salt) * n)) % n === 0;
+}
+
+/** A roll key that stands still for `ticks`, so an error is not re-made every tick. */
+const heldKey = (state: MobaState, c: MobaChampion, ticks: number): SkillKey => ({ seed: state.seed, id: c.id, tick: state.tick - (state.tick % ticks) });
+
+/** How far this player reads a fight in their own favour (above 1) or against it. Multiply our side by it, theirs by 2 minus it. */
+export function judgement(state: MobaState, c: MobaChampion): number {
+  return 1 + misjudge(c.attrs.decision, heldKey(state, c, holdTicks(c.attrs.decision)));
+}
+
+/** Units this player currently stands off the right spacing by. */
+export function spacingOffset(state: MobaState, c: MobaChampion): number {
+  return spacingError(c.attrs.positioning, heldKey(state, c, 30));
+}
+
+/** Ticks before this player acts on a team call. */
+export const followTicks = (c: MobaChampion): number => Math.round(followDelayS(c.attrs.teamwork) / MOBA_DT);
+
 /** A shot that can hurt, reduced to what a sidestep needs. */
 interface Shot {
   /** Whether it would hit a champion standing at `p`. */
@@ -181,13 +169,13 @@ interface Shot {
 const tickAt = (t: number): number => Math.ceil(t / MOBA_DT - 1e-6);
 
 /** Per victim, caster, skill and aim (line direction or circle centre): the same from windup to impact. x + y survives the mirror. */
-function ditherFor(state: MobaState, c: Player, sourceId: string, skill: Skill, v: Point): number {
+function ditherFor(state: MobaState, c: MobaChampion, sourceId: string, skill: Skill, v: Point): number {
   const who = roleIndex(c.id) * 32 + roleIndex(sourceId) * 4 + SKILLS.indexOf(skill);
   return hash01(state.seed, who, Math.round((v.x + v.y) * 50));
 }
 
 /** A straight shot from `o` along the unit vector `u`, `delay` seconds from setting off. */
-function lineShape(c: Player, o: Point, u: Point, length: number, halfWidth: number, speed: number, delay: number): Pick<Shot, "covers" | "when" | "exits"> {
+function lineShape(c: MobaChampion, o: Point, u: Point, length: number, halfWidth: number, speed: number, delay: number): Pick<Shot, "covers" | "when" | "exits"> {
   const clear = halfWidth + TUNE.exitMargin;
   const along = (p: Point): number => (p.x - o.x) * u.x + (p.y - o.y) * u.y;
   const perp = (p: Point): number => (p.y - o.y) * u.x - (p.x - o.x) * u.y;
@@ -212,7 +200,7 @@ function lineShape(c: Player, o: Point, u: Point, length: number, halfWidth: num
 }
 
 /** Ways out of a circle: straight out, then fixed points on the rim, nearest first. */
-function circleExits(c: Player, centre: Point, radius: number): Point[] {
+function circleExits(c: MobaChampion, centre: Point, radius: number): Point[] {
   const out = radius + TUNE.exitMargin;
   const d = Math.hypot(c.x - centre.x, c.y - centre.y);
   // The rim starts toward the own fountain: known to the team, and it moves with nobody, so a detour keeps its side.
@@ -227,12 +215,12 @@ function circleExits(c: Player, centre: Point, radius: number): Point[] {
   return [{ x: centre.x + ((c.x - centre.x) / d) * out, y: centre.y + ((c.y - centre.y) / d) * out }, ...rim];
 }
 
-function projectileShot(state: MobaState, c: Player, p: ShotProjectile): Shot | null {
+function projectileShot(state: MobaState, c: MobaChampion, p: MobaProjectile): Shot | null {
   if (p.team === c.team || p.kind !== "skill" || p.targetId !== null || !p.skill || !p.champ || p.hitIds.includes(c.id)) return null;
   const { champ, skill } = p;
   const u = { x: p.dx, y: p.dy };
   // Named one by one: spreading the shape costs more than every other test on a shot that misses.
-  const { covers, when, exits } = lineShape(c, p, u, p.remaining, Math.max(TUNE.minHitHalfWidth, p.width / 2), p.speed, 0);
+  const { covers, when, exits } = lineShape(c, p, u, p.remaining, Math.max(BODY_REACH, p.width / 2), p.speed, 0);
   return {
     covers,
     when,
@@ -255,7 +243,7 @@ function projectileShot(state: MobaState, c: Player, p: ShotProjectile): Shot | 
 }
 
 // ponytail: a windup or telegraph now in view counts as seen since the cast began; a seen-at field on the cast if that shows.
-function castShot(state: MobaState, c: Player, cast: ShotCast): Shot | null {
+function castShot(state: MobaState, c: MobaChampion, cast: MobaPendingCast): Shot | null {
   if (cast.team === c.team) return null;
   const ab = abilityForChampion(cast.champ, cast.skill);
   // A heal or shield circle is nothing to step out of.
@@ -270,8 +258,8 @@ function castShot(state: MobaState, c: Player, cast: ShotCast): Shot | null {
     const d = Math.hypot(aim.x - source.x, aim.y - source.y);
     if (d < 1e-6) return null;
     const u = { x: (aim.x - source.x) / d, y: (aim.y - source.y) / d };
-    const speed = ab.ballistic_missile?.speed ?? ab.tidal_wave?.speed ?? TUNE.lineSpeed;
-    const halfWidth = Math.max(TUNE.minHitHalfWidth, (ab.width ?? 1) / 2);
+    const speed = ab.ballistic_missile?.speed ?? ab.tidal_wave?.speed ?? LINE_SPEED;
+    const halfWidth = Math.max(BODY_REACH, (ab.width ?? 1) / 2);
     const { covers, when, exits } = lineShape(c, source, u, ab.length ?? ab.range, halfWidth, speed, cast.releaseAt - state.t);
     return {
       covers,
@@ -296,18 +284,37 @@ function castShot(state: MobaState, c: Player, cast: ShotCast): Shot | null {
   };
 }
 
-/** Where to step to avoid the most urgent shot that can still be avoided, or null. */
-export function dodgePlan(state: ShotState, c: Player): Point | null {
-  if (!c.alive || isRooted(c, state.t)) return null;
+/** Every enemy shot in flight or winding up that could hurt `c`. */
+function threats(state: MobaState, c: MobaChampion): Shot[] {
   const shots: Shot[] = [];
-  for (const p of state.projectiles ?? []) {
+  for (const p of state.projectiles) {
     const shot = projectileShot(state, c, p);
     if (shot) shots.push(shot);
   }
-  for (const cast of state.pendingCasts ?? []) {
+  for (const cast of state.pendingCasts) {
     const shot = castShot(state, c, cast);
     if (shot) shots.push(shot);
   }
+  return shots;
+}
+
+/** Whether the player has seen the shot long enough ago to act on it. */
+function hasNoticed(state: MobaState, c: MobaChampion, shot: Shot): boolean {
+  const seen = shot.seen();
+  return seen !== null && state.tick >= reactionTick(seen, c.attrs.reflexes, shot.dither());
+}
+
+/** Whether a step to `p` would walk into a shot the player has noticed and is not in now; null when nothing is coming. */
+export function entersShot(state: MobaState, c: MobaChampion): ((p: Point) => boolean) | null {
+  const shots = threats(state, c);
+  if (shots.length === 0) return null;
+  return (p) => shots.some((s) => s.covers(p) && !s.covers(c) && hasNoticed(state, c, s));
+}
+
+/** Where to step to avoid the most urgent shot that can still be avoided, or null. */
+export function dodgePlan(state: MobaState, c: MobaChampion): Point | null {
+  if (!c.alive || isRooted(c, state.t)) return null;
+  const shots = threats(state, c);
   // Geometry first: sight costs far more, and most ticks nothing is coming.
   if (!shots.some((s) => s.covers(c))) return null;
 
@@ -319,11 +326,9 @@ export function dodgePlan(state: ShotState, c: Player): Point | null {
   const locked = Math.max(0, c.castLockUntil - state.t);
   /** How far the champion gets before this shot arrives. */
   const reach = shots.map((s) => Math.max(0, tickAt(s.when(c) - locked)) * speed * MOBA_DT);
-  const reflexes = c.attrs?.reflexes ?? 50;
   const noticedBy: (boolean | undefined)[] = [];
   /** Sight is looked up only for a shot that covers the champion or a way under consideration, and once. */
-  const noticed = (i: number): boolean =>
-    (noticedBy[i] ??= ((seen) => seen !== null && state.tick >= reactionTick(seen, reflexes, shots[i]!.dither()))(shots[i]!.seen()));
+  const noticed = (i: number): boolean => (noticedBy[i] ??= hasNoticed(state, c, shots[i]!));
   const open = (p: Point): boolean => clearNavLine(c.x, c.y, p.x, p.y);
   const far = (p: Point): number => Math.hypot(p.x - c.x, p.y - c.y);
   const exitsOf: (Point[] | undefined)[] = [];

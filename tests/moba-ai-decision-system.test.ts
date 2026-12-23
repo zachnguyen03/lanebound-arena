@@ -493,8 +493,9 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     // A ranged attack is a shot: the damage rides on it.
     expect(state.projectiles).toMatchObject([{ sourceId: adc.id, targetId: target.id, kind: "attack" }]);
     const afterAttackDist = Math.hypot(adc.x - target.x, adc.y - target.y);
-    state.t = 1.1;
-    state.tick = 11;
+    // Past the 0.2 s a 50-execution player needs after an attack before moving.
+    state.t = 1.3;
+    state.tick = 13;
     runChampionMicro(state, adc, directive, hooks);
     expect(adc.intent).toBe("Kite");
     const afterKiteDist = Math.hypot(adc.x - target.x, adc.y - target.y);
@@ -548,6 +549,7 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     for (const c of [adc, top, support]) {
       c.job = "group";
       c.jobLane = null;
+      c.jobSinceTick = -100; // called long ago: teamwork delays following a fresh call
     }
     const dir = { x: NEXUS_POS.red.x - NEXUS_POS.blue.x, y: NEXUS_POS.red.y - NEXUS_POS.blue.y };
     const mag = Math.hypot(dir.x, dir.y);

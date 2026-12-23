@@ -42,10 +42,23 @@ import { createSimClient, type SimClient } from "./sim/client";
 import type { SimResult } from "./sim/protocol";
 
 const DEFAULT_SEED = 20261221;
-const BASE_CONFIG = (seed: number): MobaConfig => ({
+/** Team strength presets: one number for every attribute of all five players. */
+const SKILL_PRESETS = [
+  { label: "Rookie", value: 35 },
+  { label: "Pro", value: 60 },
+  { label: "Star", value: 85 },
+] as const;
+const DEFAULT_SKILL: Record<MobaTeam, number> = { blue: 60, red: 60 };
+const teamPlayers = (v: number) =>
+  Array.from({ length: 5 }, () => ({ aim: v, reflexes: v, execution: v, decision: v, positioning: v, teamwork: v }));
+const skillOf = (config: MobaConfig): Record<MobaTeam, number> => ({
+  blue: config.blue.players?.[0]?.aim ?? DEFAULT_SKILL.blue,
+  red: config.red.players?.[0]?.aim ?? DEFAULT_SKILL.red,
+});
+const BASE_CONFIG = (seed: number, skill: Record<MobaTeam, number> = DEFAULT_SKILL): MobaConfig => ({
   seed,
-  blue: { picks: [...DEFAULT_BLUE_PICKS] },
-  red: { picks: [...DEFAULT_RED_PICKS] },
+  blue: { picks: [...DEFAULT_BLUE_PICKS], players: teamPlayers(skill.blue) },
+  red: { picks: [...DEFAULT_RED_PICKS], players: teamPlayers(skill.red) },
   calls: [],
   ai_trace: true,
 });
@@ -609,13 +622,13 @@ export default function App(): ReactElement {
       setError({ message: "Seed must be a positive whole number." });
       return;
     }
-    const next = BASE_CONFIG(parsed >>> 0);
+    const next = BASE_CONFIG(parsed >>> 0, skillOf(config));
     runSim(next);
   };
 
   const onNewSeed = () => {
     const nextSeed = (Math.floor(Math.random() * 900_000_000) + 100_000_000) >>> 0;
-    runSim(BASE_CONFIG(nextSeed));
+    runSim(BASE_CONFIG(nextSeed, skillOf(config)));
   };
 
   const onRestart = () => {
@@ -981,6 +994,23 @@ export default function App(): ReactElement {
                   New seed
                 </button>
               </div>
+              {(["blue", "red"] as const).map((team) => (
+                <label key={team} className="lane-select">
+                  {team === "blue" ? "Blue skill" : "Red skill"}
+                  <select
+                    value={skillOf(config)[team]}
+                    // Another strength is another match: the same seed from the start.
+                    onChange={(e) => runSim(BASE_CONFIG(config.seed, { ...skillOf(config), [team]: Number(e.target.value) }))}
+                    disabled={busy}
+                  >
+                    {SKILL_PRESETS.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
             </div>
             <div className="call-row">
               <div className="call-label">

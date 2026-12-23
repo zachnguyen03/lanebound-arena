@@ -3,10 +3,11 @@ import { closestLanePoint, FOUNTAIN } from "../../map.js";
 import type { MobaChampion, MobaState } from "../../types.js";
 import { activeWards, placeWard } from "../../wards.js";
 import type { JobDirective } from "../jobs.js";
+import { dodgePlan } from "../skill.js";
 import { inOwnFountain } from "../valuations.js";
 import { castPhase } from "./casting.js";
 import { buildContext, finishIntent, type MicroPlan } from "./context.js";
-import { resetNav } from "./movement.js";
+import { moveHero, resetNav } from "./movement.js";
 import { attackPhase, backOffPhase, campPhase, holdAnchorPhase, spacePhase, towerAggroPhase, wardClearPhase } from "./spacing.js";
 import { selectTargets } from "./targeting.js";
 
@@ -58,6 +59,15 @@ function busyPhase(state: MobaState, c: MobaChampion, directive: JobDirective, h
       hooks.emit("recall_start", { unit_id: c.id, team: c.team, lane: c.jobLane ?? null });
     }
     finishIntent(c, "Recall");
+    return true;
+  }
+
+  // Before holding still and before any target is picked: a sidestep beats standing and retreating alike.
+  const free = !isStunned(c, t) && t >= c.castLockUntil;
+  const sidestep = free ? dodgePlan(state, c) : null;
+  if (sidestep) {
+    moveHero(state, c, sidestep.x, sidestep.y, true);
+    finishIntent(c, "Dodge");
     return true;
   }
 

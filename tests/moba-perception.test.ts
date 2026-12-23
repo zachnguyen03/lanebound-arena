@@ -380,6 +380,7 @@ describe("MOBA perception — fog, specific decisions", () => {
     const attacker = place(champ(state, "red:mid"), nexus.x + 8.49, nexus.y - 8.49);
     const defender = champ(state, "blue:mid");
     defender.job = "group";
+    defender.jobSinceTick = -100; // called long ago: teamwork delays following a fresh call
     const enemyNexus = state.structures.find((s) => s.team === "red" && s.structureKind === "nexus")!;
     const read = () => {
       enemyNexus.exposed = true;

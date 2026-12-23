@@ -33,6 +33,7 @@ import {
   structureRange,
 } from "./valuations.js";
 import { locatedEnemies } from "./perception.js";
+import { diveRiskSlack, judgement } from "./skill.js";
 
 export type SkillKey = "Q" | "W" | "R";
 const SKILLS: readonly SkillKey[] = ["Q", "W", "R"];
@@ -418,9 +419,10 @@ export function diveSafety(
     state,
     state.champions.filter((a) => a.alive && a.team === c.team && a.id !== c.id && dist(a.x, a.y, c.x, c.y) <= 8.5),
   );
+  const sense = judgement(state, c);
   const targetEffBase = targetEffectiveHp(target, t);
   const targetEff = targetEffBase + (supportPeel ? target.maxHp * 0.16 : 0);
-  const ourBurst = estimateBurst(read, target);
+  const ourBurst = estimateBurst(read, target) * sense;
   const targetHpFrac = hpRatio(target);
   const killable = ourBurst >= targetEff * 0.92 || (targetHpFrac <= 0.2 && ourBurst >= targetEff * 0.55);
 
@@ -434,7 +436,7 @@ export function diveSafety(
     }
   }
   enemyBursts.sort((a, b) => b - a);
-  const incomingBurst = (enemyBursts[0] ?? 0) * 0.85 + (enemyBursts[1] ?? 0) * 0.45;
+  const incomingBurst = ((enemyBursts[0] ?? 0) * 0.85 + (enemyBursts[1] ?? 0) * 0.45) * (2 - sense);
   const danger = incomingBurst >= read.effectiveHp * 0.92;
 
   let ccAvailable = read.hardCcReady || allySupport.cc;
@@ -443,7 +445,9 @@ export function diveSafety(
 
   const effMinionEdge = allyMinions * 0.12 - enemyMinions * 0.18;
   const numbersOk = allyCount + effMinionEdge >= enemyCount + (willDrawTowerAggro ? 0.35 : 0);
-  const hpFloor = willDrawTowerAggro ? (allyCount >= 2 ? 0.52 : 0.68) : 0.3;
+  // Poor positioning accepts a thinner HP margin than a 50 would.
+  const hpFloor =
+    (willDrawTowerAggro ? (allyCount >= 2 ? 0.52 : 0.68) : 0.3) - (diveRiskSlack(c.attrs.positioning) - diveRiskSlack(50));
   const hpOk = effHpRatio >= hpFloor && !danger;
   const ccOk = !willDrawTowerAggro || ccAvailable || targetHpFrac < 0.14;
   const escapeOk = !willDrawTowerAggro || escapeAvailable || allyCount >= enemyCount + 2;
@@ -580,8 +584,9 @@ export function evaluateTrade(
   const t = state.t;
   const read = opts.read ?? readCombat(c, t);
   const enemyRead = opts.enemyRead ?? readCombat(enemy, t);
-  const ourBurst = estimateBurst(read, enemy);
-  const enemyBurst = estimateBurst(enemyRead, c);
+  const sense = judgement(state, c);
+  const ourBurst = estimateBurst(read, enemy) * sense;
+  const enemyBurst = estimateBurst(enemyRead, c) * (2 - sense);
   const enemyEff = targetEffectiveHp(enemy, t);
   const ourEff = read.effectiveHp;
   const burstFraction = ourBurst / Math.max(1, enemyEff);
@@ -738,7 +743,7 @@ export function evaluateSurvival(state: MobaState, c: MobaChampion): SurvivalEva
     const burst = estimateBurst(readCombat(e, t), c);
     enemyBurst = Math.max(enemyBurst, burst) + (d < 7 ? burst * 0.25 : 0);
   }
-  const threatFrac = enemyBurst / Math.max(1, read.effectiveHp);
+  const threatFrac = (enemyBurst * (2 - judgement(state, c))) / Math.max(1, read.effectiveHp);
   const roleThreshold =
     (c.slot === "support" ? 0.48 : c.slot === "adc" ? 0.44 : c.slot === "mid" ? 0.4 : c.slot === "top" ? 0.32 : 0.36) * 0.9;
   let threshold = roleThreshold;

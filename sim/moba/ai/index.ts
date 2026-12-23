@@ -7,6 +7,7 @@ import { computeDirective, type JobDirective } from "./jobs.js";
 import { runChampionMicro } from "./micro/index.js";
 import { assessPhase } from "./phase.js";
 import { evaluateSurvival } from "./outplay.js";
+import { judgeDue } from "./skill.js";
 import type { ObjectiveScoringHook } from "./objectives.js";
 import { consumeCoachCalls, updateTeamStrategy } from "./strategy.js";
 import { hpRatio, inOwnFountain } from "./valuations.js";
@@ -78,7 +79,8 @@ export function tickChampion(
   }
 
   // Survival override (retreat/bait decision tree). Recall channels always finish unless damaged.
-  if (c.recallStartTick === null) {
+  // A poor decision is a late one: the stance stands until the player looks again.
+  if (c.recallStartTick === null && judgeDue(state, c, 307)) {
     const survival = evaluateSurvival(state, c);
     if (survival.started) {
       c.retreating = true;

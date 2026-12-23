@@ -5,7 +5,7 @@
  * It reuses champion definitions and structured ability data, but owns its map,
  * actors, economy, waves, structures, AI, checkpoints and event log.
  */
-import type { Team } from "../types.js";
+import type { PlayerAttrs, Team } from "../types.js";
 
 export type MobaTeam = Team;
 export type Lane = "top" | "mid" | "bot";
@@ -182,6 +182,8 @@ export interface MobaChampion {
   team: MobaTeam;
   slot: Role;
   champ: string;
+  /** The player's skill: it changes decisions and hands, never `stats`. */
+  attrs: PlayerAttrs;
   level: number;
   xp: number;
   gold: number;
@@ -498,8 +500,9 @@ export interface MobaJungleConfig {
 
 export interface MobaConfig {
   seed: number;
-  blue: { picks: string[] };
-  red: { picks: string[] };
+  /** `players` follows pick order; anything left out is 50. */
+  blue: { picks: string[]; players?: PlayerAttrs[] };
+  red: { picks: string[]; players?: PlayerAttrs[] };
   /** Build plan overrides by champion id. */
   builds?: Record<string, string[]>;
   calls?: CoachCall[];

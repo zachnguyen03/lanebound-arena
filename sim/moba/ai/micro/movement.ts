@@ -6,6 +6,7 @@ import { CELL, GRID_SIZE, nearestWalkable, walkGrid } from "../../map/grid.js";
 import { enemyOf } from "../../rules.js";
 import type { MobaChampion, MobaState, MobaStructure, MobaTeam } from "../../types.js";
 import { isArmed, structureRange } from "../valuations.js";
+import { entersShot } from "../skill.js";
 
 /** An allied minion in range keeps the structure off a hero. */
 function tanked(state: MobaState, team: MobaTeam, s: MobaStructure, range: number): boolean {
@@ -202,7 +203,8 @@ function navDestination(state: MobaState, c: MobaChampion, tx: number, ty: numbe
   return { x: tx, y: ty };
 }
 
-export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: number): void {
+/** One step towards a point. A dodge may cross a later shot; any other step waits rather than walk into one. */
+export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: number, dodging = false): void {
   if (isRooted(c, state.t)) return;
   const dest = navDestination(state, c, tx, ty);
   const speed = c.stats.ms * msMult(state, c) * (1 - slowFraction(c, state.t)) * (1 + speedBonus(c, state.t));
@@ -249,7 +251,7 @@ export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: numb
   // Walls first; a step under a tower only when nothing else is open.
   const walkable = candidates.filter((p) => clearNavLine(c.x, c.y, p.x, p.y));
   const chosen = walkable.find((p) => !unsafe(p) || out(p)) ?? (detour ? undefined : walkable[0]);
-  if (!chosen) return;
+  if (!chosen || (!dodging && entersShot(state, c)?.(chosen))) return;
   c.x = chosen.x;
   c.y = chosen.y;
 }

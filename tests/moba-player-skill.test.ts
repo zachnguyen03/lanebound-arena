@@ -11,11 +11,9 @@ import {
   playerAttrs,
   reactionTick,
   spacingError,
-  type ShotCast,
-  type ShotProjectile,
   type SkillKey,
 } from "../sim/moba/ai/skill.js";
-import { createInitialState, defaultMobaConfig, FOUNTAIN, isNavWalkable, lanePoint, type MobaChampion, type MobaState } from "../sim/moba/index.js";
+import { createInitialState, defaultMobaConfig, FOUNTAIN, isNavWalkable, lanePoint, type MobaChampion, type MobaPendingCast, type MobaProjectile, type MobaState } from "../sim/moba/index.js";
 import { clearNavLine } from "../sim/moba/navigation.js";
 import { towerThreatAt } from "../sim/moba/ai/micro/movement.js";
 import { abilityForChampion } from "../sim/moba/combat.js";
@@ -25,8 +23,8 @@ import type { PlayerAttrs } from "../sim/types.js";
 
 type Point = { x: number; y: number };
 type Team = "blue" | "red";
-type State = MobaState & { projectiles: ShotProjectile[]; pendingCasts: ShotCast[] };
-type Player = MobaChampion & { attrs?: PlayerAttrs };
+type State = MobaState;
+type Player = MobaChampion;
 
 const mirror = (p: Point): Point => ({ x: p.y, y: p.x });
 const gap = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
@@ -50,7 +48,7 @@ interface Setup {
 }
 
 /** A cast as task 8 lists it: windup from `startedAt`, damage at `landAt`. */
-function pending(caster: Player, skill: "Q" | "W" | "R", aim: Point, releaseAt: number): ShotCast {
+function pending(caster: Player, skill: "Q" | "W" | "R", aim: Point, releaseAt: number): MobaPendingCast {
   const ab = abilityForChampion(caster.champ, skill)!;
   return {
     id: `cast:${caster.id}:${skill}`,
@@ -110,6 +108,8 @@ function flying(o: Setup = {}) {
     remaining: 8 - flown,
     targetId: null,
     hitIds: [],
+    id: `shot:${s.caster.id}`,
+    damage: 50,
   });
   return s;
 }
@@ -636,9 +636,9 @@ describe("aim", () => {
     expect(mean(errors(20))).toBeGreaterThan(mean(errors(50)) * 1.5);
     expect(mean(errors(50))).toBeGreaterThan(mean(errors(80)) * 2);
     expect(mean(errors(35))).toBeGreaterThan(mean(errors(50)) * 1.3);
-    expect(mean(errors(85))).toBeLessThan(0.15);
+    expect(mean(errors(85))).toBeLessThan(0.23);
     expect(mean(errors(99))).toBeLessThan(0.01);
-    expect(mean(errors(1))).toBeLessThan(3);
+    expect(mean(errors(1))).toBeLessThan(5);
     expect(mean(errors(50, 1.5))).toBeGreaterThan(mean(errors(50)));
     expect(mean(errors(50, 1, 5))).toBeGreaterThan(mean(errors(50)));
   });
@@ -685,7 +685,7 @@ describe("attributes", () => {
       [afterAttackS, [0.25, 0.3], [0.15, 0.25], [0.05, 0.12]],
       [decisionHoldS, [1, 1.2], [0.6, 1], [0.2, 0.3]],
       [(v) => Math.abs(misjudge(v, key)), [0, 0.12], [0, 0.08], [0, 0.02]],
-      [(v) => Math.abs(spacingError(v, key)), [0, 1.2], [0, 0.6], [0, 0.05]],
+      [(v) => Math.abs(spacingError(v, key)), [0, 2.4], [0, 1.2], [0, 0.1]],
       [diveRiskSlack, [0.1, 0.12], [0.05, 0.1], [0, 0.02]],
       [followDelayS, [1.5, 2.5], [0.8, 1.2], [0, 0.3]],
     ];

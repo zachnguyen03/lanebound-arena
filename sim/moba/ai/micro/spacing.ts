@@ -4,10 +4,11 @@ import { attackInterval, canSee, critRoll, dist, isRooted, launchAttack, type Co
 import { attackCampWithBasic } from "../../camp_ai_helpers.js";
 import { clampToMap, closestLanePoint, FOUNTAIN, laneDir } from "../../map.js";
 import { clearNavLine } from "../../navigation.js";
-import type { MobaActor, MobaChampion, MobaState, MobaStructure } from "../../types.js";
+import { MOBA_DT, type MobaActor, type MobaChampion, type MobaState, type MobaStructure } from "../../types.js";
 import { visibleEnemyWards } from "../../vision.js";
 import { damageWard } from "../../wards.js";
 import { isArmed, structureRange } from "../valuations.js";
+import { afterAttackS, afterCast, spacingOffset } from "../skill.js";
 import { finishIntent, ownTowerNear, targetCentricRatio, type MicroContext, type MicroPlan } from "./context.js";
 import { canStrike, moveHero, towerThreatAt } from "./movement.js";
 import { canSiegeStructure } from "./targeting.js";
@@ -20,6 +21,8 @@ function attackIfReady(
   purpose: string,
 ): boolean {
   if (state.t < c.autoCd) return false;
+  // The hands are still busy with the last cast: an attack comes a tick sooner than another cast would.
+  if (afterCast(c, state.t, MOBA_DT)) return false;
   if (dist(c.x, c.y, target.x, target.y) > c.stats.range + 0.35) return false;
   if (!canSee(state, c.team, target)) return false;
   const crit =
@@ -142,7 +145,7 @@ function kiteStep(ctx: MicroContext, e: MobaChampion): boolean {
     }
     return false;
   }
-  const desired = read.range * (e.stats.range < 3.2 ? 0.88 : 0.84);
+  const desired = read.range * (e.stats.range < 3.2 ? 0.88 : 0.84) + spacingOffset(state, c);
   const d = dist(c.x, c.y, e.x, e.y);
   if (!tooClose(c, d, desired)) return false;
   let vx = (c.x - e.x) / (d || 1);
@@ -213,11 +216,13 @@ export function attackPhase(ctx: MicroContext, plan: MicroPlan): boolean {
   if (!tgt) return false;
   const d = dist(c.x, c.y, tgt.x, tgt.y);
   const inRange = d <= c.stats.range + 0.25;
+  // Feet stay put until the hands are done with the last attack: longer for poor execution.
+  const recovering = state.t < c.autoCd - attackInterval(state, c) + afterAttackS(c.attrs.execution) - 1e-9;
   if (inRange) {
     if (attackIfReady(state, c, tgt, hooks, plan.attackReason)) return true;
     // Waiting for attack cooldown: orb-walk / kite between autos.
     if (tgt.kind === "champion") {
-      const moved = kiteStep(ctx, tgt);
+      const moved = !recovering && kiteStep(ctx, tgt);
       finishIntent(c, moved ? "Kite" : plan.attackReason);
       return true;
     }
@@ -245,7 +250,7 @@ export function attackPhase(ctx: MicroContext, plan: MicroPlan): boolean {
   // A chase already under way goes a little further than a new one starts, or it stutters at the limit.
   const leash = c.intent === plan.attackReason ? 12 + CHASE_SLACK : 12;
   if (chase && dist(tgt.x, tgt.y, anchor.x, anchor.y) <= leash) {
-    if (!rooted) moveHero(state, c, tgt.x, tgt.y);
+    if (!rooted && !recovering) moveHero(state, c, tgt.x, tgt.y);
     finishIntent(c, plan.attackReason);
     return true;
   }
@@ -273,7 +278,7 @@ export function backOffPhase({ state, c }: MicroContext, plan: MicroPlan): boole
 
 /** The enemy a ranged, support or hurt champion keeps its distance from, and how close is too close. */
 function spacingThreat(
-  { c, mode, ratio, read, enemyChampsNear }: MicroContext,
+  { state, c, mode, ratio, read, enemyChampsNear }: MicroContext,
   plan: MicroPlan,
 ): { enemy: MobaChampion; d: number; reach: number } | null {
   if (plan.baiting || mode === "retreat" || mode === "recall") return null;
@@ -287,7 +292,7 @@ function spacingThreat(
       nearestD = dd;
     }
   }
-  return nearest ? { enemy: nearest, d: nearestD, reach: Math.max(nearest.stats.range + 0.9, 3.2) } : null;
+  return nearest ? { enemy: nearest, d: nearestD, reach: Math.max(nearest.stats.range + 0.9, 3.2) + spacingOffset(state, c) } : null;
 }
 
 function justBacked({ state, c }: MicroContext): boolean {

@@ -557,7 +557,7 @@ const five = (i: number): string[] =>
     const pool = CHAMPION_IDS.filter((id) => CHAMPIONS[id]!.default_slot === role);
     return pool[i % pool.length]!;
   });
-const match = (i: number) => ({ seed: 9000 + i, blue: { picks: five(i) }, red: { picks: five(i + 3) } });
+const match = (i: number) => ({ seed: 9200 + i, blue: { picks: five(i) }, red: { picks: five(i + 3) } });
 
 describe("moba champion passives in real matches", () => {
   it("reaches every hook in eight matches", () => {

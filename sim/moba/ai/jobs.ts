@@ -7,6 +7,7 @@ import type { Lane, MobaChampion, MobaState, MobaTeam, Role } from "../types.js"
 import { groupAnchor, laneAnchor } from "./anchors.js";
 import { decisionDue } from "./decision.js";
 import { locatedEnemies } from "./perception.js";
+import { followTicks } from "./skill.js";
 import { canAffordNextItem, hpRatio, inOwnFountain, safeToRecall } from "./valuations.js";
 
 export type DirectiveMode = "farm" | "push" | "defend" | "fight" | "retreat" | "recall" | "idle";
@@ -327,7 +328,9 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
     }
   }
 
-  const job = c.job === "none" ? "farm" : c.job;
+  // A team job is taken up once the player has taken the call in; until then they keep farming.
+  const called = c.job === "group" || c.job === "close" || c.job === "defend" || c.job === "gank";
+  const job = c.job === "none" || (called && state.tick < c.jobSinceTick + followTicks(c)) ? "farm" : c.job;
   const enemyDir = baseTowardEnemyDir(team);
   if (job === "group") {
     const a = groupAnchor(state, team);

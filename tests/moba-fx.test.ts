@@ -101,7 +101,8 @@ describe("activeEffects", () => {
     const { events } = match();
     // Moments taken from the match itself, so a balance change in the sim does not empty them.
     const swings = events.filter((e) => e.type === "basic_attack");
-    const times = [0.1, 0.3, 0.6, 0.9].map((f) => swings[Math.floor(swings.length * f)]!.t + 0.05);
+    // A ranged swing shows nothing for its first moments, so take the next one that does.
+    const times = [0.1, 0.3, 0.6, 0.9].map((f) => swings.slice(Math.floor(swings.length * f)).find((e) => activeEffects(events, e.t + 0.05).length > 0)!.t + 0.05);
     const first = times.map((t) => activeEffects(events, t));
     for (const t of [...times].reverse()) activeEffects(events, t + 33);
     expect(times.map((t) => activeEffects(events, t))).toEqual(first);
