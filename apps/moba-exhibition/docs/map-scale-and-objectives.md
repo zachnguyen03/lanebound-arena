@@ -6,10 +6,11 @@ v1 rules in `sim/moba/README.md`.
 
 > **Implementation status:** this spec has now been implemented on the branch. The world is 64×64
 > (`WORLD_SCALE` in `sim/moba/map.ts`, 128×128 nav grid), the action camera is adaptive 2.0–3.1×,
-> unit art is drawn at 0.75× design scale, and the objective cadence layer (plating, First Bulwark,
+> and the objective cadence layer (plating, First Bulwark,
 > Aspects/Tidecall/Maelstrom, Colossus Banner waves, comeback safeguards, sudden-death respawn
 > clamps and overtime) is live in `sim/moba`. Remaining art items are tracked by the Nano Banana
 > prompt pack in `apps/moba-exhibition/assets-prompts/`.
+> For the renderer see `art-style.md` and `camera-action-focus.md`.
 
 Conventions:
 - **64-space** = proposed final world coordinates (64×64 map). **48-space** = current coordinates (= 64-space × 0.75).
@@ -36,7 +37,6 @@ Conventions:
 | Tower range | 7.4 u = **15.4 % of map width**, 2.9 lane widths | `rules.ts` |
 | Lane corridor / river / base | corridor radius 2.55 (lane 5.1 u = 3.4 champ diameters); river half-width 1.9 (3.8 u); base radius 5.2 | `navigation.ts` |
 | Navigation | 96×96 grid @ 0.5 u; **everything** ≥0.75 from border is walkable except 10 obstacle ellipses; `zones` are metadata only | `navigation.ts getNavGrid()` |
-| Camera | 960 design px map (20 px/u); full canvas 1536; 16:9 camera 1536×864 at 1.8× → viewport **26.67×15.0 u = 55.6 % of map width**; champion art 32 design px (≈1.6 u) | renderer |
 | Rules clock | first wave 0:06, interval 26 s; pressure 16:00; sudden death 28:00 (`hardCap−240`); hard cap 32:00; recall 4 s; tower gold 200 team (40 each) + 70 XP each; passive 1.2 g/s, 0.8 XP/s; start gold 720 | `rules.ts`, `simulate.ts` |
 | Death timer | `min(36, 6 + 1.4·level + min(10, t/180))` → 15.7 s @L5/8:00, 24.7 s @L10/14:00 | `simulate.ts` |
 | Build cost | 5-item auto-buy builds total 3.4k–3.7k gold; XP to L10 = 3260; R unlocks at L5 (930 XP) | `rules.ts` |
@@ -111,17 +111,6 @@ terrain art calibration.
   Reset loop = 4 s recall + 10–14 s walk out ≈ 14–18 s (snappy vs LoL's ~28–33 s, intentional for exhibition pace).
 - **Waves**: first wave 0:06, every 26 s (unchanged). Waves meet mid ~0:15, sides ~0:20; an unopposed wave reaches the enemy outer tower ~0:17 (mid) / ~0:23 (sides). Full lane traversal by minions: mid 17–20 s, sides 27–32 s.
 - **Tower range** stays 7.4 u (11.6 % of map width; 1.46× inner↔outer mid spacing → no overlapping tower coverage). Lane corridor radius 3.4 (lane 6.8 u = 4.5 champ diameters); river half-width 2.53 (5.07 u = 3.4 champ diameters); base radius 6.93. Tower/nexus footprint radii stay 0.85 / 1.7 (champion-relative readability unchanged).
-- **Camera & art scale** (renderer is design-space; world size changes `PX = 960/width` from 20 → 15 design px/u):
-
-| Setting | Now | Proposed | Why |
-|---|---|---|---|
-| `CAMERA_ZOOM` (16:9) | 1.8 | **2.4** | Same 26.67×15.0 u viewport as today → now 41.7 % of map width (was 55.6 %); world-per-screen unchanged |
-| Champion/minion/tower art scale | 32 design px | **24 design px (×0.75 `UNIT_SCALE`)** | Keeps camera-mode on-screen token size identical (24×3.84 = 92 backing px vs 32×2.88 = 92); world-true 1.5 u = 22.5 design px, same ~6 % visual slack as today |
-| Full-map champion size | 3.3 % of 960 design | **2.5 %** (24 px) | Map reads 33 % larger & less cramped; 1024 CSS token ≈ 25.6 px (still readable) |
-| Camera CSS/backing | 1536×864, scale 2.88 | 1536×864, scale 3.84 | Same canvas; champions stay ~70 CSS px tall at 1175×660 cap |
-| Camera snap threshold | `d > 240` design px | **`d > 180`** design px | 240 > half of the new 400-px-wide viewport; snap feels late on lane swaps |
-| Full-map terrain | 960 design, `TERRAIN_SCALE 1.112` | unchanged | Uniform normalized geometry keeps painted lanes/river/bases aligned |
-
 ### 1.5 Migration impact (preserve coordinates via one scale factor)
 
 - **One source of truth**: add `WORLD_SCALE = 4/3` and keep authored 48-space literals in `map.ts`/`navigation.ts`; scale coordinates and lengths at export (`lanePoint`, `laneLength`, `projectToLane`, `closestLanePoint`, `FOUNTAIN`, `NEXUS_POS`, `MAP_DEF` outputs, `MOBA_MAP_DEF` obstacles/zones/river/radii, `structurePositions()`). Modules outside `map.ts`/`navigation.ts` only ever see 64-space. New `getNavGrid()` then auto-builds **128×128** (16,384 cells, 0.5 u) — trivial for the existing A*.
@@ -139,7 +128,7 @@ terrain art calibration.
 - 4 jungle wedges between lanes and river: **blue top-side** (west, between top lane and mid, blue river side), **blue bot-side** (south-east, between mid and bot), **red top-side** (north-east, between top and mid), **red bot-side** (east, between mid and bot). River runs NW→SE along `y = x` from (10.67, 10.67) to (53.33, 53.33); mid lane crosses it at (32, 32).
 - **6 camps per side = 12 camps total** (LoL-like count; Dota's ~2× is too many for 5v5 exhibition pace/AI). Each side has one of every type: 2 major buff camps, 4 minor camps → **24 camp monsters** + **2 river driftlings** = 26 neutral actors.
 - Red camps sit in actual red-side clearings (obstacles are only approximately symmetric today); the two sides carry the identical camp-type multiset and comparable clear lengths (blue 87.3 u vs red 83.5 u raw route). All coordinates below are validated against the ×4/3-scaled obstacle/lane/tower geometry.
-- No new obstacles are required: existing rocks act as camp/pit walls (clearance column gives free radius in 64-space). Painted terrain stays the visual layer; camps/pits render as simulation markers until the art pass.
+- No new obstacles are required: existing rocks act as camp/pit walls (clearance column gives free radius in 64-space).
 
 ### 2.2 Camp table (coordinates are 64-space; `48-space = ×0.75`)
 
@@ -234,7 +223,6 @@ Note: existing `ms` values are already post-`×1.18`; grant `ms` buffs as flat a
 - First camp arrival at 0:40: blue fountain→Emberhorn 9.2 s, →Tideheart 9.0 s; red fountain→Emberhorn 11.0 s, →Tideheart 10.5 s (leave fountain at ~0:30; no need to change starting gold or spawn timing).
 - **Ordering logic** (for AI `jungle` role and for docs): prefer the major buff whose buff is not currently held; then the nearest minor camp with `respawnAt <= now`; driftling only if within 8 u of the river and no epic is spawning within 20 s; bank/recall when `hp < 35 %` or next camp is across the map and an epic spawns within 30 s. Clear both camps in one quadrant before crossing; buff respawns at 150 s make a full-clear loop self-sustaining (~2.9 min cycle → ~200 g/min + 72 passive, comparable to lane farm, plus driftlings/objectives).
 - **Gank geometry**: Bogtoad/Tideheart are 4.6–5.1 u from the nearest lane corridor edge (≈ 1.7–1.8 s to the lane), Mistfins/Quillraptors are 2.3–3.7 u from the mid/bot corridor (≈ 1 s), Shellkrugs/Emberhorn are 3.7–5.1 u off the lane. River entry from Quillraptors/Emberhorn is 3.5–4.2 u, while Tideheart is a deeper 10.6 u inland — safer to farm, slower to contest. Camps are close enough for ganks but outside corridor-width brawls.
-- **Visual footprint**: each camp renders a 3.2 u-diameter ground ring (spawn/timer state: filled = alive with HP pips for monsters, outlined dashed = respawning, empty = cleared with countdown on minimap) at its anchor; monsters use ~0.8–1.2 u diameter silhouettes (alpha/elite larger, buff Warden/Stag 1.6 u with a team-agnostic gold accent ring). Driftlings are 0.9 u with a river-blue ring. No new terrain art required; existing rock ellipses frame the clearings.
 
 ---
 
@@ -436,8 +424,6 @@ Typical game: **15:30–17:30** nexus end; long games 18–24 min; sudden death/
 | 9 | Death timers, shutdown gold, hard-cap score weights | `rules.ts` (`respawnBase 7`, `respawnPerLevel 1.8`), `simulate.ts` (`onChampionDeath`, `teamStructureScore`) | Death timer equals table values (±0.1 s) at L2/2:00, L6/8:00, L10/14:00, L10/20:00; shutdown capped 350; hard-cap score includes `100×aspects + 250×colossusKills` and ties still draw |
 | 10 | Clock integration: pressure/sudden death/hard cap + overtime clamp | `simulate.ts` (`checkPressure`, `resolveHardCap`), `rules.ts` | `pressure_start` at 960 unchanged; `sudden_death` at 1680; at 1680 every pending camp/epic respawn ≤ 1680+60; at 1800 dead epics alive with +35 % damage taken; `hard_cap` at 1920 |
 | 11 | Determinism & checkpoints | `simulate.ts`, `replay.ts`, `types.ts` | Checkpoint/resume at ticks 2400, 6000, 9600, 16800 has byte-identical tail events, digest and final state incl. camps/epics/plates/buffs; no `Math.random`; tick replay carries camp/epic state |
-| 12 | Renderer: 2.4× camera, 0.75 `UNIT_SCALE`, pits/camps markers, plating pips, nav debug, labels | `apps/moba-exhibition/src/styles.css` | Camera viewport width ≡ 400 design px (26.67 u) horizontally at any canvas size; champion design frame 24 ± 1 px; camp/epic markers match `MobaFrame.camps/epics`; label positions derive from `MOBA_MAP`; nav debug text/cells report 128×128 @ 0.5 |
-| 13 | HUD: objective timers, aspect pips, Banner indicator, minimap, feed/toasts, view-button copy | `apps/moba-exhibition/src/App.tsx`, `model.ts`, `styles.css` | Minimap renders 12 camps + 2 driftlings + 2 pits + 12 towers + 2 nexuses + 10 champions + camera rect; countdowns equal `max(0, nextSpawnAt − t)` within 0.5 s; feed/toast fires on new events without duplicates; camera button reads `16:9 · 2.4×` |
 | 14 | AI hooks for jungle/objectives (minimal viable) | `sim/moba/ai/assignment.ts` (jungle farm weight), `ai/jobs.ts`, `ai/anchors.ts` (new camp/pit anchors; center fallback 24→32), `ai/valuations.ts`, `ai/strategy.ts` | Jungle slot has camp job when an alive camp exists (no longer idles at 0.04 farmBase); ≥ 3 champions path within 8 u of Tidewraith Basin in the 25 s before an epic spawn when their team is within 1 aspect; no AI unit stands inside enemy tower range for non-push jobs; lab report includes camp clears, epic kills, duration bands |
 | 15 | Balance re-run & acceptance | `lab/moba-balance.ts`, `tests/moba-exhibition.test.ts`, `sim/moba/README.md` (separate doc pass) | 24-seed median duration 12–20 min (target ~16), hard-cap ≤ 10 %, mirror side winrate 40–60 %, ≥ 90 % of matches see ≥ 2 Tidewraith kills and ≥ 1 Colossus kill, no team reaches Tidecall before 12:00, full build median between 8:00–11:00 |
 
@@ -445,26 +431,6 @@ Suggested implementation order: (1) map/nav scale + renderer constants + tests; 
 
 ---
 
-## 6. UI / camera / HUD implications
-
-**Minimap (new; currently none — `App.tsx` only toggles full map vs camera):**
-- 160×160 CSS px tactical minimap, bottom-left of the camera-mode stage (hidden in full-map mode where the full map is already visible; toggleable).
-- Draw: lanes + river centerline, both pits (ring fills while epic alive, countdown number while dead), 12 camp dots (filled = alive, hollow + respawn ring = dead, gold accent for major buffs, blue accent for driftlings), tower pips with plate count, nexus diamonds (pulse gold when exposed), champion dots team-colored (existing team colors `#4da3ff` / `#f5477a`), and the camera viewport rectangle (400×225 design px scaled).
-- Data source: minimal additions to `MobaFrame` (HUD keyframes, not tick replay): `camps: [{id, alive, nextSpawnAt, kind, x, y}]`, `epics: [{id, alive, hp, maxHp, nextSpawnAt, spawnIndex, x, y}]`, `structures[].plates`, `teamState` timers, plus tick-replay tracks for alive/HP/positions so camera/timeline scrubbing stays exact (replay determinism requirement).
-
-**Objective HUD:**
-- Top scoreboard cluster (existing kills/gold/towers/clock/phase): add a slim **objective strip** between the team scores — left: Tidewraith icon with blue aspect pips (0–4; gold-ringed when Tidecall is held; `MAELSTROM 0:47` when active), center: next objective timer/name (`TIDEWRAITH 1:12` / `COLOSSUS 0:38` / `LIVE`), right: red aspect pips. Colossus/Banner chip appears when a team holds Banner (`BANNER 1:34 · 2 WAVES`).
-- Team rails / champion cards: show active self buffs as compact chips (Tideheart, Emberbrand, Banner, Maelstrom) with remaining seconds; permanent Aspects shown as small icons in the team header. Existing recall/CC chips stay.
-- Overlays on canvas: outer tower HP bars get 4 plate tick segments; fortification shield glyph while `t < 5:00`; pit rings + epic HP bars (name + `spawn_index` pips) when in view; camp countdown only on minimap/objective tooltips (avoid full-map clutter); Banner carried by a gold chevron on Bannerbearer minions.
-- Full-map labels: derive from `MOBA_MAP` (`top` label at (~32, 2.8), `mid` near (30.5, 27.5), `bot` at (~32, 61.2) in 64-space); add small `TIDEWRAITH BASIN` / `COLOSSUS VAULT` labels at the pits when labels are on.
-
-**Announcements & feed (`model.ts` event mapping, existing `push()` feed categories):**
-- Center toast / feed lines: spawn warnings at T−30 s and T−0 (`TIDEWRAITH RISING · SE BASIN`, `COLOSSUS RISING · NW VAULT`), kills (`BLUE CLAIMS RIPTIDE` / `BLUE CLAIMS TIDECALL` / `RED SLAYS THE COLOSSUS`), macro events (`FIRST BULWARK · BLUE`, `PLATING EXPIRES IN 60s` at 11:00, `PLATING EXPIRED` at 12:00, `BANNER CLAIMED`), plus existing pressure/sudden-death/hard-cap/nexus events. Camp clears and driftling kills go to the feed only (low-priority, not toasts) to avoid spam; epic spawns/kills are `epic` feed category.
-- Exact event names in §3.4; HUD timers derive from `nextAt` fields, never from local clocks, so scrubbing is deterministic.
-
-**Action camera:**
-- At 2.4× zoom over 960 design px the 16:9 viewport is 400×225 design px (26.67×15 u) — same world coverage as today. `clampCamera()` already uses `DESIGN / CAMERA_ZOOM`; update the button label/tooltip in `App.tsx` ("16:9 · 2.4×") and README screenshots/copy.
-- Extend `actionPoints()`/`rawFocus()` hotspot weighting: `epic_killed` (weight 2.8) and `epic_engaged` (weight 2.0) anchored at the pit center, plus `plate_destroyed` (0.6) at the tower; keep ability/basic/kill weights existing. Outcome: camera cuts to pit fights at 4:00–5:00, 10:00+, etc., and otherwise falls back to the largest mixed-team cluster. Reduce the snap-radius `d > 240` to ~180 design px so the camera actually cuts to distant objectives (400 px viewport width) instead of slow-panning for seconds; the 0.11 lerp stays.
-- VFX: world-unit radii use `PX` (auto-scales with the 64 map); design-px-only effects (range rings, recall rings, floating numbers offsets) multiply by `UNIT_SCALE = 0.75` so camera-mode pixel sizes match today. Terrain draw, vignette, Y-sort, occlusion footprint checks need no changes (all world-relative).
+## 6. Performance
 
 **Performance / determinism:** 128×128 A* grid is still well inside the current per-tick budget (baseline median sim ms was single-digit ms/seed); 26 neutral actors add negligible per-tick cost. Keep camp/epic/buff state in plain JSON (`MobaCheckpoint`) and inside the digest; frames/render tracks remain excluded from the digest as today.

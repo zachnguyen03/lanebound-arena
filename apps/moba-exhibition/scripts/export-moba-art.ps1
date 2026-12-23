@@ -258,6 +258,8 @@ function Export-GridPng(
       $y1 = [int][Math]::Floor(($r + 1) * $src.Height / [double]$rows)
       $ch = $y1 - $y0
       for ($c = 0; $c -lt $cols; $c++) {
+        # "" marks a cell of the sheet that nothing draws.
+        if (-not $relDsts[$idx]) { $idx++; continue }
         $x0 = [int][Math]::Floor($c * $src.Width / [double]$cols)
         $x1 = [int][Math]::Floor(($c + 1) * $src.Width / [double]$cols)
         $cw = $x1 - $x0
@@ -301,16 +303,16 @@ New-Item -ItemType Directory -Path $DstRoot -Force | Out-Null
 Write-Host "Exporting terrain..."
 Export-MapJpeg "01-terrain\map-sanctum-citadel-bare.png" "terrain\map-bare.jpg" 2048 2048 90
 Export-GridPng "01-terrain\decal-jungle-ground-sheet.png" 2 2 @(
-  "terrain\decal-jungle-0.png",
+  "",
   "terrain\decal-jungle-1.png",
-  "terrain\decal-jungle-2.png",
+  "",
   "terrain\decal-jungle-3.png"
 ) 256 256
 Export-GridPng "01-terrain\brush-patch-sheet.png" 2 2 @(
   "terrain\brush-0.png",
-  "terrain\brush-1.png",
+  "",
   "terrain\brush-2.png",
-  "terrain\brush-3.png"
+  ""
 ) 256 256
 
 # 2. Structures

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } 
 import {
   DEFAULT_BLUE_PICKS,
   DEFAULT_RED_PICKS,
+  getNavGrid,
   ITEMS,
 } from "@sim/moba/index";
 import type {
@@ -845,7 +846,7 @@ export default function App(): ReactElement {
                     </div>
                   </div>
                   <div className="stage-corner top-right">
-                    {navDebug ? <div className="nav-debug-chip">NAV DEBUG ON</div> : null}
+                    {navDebug ? <div className="nav-debug-chip">NAV DEBUG · cell {getNavGrid().cell} u · {getNavGrid().cols}×{getNavGrid().rows}</div> : null}
                     {viewMode === "camera" ? <Minimap frame={frame} camera={cameraView} fog={fogMode} /> : null}
                   </div>
                   <div className="stage-corner bottom-left">

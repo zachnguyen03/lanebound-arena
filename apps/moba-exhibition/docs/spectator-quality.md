@@ -239,10 +239,8 @@ qualitative review list alongside the numeric report.
 
 ### Camera (including future `cameraPolicy`)
 
-The exhibition's 16:9 action camera currently scores combat points around a
-frame: ultimate cast `2.4`, other cast `1.25`, champion basic attack `0.45`, kill
-`2.2`, clustered within ~9–10 world units and a ~1.5 s look-back window, with
-smoothed follow (`0.11`) and fallback to the largest champion cluster. The harness
+The harness weighs combat beats for its interest windows as listed under "Fight events". The
+exhibition camera has its own weights and smoothing (`camera-action-focus.md`). The harness
 exposes the same building blocks so a policy can be validated objectively:
 
 - **Interest events**: `watchability.cameraInterest.combatEventCount`,
@@ -319,8 +317,7 @@ exposes the same building blocks so a policy can be validated objectively:
   `computeSplitLaneStats`, `computeLeadTimeline` and
   `ACTION_WINDOW_DEFAULTS` from `lab/moba-spectator-quality.ts` for offline camera
   policy validation. The event weights (`R 2.4`, `Q/W 1.25`, `basic 0.45`,
-  `kill 2.2`) match the current action-camera scoring; if cameraPolicy changes
-  weights, update `extractFightEvents` together with them or compare
+  `kill 2.2`) are the harness's own, not cameraPolicy's; compare
   cameras against the harness's interest windows as ground truth. Watch
   `splitLanePairs` for camera conflict pressure and `topHotspotShare` for
   map funneling.

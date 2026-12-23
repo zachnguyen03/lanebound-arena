@@ -84,6 +84,8 @@ function drawNav(): Graphics {
   g.stroke({ color: 0x6ddeff, width: 2, alpha: 0.85 });
   path(MOBA_MAP_DEF.riverCenterline);
   g.stroke({ color: 0x5cbcff, width: 5, alpha: 0.7 });
+  for (const brush of MOBA_MAP_DEF.brush) g.poly(brush.points.flatMap((p) => [p.x * PX, p.y * PX]));
+  g.stroke({ color: 0x78e88c, width: 2, alpha: 0.95 });
   for (const f of MOBA_MAP_DEF.structureFootprints) {
     g.circle(f.x * PX, f.y * PX, f.radius * PX).stroke({ color: f.team === "blue" ? 0x7dc4ff : 0xff87a5, width: 2 });
   }

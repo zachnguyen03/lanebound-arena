@@ -160,13 +160,13 @@ replay-stable camera that:
 
 ### 2.1 Coordinates, zoom and modes
 
-- Policy coordinates are **world/map units** (48×48 on the exhibition map; configurable via
+- Policy coordinates are **world/map units** (64×64 on the exhibition map; configurable via
   `mapWidth` / `mapHeight`). The renderer converts to 960 design px with
-  `world * (960 / mapWidth)` (20 px/unit on the default map).
+  `world * (960 / mapWidth)` (15 px/unit on the default map).
 - `zoom` is a multiplier over the full-map width: `visibleWorldWidth = mapWidth / zoom`,
   `visibleWorldHeight = visibleWorldWidth / aspect` (default aspect 16/9). At zoom 1 the whole
-  map width is visible; larger zoom is tighter. Default bounds are **1.5–2.3** to match the HUD
-  "adaptive 1.5–2.3×" chip; any bounds (for example 2.0–2.6) can be passed through
+  map width is visible; larger zoom is tighter. Default bounds are **2.0–3.1**; the HUD chip shows
+  the current zoom. Any bounds (for example 2.0–2.6) can be passed through
   `CameraPolicyConfig`.
 - `mode: "action"` clamps the camera center so the 16:9 viewport stays inside the map.
   `mode: "full"` disables zoom adaptation (zoom always 1) and treats `x,y` as a focus-pointer
@@ -337,7 +337,7 @@ targetY, targetZoom` (raw desired this step), `focusKey`, `focusMembers`, `reaso
 (`lastCutTime`, `lastCutEventKey`, `lastCutEventTime`) and `tracking` (per-champion velocity
 cache for look-ahead/teleport snap).
 
-Important `DEFAULT_CAMERA_POLICY` values: map 48×48, aspect 16/9, zoom 1.5–2.3, pan τ 0.55 s,
+Important `DEFAULT_CAMERA_POLICY` values: map 64×64, aspect 16/9, zoom 2.0–3.1, pan τ 0.55 s,
 max pan 18 u/s, zoom τ 0.55 s, max zoom rate 1.6/s, look-back 2.0 s, look-ahead 0.75 s, event
 decay 0.85 s, lead 0.35 s / max 2 u, cluster link 9 u, engagement 8.5 u, event attach 10.5 u,
 fit padding 1.35, min dwell 1.5 s, switch margin 0.75 + 15%, urgent switch 3.0, cut cooldown
@@ -354,14 +354,16 @@ The HUD/camera integration already present on this branch uses the adapter
 
 1. `buildCameraRig(frames, events)` calls `computeCameraPath(frames, events)` from
    `cameraPolicy.ts` and snapshots `states` plus `cues` per replay frame.
-2. `cameraRigViewAt(rig, t)` returns design-pixel `{ x, y, zoom }` (`world * 960 / 48`) at any
+2. `cameraRigViewAt(rig, t)` returns design-pixel `{ x, y, zoom }` (`world * 960 / 64`) at any
    clock time. It linearly interpolates between adjacent 10 Hz replay frames for smooth 60 fps
    motion, but when the next state has `urgent` / `cut` / `snap` / `transition === "cut" | "snap"`
    it holds the previous framing until the frame boundary and then steps instantly (no smearing
    across a cut).
 3. `cameraRigCueAt(rig, t)` derives the HUD cue from `state.reason`, `targetX/Y` zone and
    members (lane/base/objective labels, plus zoom/urgency/cut/focusKey).
-4. `MobaStage` calls `cameraRigViewAt` every frame; the camera transform is
+4. `MobaStage` calls `cameraRigViewAt` every frame and, while playing, follows it with
+   `1 - exp(-10 * dt)`; pause, scrub and a mode change jump to it. `viewTransform`
+   (`src/stage/stage.ts`, shared by the PixiJS stage and the HUD canvas) is
    `scale = W * view.zoom / 960` with translation `W/2 - view.x * scale`, `H/2 - view.y * scale`.
    `Minimap` draws the viewport rectangle at `DESIGN / zoom` around the view center.
 
@@ -373,7 +375,7 @@ const states = computeCameraPath(frames, events, {
   mode: "action",
   mapWidth: MOBA_MAP.width,
   mapHeight: MOBA_MAP.height,
-  // optional: zoomMin: 2.0, zoomMax: 2.6
+  // optional: zoomMax: 2.6
 });
 
 // At display time t, find previous/next replay frames (10 Hz) and interpolate:
@@ -385,8 +387,9 @@ const view = {
   y: state.y * (960 / MOBA_MAP.height),
   zoom: state.zoom,
 };
-// Canvas 16:9 action mode:
-ctx.setTransform(W * view.zoom / 960, 0, 0, W * view.zoom / 960, W / 2 - view.x * scale, H / 2 - view.y * scale);
+// 16:9 action mode, on a 2D canvas:
+const scale = (W * view.zoom) / 960;
+ctx.setTransform(scale, 0, 0, scale, W / 2 - view.x * scale, H / 2 - view.y * scale);
 ```
 
 - **Full-map focus pointer:** call `stepCamera(prev, { frame, events, mode: "full" })` (or
@@ -394,7 +397,7 @@ ctx.setTransform(W * view.zoom / 960, 0, 0, W * view.zoom / 960, W / 2 - view.x 
   focus ring/pointer at `state.x * (960 / mapWidth)`, `state.y * (960 / mapHeight)`. Zoom is 1 and
   `cameraViewRect` returns the full map.
 - **Tuning:** pass `Partial<CameraPolicyConfig>` to `computeCameraPath`/`stepCamera`. For example
-  `{ zoomMin: 2.0, zoomMax: 2.6 }` gives the tighter 2.0–2.6 range while retaining all scoring,
+  `{ zoomMin: 2.0, zoomMax: 2.6 }` gives a wider-framed 2.0–2.6 range while retaining all scoring,
   hysteresis, cut and clamp logic; map dimensions are configurable for any future map size.
 - **Scrub/pause stability:** because `computeCameraPath` is a pure function of frames + events,
   rebuilding for a seek or pause is byte-identical; don't maintain wall-clock smoothing state in

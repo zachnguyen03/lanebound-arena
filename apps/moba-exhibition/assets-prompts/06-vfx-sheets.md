@@ -2,7 +2,7 @@
 
 This file covers the **optional generated bitmap VFX** for the MOBA art pass: four 16-frame, 4×4 impact/smear sheets with a painterly hand-painted look that matches the new map and sprites. It also lists the effects that should **stay code-generated / procedural** so integration never blocks on bitmap atlases.
 
-> **Why only these four sheets?** Existing champion abilities already use authored kit VFX from the champion atlas/recipes (`champ-visuals.ts`, `packages/match-presentation`) — do not regenerate those. What a painted bitmap sheet adds best is organic **impact bursts** and a **tide-slash smear** for neutral/objective/structure moments. Everything that must match a simulation hitbox, show exact text/numbers, carry dynamic team colour, or animate continuously (rings, telegraphs, projectiles, bars) is cheaper, sharper, and more accurate when drawn directly on the canvas.
+> **Why only these four sheets?** Existing champion abilities already use effects the stage builds from the recipes in `../src/stage/fx-recipes.ts` — do not regenerate those. What a painted bitmap sheet adds best is organic **impact bursts** and a **tide-slash smear** for neutral/objective/structure moments. Everything that must match a simulation hitbox, show exact text/numbers, carry dynamic team colour, or animate continuously (rings, telegraphs, projectiles, bars) is cheaper, sharper, and more accurate when the stage draws it.
 
 | ID | Master filename | Grid / frames | Output / aspect | Alpha | Runtime output | Suggested use |
 |---|---|---|---|---|---|---|
@@ -161,9 +161,9 @@ text, letters, numbers, frame numbers, labels, captions, watermark, grid lines, 
 
 These effects already work deterministically as canvas/UI primitives and/or must match simulation data. Generating bitmaps for them adds cost, breaks team-colour/text crispness, and risks mismatching hitboxes. Keep them in code:
 
-1. **Existing champion kit VFX** — all 30 champions' authored VFX and recipes in `champ-visuals.ts` + `packages/match-presentation`. Do not regenerate champion-specific projectiles, smears, impacts, hooks, rings, traps, etc. The V-01…V-04 sheets are neutral/objective accents only.
+1. **Existing champion kit VFX** — all 30 champions' effects and recipes in `../src/stage/fx-recipes.ts`. Do not regenerate champion-specific projectiles, smears, impacts, hooks, rings, traps, etc. The V-01…V-04 sheets are neutral/objective accents only.
 2. **Hitbox-accurate ground telegraphs & indicators** — targeting circles/cones/lines, dash paths, epic-monster slam warning circles, tower range rings, fountain radius, pit boundaries, camp leash radius, brush-zone outlines, recall channels. They must match simulation shapes exactly and fade/charge with tick-accurate timing.
-3. **Projectiles, beams, chains, lightning, hooks, tethers** — code-drawn cores/trails/arcs so endpoints, travel time, and team tinting stay accurate; any authored champion projectile sprite comes from the existing champion atlas, not these sheets.
+3. **Projectiles, beams, chains, lightning, hooks, tethers** — code-drawn cores/trails/arcs so endpoints, travel time, and team tinting stay accurate; champion shot sprites come from `scripts/render_shots.py`, not these sheets.
 4. **UI and combat text** — HP/nexus bars, level badges, name pills, CC tags (`ROOT`, `SILENCE`, etc.), floating damage numbers, gold popups, kill callouts, objective timers, team score/rail particles. Text belongs to app fonts (Oxanium / Tomorrow / Inter), never to generated art.
 5. **Team and selection grounding** — champion base team rings, neutral camp rings, selection/hover rings, structure footprints, click markers, coach-call pings, recall rune ring, level-up ring, respawn countdown ring.
 6. **Structure/objective state rings** — exposed-nexus gold warning/pulse ring, damaged-structure smoke embers, structure range arcs, objective pit markers/pulse rings around H-01 markers. Sprites only provide the body/state; rings and pulses stay code-drawn.

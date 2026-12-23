@@ -6,7 +6,7 @@ Six sheet prompts deliver every destructible structure sprite for both teams:
 - **Inner towers** (blue, red): one 16:9 sheet per team, 3 columns — intact · damaged · destroyed.
 - **Nexus cores** (blue, red): one 1:1 sheet per team, 2×2 cells — intact · damaged · exposed · destroyed.
 
-When sliced and normalised, the pack yields **12 tower sprites** and **8 nexus sprites**, all transparent 512×512 RGBA masters with consistent anchors. Existing procedural vector towers/nexuses in `MobaCanvas.tsx` stay untouched by this pack; integration is a separate change.
+When sliced and normalised, the pack yields **12 tower sprites** and **8 nexus sprites**, all transparent 512×512 RGBA masters with consistent anchors.
 
 ## Shared structure design language
 

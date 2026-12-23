@@ -12,7 +12,8 @@ import { fogged, teamSight, seenEnemies } from "../apps/moba-exhibition/src/stag
 import { frameIndexAt } from "../apps/moba-exhibition/src/model.js";
 import { sampleWorld } from "../apps/moba-exhibition/src/stage/sampling.js";
 import { recipeFor, type FxKind } from "../apps/moba-exhibition/src/stage/fx-recipes.js";
-import { defaultMobaConfig, pointVisible, runMoba, type MobaEvent, type MobaResult, type MobaTeam } from "../sim/moba/index.js";
+import { defaultMobaConfig, pointVisible, runMoba, type MobaEvent, type MobaPendingCast, type MobaResult, type MobaState, type MobaTeam } from "../sim/moba/index.js";
+import { dashDestination } from "../sim/moba/combat.js";
 
 const CHAMPS = Object.keys(KITS);
 const SKILLS = ["Q", "W", "R"] as const;
@@ -178,9 +179,18 @@ describe("activeEffects", () => {
     expect(placeEffect(long!, new Map(), null)!.layers.find((l) => l.primitive === "beam")!.size).toBe(dash);
   });
 
-  it("ends a streak's telegraph on its target, and at its full length if that is farther", () => {
+  it("ends a streak's telegraph where the body stops, short of its target, and at its full length if that is farther", () => {
     const beam = (x: number) => placeEffect(activeEffects([cast(1, 1, "rhedan", "R", { x, release_t: 1.5 })], 1.2)[0]!, new Map(), null)!.layers.find((l) => l.primitive === "beam")!;
-    expect(beam(13).size).toBe(3);
+    // Where the sim itself carries the caster, so the telegraph follows if its rule changes.
+    const travelled = (x: number) => {
+      const unit = (id: string, at: number) => ({ id, champ: "rhedan", alive: true, x: at, y: 10 });
+      const state = { champions: [unit("a", 10), unit("b", x)], minions: [], structures: [] } as unknown as MobaState;
+      const pending = { sourceId: "a", champ: "rhedan", skill: "R", targetId: "b", aimX: x, aimY: 10 } as unknown as MobaPendingCast;
+      return dashDestination(state, pending)!.x - 10;
+    };
+    // Farther on, the sim also stops at a wall, which the telegraph does not know.
+    for (const x of [10.5, 13]) expect(beam(x).size, `target at ${x}`).toBeCloseTo(travelled(x), 9);
+    expect(beam(13).size).toBeLessThan(3);
     expect(beam(30).size).toBe(KITS.rhedan!.R.dash_tiles);
   });
 

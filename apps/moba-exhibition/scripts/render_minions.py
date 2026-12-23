@@ -412,7 +412,7 @@ def render(out: Path | None, only: list[str], dirs: list[int] | None, studio: Ca
         p["hip"] = p["hip"] + V((0, 0, 0.03 * b))
         return b
 
-    def walk_legs(p: dict[str, Any], i: int, stride: float, lift: float) -> float:
+    def walk_legs(p: dict[str, Any], i: int, stride: float, lift: float, width: float, hip_z: float) -> float:
         """8-frame cycle: each foot slides back on the ground, then swings forward lifted."""
         ph = i / 8
         for side, off in (("r", 0.0), ("l", 0.5)):
@@ -420,8 +420,8 @@ def render(out: Path | None, only: list[str], dirs: list[int] | None, studio: Ca
             sx = -1 if side == "r" else 1
             y = -stride * math.cos(2 * math.pi * u)
             z = lift * max(0.0, math.sin(2 * math.pi * (u - 0.5))) if u > 0.5 else 0.0
-            p[f"foot_{side}"] = V((sx * 0.21, y, z))
-        p["hip"] = V((0.035 * math.sin(2 * math.pi * ph), 0.0, 1.14 + 0.08 * abs(math.sin(2 * math.pi * ph))))
+            p[f"foot_{side}"] = V((sx * width, y, z))
+        p["hip"] = V((0.035 * math.sin(2 * math.pi * ph), 0.0, hip_z - 0.07 + 0.13 * abs(math.sin(2 * math.pi * ph))))
         p["twist"] = 0.16 * math.cos(2 * math.pi * ph)
         p["lean"] = 0.14
         return math.cos(2 * math.pi * ph)
@@ -671,10 +671,8 @@ def render(out: Path | None, only: list[str], dirs: list[int] | None, studio: Ca
         if clip == "idle":
             b = idle_breath(p, i)
         elif clip == "walk":
-            swing = walk_legs(p, i, 0.40 if heavy else 0.46, 0.36 if heavy else 0.46)
-            for side, sx in (("r", -1), ("l", 1)):
-                p[f"foot_{side}"].x = sx * (0.34 if heavy else 0.22)
-            p["hip"] = V((p["hip"].x, 0, hip_z - 0.07 + 0.13 * abs(math.sin(2 * math.pi * i / 8))))
+            stride, foot_lift, width = (0.40, 0.36, 0.34) if heavy else (0.46, 0.46, 0.22)
+            swing = walk_legs(p, i, stride, foot_lift, width, hip_z)
         elif clip == "death":
             root, drop = fall(i)
             p["hip"] = V((0, 0.02, hip_z - drop * 0.7))
@@ -909,6 +907,8 @@ def main() -> int:
     ap.add_argument("--check", action="store_true")
     args = ap.parse_args()
     if not args.check:
+        if args.dirs is not None and (args.out or MINIONS).resolve() == MINIONS:
+            ap.error("--dirs renders only part of each sheet: add --out <dir>, the shipped sheets stay as they are")
         render(args.out, args.only, args.dirs)
         if args.dirs is not None:
             return 0

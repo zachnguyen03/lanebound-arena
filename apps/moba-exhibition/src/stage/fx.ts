@@ -40,8 +40,12 @@ export interface ActiveEffect {
   big?: boolean;
   /** A dash's telegraph is at most this long, and ends at what it is aimed at. */
   reach?: number;
+  /** A dash at a unit stops this far short of it, and so does its telegraph. */
+  stop?: number;
 }
 
+/** The gap a streak leaves to its target: dashDestination in sim/moba/combat.ts, which does not export it. */
+const STREAK_STOP = 1.2;
 /** The telegraph outlasts the release this long, fading. */
 export const WINDUP_TAIL_S = 0.3;
 /** Longer than any effect lasts, counted from its event: a recall is the longest. */
@@ -126,7 +130,8 @@ export function activeEffects(events: MobaEvent[], time: number): ActiveEffect[]
         // Damage falls at the release, or a moment later for what comes down from above.
         const land = release + ((champ ? KITS[champ]?.[skill]?.land_delay_s : undefined) ?? 0);
         const windup = layersOf({ ...base, part: "windup" }, champ)[0];
-        const telegraph = add(e, { ...base, part: "windup", reach }, e.t, land > e.t ? land - e.t : windup?.durationS);
+        const stop = shape === "streak" ? STREAK_STOP : undefined;
+        const telegraph = add(e, { ...base, part: "windup", reach, stop }, e.t, land > e.t ? land - e.t : windup?.durationS);
         // A shot's impact happens where it lands (ability_hit), not where it was aimed.
         const flies = recipeFor(champ, skill, "skill").layers.some((l) => l.phase === "flight");
         const area = flies ? null : add(e, { ...base, part: "area" }, land);
@@ -302,7 +307,11 @@ export function placeEffect(
   const leadsBack = (l: FxLayer): boolean =>
     l.phase === "windup" ? l.primitive !== "ring" : l.primitive === "smear" || (effect.part === "area" && l.primitive !== "burst" && l.primitive !== "ring");
   const layers = layersOf(effect, champ)
-    .map((l) => (effect.reach !== undefined && l.primitive === "beam" ? { ...l, size: Math.min(effect.reach, Math.hypot(at.x - (all ? from : at).x, at.y - (all ? from : at).y)) } : l))
+    .map((l) => {
+      if (effect.reach === undefined || l.primitive !== "beam") return l;
+      const gap = Math.hypot(at.x - (all ? from : at).x, at.y - (all ? from : at).y) - (effect.stop ?? 0);
+      return { ...l, size: Math.min(effect.reach, Math.max(0, gap)) };
+    })
     .filter((l) => all || !leadsBack(l))
     .map((l) => ({ ...l, alpha: onSpot * (all && leadsBack(l) ? caster : 1) }));
   const origin = all ? from : at;

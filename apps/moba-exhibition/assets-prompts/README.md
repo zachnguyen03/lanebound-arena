@@ -10,12 +10,7 @@ Complete, copy-paste-ready image-generation prompts for the next visual art pass
 
 ## 1. What exists now and what this pack adds
 
-The current prototype renders:
-
-- A generated Sanctum Citadel concept map (`src/assets/sanctum-citadel-map.jpg`, derived from `mockups/prototype/sanctum-citadel-final.jpg`) as a static painted terrain layer. It already has painted-looking base spires, crystals, torches, and lane-side pillars, so procedural towers/nexuses and units are drawn on top of baked art.
-- Procedural vector shapes for towers and nexuses (`MobaCanvas.tsx`), with no destructible structure sprites yet.
-- Painted champion pose strips (`mini-25d-poses.png`, 4 poses) and champion portraits borrowed from the Watch/Arena presentation, plus authored kit VFX sprites. Champions read as painted, outlined, semi-realistic fantasy characters over a painterly map.
-- A broadcast HUD using CSS/SVG-type primitives. There is no minimap panel yet.
+What the stage renders today is described in `../docs/art-style.md`.
 
 This pack supplies prompts for:
 
