@@ -474,11 +474,12 @@ describe("fog", () => {
             // A skill on its own caster names no unit at that end, but lies on the caster's place.
             const owner = effect.from.id ? units.get(effect.from.id) : undefined;
             if (!end.id && owner && !unseen.has(effect.from.id!) && Math.hypot(point.x - owner.x, point.y - owner.y) < 0.01) continue;
-            // A caster walks on after its wind-up: the spot it cast on itself from stays where the team saw it.
+            // A caster walks on after its wind-up: the spot it cast on itself from stays where the team saw it,
+            // at the start of the cast or at the release that gave birth to the effect.
             const source = bySeq.get(effect.seq)!;
             if (
               !end.id && effect.kind === "skill" && point.x === source.caster_x && point.y === source.caster_y &&
-              seenEnemies(frames[frameIndexAt(frames, source.t + 1e-6)]!, team).has(effect.from.id!)
+              [frames[frameIndexAt(frames, source.t + 1e-6)]!, born].some((f) => seenEnemies(f, team).has(effect.from.id!))
             ) continue;
             if (chosen && point.x === chosen.x && point.y === chosen.y) continue;
             // An unseen caster's ring on its own cast spot, which the team sees: the ground, not the caster.
