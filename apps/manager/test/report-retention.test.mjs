@@ -97,7 +97,7 @@ assert.ok(keptGroups > 0, 'some recent event series remain');
   const server = await createServer({
     root: path.resolve(root, 'apps/manager'),
     configFile: path.resolve(root, 'apps/manager/vite.config.ts'),
-    server: { middlewareMode: true },
+    server: { middlewareMode: true, watch: { ignored: () => true } }, // no file watchers: they run out on busy machines
     appType: 'custom',
     logLevel: 'error',
   });

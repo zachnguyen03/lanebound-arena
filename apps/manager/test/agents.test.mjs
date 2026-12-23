@@ -8,7 +8,7 @@ setUserTeam(W, W.teams.find(t => t.tier === 0).id);
 const u = userTeam(W);
 
 // New and migrated worlds assign every active player to an agency of 2-8 clients.
-assert.equal(W.v, 10);
+assert.ok(W.v >= 10, 'agencies arrived in save version 10');
 const agencies = Object.values(W.agents);
 assert.ok(agencies.length > 10, `enough agencies: ${agencies.length}`);
 for (const a of agencies) assert.ok(a.clients.length >= 2 && a.clients.length <= 8, `agency size ${a.clients.length}`);
