@@ -1,7 +1,12 @@
 /** The player attributes through the live call sites. The rules themselves are pinned in moba-player-skill.test.ts. */
 import { describe, expect, it } from "vitest";
 import { computeDirective } from "../sim/moba/ai/jobs.js";
+import { tickChampion } from "../sim/moba/ai/index.js";
 import { runChampionMicro } from "../sim/moba/ai/micro/index.js";
+import { buildContext } from "../sim/moba/ai/micro/context.js";
+import { spacePhase } from "../sim/moba/ai/micro/spacing.js";
+import { focusScore } from "../sim/moba/ai/outplay.js";
+import { judgement } from "../sim/moba/ai/skill.js";
 import { moveHero } from "../sim/moba/ai/micro/movement.js";
 import { refreshBuffedChampionStats } from "../sim/moba/camps.js";
 import { castAbility, type CombatHooks } from "../sim/moba/combat.js";
@@ -87,13 +92,14 @@ describe("player attributes in a match", () => {
       // Just outside the shot's corridor, asked to walk to its middle.
       blue.x += 0.8 * DOWN.y;
       blue.y -= 0.8 * DOWN.x;
-      const from = { x: blue.x, y: blue.y };
       state.tick += 3; // long enough for a 99 to have noticed, not a 1
       moveHero(state, blue, HOME.x, HOME.y);
-      return Math.hypot(blue.x - from.x, blue.y - from.y);
+      // How far the champion now stands to the side of the shot's line.
+      return Math.abs((blue.y - red.y) * DOWN.x - (blue.x - red.x) * DOWN.y);
     };
-    expect(stepTowardsLane(99)).toBe(0);
-    expect(stepTowardsLane(1)).toBeGreaterThan(0);
+    // Noticed, it steps along the corridor or away, never into it; unnoticed, straight in.
+    expect(stepTowardsLane(99)).toBeGreaterThanOrEqual(0.75 - 1e-6); // the corridor's edge
+    expect(stepTowardsLane(1)).toBeLessThan(0.75);
   });
 
   it("aims line shots better with more aim, and hits a walking target more often", () => {
@@ -150,12 +156,69 @@ describe("player attributes in a match", () => {
     const jobAt = (teamwork: number, ticks: number): string | undefined => {
       const { state, blue } = duel();
       blue.attrs = { ...all(50), teamwork };
-      Object.assign(blue, { job: "group", jobLane: "mid", jobSinceTick: state.tick - ticks });
+      Object.assign(blue, { job: "group", jobLane: "mid", calledTick: state.tick - ticks });
       return computeDirective(state, blue).node;
     };
     expect(jobAt(99, 5)).toContain("group");
     expect(jobAt(1, 5)).not.toContain("group");
     expect(jobAt(1, 25)).toContain("group");
+  });
+
+  it("never misreads a fight further at 80 decision than at 40, and both look every tick", () => {
+    const { state, blue } = duel();
+    for (let tick = 0; tick < 300; tick++) {
+      state.tick = tick;
+      const off = (decision: number): number => judgement(state, { ...blue, attrs: { ...all(50), decision } }) - 1;
+      expect(Math.abs(off(80))).toBeLessThanOrEqual(Math.abs(off(40)));
+      expect(off(80) * off(40)).toBeGreaterThanOrEqual(0);
+    }
+    // Clear danger is answered at once, on any tick.
+    for (let tick = 1000; tick < 1010; tick++) {
+      const d = duel();
+      d.state.tick = tick;
+      d.blue.attrs = { ...all(50), decision: 1 };
+      d.blue.hp = d.blue.maxHp * 0.1;
+      Object.assign(d.red, { x: d.blue.x + DOWN.x * 3, y: d.blue.y + DOWN.y * 3 });
+      tickChampion(d.state, d.blue, stub);
+      expect(d.blue.retreating).toBe(true);
+    }
+  });
+
+  it("keeps its distance more reliably at 80 positioning than at 40", () => {
+    const backsOff = (positioning: number, tick: number, past: number): boolean => {
+      const { state, blue, red } = duel();
+      state.tick = tick;
+      blue.champ = "huntress";
+      blue.attrs = { ...all(50), positioning };
+      // `past` units beyond the reach a player should keep clear of.
+      const near = Math.max(red.stats.range + 0.9, 3.2) + past;
+      Object.assign(red, { x: blue.x + DOWN.x * near, y: blue.y + DOWN.y * near });
+      const directive = { anchorX: blue.x, anchorY: blue.y, mode: "farm", allowStructure: false, holdStill: false, startedRecall: false, lane: "mid" } as never;
+      return spacePhase(buildContext(state, blue, directive, stub), { baiting: false } as never);
+    };
+    let at40 = 0;
+    let at80 = 0;
+    for (let tick = 0; tick < 1200; tick += 30) {
+      // Never the safer one: not even by backing off from further out than needed.
+      if (backsOff(40, tick, 0.1)) expect(backsOff(80, tick, 0.1)).toBe(true);
+      const [poor, good] = [backsOff(40, tick, -0.1), backsOff(80, tick, -0.1)];
+      if (poor) expect(good).toBe(true);
+      at40 += Number(poor);
+      at80 += Number(good);
+    }
+    expect(at80).toBeGreaterThan(at40);
+  });
+
+  it("joins a teammate's target later with less teamwork", () => {
+    const joins = (teamwork: number): boolean => {
+      const { state, blue, red } = duel();
+      blue.attrs = { ...all(50), teamwork };
+      const ally = state.champions.find((c) => c.id === "blue:top")!;
+      Object.assign(ally, { alive: true, hp: ally.maxHp, jobTargetId: red.id, targetSinceTick: state.tick - 5 });
+      return focusScore(state, blue, red, {}).reasons.includes("1 ally focus");
+    };
+    expect(joins(99)).toBe(true);
+    expect(joins(1)).toBe(false);
   });
 
   // An attribute that is connected but never reached leaves the match as it was.

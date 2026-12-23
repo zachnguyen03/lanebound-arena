@@ -330,7 +330,7 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
 
   // A team job is taken up once the player has taken the call in; until then they keep farming.
   const called = c.job === "group" || c.job === "close" || c.job === "defend" || c.job === "gank";
-  const job = c.job === "none" || (called && state.tick < c.jobSinceTick + followTicks(c)) ? "farm" : c.job;
+  const job = c.job === "none" || (called && state.tick < (c.job === "gank" ? c.jobSinceTick : c.calledTick) + followTicks(c)) ? "farm" : c.job;
   const enemyDir = baseTowardEnemyDir(team);
   if (job === "group") {
     const a = groupAnchor(state, team);

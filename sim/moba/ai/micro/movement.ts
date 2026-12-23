@@ -250,8 +250,12 @@ export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: numb
   const out = tower && unsafe(c) ? (p: { x: number; y: number }) => dist(p.x, p.y, tower.x, tower.y) > dist(c.x, c.y, tower.x, tower.y) : () => false;
   // Walls first; a step under a tower only when nothing else is open.
   const walkable = candidates.filter((p) => clearNavLine(c.x, c.y, p.x, p.y));
-  const chosen = walkable.find((p) => !unsafe(p) || out(p)) ?? (detour ? undefined : walkable[0]);
-  if (!chosen || (!dodging && entersShot(state, c)?.(chosen))) return;
+  // A step into a shot the player has noticed is passed over for the next one.
+  const enters = dodging ? null : entersShot(state, c);
+  const open = enters ? (p: { x: number; y: number }) => !enters(p) : () => true;
+  const offTower = (p: { x: number; y: number }) => !unsafe(p) || out(p);
+  const chosen = walkable.find((p) => offTower(p) && open(p)) ?? (detour || walkable.some(offTower) ? undefined : walkable.find(open));
+  if (!chosen) return;
   c.x = chosen.x;
   c.y = chosen.y;
 }

@@ -549,7 +549,7 @@ describe("MOBA AI decision system — dive safety, outplay, recall & baiting", (
     for (const c of [adc, top, support]) {
       c.job = "group";
       c.jobLane = null;
-      c.jobSinceTick = -100; // called long ago: teamwork delays following a fresh call
+      c.calledTick = -100; // called long ago: teamwork delays following a fresh call
     }
     const dir = { x: NEXUS_POS.red.x - NEXUS_POS.blue.x, y: NEXUS_POS.red.y - NEXUS_POS.blue.y };
     const mag = Math.hypot(dir.x, dir.y);

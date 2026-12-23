@@ -456,6 +456,8 @@ function championOrder(state: MobaState, team: MobaTeam): MobaChampion[] {
  * and switching costs are applied as assignments fill. Deterministic by hero
  * order + job order + seeded utility noise.
  */
+const isTeamJob = (job: string): boolean => job === "group" || job === "close" || job === "defend";
+
 export function updateAssignments(
   state: MobaState,
   team: MobaTeam,
@@ -606,6 +608,8 @@ export function updateAssignments(
       c.job = a.kind;
       c.jobLane = a.lane;
       c.jobSinceTick = state.tick;
+      // Moving between team jobs, the champion is already with the team: the call is not a new one.
+      if (isTeamJob(a.kind) && !isTeamJob(previousJob)) c.calledTick = state.tick;
       c.jobUtility = chosenScore || 1;
       c.jobTargetId = null;
       c.jobExpiresTick = expiryFor(a.kind);

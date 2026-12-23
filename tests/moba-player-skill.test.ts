@@ -685,7 +685,7 @@ describe("attributes", () => {
       [afterAttackS, [0.25, 0.3], [0.15, 0.25], [0.05, 0.12]],
       [decisionHoldS, [1, 1.2], [0.6, 1], [0.2, 0.3]],
       [(v) => Math.abs(misjudge(v, key)), [0, 0.12], [0, 0.08], [0, 0.02]],
-      [(v) => Math.abs(spacingError(v, key)), [0, 2.4], [0, 1.2], [0, 0.1]],
+      [(v) => Math.abs(spacingError(v, key)), [0, 1.2], [0, 0.6], [0, 0.05]],
       [diveRiskSlack, [0.1, 0.12], [0.05, 0.1], [0, 0.02]],
       [followDelayS, [1.5, 2.5], [0.8, 1.2], [0, 0.3]],
     ];
@@ -704,7 +704,8 @@ describe("attributes", () => {
     // The signed errors go both ways.
     const signs = (f: (k: SkillKey) => number) => new Set(Array.from({ length: 40 }, (_, i) => Math.sign(f({ ...key, tick: i }))));
     expect(signs((k) => misjudge(50, k)).size).toBe(2);
-    expect(signs((k) => spacingError(50, k)).size).toBe(2);
+    // Spacing is a size only: each use applies it in the harmful direction.
+    expect(signs((k) => spacingError(50, k))).toEqual(new Set([1]));
   });
 
   it("changes nothing it is given", () => {

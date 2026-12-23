@@ -8,7 +8,7 @@ import { MOBA_DT, type MobaActor, type MobaChampion, type MobaState, type MobaSt
 import { visibleEnemyWards } from "../../vision.js";
 import { damageWard } from "../../wards.js";
 import { isArmed, structureRange } from "../valuations.js";
-import { afterAttackS, afterCast, spacingOffset } from "../skill.js";
+import { afterAttackS, afterCast, spacingShortfall } from "../skill.js";
 import { finishIntent, ownTowerNear, targetCentricRatio, type MicroContext, type MicroPlan } from "./context.js";
 import { canStrike, moveHero, towerThreatAt } from "./movement.js";
 import { canSiegeStructure } from "./targeting.js";
@@ -145,7 +145,7 @@ function kiteStep(ctx: MicroContext, e: MobaChampion): boolean {
     }
     return false;
   }
-  const desired = read.range * (e.stats.range < 3.2 ? 0.88 : 0.84) + spacingOffset(state, c);
+  const desired = read.range * (e.stats.range < 3.2 ? 0.88 : 0.84) - spacingShortfall(state, c);
   const d = dist(c.x, c.y, e.x, e.y);
   if (!tooClose(c, d, desired)) return false;
   let vx = (c.x - e.x) / (d || 1);
@@ -292,7 +292,7 @@ function spacingThreat(
       nearestD = dd;
     }
   }
-  return nearest ? { enemy: nearest, d: nearestD, reach: Math.max(nearest.stats.range + 0.9, 3.2) + spacingOffset(state, c) } : null;
+  return nearest ? { enemy: nearest, d: nearestD, reach: Math.max(nearest.stats.range + 0.9, 3.2) - spacingShortfall(state, c) } : null;
 }
 
 function justBacked({ state, c }: MicroContext): boolean {

@@ -4,7 +4,8 @@ import { findCamp } from "../../camps.js";
 import { enemyOf } from "../../rules.js";
 import type { MobaCamp, MobaChampion, MobaMinion, MobaState, MobaStructure } from "../../types.js";
 import { isChampionVisibleTo } from "../../vision.js";
-import { judgeDue } from "../skill.js";
+import { followTicks, judgeDue } from "../skill.js";
+import { decisionDue } from "../decision.js";
 import { knownEnemies, LOCATION_S } from "../perception.js";
 import { evaluateTrade, findPeelThreat, focusScore, humanThresholdNoise, type DiveSafety } from "../outplay.js";
 import { hpRatio, inOwnFountain, localFight } from "../valuations.js";
@@ -94,7 +95,10 @@ type FocusPick = { e: MobaChampion; dive: DiveSafety; score: number };
  * a cadence set by the player's decision.
  */
 function readFocus({ state, c, read }: MicroContext): Focus {
-  const peelTarget = findPeelThreat(state, c, 11);
+  // A carry in trouble is a call to peel: it is answered once the player has taken it in.
+  const threat = findPeelThreat(state, c, 11);
+  if ((threat?.id ?? null) !== (c.peelCall?.id ?? null)) c.peelCall = threat ? { id: threat.id, tick: state.tick } : null;
+  const peelTarget = threat && state.tick >= c.peelCall!.tick + followTicks(c) ? threat : null;
   const currentId = c.jobTargetId;
   const currentEnemy =
     currentId
@@ -443,7 +447,7 @@ function keepClosing({ state, c, getDive }: MicroContext, focus: Focus, plan: Mi
 
 /** Mode-specific target decision tree. True when retreating with nothing to hit back at. */
 export function selectTargets(ctx: MicroContext, plan: MicroPlan): boolean {
-  const { c, mode } = ctx;
+  const { state, c, mode } = ctx;
   const focus = readFocus(ctx);
   if (mode === "retreat") {
     if (retreatTargets(ctx, focus, plan)) return true;
@@ -456,8 +460,10 @@ export function selectTargets(ctx: MicroContext, plan: MicroPlan): boolean {
   // Persist/clear focus target memory for team focus fire.
   if (plan.championTarget) {
     c.jobTargetId = plan.championTarget.id;
-  } else if (focus.focusDue && mode !== "retreat") {
+    // Forgotten on a cadence of its own: a player who looks more often must not also forget sooner.
+  } else if (mode !== "retreat" && decisionDue(state.seed, state.tick, c.id, 101, 3, 5)) {
     c.jobTargetId = null;
   }
+  if (c.jobTargetId !== focus.currentId) c.targetSinceTick = state.tick;
   return false;
 }

@@ -29,8 +29,8 @@ const TUNE = {
   reactS: [0.78, 0.58, 0.39] as Curve,
   /** Seconds before following a group, engage or peel call: from "one fight late" to almost at once. */
   followS: [2.0, 1.0, 0.2] as Curve,
-  /** Largest spacing misjudgement in units. Twice 10a's guess: at half this, positioning did not move match results. */
-  spacingU: [2.4, 1.2, 0.1] as Curve,
+  /** Largest spacing misjudgement in units: about one melee reach at worst, a body width at 50. */
+  spacingU: [1.2, 0.6, 0.05] as Curve,
   /** How far past the edge a sidestep ends, so it does not stop exactly on it. */
   exitMargin: 0.1,
   /** Radius of a circle skill the kit gives none, as combat.ts has it today. */
@@ -116,9 +116,9 @@ export function misjudge(decision: number, key: SkillKey): number {
   return mistakeBand(decision) * (2 * roll(key, 3) - 1);
 }
 
-/** Units to add to the intended spacing distance. Hold `key.tick` for a while, or it jitters. */
+/** Units the player misplaces themselves by. Each use applies it in the harmful direction. Hold `key.tick` for a while, or it jitters. */
 export function spacingError(positioning: number, key: SkillKey): number {
-  return curve(TUNE.spacingU, positioning) * (2 * roll(key, 4) - 1);
+  return curve(TUNE.spacingU, positioning) * roll(key, 4);
 }
 
 /** Seconds before following a group, engage or peel call. */
@@ -135,16 +135,21 @@ export function judgeDue(state: MobaState, c: MobaChampion, salt: number): boole
   return (state.tick + Math.floor(hash01(state.seed, roleIndex(c.id), salt) * n)) % n === 0;
 }
 
+const JUDGEMENT_TICKS = 10;
+
 /** A roll key that stands still for `ticks`, so an error is not re-made every tick. */
 const heldKey = (state: MobaState, c: MobaChampion, ticks: number): SkillKey => ({ seed: state.seed, id: c.id, tick: state.tick - (state.tick % ticks) });
 
-/** How far this player reads a fight in their own favour (above 1) or against it. Multiply our side by it, theirs by 2 minus it. */
+/**
+ * How far this player reads a fight in their own favour (above 1) or against it. Multiply our side by it, theirs by 2 minus it.
+ * Held as long for everyone, so a better player's error is the same misreading, only smaller.
+ */
 export function judgement(state: MobaState, c: MobaChampion): number {
-  return 1 + misjudge(c.attrs.decision, heldKey(state, c, holdTicks(c.attrs.decision)));
+  return 1 + misjudge(c.attrs.decision, heldKey(state, c, JUDGEMENT_TICKS));
 }
 
-/** Units this player currently stands off the right spacing by. */
-export function spacingOffset(state: MobaState, c: MobaChampion): number {
+/** Units this player currently lets an enemy closer than they should. */
+export function spacingShortfall(state: MobaState, c: MobaChampion): number {
   return spacingError(c.attrs.positioning, heldKey(state, c, 30));
 }
 
@@ -304,11 +309,22 @@ function hasNoticed(state: MobaState, c: MobaChampion, shot: Shot): boolean {
   return seen !== null && state.tick >= reactionTick(seen, c.attrs.reflexes, shot.dither());
 }
 
-/** Whether a step to `p` would walk into a shot the player has noticed and is not in now; null when nothing is coming. */
+/** Whether repeating the step to `p` leaves the shot's path again before the shot is there. */
+function through(c: MobaChampion, p: Point, s: Shot): boolean {
+  for (let k = 2; k * MOBA_DT < s.when(p); k++) {
+    if (!s.covers({ x: c.x + (p.x - c.x) * k, y: c.y + (p.y - c.y) * k })) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether a step to `p` would walk into a shot the player has noticed and is not in now; null when nothing is coming.
+ * A shot the champion, walking on that way, is through before it arrives does not count.
+ */
 export function entersShot(state: MobaState, c: MobaChampion): ((p: Point) => boolean) | null {
   const shots = threats(state, c);
   if (shots.length === 0) return null;
-  return (p) => shots.some((s) => s.covers(p) && !s.covers(c) && hasNoticed(state, c, s));
+  return (p) => shots.some((s) => s.covers(p) && !s.covers(c) && !through(c, p, s) && hasNoticed(state, c, s));
 }
 
 /** Where to step to avoid the most urgent shot that can still be avoided, or null. */

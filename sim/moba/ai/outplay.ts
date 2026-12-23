@@ -33,7 +33,7 @@ import {
   structureRange,
 } from "./valuations.js";
 import { locatedEnemies } from "./perception.js";
-import { diveRiskSlack, judgement } from "./skill.js";
+import { diveRiskSlack, followTicks, judgement } from "./skill.js";
 
 export type SkillKey = "Q" | "W" | "R";
 const SKILLS: readonly SkillKey[] = ["Q", "W", "R"];
@@ -1003,7 +1003,8 @@ export function focusScore(
   let allyFocus = 0;
   for (const a of state.champions) {
     if (!a.alive || a.team !== c.team || a.id === c.id) continue;
-    if (a.jobTargetId === enemy.id) allyFocus += 1;
+    // Joining a teammate's fight takes as long as following any other call.
+    if (a.jobTargetId === enemy.id && state.tick >= a.targetSinceTick + followTicks(c)) allyFocus += 1;
   }
   if (allyFocus > 0) {
     score += Math.min(0.24, allyFocus * 0.12);
