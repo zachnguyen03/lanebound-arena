@@ -152,7 +152,12 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
                 return (
                   <g key={c.id} className={`mm-champ-group ${c.team}`}>
                     {c.recall ? <circle cx={cx} cy={cy} r={19} className="mm-recall" /> : null}
-                    <circle cx={cx} cy={cy} r={11} className={`mm-champ ${c.team} ${low ? "low" : ""}`} />
+                    {/* Blue is round and red a diamond: the shape says the side too. */}
+                    {c.team === "blue" ? (
+                      <circle cx={cx} cy={cy} r={11} className={`mm-champ blue ${low ? "low" : ""}`} />
+                    ) : (
+                      <path d={`M${cx} ${cy - 14}l14 14-14 14-14-14z`} className={`mm-champ red ${low ? "low" : ""}`} />
+                    )}
                   </g>
                 );
               })
@@ -168,8 +173,6 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
           />
         ) : null}
       </svg>
-      {/* Nine-sliced, so the square painting keeps its corners and borders in a 16:9 box. */}
-      <div className="minimap-frame" style={{ borderImageSource: `url("${mobaArtUrl("minimap/frame-512.png")}")` }} />
     </div>
   );
 }

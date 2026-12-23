@@ -44,6 +44,7 @@ export class Node {
   }
   addEventListener() {}
   removeEventListener() {}
+  focus() {}
   clientWidth = 800;
   clientHeight = 800;
   /** Takes any drawing call. */

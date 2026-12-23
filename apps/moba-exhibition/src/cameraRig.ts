@@ -30,6 +30,12 @@ export const ART_PX = CAMERA_PX * 0.75;
 export const ART_WIDE = ART_PX / CAMERA_PX;
 export const ART_RISE = ART_PX / CAMERA_PY;
 
+/**
+ * What the overlay covers of its 1920 x 1080 design: the top bar, the player table and each portrait
+ * column. The camera frames the action in what is left.
+ */
+export const HUD_INSETS = { width: 1920, height: 1080, top: 64, table: 203, side: 110 };
+
 /** World point on the ground to design px, and back. */
 export const toDesign = (x: number, y: number): { x: number; y: number } => ({ x: x * CAMERA_PX, y: y * CAMERA_PY });
 export const toWorld = (x: number, y: number): { x: number; y: number } => ({ x: x / CAMERA_PX, y: y / CAMERA_PY });
@@ -233,7 +239,9 @@ export function buildCameraRig(frames: readonly MobaFrame[], events: readonly Mo
     return { frames: [], states: [], cues: [], duration: 0 };
   }
   // Under fog, groups lose and regain enemies as sight comes and goes: a slower pan rides that out.
-  const states = computeCameraPath(frames, events, team ? { team, panTau: 0.9 } : undefined);
+  const { width, height, top, table, side } = HUD_INSETS;
+  const insets = { top: top / height, bottom: table / height, side: side / width };
+  const states = computeCameraPath(frames, events, team ? { insets, team, panTau: 0.9 } : { insets });
   const cues = states.map((state, i) => cueFromState(state, frames[i] ?? null));
   return {
     frames,
@@ -272,7 +280,17 @@ function fallbackView(): CameraView {
  * between 10 Hz replay frames. Cut/snap states hold the previous framing until the
  * exact frame boundary, then step instantly (broadcast cut) instead of smearing it.
  */
-export function cameraRigViewAt(rig: CameraRig | null | undefined, t: number): CameraView {
+export function cameraRigViewAt(rig: CameraRig | null | undefined, t: number, table = true): CameraView {
+  const view = framedViewAt(rig, t);
+  if (table) return view;
+  // The path leaves room for the table. Without it the view moves back up, unless it rests on the
+  // bottom of the map, where moving up could lose what is there.
+  const half = CAMERA_DESIGN_H / view.zoom / 2;
+  if (view.y >= CAMERA_DESIGN_H - half - 1e-6) return view;
+  return { ...view, y: Math.max(half, view.y - (HUD_INSETS.table / HUD_INSETS.height) * half) };
+}
+
+function framedViewAt(rig: CameraRig | null | undefined, t: number): CameraView {
   if (!rig || rig.frames.length === 0 || rig.states.length === 0) return fallbackView();
   const idx = frameIndexAtTime(rig.frames, t);
   const a = rig.states[Math.min(idx, rig.states.length - 1)]!;

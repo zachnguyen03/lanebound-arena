@@ -57,6 +57,12 @@ export interface CameraPolicyConfig {
   mapHeight: number;
   /** World width by world height of the action view: 1, as the ground is foreshortened into 16:9. */
   aspect: number;
+  /**
+   * How much of the view panels cover, as fractions of it: the top, the bottom, and each side.
+   * Fights are fitted into what is left and its centre holds the framed point. At the map edge the
+   * clamp wins.
+   */
+  insets: { top: number; bottom: number; side: number };
   zoomMin: number;
   zoomMax: number;
   /** Exponential follow time constant for panning (seconds). */
@@ -122,12 +128,13 @@ export const DEFAULT_CAMERA_POLICY: Readonly<CameraPolicyConfig> = Object.freeze
   mapWidth: 64,
   mapHeight: 64,
   aspect: 1,
+  insets: { top: 0, bottom: 0, side: 0 },
   zoomMin: 8 / 3,
   zoomMax: 62 / 15,
   panTau: 0.72,
   maxPanSpeed: 18,
   zoomTau: 0.55,
-  maxZoomRate: 1.6,
+  maxZoomRate: 32 / 15,
   lookBack: 2.0,
   lookAhead: 0.75,
   eventDecay: 0.85,
@@ -1005,6 +1012,9 @@ function prepareCandidate(
     maxDy = Math.max(maxDy, Math.abs(ev.y - focusRawY));
   }
 
+  const { top, bottom, side } = cfg.insets;
+  const freeW = 1 - 2 * side;
+  const freeH = 1 - top - bottom;
   const hasContent = members.length > 0 || events.length > 0;
   let targetZoom = 1;
   if (mode !== "full") {
@@ -1013,8 +1023,8 @@ function prepareCandidate(
     } else {
       const minRequiredW = cfg.mapWidth / cfg.zoomMax;
       const requiredW = Math.max(
-        2 * cfg.fitPadding * maxDx,
-        2 * cfg.fitPadding * maxDy * cfg.aspect,
+        (2 * cfg.fitPadding * maxDx) / freeW,
+        (2 * cfg.fitPadding * maxDy * cfg.aspect) / freeH,
         minRequiredW,
       );
       const rawZoom = cfg.mapWidth / Math.max(requiredW, 1e-6);
@@ -1056,17 +1066,19 @@ function prepareCandidate(
     const x1 = Math.max(...rooms.map(({ at, room }) => at.x + room.side));
     const y0 = Math.min(...rooms.map(({ at, room }) => at.y - room.up));
     const y1 = Math.max(...rooms.map(({ at, room }) => at.y + room.down));
-    const whole = cfg.mapWidth / Math.max(x1 - x0, (y1 - y0) * cfg.aspect);
+    const whole = cfg.mapWidth / Math.max((x1 - x0) / freeW, ((y1 - y0) * cfg.aspect) / freeH);
     targetZoom = clamp(Math.min(targetZoom, whole), cfg.zoomMin, cfg.zoomMax);
-    const halfW = cfg.mapWidth / targetZoom / 2;
-    const halfH = halfW / cfg.aspect;
+    const halfW = (cfg.mapWidth / targetZoom / 2) * freeW;
+    const halfH = (cfg.mapWidth / targetZoom / cfg.aspect / 2) * freeH;
     // The bounds cross where the group is wider than the view; the centre lies between them either
     // way, so the focus does not jump as a fight grows past fitting.
     const between = (v: number, a: number, b: number) => clamp(v, Math.min(a, b), Math.max(a, b));
     focusX = between(focusX, x1 - halfW, x0 + halfW);
     focusY = between(focusY, y1 - halfH, y0 + halfH);
   }
-  const target = clampFocusTarget(focusX, focusY, targetZoom, mode, cfg);
+  // The camera centres below the framed point where more is covered below than above.
+  const shift = mode === "full" ? 0 : ((bottom - top) / 2) * (cfg.mapWidth / targetZoom / cfg.aspect);
+  const target = clampFocusTarget(focusX, focusY + shift, targetZoom, mode, cfg);
 
   return {
     key: raw.key,

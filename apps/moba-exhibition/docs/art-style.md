@@ -44,3 +44,12 @@ A thing that flies or stands on the ground (arrow, bolt, hook, bucket, block, sh
 - **Edge.** The minions' dark edge, 1/64 unit at either density. Flames and glowing seams are unshaded.
 
 `python scripts/render_shots.py` rebuilds the sheet (seconds on a GPU, same venv as the minions); `--check` validates the committed one without `bpy`.
+
+## Interface
+
+A broadcast overlay on a stage that fills the window (16:9, centred in any other shape). It is designed at 1920 × 1080 and scaled as a whole (`src/styles.css`, `src/hud/`); no text is below 18 px there, about 12 px at 1366 × 768. What it covers is in `HUD_INSETS` (`src/cameraRig.ts`), so the camera frames the action in what is left.
+
+- **Font.** Barlow Condensed 500/600/700 (`src/assets/fonts/`, OFL). The name plates on the map keep Tomorrow.
+- **Colour.** Ink `#eef1ee`, dim `#a3adb0`, panel `#0c1519`, brass `#c9a567`; blue `#3f9bff`, red `#f2436b`. Team is never told by colour alone: side, shape or the word says it too.
+- **Style.** Flat panels, square corners, plain words. No glow, no gradient text, no pill shapes. All capitals only for the team names.
+- **Item glyphs.** One stroke glyph per item, 24 px view box (`src/hud/items.tsx`); a test asks for one per item.

@@ -66,26 +66,18 @@ export function frameAt(frames: MobaFrame[], t: number): MobaFrame | null {
 }
 
 export interface TeamHud {
-  team: MobaTeam;
   kills: number;
   gold: number;
+  /** Enemy towers destroyed. */
   towers: number;
-  nexus: { hp: number; maxHp: number; alive: boolean; exposed: boolean } | null;
-  goal: string;
-  alive: number;
 }
 
 export function teamHud(frame: MobaFrame, team: MobaTeam): TeamHud {
   const champs = frame.champions.filter((c) => c.team === team);
-  const nexus = frame.structures.find((s) => s.team === team && s.kind === "nexus");
   return {
-    team,
     kills: champs.reduce((n, c) => n + c.kills, 0),
     gold: champs.reduce((n, c) => n + c.goldEarned, 0),
     towers: frame.structures.filter((s) => s.team !== team && s.kind === "tower" && !s.alive).length,
-    nexus: nexus ? { hp: nexus.hp, maxHp: nexus.maxHp, alive: nexus.alive, exposed: nexus.exposed } : null,
-    goal: frame.goals[team],
-    alive: champs.filter((c) => c.alive).length,
   };
 }
 

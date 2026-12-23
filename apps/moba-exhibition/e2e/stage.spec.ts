@@ -39,22 +39,35 @@ const test = base.extend<{ clean: void }>({
 
 const stage = (page: Page) => page.locator(".moba-stage-3d");
 const timeline = (page: Page) => page.getByRole("slider", { name: "Match time" });
-const playButton = (page: Page) => page.locator(".transport-row .icon-btn");
+const playButton = (page: Page) => page.locator(".controls .play");
 const busy = (page: Page) => page.locator(".stage-busy");
-const banner = (page: Page) => page.locator(".end-banner");
+const banner = (page: Page) => page.locator(".end");
 const clock = async (page: Page) => Number(await page.locator(".moba-app").getAttribute("data-hud-time"));
-const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+/** The controls hide while playing: moving the mouse brings them back. */
+async function wake(page: Page): Promise<void> {
+  await page.mouse.move(600, 400);
+  await page.mouse.move(610, 400);
+}
+async function press(page: Page, name: string | RegExp): Promise<void> {
+  await wake(page);
+  await page.getByRole("button", { name, exact: true }).click();
+}
+async function togglePlay(page: Page): Promise<void> {
+  await wake(page);
+  await playButton(page).click();
+}
 
 /** Loads the app on the table's seed, with the map on screen. It starts out playing. */
 async function open(page: Page): Promise<void> {
   await page.goto("/");
   await expect(timeline(page)).toBeVisible({ timeout: 30_000 });
+  await press(page, "New match");
   const seed = page.locator("#seed-input");
   if ((await seed.inputValue()) !== String(MATCH.seed)) {
     await seed.fill(String(MATCH.seed));
     await press(page, "Run");
     await expect(busy(page)).toHaveText("");
-  }
+  } else await press(page, "New match");
   await expect(stage(page)).toHaveAttribute("data-drawn", /\d/);
 }
 
@@ -88,23 +101,23 @@ test("pauses, scrubs, and plays at 2× and 8×", async ({ page }) => {
 
   for (const speed of [2, 8]) {
     await timeline(page).fill("100");
-    await press(page, `${speed}×`);
-    await playButton(page).click();
+    await press(page, `${speed}x`);
+    await togglePlay(page);
     await page.clock.runFor(2000);
     // The readout trails the replay by up to a tenth of a second.
     const gone = (await clock(page)) - 100;
     expect(gone, `${speed}×`).toBeGreaterThan(speed * 1.8);
     expect(gone, `${speed}×`).toBeLessThanOrEqual(speed * 2);
   }
-  await playButton(page).click();
+  await togglePlay(page);
   await expect(playButton(page)).toHaveAccessibleName("Play");
 });
 
 test("shows the banner 2 s after the last frame", async ({ page }) => {
   const end = await openStopped(page);
   await timeline(page).fill(String(end - 1));
-  await press(page, "1×");
-  await playButton(page).click();
+  await press(page, "1x");
+  await togglePlay(page);
   // One second to the last frame, then not quite the two of the tail.
   await page.clock.runFor(2500);
   expect(await clock(page)).toBe(end);
@@ -145,17 +158,20 @@ test("keeps the keyboard on the play button after Watch again and New seed", asy
   expect(await clock(page)).toBeLessThan(2);
 
   await finish();
-  await banner(page).getByRole("button", { name: "New seed" }).click();
+  await banner(page).getByRole("button", { name: "New match" }).click();
+  await press(page, "New seed");
   await expect(playButton(page)).toBeFocused();
-  await expect(page.locator("#seed-input")).not.toHaveValue(String(MATCH.seed));
   await expect(banner(page)).toHaveCount(0);
+  await press(page, "New match");
+  await expect(page.locator("#seed-input")).not.toHaveValue(String(MATCH.seed));
 });
 
 test("goes back to playback after a coach call", async ({ page }) => {
   await open(page);
   await seek(page, 100);
-  await playButton(page).click();
-  await press(page, "Group");
+  await togglePlay(page);
+  await press(page, "Coach");
+  await press(page, "Group up");
   await expect(busy(page)).toHaveText("");
   await expect(page.getByRole("button", { name: "Clear calls" })).toBeVisible();
   await expect(playButton(page)).toHaveAccessibleName("Pause");
@@ -164,7 +180,7 @@ test("goes back to playback after a coach call", async ({ page }) => {
 });
 
 /** Keeps the DOM overlays, with their own animations, out of a picture of the map. */
-const MAP_ONLY = { style: ".stage-overlays { visibility: hidden }" };
+const MAP_ONLY = { style: ".hud { visibility: hidden }" };
 
 /** Mean brightness of a 2 × 2 unit patch of the full map around each spot (world units). */
 async function brightness(page: Page, spots: Array<[number, number]>): Promise<number[]> {
@@ -176,12 +192,13 @@ async function brightness(page: Page, spots: Array<[number, number]>): Promise<n
       await image.decode();
       const ctx = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d")!;
       ctx.drawImage(image, 0, 0);
-      // The full map is the largest centred square, 64 units a side.
-      const unit = Math.min(image.width, image.height) / 64;
+      // The full map is the largest centred 16:9 box, 64 units each way.
+      const wide = Math.min(image.width, (image.height * 16) / 9);
+      const [ux, uy] = [wide / 64, (wide * 9) / 16 / 64];
       return spots.map(([x, y]) => {
-        const left = (image.width - 64 * unit) / 2 + (x - 1) * unit;
-        const top = (image.height - 64 * unit) / 2 + (y - 1) * unit;
-        const { data } = ctx.getImageData(left, top, 2 * unit, 2 * unit);
+        const left = (image.width - 64 * ux) / 2 + (x - 1) * ux;
+        const top = (image.height - 64 * uy) / 2 + (y - 1) * uy;
+        const { data } = ctx.getImageData(left, top, 2 * ux, 2 * uy);
         let sum = 0;
         for (let i = 0; i < data.length; i += 4) sum += data[i]! + data[i + 1]! + data[i + 2]!;
         return sum / (data.length / 4) / 3;
@@ -193,13 +210,14 @@ async function brightness(page: Page, spots: Array<[number, number]>): Promise<n
 
 test("fogs what each team cannot see", async ({ page }) => {
   await open(page);
+  await press(page, "Full map");
   await seek(page, MATCH.opening);
   // A spot in each base, mirrored: blue's, then red's.
   const spots: Array<[number, number]> = [[6, 50], [50, 6]];
   const [blueLit, redLit] = await brightness(page, spots);
   for (const team of ["Blue", "Red"]) {
-    await page.getByRole("button", { name: /^Fog/ }).click();
-    await expect(page.getByRole("button", { name: `Fog · ${team}` })).toBeVisible();
+    await press(page, /^Fog/);
+    await expect(page.getByRole("button", { name: `Fog: ${team.toLowerCase()}` })).toBeVisible();
     await expect
       .poll(async () => {
         const [blue, red] = await brightness(page, spots);
@@ -237,8 +255,8 @@ test("says so without WebGL, and the match still plays", async ({ page }) => {
 
 const PICTURES = [
   { name: "full-map.png", at: MATCH.opening, view: "Full map", fog: false },
-  { name: "fight.png", at: MATCH.fight, view: "16:9 · Auto", fog: false },
-  { name: "fight-fog.png", at: MATCH.fight, view: "16:9 · Auto", fog: true },
+  { name: "fight.png", at: MATCH.fight, view: "Follow action", fog: false },
+  { name: "fight-fog.png", at: MATCH.fight, view: "Follow action", fog: true },
 ];
 
 for (const { name, at, view, fog } of PICTURES) {
@@ -251,9 +269,9 @@ for (const { name, at, view, fog } of PICTURES) {
     test.skip(missing, why);
     await open(page);
     await press(page, view);
-    if (fog) await page.getByRole("button", { name: /^Fog/ }).click();
+    if (fog) await press(page, /^Fog/);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await seek(page, at);
-    await expect(page.locator(".canvas-shell")).toHaveScreenshot(name, { maxDiffPixelRatio: 0.01 });
+    await expect(page.locator(".screen-16x9")).toHaveScreenshot(name, { maxDiffPixelRatio: 0.01 });
   });
 }

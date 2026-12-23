@@ -62,7 +62,7 @@ it("hands the stage the fog rig, and shows the full map until it has arrived", a
   };
   const first = seen.results[0]!;
 
-  await press("16:9 · Auto");
+  await press("Follow action");
   shows("camera", "off", first.result.cameraRig);
   await press("Fog");
   expect([seen.stage!.mode, seen.stage!.fogMode]).toEqual(["full", "blue"]);
@@ -73,7 +73,7 @@ it("hands the stage the fog rig, and shows the full map until it has arrived", a
     first.rigArrived();
   });
   shows("camera", "blue", blue);
-  await press("Fog · Blue");
+  await press("Fog: blue");
   expect([seen.stage!.mode, seen.stage!.fogMode]).toEqual(["full", "red"]);
   const red = rig();
   await act(async () => {
@@ -83,6 +83,7 @@ it("hands the stage the fog rig, and shows the full map until it has arrived", a
   shows("camera", "red", red);
 
   // A new match starts without rigs: the old ones are gone with the old result.
+  await press("New match");
   await press("New seed");
   expect(seen.results).toHaveLength(2);
   expect([seen.stage!.mode, seen.stage!.fogMode]).toEqual(["full", "red"]);

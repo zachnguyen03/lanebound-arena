@@ -20,6 +20,8 @@ interface Props {
   mode: MobaViewMode;
   fogMode?: FogMode;
   navDebug?: boolean;
+  /** The player table is on screen, so the camera keeps clear of it. */
+  table?: boolean;
   /** Playback speed, in match seconds per real second: what must not flicker is timed by it. */
   speed?: number;
   /** While playing, the loop reads the exact clock from here instead of the throttled `time`. */
@@ -73,9 +75,6 @@ function drawFrameChrome(ctx: CanvasRenderingContext2D, w: number, h: number, mo
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, w, h);
   }
-  ctx.strokeStyle = "rgba(137,158,184,0.4)";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(0.75, 0.75, w - 1.5, h - 1.5);
 }
 
 export function MobaStage(props: Props): ReactElement {
@@ -159,7 +158,7 @@ export function MobaStage(props: Props): ReactElement {
       if (s.frames.length === 0) return;
       const time = s.playing && s.getTime ? s.getTime() : s.time;
       // A damped follow while playing; cuts happen on pause, scrub and mode change.
-      const target = cameraRigViewAt(s.rig, time);
+      const target = cameraRigViewAt(s.rig, time, s.table ?? true);
       let next = target;
       // Another fog is another camera: gliding from the last one could point at what this team cannot see.
       if (camera && s.playing && s.mode === drawn?.mode && s.fogMode === drawn?.fogMode) {
