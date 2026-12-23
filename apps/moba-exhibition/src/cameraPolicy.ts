@@ -682,25 +682,6 @@ function parseActionEvent(
     };
   }
 
-  if (type === "tower_damage" || type === "structure_damage" || type === "objective_damage") {
-    const structureId = stringVal(ev.structure_id);
-    const pos = explicitPos ?? structurePos(structureId);
-    if (!pos) return null;
-    const damage = finiteNum(ev.damage) ?? 0;
-    const unitId = stringVal(ev.unit_id);
-    const unit = unitId ? champById.get(unitId) : undefined;
-    return {
-      kind: "attack_structure",
-      x: pos.x,
-      y: pos.y,
-      baseWeight: 0.85 + clamp(damage / 300, 0, 1.5),
-      team: teamVal(ev.team) ?? unit?.team ?? null,
-      multikill: false,
-      majorPriority: 0,
-      ids: unitId ? [unitId] : [],
-    };
-  }
-
   // Generic attention events (custom windows): require coordinates + importance.
   const importance = finiteNum(ev.importance);
   if (importance !== null && importance > 0 && explicitPos) {

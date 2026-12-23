@@ -616,7 +616,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
       label = `+${Math.round(g)}g`;
       color = GOLD;
       anchorId = asString(ev.structure_id);
-    } else if (ev.type === "champion_kill" || ev.type === "champion_killed") {
+    } else if (ev.type === "champion_killed") {
       label = "KILL!";
       color = ev.killer_team === "blue" ? "#7fc0ff" : ev.killer_team === "red" ? "#ff799e" : GOLD;
       anchorId = asString(ev.victim_id) ?? asString(ev.killer_id);

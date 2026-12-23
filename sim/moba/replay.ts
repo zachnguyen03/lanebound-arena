@@ -10,7 +10,6 @@
 import type {
   CampArchetype,
   CampSide,
-  ChampionBuffKind,
   Lane,
   MinionKind,
   MobaCampFrame,
@@ -23,7 +22,6 @@ import type {
   MobaStructureFrame,
   MobaTeam,
   MobaWard,
-  TeamBuffKind,
 } from "./types.js";
 
 /** A ward as one tick saw it; its countdown is read off `expiresAt`. */
@@ -99,8 +97,6 @@ interface CampTickTrack {
   x: number;
   y: number;
   maxHp: number;
-  championBuff: ChampionBuffKind | null;
-  teamBuff: TeamBuffKind | null;
   hp: number[];
   /** bit 0 alive */
   flags: number[];
@@ -148,8 +144,6 @@ export class TickReplayRecorder {
       x: camp.x,
       y: camp.y,
       maxHp: camp.maxHp,
-      championBuff: camp.championBuff,
-      teamBuff: camp.teamBuff,
       hp: [],
       flags: [],
       respawnIn: [],
@@ -410,8 +404,6 @@ export class TickReplayRecorder {
         alive: (flags & 1) !== 0,
         spawnCount: tr.spawnCount[rel] ?? 0,
         respawnIn: tr.respawnIn[rel] ?? 0,
-        championBuff: tr.championBuff,
-        teamBuff: tr.teamBuff,
       };
     });
 

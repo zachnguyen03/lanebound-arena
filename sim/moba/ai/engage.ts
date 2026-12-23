@@ -159,8 +159,11 @@ function arrival(c: MobaChampion, at: Point, within: number = TUNE.arriveS): num
 
 const recalling = (c: MobaChampion): boolean => c.job === "recall" || c.recallStartTick !== null;
 
+/** On the way out: a runaway, one going home, or one a team reset sends back without either yet. */
+const leaving = (c: MobaChampion): boolean => c.retreating || c.job === "retreat" || recalling(c);
+
 const free = (state: MobaState, c: MobaChampion): boolean =>
-  c.alive && !c.retreating && !recalling(c) && !isStunned(c, state.t) && hpRatio(c) >= TUNE.minHp;
+  c.alive && !leaving(c) && !isStunned(c, state.t) && hpRatio(c) >= TUNE.minHp;
 
 /** Within `pad` of an enemy tower's range. Minions do not count: hitting a champion there draws the tower. */
 const byTower = (state: MobaState, team: MobaTeam, at: Point, pad: number): boolean =>
@@ -228,7 +231,7 @@ export function keepEngage(state: MobaState, team: MobaTeam, engage: Engage | nu
   const at = seen ? target : last!;
   if (byTower(state, team, at, TUNE.towerPad) || inFountain(enemyOf(team), at.x, at.y)) return null;
   const left = state.champions.filter(
-    (c) => engage.members.includes(c.id) && c.alive && !c.retreating && !recalling(c) && inTime(arrival(c, at, TUNE.tooLateS)) > 0,
+    (c) => engage.members.includes(c.id) && c.alive && !leaving(c) && inTime(arrival(c, at, TUNE.tooLateS)) > 0,
   );
   // What has been cast went into this fight: counted as lost, it would call the fight off as it starts.
   if (left.length < 2 || odds(state, team, left, target.id, at, true) < TUNE.keepOdds) return null;

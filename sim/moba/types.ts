@@ -629,8 +629,6 @@ export interface MobaCampFrame {
   spawnCount: number;
   /** Seconds until next spawn while pending/dead; 0 while alive. */
   respawnIn: number;
-  championBuff: ChampionBuffKind | null;
-  teamBuff: TeamBuffKind | null;
 }
 
 export interface MobaWardFrame {

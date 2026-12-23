@@ -358,8 +358,6 @@ function sampleFrame(state: MobaState): MobaFrame {
       alive: camp.alive,
       spawnCount: camp.spawnCount,
       respawnIn: camp.alive ? 0 : Math.max(0, round2(camp.respawnAt - state.t)),
-      championBuff: camp.championBuff,
-      teamBuff: camp.teamBuff,
     })),
     projectiles: state.projectiles.map(projectileFrame),
     wards: (state.wards ?? []).filter((w) => w.alive).map((w) => wardFrame(wardTick(w), state.t)),

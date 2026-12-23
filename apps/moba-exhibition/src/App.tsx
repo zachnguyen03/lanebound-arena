@@ -187,9 +187,6 @@ export default function App(): ReactElement {
     setPanel(null);
   }, []);
 
-  // A table that goes away takes no pointer-leave with it.
-  useEffect(() => setHeld(false), [stats, viewMode]);
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       onActivity();
@@ -319,6 +316,8 @@ export default function App(): ReactElement {
   // Three real seconds at any speed: what must not flicker is timed by it.
   const banner = result && !matchEnded ? bannerAt(result.events, playhead, 3 * speed, (id) => titleCase(champOf(id) ?? "Champion")) : null;
   const zoomed = view === "camera";
+  // A table that goes away takes no pointer-leave with it.
+  useEffect(() => setHeld(false), [stats, zoomed]);
 
   const errorCard = error ? (
     <ErrorCard message={error.message} onRetry={error.retry} onDismiss={result ? () => setError(null) : undefined} />

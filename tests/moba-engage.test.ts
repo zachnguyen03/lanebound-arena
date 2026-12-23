@@ -183,6 +183,7 @@ describe("planEngage", () => {
       (c: MobaChampion) => (c.retreating = true),
       (c: MobaChampion) => (c.recallStartTick = 90),
       (c: MobaChampion) => (c.job = "recall"),
+      (c: MobaChampion) => (c.job = "retreat"),
       (c: MobaChampion) => (c.hp = c.maxHp * 0.2),
       (c: MobaChampion) => (c.alive = false),
       (c: MobaChampion) => c.statuses.push({ kind: "stun", until: 12, value: 1 }),
@@ -379,6 +380,7 @@ describe("keepEngage", () => {
     for (const edit of [
       (c: MobaChampion) => place(c, AWAY),
       (c: MobaChampion) => (c.job = "recall"),
+      (c: MobaChampion) => (c.job = "retreat"),
       (c: MobaChampion) => (c.recallStartTick = 90),
     ]) {
       const { state, engage } = called();

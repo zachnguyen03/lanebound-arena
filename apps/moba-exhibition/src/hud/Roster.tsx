@@ -16,12 +16,13 @@ function Player({ c }: { c: MobaChampionFrame }): ReactElement {
     <button
       type="button"
       className={`player ${c.alive ? "" : "dead"} ${c.alive && hp <= 0.3 ? "low" : ""}`}
-      aria-label={`${name}, ${c.team} ${ROLE_NAMES[c.slot]}, level ${c.level}, ${c.alive ? `${Math.round(hp * 100)}% health` : `back in ${Math.ceil(c.respawnIn)} seconds`}`}
+      aria-label={`${name}, ${c.team} ${ROLE_NAMES[c.slot]}, level ${c.level}, ${c.alive ? `${Math.round(hp * 100)}% health` : c.respawnIn > 0 ? `back in ${Math.ceil(c.respawnIn)} seconds` : "dead"}`}
       aria-describedby={id}
     >
       <span className="face">
         <Portrait champ={c.champ} />
-        {c.alive ? null : <span className="respawn">{Math.ceil(c.respawnIn)}</span>}
+        {/* respawnIn lags the death by up to a keyframe, still 0 */}
+        {!c.alive && c.respawnIn > 0 ? <span className="respawn">{Math.ceil(c.respawnIn)}</span> : null}
         <span className="level">{c.level}</span>
       </span>
       <span className="hp">
