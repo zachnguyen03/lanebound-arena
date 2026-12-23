@@ -137,18 +137,64 @@ export const AI_WEEKS = {
   objective: ['macro', 'vod', 'macro', 'teamfight', 'macro', 'champion', 'macro', 'mental', 'vod', 'rest'],
 };
 
-export const SHARP = { teamfight: ['dmg', 0.002], aim: ['dmg', 0.001], mechanics: ['dmg', 0.001], aggression: ['ms', 0.015], macro: ['cap', 0.03], vod: ['taken', -0.003] };
-/** Match bonuses from the last 10 training sessions: each drill counts up to 3 times. Performance coach discipline boosts sharpness efficiency. */
-export function sharpness(t) {
-  const s = { dmg: 0, ms: 0, cap: 0, taken: 0 }, n = {};
+export const SHARP = { teamfight: ['dmg', 0.002], aim: ['dmg', 0.001], mechanics: ['dmg', 0.001], aggression: ['ms', 0.015], macro: ['cap', 0.03], vod: ['taken', -0.002] };
+const DOCTRINE_SHARP_MAP = {
+  siege: ['teamfight', 'vod'],
+  hold_the_pit: ['teamfight', 'vod'],
+  hunt: ['aggression', 'teamfight'],
+  starve: ['macro', 'vod'],
+};
+/** Sharpness log entries earned from a scrim block under `doctrine` (2 entries for 3g, 3 entries for 5g). */
+export function doctrineSharpnessTicks(doctrine, games = 3) {
+  const pair = DOCTRINE_SHARP_MAP[doctrine] ?? DOCTRINE_SHARP_MAP.siege;
+  const count = games >= 5 ? 3 : 2;
+  return Array.from({ length: count }, (_, i) => pair[i % pair.length]);
+}
+const sharpEffOf = t => {
   const perf = t?.staff?.performance;
   const disc = perf ? coachAttr(perf, 'discipline') : 0;
-  const eff = disc >= 13 ? 1 + (disc - 12) * 0.015 : 1; // up to +12% at discipline 20
-  for (const d of t.training?.log ?? []) {
+  return disc >= 13 ? 1 + (disc - 12) * 0.015 : 1; // up to +12% at discipline 20
+};
+const computeSharpness = (log, eff) => {
+  const s = { dmg: 0, ms: 0, cap: 0, taken: 0 }, n = {}, counts = { dmg: 0, ms: 0, cap: 0, taken: 0 };
+  for (const d of log) {
     const e = SHARP[d];
-    if (e && (n[d] = (n[d] ?? 0) + 1) <= 3) s[e[0]] = +(s[e[0]] + e[1] * eff).toFixed(4);
+    if (e && (n[d] = (n[d] ?? 0) + 1) <= 3) {
+      s[e[0]] = +(s[e[0]] + e[1] * eff).toFixed(4);
+      counts[e[0]] = Math.min(3, counts[e[0]] + 1);
+    }
   }
-  return s;
+  return { stats: s, counts };
+};
+/** Match bonuses from the last 10 training sessions: each drill counts up to 3 times. Performance coach discipline boosts sharpness efficiency. */
+export function sharpness(t) {
+  return computeSharpness(t?.training?.log ?? [], sharpEffOf(t)).stats;
+}
+/** Current sharpness plus projected sharpness after currently booked upcoming scrims in W.scrims.bookings. */
+export function projectedSharpness(W, t) {
+  const eff = sharpEffOf(t);
+  const effPct = Math.round((eff - 1) * 100);
+  const baseLog = t?.training?.log ?? [];
+  const cur = computeSharpness(baseLog, eff);
+  const future = [];
+  const curAbs = (W?.year ?? 0) * 400 + (W?.day ?? 0);
+  const bookings = (W?.scrims?.bookings ?? [])
+    .filter(b => (b.teamA === t?.id || b.teamB === t?.id) && (b.year * 400 + b.day) >= curAbs)
+    .sort((a, b) => (a.year * 400 + a.day) - (b.year * 400 + b.day) || (a.slot === b.slot ? 0 : a.slot === 'AM' ? -1 : 1));
+  const fallbackDoc = doctrineOfPlan(t?.plan);
+  for (const b of bookings) {
+    const doc = (b.teamA === t.id && b.doctrineA) ? b.doctrineA : fallbackDoc;
+    future.push(...doctrineSharpnessTicks(doc, b.games ?? 3));
+  }
+  const projLog = [...baseLog, ...future].slice(-10);
+  const proj = computeSharpness(projLog, eff);
+  return {
+    current: cur.stats,
+    projected: proj.stats,
+    counts: cur.counts,
+    projectedCounts: proj.counts,
+    effPct,
+  };
 }
 
 /** Player growth multiplier of a development coach (accepts rating number, coach object, or team; missing coach counts as rating 6). */

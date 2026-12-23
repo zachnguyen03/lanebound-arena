@@ -1,8 +1,9 @@
 // Player health & esports life events: wrist RSI, burnout, visa delays, mental-health breaks,
 // and streaming/sponsor obligations. Additive on p.health; no breaking save changes.
 import { clamp, overall } from './data.js';
-import { team, userTeam, teamPlayers, allPlayers, autoStarters, mail, randInt } from './world.js';
+import { team, teamPlayers, allPlayers, autoStarters, mail, randInt } from './world.js';
 import { coachInjuryMult, coachMentalMult } from './coach.js';
+import { absDay } from './mastery.js';
 
 export const HEALTH_EVENTS = {
   wrist_strain: {
@@ -70,9 +71,99 @@ export function healthBadge(p) {
 }
 
 /**
+ * Count scrim games played by team `t` in the last 7 days from `W.scrims?.history`.
+ */
+function recentScrimGames(W, t) {
+  const hist = W?.scrims?.history;
+  if (!Array.isArray(hist) || !t) return 0;
+  const now = absDay(W);
+  let games = 0;
+  for (const b of hist) {
+    if (!b || (b.teamA !== t.id && b.teamB !== t.id)) continue;
+    const bDay = (b.year != null && b.day != null) ? (b.year * 400 + b.day) : now;
+    if (now - bDay >= 0 && now - bDay <= 7) {
+      const n = typeof b.games === 'number'
+        ? b.games
+        : Array.isArray(b.games)
+          ? b.games.length
+          : Array.isArray(b.results)
+            ? b.results.length
+            : 0;
+      games += n;
+    }
+  }
+  return games;
+}
+
+/** Per-player off-day SoloQ volume target (with policy fallback). */
+function playerSoloqVolume(W, p, isUser) {
+  if (typeof p?.soloqPlan?.offDay === 'number') return p.soloqPlan.offDay;
+  if (isUser) {
+    if (W?.soloq?.policy === 'grind') return 6;
+    if (W?.soloq?.policy === 'light') return 2;
+  }
+  return 4;
+}
+
+/** Compute weekly injury/burnout chance for a single player (pure helper shared by healthWeekly & squadRiskSummary). */
+function playerRisk(W, t, p, scrimGames, injMult, mentMult, isUser) {
+  const cond = p.condition ?? 100;
+  const morale = p.morale ?? 60;
+  const profFactor = 1.15 - (p.professionalism ?? 10) / 40;
+  const sqVol = playerSoloqVolume(W, p, isUser);
+  const soloqMult = clamp(0.75 + Math.max(0, sqVol - 2) * 0.15, 0.75, 1.65);
+  const scrimLoad = Math.max(0, scrimGames - 6) * 0.004;
+  const labActive = !!(p.devLab && !p.devLab.paused);
+
+  const wristChance = (cond < 62
+    ? (0.015 + scrimLoad + (62 - cond) * 0.0012) * profFactor
+    : (0.002 + scrimLoad * 0.25) * profFactor) * soloqMult * injMult;
+
+  const burnoutChance = cond < 52
+    ? (0.03 + (52 - cond) * 0.0025 + (labActive ? 0.03 : 0) + scrimLoad * 0.5) * profFactor * injMult
+    : 0;
+
+  const mentalChance = morale < 36 ? 0.09 * mentMult : 0;
+
+  return {
+    wristChance,
+    burnoutChance,
+    mentalChance,
+    totalInj: clamp(wristChance + burnoutChance, 0, 1),
+  };
+}
+
+/** Pure summary of current squad injury/burnout & mental risk for UI (Tab 1 Workload & Fatigue card). */
+export function squadRiskSummary(W, t) {
+  if (!t) return { injuryPct: 0, injuryBand: 'Low', mentalBand: 'Low' };
+  const isUser = t.id === W.userTeamId;
+  const roster = teamPlayers(W, t).filter(p => !p.retired);
+  if (!roster.length) return { injuryPct: 0, injuryBand: 'Low', mentalBand: 'Low' };
+  const scrimGames = recentScrimGames(W, t);
+  const injMult = coachInjuryMult(t);
+  const mentMult = coachMentalMult(t);
+
+  let noInjProb = 1;
+  let noMentProb = 1;
+  for (const p of roster) {
+    if (p.health) continue;
+    const r = playerRisk(W, t, p, scrimGames, injMult, mentMult, isUser);
+    noInjProb *= (1 - r.totalInj);
+    noMentProb *= (1 - r.mentalChance);
+  }
+  const injuryPct = Math.round(clamp((1 - noInjProb) * 100, 0, 99));
+  const mentalPct = Math.round(clamp((1 - noMentProb) * 100, 0, 99));
+  const injuryBand = injuryPct >= 25 ? 'High' : injuryPct >= 10 ? 'Moderate' : 'Low';
+  const mentalBand = mentalPct >= 20 ? 'High' : mentalPct >= 8 ? 'Moderate' : 'Low';
+  return { injuryPct, injuryBand, mentalBand };
+}
+
+/**
  * Put a player onto a health/life-event status.
- * If they are currently starting and become unavailable, automatically adjust the lineup
- * so neither AI nor user clubs are left with an ineligible starter.
+ * If they become unavailable:
+ * - Pause any active mentorship enrollment on them (do NOT delete it!).
+ * - Pause any clubmate mentorship where this player is the mentor.
+ * - Automatically adjust starting lineup if they are currently starting.
  */
 export function applyHealthStatus(W, p, eventId, daysOverride = null) {
   const def = HEALTH_EVENTS[eventId];
@@ -91,15 +182,19 @@ export function applyHealthStatus(W, p, eventId, daysOverride = null) {
   };
 
   const t = p.teamId ? team(W, p.teamId) : null;
-  if (t && def.unavailable && t.starters.includes(p.id)) {
-    // Pause any active Dev Lab enrollment while unavailable.
-    if (p.devLab) delete p.devLab;
-    autoStarters(W, t);
+  if (def.unavailable) {
+    if (p.devLab) p.devLab.paused = true;
+    if (t) {
+      for (const mate of allPlayers(W, t)) {
+        if (mate.devLab?.mentorId === p.id) mate.devLab.paused = true;
+      }
+      if (t.starters.includes(p.id)) autoStarters(W, t);
+    }
   }
   return p.health;
 }
 
-/** Daily tick: decrement health timers, heal resting players, notify user upon return. */
+/** Daily tick: decrement health timers, heal resting players, resume paused mentorships, notify user upon return. */
 export function healthDaily(W) {
   for (const p of Object.values(W.players ?? {})) {
     if (!p || p.retired || !p.health) continue;
@@ -117,6 +212,24 @@ export function healthDaily(W) {
         p.condition = Math.max(p.condition ?? 80, 85);
         p.morale = clamp((p.morale ?? 60) + 18, 20, 100);
       }
+
+      // Resume paused mentorship on this player (if mentor is also healthy).
+      if (p.devLab?.paused) {
+        const mentor = p.devLab.mentorId ? W.players?.[p.devLab.mentorId] : null;
+        if (!mentor || !isUnavailable(mentor)) p.devLab.paused = false;
+      }
+      // Resume any mentee whose mentor just recovered (if mentee is healthy).
+      if (p.teamId) {
+        const t = team(W, p.teamId);
+        if (t) {
+          for (const mate of allPlayers(W, t)) {
+            if (mate.devLab?.mentorId === p.id && mate.devLab.paused && !isUnavailable(mate)) {
+              mate.devLab.paused = false;
+            }
+          }
+        }
+      }
+
       if (p.teamId && p.teamId === W.userTeamId) {
         mail(W, `${p.name} cleared to return`, `${p.name} has recovered from ${prev.label} and is available for selection again.`, 'squad');
       } else if (p.teamId) {
@@ -129,8 +242,8 @@ export function healthDaily(W) {
 
 /**
  * Weekly roll for player health & esports life events.
- * Kept bounded (at most 1 new event per club per week, and capped at 1 unavailable starter
- * at a time on small rosters so clubs never spiral into unplayable states).
+ * Scales risk with recent scrim volume, per-player SoloQ volume, low condition, active Dev Lab,
+ * and coach injury/mental multipliers. Bounded to at most 1 new event per club per week.
  */
 export function healthWeekly(W, rng = Math.random) {
   for (const t of W.teams ?? []) {
@@ -139,9 +252,7 @@ export function healthWeekly(W, rng = Math.random) {
     const activeIssues = roster.filter(p => p.health && p.health.daysLeft > 0).length;
     if (activeIssues >= 2) continue;
 
-    // Count heavy mechanics/aim drills in the current training plan.
-    const plan = t.training?.plan ?? [];
-    const heavyDrills = plan.filter(d => d === 'mechanics' || d === 'aim' || d === 'aggression').length;
+    const scrimGames = recentScrimGames(W, t);
     const injMult = coachInjuryMult(t);
     const mentMult = coachMentalMult(t);
 
@@ -149,24 +260,19 @@ export function healthWeekly(W, rng = Math.random) {
       if (p.retired || p.health) continue;
       const cond = p.condition ?? 100;
       const morale = p.morale ?? 60;
-      const profFactor = 1.15 - (p.professionalism ?? 10) / 40;
+      const risk = playerRisk(W, t, p, scrimGames, injMult, mentMult, isUser);
 
-      // 1. Wrist RSI (low condition + heavy mechanics drills; SoloQ policy & Performance/Head coach discipline scale risk)
-      const soloqMult = isUser
-        ? (W.soloq?.policy === 'grind' ? 1.35 : W.soloq?.policy === 'light' ? 0.75 : 1)
-        : 1;
-      const wristChance = (cond < 62 ? (0.015 + Math.max(0, heavyDrills - 2) * 0.012 + (62 - cond) * 0.0012) * profFactor : 0.002 * profFactor) * soloqMult * injMult;
-      if (rng() < wristChance) {
+      // 1. Wrist RSI
+      if (rng() < risk.wristChance) {
         const h = applyHealthStatus(W, p, 'wrist_strain');
         if (isUser) {
-          mail(W, `${p.name} ruled out: Wrist RSI`, `${p.name} picked up a wrist overuse strain (${h.daysLeft} days out). Your lineup has been adjusted if they were starting; reduce heavy mechanics drills or add rest sessions to protect the squad.`, 'squad');
+          mail(W, `${p.name} ruled out: Wrist RSI`, `${p.name} picked up a wrist overuse strain (${h.daysLeft} days out). Your lineup has been adjusted if they were starting; reduce scrim/SoloQ volume or allow recovery days to protect the squad.`, 'squad');
         }
         break;
       }
 
-      // 2. Burnout (very low condition or active dev lab strain; Performance/Head coach discipline scales risk)
-      const burnoutChance = cond < 52 ? (0.03 + (52 - cond) * 0.0025 + (p.devLab ? 0.03 : 0)) * profFactor * injMult : 0;
-      if (burnoutChance > 0 && rng() < burnoutChance) {
+      // 2. Burnout
+      if (risk.burnoutChance > 0 && rng() < risk.burnoutChance) {
         const h = applyHealthStatus(W, p, 'burnout');
         if (isUser) {
           mail(W, `${p.name} sidelined with burnout`, `${p.name} is exhausted (condition ${Math.round(cond)}) and needs ${h.daysLeft} days away from stage play to reset.`, 'squad');
@@ -183,8 +289,8 @@ export function healthWeekly(W, rng = Math.random) {
         break;
       }
 
-      // 4. Mental-health break request (low morale -> interactive choice for user, auto-rest for AI; Head/Performance management scales risk)
-      if (morale < 36 && rng() < 0.09 * mentMult) {
+      // 4. Mental-health break request (low morale -> interactive choice for user, auto-rest for AI)
+      if (risk.mentalChance > 0 && rng() < risk.mentalChance) {
         if (isUser) {
           mail(
             W,

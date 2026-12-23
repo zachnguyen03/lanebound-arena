@@ -170,12 +170,18 @@ const u = userTeam(W);
   assert.equal(coachMentalMult(lowStaffClub), 1);
   assert.equal(coachMentalMult(elitePerfClub), 0.72);
 
-  // Verify in healthWeekly: rng value 0.04 triggers wrist_strain with no performance coach,
-  // but is prevented with an elite discipline-20 performance coach (0.04266 * 0.72 = 0.0307 < 0.04).
+  // Verify in healthWeekly: with 12 recent scrim games (scrimLoad=0.024) and cond=55, prof=10,
+  // rng value 0.038 triggers wrist_strain with no performance coach (0.04479),
+  // but is prevented with an elite discipline-20 performance coach (0.04479 * 0.72 = 0.03225 < 0.038).
   const savedStaff = u.staff;
-  const savedPlan = u.training.plan;
-  u.training.plan = ['mechanics', 'mechanics', 'mechanics', 'mechanics', 'vod', 'vod', 'vod', 'vod', 'rest', 'rest'];
-  for (const p of teamPlayers(W, u)) { delete p.health; p.condition = 55; p.professionalism = 10; p.morale = 80; }
+  const savedScrims = W.scrims;
+  const oppScrim = W.teams.find(t => t.id !== u.id);
+  W.scrims = {
+    bookings: [],
+    history: [{ id: 801, teamA: u.id, teamB: oppScrim.id, year: W.year, day: W.day - 1, games: 12 }],
+    nextId: 802,
+  };
+  for (const p of teamPlayers(W, u)) { delete p.health; delete p.soloqPlan; p.condition = 55; p.professionalism = 10; p.morale = 80; }
 
   u.staff = { head: null, performance: null };
   healthWeekly(W, () => 0.038);
@@ -187,7 +193,7 @@ const u = userTeam(W);
   assert.equal(teamPlayers(W, u).some(p => p.health?.id === 'wrist_strain'), false, 'elite performance coach should prevent wrist RSI at 0.038');
 
   u.staff = savedStaff;
-  u.training.plan = savedPlan;
+  W.scrims = savedScrims;
 }
 
 // 6. Alumni pro retiring into W.coaches with derived 6 attributes

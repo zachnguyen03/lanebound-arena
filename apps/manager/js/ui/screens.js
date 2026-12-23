@@ -6,23 +6,24 @@ import {
   SLOT_POSITION_OPTIONS, SLOT_TARGET_OPTIONS, SLOT_ULT_OPTIONS, resolvePlanBlueprint,
 } from '../strategy.js';
 import {
-  userTeam, team, teamPlayers, academyPlayers, allPlayers, overall, strength, payroll, wageCap, capRoom, valueOf, wageFor, MASTERY, potentialStars, fmtDate, weekday, nationalityOf,
+  userTeam, team, teamPlayers, academyPlayers, allPlayers, overall, strength, payroll, wageCap, capRoom, valueOf, wageFor, MASTERY, potentialStars, fmtDate, weekday, dayOfDate, nationalityOf,
   nextUserSeries, involvesUser, userLeague, sortedTable, currentSplit, autoStarters, setStarter, promote, demote, transferList, releaseCompensation, releasePlayer,
   setProtected, protectedIdsOf, PROTECTED_LIMIT,
   termsLikelihood, playerAsk, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
   staffMarket, employedCoaches, hireStaff, poachCoach, poachWillingness, renewCoach, fireStaff, buyoutOf, upgradeFacility, FACILITIES, STAFF_ROLES, COACH_ATTRS, COACH_ATTR_LABEL, COACH_TRAITS, COACH_ROLE_WEIGHTS, coachAttr, roleRating, ensureCoach, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
-  conditionForecast, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, metaValue, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, ensurePeople, pairChem, teamChem,
+  conditionForecast, squadWorkloadSummary, projectedSharpness, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, metaValue, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, personalityProfile, ensurePeople, pairChem, teamChem,
+  hasOfficialMatchOn, availableScrimSlots, bookScrim, cancelScrim, upcomingScrims, scrimAnalytics, SCRIM_MAX_PER_WEEK,
   financeSummary, capStatus, CAP_SANCTIONS, shiftBudget, transferRoom, effectiveWageBudget, takeLoan, repayLoan, maxLoanAmount, executeForcedSale, LOAN_APR, LOAN_WEEKS,
   moraleFormNudge, moraleLabel, moraleColor, moraleRules,
   transferWindow, marketValue, counterIncomingOffer, loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, loanRecallInfo, canPreContract, offerPreContract, interestedClubs, isRivalry, dynamicsData,
-  DEV_PROGRAMS, DEV_PROGRAM_IDS, DEV_LAB_MAX_AGE, DEV_LAB_MAX_ACTIVE, activeLabPlayers, eligibleLabPlayers, enrollDevLab, cancelDevLab,
+  DEV_PROGRAMS, DEV_PROGRAM_IDS, MENTOR_TRACKS, MENTOR_TRACK_IDS, DEV_LAB_MAX_AGE, DEV_LAB_MAX_ACTIVE, activeLabPlayers, eligibleLabPlayers, eligibleMentees, eligibleMentors, mentorTeachableChamps, mentorshipPreview, enrollMentorship, enrollDevLab, cancelDevLab,
   openSponsorEvents, answerSponsorEvent,
   SENTIMENT_NEUTRAL, sentimentLabel, sentimentColor, sentimentRevMult, fmtViewers,
   agentOf, agentRel, agentLabel, agentClosed, agentLikelihoodBonus, agentFeeFactor, canAgentMediate, agentMediate,
   recruitmentRecommendations, recruitmentOf, saveBrief, deleteBrief, setAutoScout, MAX_BRIEFS, MAX_AUTO_SCOUTS,
   ensureClubHistory, clubLegends, clubRecords, retireJersey, LEGEND_MIN_GAMES,
-  healthBadge, activeHealthIssues,
-  SOLOQ_POLICIES, ensureSoloQ, setSoloqPolicy, soloqLeaderboard, soloqPlayerEntry, soloqRecentMatches, pocketPicksOf,
+  healthBadge, activeHealthIssues, squadRiskSummary,
+  SOLOQ_POLICIES, SOLOQ_LIMITS, ensureSoloQ, setSoloqPolicy, applyTeamSoloqPreset, getSoloqPlan, setSoloqPlan, soloqLeaderboard, soloqPlayerEntry, soloqRecentMatches, pocketPicksOf,
   iso3Of,
 } from '../career.js';
 import { ceiling } from '../mastery.js';
@@ -448,34 +449,757 @@ function academy(el) {
   on(el, '[data-recall]', 'click', b => { const r = recallLoan(W, b.dataset.recall); toast(r.msg, !r.ok); rr(); });
 }
 
-// ================= Training (08) =================
-export function training(el) {
-  const W = state.W, u = userTeam(W), plan = trainingPlan(u), ps = allPlayers(W, u);
-  const fatigue = plan.reduce((n, d) => n + DRILLS[d].fatigue, 0);
-  const focusOpts = [['', 'No focus'], ...ATTRS.map(k => [k, `${ATTR_LABEL[k]} (2 pts)`]), ...CHAMP_IDS.map(id => [id, `${CHAMPS[id].name} (1 pt)`])];
-  el.innerHTML = `<div class="pad training">
-    ${card('Weekly plan', `10 sessions · weekly fatigue ${fatigue > 0 ? '+' : ''}${fatigue}`, `<div class="sessions">${SESSION_LABEL.map((l, i) => `<div class="session"><span class="caps">${l}</span>${select(`sess="${i}"`, Object.entries(DRILLS).map(([k, d]) => [k, d.name]), plan[i])}<span class="dim small">${DRILLS[plan[i]].attrs.map(a => ATTR_SHORT[a]).join(' · ') || (plan[i] === 'rest' ? 'Recovers condition' : 'Champion mastery')}</span></div>`).join('')}</div>
-      <div class="drills">${Object.entries(DRILLS).map(([k, d]) => `<div class="drill"><b>${d.name}</b><span class="dim small">${d.attrs.map(a => ATTR_LABEL[a]).join(', ') || (k === 'rest' ? 'Restores condition' : 'Raises focus-champion mastery')}</span><span class="pill ${d.fatigue > 5 ? 'hi' : ''}">${d.fatigue > 0 ? '+' : ''}${d.fatigue} fatigue</span></div>`).join('')}</div>`)}
-    ${card('Sharpness', '', `<p class="pad-s">This week's sharpness: ${esc(sharpLine(u))}</p>`)}
-    ${(() => {
-      const active = activeLabPlayers(W, u), elig = eligibleLabPlayers(W, u);
-      const progOpts = DEV_PROGRAM_IDS.map(id => [id, `${DEV_PROGRAMS[id].name} (${DEV_PROGRAMS[id].summary})`]);
-      return card('Development Lab', `${active.length}/${DEV_LAB_MAX_ACTIVE} enrolled · age ≤ ${DEV_LAB_MAX_AGE} · 6-week intensive`, `<div class="pad-s">
-        ${active.length ? `<table><thead><tr><th>Player</th><th>Program</th><th class="n">Weeks left</th><th></th></tr></thead><tbody>${active.map(p => `<tr><td>${pLink(p)} <span class="dim small">${roleLabel(p.role)} · ${p.age}y</span></td><td><b>${esc(DEV_PROGRAMS[p.devLab.id]?.name ?? p.devLab.id)}</b> <span class="dim small">${esc(DEV_PROGRAMS[p.devLab.id]?.summary ?? '')}</span></td><td class="n num">${p.devLab.weeksLeft}w</td><td><button class="btn btn-ghost btn-xs" data-labcancel="${p.id}">Withdraw</button></td></tr>`).join('')}</tbody></table>` : '<p class="dim small">No players enrolled in the Development Lab.</p>'}
-        ${active.length < DEV_LAB_MAX_ACTIVE && elig.length ? `<div class="row wrap mt">${select('labp', elig.map(p => [p.id, `${p.name} (${roleLabel(p.role)}, ${p.age}y, OVR ${overall(p)}/${p.potential})`]), elig[0].id)}${select('labprog', progOpts, DEV_PROGRAM_IDS[0])}<button class="btn btn-secondary btn-xs" id="labgo">Enroll (6 wk)</button></div>` : ''}
-      </div>`);
-    })()}
-    ${card('Individual focus', `<b class="${focusSpent(W, u) > FOCUS_POINTS ? 'bad' : ''}">${FOCUS_POINTS - focusSpent(W, u)}</b> of ${FOCUS_POINTS} focus points left`, `<div class="scroll"><table><thead><tr><th>Player</th><th class="n">OVR</th><th class="n">POT</th><th>Growth room</th><th>Focus</th><th>Condition · next 7 days</th></tr></thead><tbody>
-      ${ps.map(p => { const fc = conditionForecast(W, u, p, 7); return `<tr><td><span class="tm">${sprite(p.id, u.color, 24)} ${pLink(p)} <span class="dim small">${p.squad === 'academy' ? 'ACA' : ROLE_SHORT[p.role]}</span></span></td><td class="n">${overall(p)}</td><td class="n">${p.potential}</td><td>${bar((overall(p) / Math.max(1, p.potential)) * 100, 'var(--c-blue)', '90px')}</td><td>${select(`focus="${p.id}"`, focusOpts, p.focus ?? '')}${CHAMPS[p.focus] ? `<span class="dim small"> ${MASTERY(p.prof[p.focus] ?? 0.7)} now · max ${MASTERY(ceiling(p))}</span>` : ''}</td><td><span class="fc">${fc.map(c => `<i style="height:${c / 5}px;background:${condColor(c)}" title="${c}"></i>`).join('')}</span> <span class="num small">${Math.round(p.condition)}→${fc.at(-1)}</span></td></tr>`; }).join('')}</tbody></table></div>`)}
+// ================= Training (08) — 4-Tab Prime Time Hub =================
+let trainTab = 'schedule';
+const scrimDraft = { oppId: null, slotKey: '', games: 3, lineup: 'starters' };
+let expandedScrimId = null;
+let indivFilter = 'all';
+const labDraft = { menteeId: null, mentorId: null, trackId: 'champ_mastery', champId: null };
+
+const trDaysInYear = y => dayOfDate(y, 12, 1);
+function trAddDays(year, day, offset) {
+  let y = year, d = day + offset;
+  while (d >= trDaysInYear(y)) { d -= trDaysInYear(y); y++; }
+  while (d < 0) { y--; d += trDaysInYear(y); }
+  return { year: y, day: d, dow: weekday(y, d) };
+}
+
+const persTierCls = tier => ({ good: 'good', info: 'info', neutral: 'neutral', warn: 'warn', bad: 'bad' }[tier] ?? 'neutral');
+
+// FM-style hidden personality badge: NEVER displays raw 1-20 mental numbers.
+function renderPersBadge(W, p, { showEff = false } = {}) {
+  if (!p || !personaKnown(W, p)) {
+    return '<span class="pill tr-pers-pill dim" title="Personality not yet known">Unknown</span>';
+  }
+  const pf = personalityProfile(p);
+  const eff = Math.round(pf.trainEff * 100);
+  const tip = `${pf.note}${showEff ? ` · ${eff}% training eff` : ''}`;
+  return `<span class="pill tr-pers-pill ${persTierCls(pf.tier)}" title="${esc(tip)}">${esc(pf.label)}${showEff ? ` <b>${eff}%</b>` : ''}</span>`;
+}
+
+const riskPillCls = band => {
+  const b = String(band ?? 'Low').toLowerCase();
+  return b === 'high' ? 'bad' : b === 'moderate' || b === 'med' ? 'warn' : 'good';
+};
+
+const renderPips = (cur, proj) => {
+  let html = '<span class="tr-pips" aria-label="Sharpness level">';
+  for (let i = 1; i <= 3; i++) {
+    const cls = i <= cur ? 'on' : i <= proj ? 'proj' : '';
+    html += `<i class="${cls}"></i>`;
+  }
+  return `${html}</span>`;
+};
+
+const trSlotKey = (y, d, slot) => `${y}:${d}:${slot}`;
+const trParseSlotKey = k => {
+  const parts = String(k ?? '').split(':');
+  if (parts.length !== 3) return null;
+  const year = +parts[0], day = +parts[1], slot = parts[2];
+  return Number.isFinite(year) && Number.isFinite(day) && (slot === 'AM' || slot === 'PM') ? { year, day, slot } : null;
+};
+
+const trMatchLabel = (W, u, y, d) => {
+  if (W.comps && W.series) {
+    for (const s of Object.values(W.series)) {
+      if (!s || s.winner || (s.a !== u.id && s.b !== u.id)) continue;
+      const sy = W.comps[s.comp]?.year ?? W.year;
+      if (sy === y && s.day === d) {
+        const opp = team(W, s.a === u.id ? s.b : s.a);
+        return opp ? `vs ${opp.tag}` : 'Official';
+      }
+    }
+  }
+  return 'Official';
+};
+
+const trFmtDelta = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`;
+const trDocName = id => DOCTRINES[id]?.short ?? DOCTRINES[id]?.name ?? id ?? '—';
+
+function renderScheduleTab(W, u) {
+  const upcoming = upcomingScrims(W, u.id);
+  const days = Array.from({ length: 7 }, (_, i) => trAddDays(W.year, W.day, i));
+  let scrimsIn7 = 0, matchesIn7 = 0;
+
+  const dayHeaders = days.map(({ year, day }, idx) => {
+    const wd = fmtDate(year, day, { weekday: 'short' }).toUpperCase();
+    const dm = fmtDate(year, day, { day: 'numeric', month: 'short' }).toUpperCase();
+    return `<div class="tr-cal-hd ${idx === 0 ? 'today' : ''}"><span class="caps">${esc(wd)}</span><b class="num">${esc(dm)}</b></div>`;
+  }).join('');
+
+  const renderSlotCell = (y, d, dow, slot) => {
+    const isMatch = hasOfficialMatchOn(W, u.id, y, d);
+    if (isMatch) {
+      if (slot === 'PM') {
+        matchesIn7++;
+        const lbl = trMatchLabel(W, u, y, d);
+        return `<div class="tr-slot-tile is-match">
+          <div class="tr-slot-tag gold">STAGE MATCH</div>
+          <b>${esc(lbl)}</b>
+          <span class="dim small">Official fixture</span>
+        </div>`;
+      }
+      return `<div class="tr-slot-tile is-prep">
+        <div class="tr-slot-tag">MATCH PREP</div>
+        <span class="dim small">Walkthrough &amp; draft prep</span>
+      </div>`;
+    }
+
+    const bk = upcoming.find(b => b.year === y && b.day === d && b.slot === slot);
+    if (bk) {
+      scrimsIn7++;
+      const oppId = bk.teamA === u.id ? bk.teamB : bk.teamA;
+      const opp = team(W, oppId);
+      const lineup = bk.teamA === u.id ? bk.lineupA : bk.lineupB;
+      return `<div class="tr-slot-tile is-scrim">
+        <div class="tr-slot-top">
+          <span class="tr-slot-tag blue">SCRIM BLOCK</span>
+          <button type="button" class="tr-slot-x" data-scrim-cancel="${bk.id}" title="Cancel scrim" aria-label="Cancel scrim">×</button>
+        </div>
+        <b class="tr-slot-opp">vs ${esc(opp?.name ?? oppId)}</b>
+        <div class="row wrap" style="gap:4px">
+          <span class="pill tr-mini-pill">Bo${bk.games}</span>
+          <span class="pill tr-mini-pill">${lineup === 'mixed' ? 'Mixed' : 'Starters'}</span>
+        </div>
+      </div>`;
+    }
+
+    const isWknd = dow === 0 || dow === 6;
+    const rec = isWknd ? 7 : 4;
+    const key = trSlotKey(y, d, slot);
+    return `<div class="tr-slot-tile is-open ${isWknd ? 'is-wknd' : ''}">
+      <span class="dim small">${isWknd ? 'Weekend Recovery' : 'Recovery'}</span>
+      <span class="num small good">+${rec} cond</span>
+      <button type="button" class="tr-slot-add" data-quick-book="${esc(key)}">+ Book</button>
+    </div>`;
+  };
+
+  const amRow = days.map(({ year, day, dow }) => renderSlotCell(year, day, dow, 'AM')).join('');
+  const pmRow = days.map(({ year, day, dow }) => renderSlotCell(year, day, dow, 'PM')).join('');
+
+  const sharp = projectedSharpness(W, u);
+  const sharpRows = [
+    ['dmg', 'Damage'],
+    ['taken', 'Damage Taken'],
+    ['ms', 'Move Speed'],
+    ['cap', 'Capture'],
+  ].map(([k, label]) => {
+    const cur = sharp.current[k] ?? 0;
+    const proj = sharp.projected[k] ?? 0;
+    const cCnt = sharp.counts[k] ?? 0;
+    const pCnt = sharp.projectedCounts[k] ?? 0;
+    const diff = proj !== cur;
+    return `<div class="tr-sharp-row">
+      <span class="tr-sharp-lbl">${label}</span>
+      <span class="num tr-sharp-val">${cur ? bonusPct(cur) : '0%'} <span class="dim">→</span> <b class="${diff ? 'good' : ''}">${proj ? bonusPct(proj) : '0%'}</b></span>
+      <span class="tr-sharp-pip">${renderPips(cCnt, pCnt)} <span class="num small dim">${pCnt}/3</span></span>
+    </div>`;
+  }).join('');
+
+  const wlSum = squadWorkloadSummary(W, u);
+  const risk = squadRiskSummary(W, u);
+  const netCls = wlSum.netDelta >= 0 ? 'good' : wlSum.netDelta <= -8 ? 'bad' : 'warn';
+  const bd = wlSum.breakdown;
+
+  return `<div class="tr-grid-6040">
+    <section class="card tr-card">
+      <div class="ch">
+        <h3>Upcoming 7-Day Prep Schedule</h3>
+        <div class="row" style="gap:8px">
+          <span class="meta">${scrimsIn7} scrim${scrimsIn7 === 1 ? '' : 's'} booked · ${matchesIn7} match${matchesIn7 === 1 ? '' : 'es'}</span>
+          <button type="button" class="btn btn-secondary btn-xs" data-tr-tab="scrims">+ Book Scrim</button>
+        </div>
+      </div>
+      <div class="tr-cal-wrap">
+        <div class="tr-cal-grid">
+          <div class="tr-cal-corner"></div>
+          ${dayHeaders}
+          <div class="tr-cal-rowlbl caps">AM</div>
+          ${amRow}
+          <div class="tr-cal-rowlbl caps">PM</div>
+          ${pmRow}
+        </div>
+      </div>
+      <p class="dim small tr-card-note">Drills are inactive — match sharpness, mastery, and team chemistry are earned directly through booked Scrim Blocks and SoloQ.</p>
+    </section>
+
+    <div class="stack">
+      <section class="card tr-card">
+        <div class="ch">
+          <h3>Match Sharpness (Current → Projected)</h3>
+          ${sharp.effPct > 0 ? `<span class="pill good tr-mini-pill">Coach +${sharp.effPct}% eff</span>` : '<span class="meta">14d window</span>'}
+        </div>
+        <div class="pad-s tr-sharp-list">${sharpRows}</div>
+        <p class="dim small tr-card-note">Earned from Scrim Blocks in your active doctrine (${esc(DOCTRINES[doctrineOfPlan(u.plan)]?.name ?? 'Balanced')}).</p>
+      </section>
+
+      <section class="card tr-card">
+        <div class="ch">
+          <h3>Squad Workload &amp; Fatigue Summary</h3>
+          <span class="meta">Next 7 days</span>
+        </div>
+        <div class="pad-s">
+          <div class="tr-wl-hero">
+            <div>
+              <span class="caps dim">Net Condition Delta</span>
+              <div class="disp xl num ${netCls}">${trFmtDelta(wlSum.netDelta)}</div>
+            </div>
+            <div class="row wrap" style="gap:6px">
+              <span class="pill ${riskPillCls(risk.injuryBand)}">Injury Risk: ${esc(risk.injuryBand.toUpperCase())} (${risk.injuryPct}%)</span>
+              <span class="pill ${riskPillCls(risk.mentalBand)}">Mental Risk: ${esc(risk.mentalBand.toUpperCase())}</span>
+            </div>
+          </div>
+          <div class="tr-wl-rows">
+            <div class="kv"><span>Baseline Recovery</span><b class="num good">${trFmtDelta(bd.recovery)}</b></div>
+            <div class="kv"><span>Scrims (${wlSum.scrimBlocks} blk · ${wlSum.scrimGames}g)</span><b class="num ${bd.scrims < 0 ? 'warn' : ''}">${trFmtDelta(bd.scrims)}</b></div>
+            <div class="kv"><span>SoloQ Extra Load</span><b class="num ${bd.soloq < 0 ? 'warn' : ''}">${trFmtDelta(bd.soloq)}</b></div>
+            <div class="kv"><span>Stage Matches (${wlSum.matchCount})</span><b class="num ${bd.matches < 0 ? 'warn' : ''}">${trFmtDelta(bd.matches)}</b></div>
+            <div class="kv"><span>Dev Lab (Mentorship)</span><b class="num ${bd.devLab < 0 ? 'warn' : ''}">${trFmtDelta(bd.devLab)}</b></div>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>`;
-  on(el, 'select[data-sess]', 'change', s => { setSession(W, +s.dataset.sess, s.value); rr(); });
-  on(el, 'select[data-focus]', 'change', s => { const e = setFocus(W, s.dataset.focus, s.value); if (e) toast(e, true); rr(); });
-  on(el, '[data-labcancel]', 'click', b => { const r = cancelDevLab(W, b.dataset.labcancel); toast(r.msg, !r.ok); rr(); });
-  $('#labgo', el)?.addEventListener('click', () => {
-    const pid = $('select[data-labp]', el)?.value, prog = $('select[data-labprog]', el)?.value;
-    if (!pid || !prog) return;
-    const r = enrollDevLab(W, pid, prog);
+}
+
+function renderScrimsTab(W, u) {
+  const analytics = scrimAnalytics(W, u.id, 30);
+  const partners = scrimPartners(W, u);
+  if (!partners.some(t => t.id === scrimDraft.oppId)) scrimDraft.oppId = partners[0]?.id ?? null;
+  const slots = scrimDraft.oppId ? availableScrimSlots(W, u.id, scrimDraft.oppId, 10) : [];
+  const slotOpts = slots.map(s => [trSlotKey(s.year, s.day, s.slot), s.label]);
+  if (!slotOpts.some(([k]) => k === scrimDraft.slotKey)) scrimDraft.slotKey = slotOpts[0]?.[0] ?? '';
+
+  const upcoming = upcomingScrims(W, u.id);
+  const bestDocLabel = analytics.bestDoctrine
+    ? `${trDocName(analytics.bestDoctrine)} (${analytics.doctrines[analytics.bestDoctrine]?.wr ?? 0}%)`
+    : '—';
+
+  const kpiHtml = `<div class="tr-kpi-strip">
+    <div class="card tr-kpi"><span class="caps dim">Scrim Record (30D)</span><b class="disp xl num">${analytics.blocks ? `${analytics.gameW}W – ${analytics.gameL}L (${analytics.wr}%)` : 'No scrims yet'}</b><span class="dim small">${analytics.blocks} block${analytics.blocks === 1 ? '' : 's'} played</span></div>
+    <div class="card tr-kpi"><span class="caps dim">Avg Game Rating</span><b class="disp xl num">${analytics.blocks ? analytics.avgRating.toFixed(2) : '—'}</b><span class="dim small">Across all starters &amp; subs</span></div>
+    <div class="card tr-kpi"><span class="caps dim">Best Doctrine</span><b class="disp xl">${esc(bestDocLabel)}</b><span class="dim small">Highest scrim win rate</span></div>
+    <div class="card tr-kpi"><span class="caps dim">Intel Unlocked</span><b class="disp xl num">${analytics.rivalsScouted} Rivals Scouted</b><span class="dim small">60-day comfort pick intel</span></div>
+  </div>`;
+
+  const upcomingHtml = upcoming.length
+    ? `<div class="tr-list">${upcoming.map(b => {
+      const isA = b.teamA === u.id;
+      const opp = team(W, isA ? b.teamB : b.teamA);
+      const lineup = isA ? b.lineupA : b.lineupB;
+      return `<div class="tr-up-row">
+        <div>
+          <b>vs ${esc(opp?.name ?? '?')}</b>
+          <div class="dim small num">${esc(fmtDate(b.year, b.day, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${b.slot} · ${b.games} games · ${lineup === 'mixed' ? 'Mixed + Academy' : 'Starters'}</div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-xs" data-scrim-cancel="${b.id}">Cancel</button>
+      </div>`;
+    }).join('')}</div>`
+    : `<div class="pad-s">${empty('No scrims booked', 'Schedule a 3- or 5-game block on the left to build sharpness and unlock rival intel.')}</div>`;
+
+  const recentRows = analytics.recentBlocks.map(h => {
+    const isA = h.teamA === u.id;
+    const opp = team(W, isA ? h.teamB : h.teamA);
+    const myW = isA ? h.winsA : h.winsB;
+    const myL = isA ? h.winsB : h.winsA;
+    const doc = isA ? h.doctrineA : h.doctrineB;
+    const side = isA ? 0 : 1;
+    const pSums = new Map();
+    for (const g of h.boxScores ?? []) {
+      for (const pl of g.players ?? []) {
+        if (pl.side !== side) continue;
+        const cur = pSums.get(pl.pid) ?? { s: 0, n: 0 };
+        cur.s += pl.rating; cur.n++;
+        pSums.set(pl.pid, cur);
+      }
+    }
+    let bestPid = null, bestAvg = -1;
+    for (const [pid, { s, n }] of pSums) {
+      const avg = s / Math.max(1, n);
+      if (avg > bestAvg) { bestAvg = avg; bestPid = pid; }
+    }
+    const bestP = bestPid ? W.players[bestPid] : null;
+    const expanded = expandedScrimId === h.id;
+    const resCls = myW > myL ? 'good' : myW < myL ? 'bad' : 'dim';
+    let detailRow = '';
+    if (expanded) {
+      const gHtml = (h.boxScores ?? []).map((g, idx) => {
+        const won = g.winner === u.id;
+        const scA = g.score?.[isA ? 0 : 1] ?? 0;
+        const scB = g.score?.[isA ? 1 : 0] ?? 0;
+        const mvp = W.players[g.mvp];
+        return `<span class="tr-game-chip ${won ? 'w' : 'l'}"><b>G${idx + 1} ${won ? 'W' : 'L'}</b> <span class="num">${scA}–${scB}</span> · <span class="dim">${esc(mvp?.name ?? '—')}</span></span>`;
+      }).join('');
+      detailRow = `<tr class="tr-exp-row"><td colspan="7"><div class="tr-exp-body">${gHtml || '<span class="dim small">No per-game box scores stored.</span>'}</div></td></tr>`;
+    }
+    return `<tr class="link tr-hist-row ${expanded ? 'is-open' : ''}" data-scrim-exp="${h.id}">
+      <td class="small num nowrap">${esc(fmtDate(h.year, h.day, { day: 'numeric', month: 'short' }))} · ${h.slot}</td>
+      <td>${opp ? tLink(opp) : esc(isA ? h.nameB : h.nameA)}</td>
+      <td class="small num">${h.games}g</td>
+      <td class="num"><b class="${resCls}">${myW}–${myL}</b></td>
+      <td class="small">${esc(trDocName(doc))}</td>
+      <td class="small">${bestP ? `${esc(bestP.name)} <span class="num dim">${bestAvg.toFixed(1)}</span>` : '—'}</td>
+      <td class="small">${h.intelUnlocked ? '<span class="pill good tr-mini-pill">Scouted 60d</span>' : '<span class="dim">—</span>'}</td>
+    </tr>${detailRow}`;
+  }).join('');
+
+  const topChampsHtml = analytics.champions.length
+    ? analytics.champions.slice(0, 6).map(c => `<div class="tr-ch-row">
+        <span class="tm">${champSprite(c.id, 22)} <b class="small">${esc(CHAMPS[c.id]?.name ?? c.id)}</b></span>
+        <span class="num small dim">${c.gp}g</span>
+        <span class="tr-ch-bar">${bar(c.wr, c.wr >= 55 ? 'var(--c-good)' : c.wr < 45 ? 'var(--c-bad)' : 'var(--c-blue)', '100%')}</span>
+        <b class="num small ${c.wr >= 55 ? 'good' : c.wr < 45 ? 'bad' : ''}">${c.wr}%</b>
+      </div>`).join('')
+    : '<p class="dim small">Play a scrim block to populate champion analytics.</p>';
+
+  const pPerfHtml = analytics.players.length
+    ? analytics.players.slice(0, 7).map(pl => {
+      const p = W.players[pl.pid];
+      const known = p && personaKnown(W, p);
+      return `<div class="tr-pf-row">
+        <div class="row" style="gap:6px;min-width:0">
+          ${p ? pLink(p) : esc(pl.name)}
+          ${renderPersBadge(W, p)}
+        </div>
+        <div class="tr-pf-meta">
+          <b class="num ${ratingColor(pl.avgRating)}">${pl.avgRating.toFixed(2)}</b>
+          ${known ? `<span class="dim small tr-pf-note" title="${esc(pl.note)}">${esc(pl.note)}</span>` : '<span class="dim small">Scout to reveal notes</span>'}
+        </div>
+      </div>`;
+    }).join('')
+    : '<p class="dim small">Individual scrim ratings appear after your first completed block.</p>';
+
+  return `${kpiHtml}
+  <div class="tr-grid-3862 mt">
+    <div class="stack">
+      <section class="card tr-card">
+        <div class="ch">
+          <h3>Book Scrim Block</h3>
+          <span class="meta">Max ${SCRIM_MAX_PER_WEEK}/wk</span>
+        </div>
+        <div class="pad-s form">
+          <label><span class="caps dim">Opponent</span>${partners.length ? select('scrim-opp', partners.map(t => [t.id, `${t.name} · Rep ${t.rep}`]), scrimDraft.oppId) : '<span class="dim small">No willing regional partners available.</span>'}</label>
+          <label><span class="caps dim">Date &amp; Slot</span>${slotOpts.length ? select('scrim-slot', slotOpts, scrimDraft.slotKey) : '<span class="dim small">No open slots in the next 10 days.</span>'}</label>
+          <label><span class="caps dim">Format</span>${seg('scrim-games', [[3, '3 Games'], [5, '5 Games']], scrimDraft.games)}</label>
+          <label><span class="caps dim">Lineup</span>${seg('scrim-lineup', [['starters', 'Starters'], ['mixed', 'Mixed + Academy']], scrimDraft.lineup)}</label>
+          <button type="button" class="btn btn-primary tr-full-btn" id="book-scrim-btn" ${partners.length && slotOpts.length ? '' : 'disabled'}>Book Scrim</button>
+        </div>
+      </section>
+
+      <section class="card tr-card">
+        <div class="ch">
+          <h3>Upcoming Scheduled Scrims</h3>
+          <span class="meta">${upcoming.length} booked</span>
+        </div>
+        ${upcomingHtml}
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card tr-card">
+        <div class="ch">
+          <h3>Recent Scrim Blocks</h3>
+          <span class="meta">Last 30 days · Click row for games</span>
+        </div>
+        ${analytics.recentBlocks.length
+          ? `<div class="tr-tbl-scroll"><table><thead><tr><th>Date</th><th>Opponent</th><th>Fmt</th><th class="n">Score</th><th>Doctrine</th><th>Best Performer</th><th>Intel</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
+          : `<div class="pad-s">${empty('No scrim blocks played yet', 'Book a scrim and advance the calendar to simulate fast-engine games and box scores.')}</div>`}
+      </section>
+
+      <section class="card tr-card">
+        <div class="ch">
+          <h3>Scrim Analytics</h3>
+          <span class="meta">30-day breakdown</span>
+        </div>
+        <div class="tr-ana-split pad-s">
+          <div>
+            <div class="caps dim mb">Top Tested Champions</div>
+            <div class="tr-ch-list">${topChampsHtml}</div>
+          </div>
+          <div>
+            <div class="caps dim mb">Player Scrim Performance &amp; Personality</div>
+            <div class="tr-pf-list">${pPerfHtml}</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>`;
+}
+
+function renderIndividualTab(W, u) {
+  const sq = ensureSoloQ(W);
+  const all = allPlayers(W, u);
+  const ps = indivFilter === 'first'
+    ? all.filter(p => p.squad !== 'academy')
+    : indivFilter === 'academy'
+      ? all.filter(p => p.squad === 'academy')
+      : all;
+
+  const curPreset = SOLOQ_POLICIES[sq.policy] ? sq.policy : 'custom';
+  const leftPts = FOCUS_POINTS - focusSpent(W, u);
+
+  const rowsHtml = ps.map(p => {
+    const ovr = overall(p);
+    const plan = getSoloqPlan(p, W);
+    const last4 = (p.growth ?? []).slice(-4).reduce((n, g) => n + (g.delta ?? 0), 0);
+    const trendHtml = p.age >= 29
+      ? '<span class="small bad">Declining</span>'
+      : last4 > 0.05
+        ? `<span class="small good num">+${last4.toFixed(2)} (4w)</span>`
+        : ovr >= p.potential
+          ? '<span class="small dim">At Peak</span>'
+          : '<span class="small dim">Steady</span>';
+
+    const attrFocusOpts = [['', 'No focus']];
+    if (p.age >= 26 || ovr >= p.potential) attrFocusOpts.push(['maintain', 'Maintain (1 pt)']);
+    if (p.age <= 25 && ovr < p.potential) {
+      for (const k of ATTRS) attrFocusOpts.push([k, `${ATTR_LABEL[k]} (2 pts)`]);
+    }
+    const curFocus = p.focus ?? '';
+    if (curFocus && !attrFocusOpts.some(([v]) => v === curFocus)) {
+      const lbl = curFocus === 'maintain' ? 'Maintain (1 pt)' : (ATTR_LABEL[curFocus] ? `${ATTR_LABEL[curFocus]} (2 pts)` : CHAMPS[curFocus]?.name ?? curFocus);
+      attrFocusOpts.push([curFocus, lbl]);
+    }
+
+    const roleChamps = CHAMP_IDS.filter(id => CHAMPS[id].roles.includes(p.role)).sort((a, b) => CHAMPS[a].name.localeCompare(CHAMPS[b].name));
+    const otherChamps = CHAMP_IDS.filter(id => !CHAMPS[id].roles.includes(p.role)).sort((a, b) => CHAMPS[a].name.localeCompare(CHAMPS[b].name));
+    const sqChampOpts = [
+      ['', 'Auto (Role pool)'],
+      ...roleChamps.map(id => [id, `${CHAMPS[id].name} (${ROLE_SHORT[p.role]})`]),
+      ...otherChamps.map(id => [id, `${CHAMPS[id].name}`]),
+    ];
+    const champGrade = plan.champ
+      ? `<div class="dim small num">${MASTERY(p.prof?.[plan.champ] ?? 0.7)} → ${MASTERY(ceiling(p))}</div>`
+      : '';
+
+    const fc = conditionForecast(W, u, p, 7);
+    const fcMin = Math.min(...fc);
+    const fcWarn = fcMin < 60 ? ` <span class="warn" title="Forecast drops below 60 condition (${fcMin})">⚠</span>` : '';
+
+    return `<tr>
+      <td><span class="tm">${sprite(p.id, u.color, 24)} ${pLink(p)} <span class="pill tr-mini-pill">${p.squad === 'academy' ? 'ACA' : ROLE_SHORT[p.role]}</span> <span class="dim small num">${p.age}y</span></span></td>
+      <td>${renderPersBadge(W, p, { showEff: true })}</td>
+      <td><b class="num">${ovr}</b> <span class="dim num">/ ${p.potential}</span><div>${trendHtml}</div></td>
+      <td>${select(`focus="${p.id}"`, attrFocusOpts, curFocus)}</td>
+      <td>${select(`sqchamp="${p.id}"`, sqChampOpts, plan.champ ?? '')}${champGrade}</td>
+      <td>
+        <div class="tr-steppers">
+          <div class="tr-stepper"><span class="dim small">Off</span><button type="button" data-sqstep="${p.id}" data-kind="offDay" data-delta="-1" aria-label="Decrease off-day SoloQ">−</button><b class="num">${plan.offDay}</b><button type="button" data-sqstep="${p.id}" data-kind="offDay" data-delta="1" aria-label="Increase off-day SoloQ">+</button></div>
+          <div class="tr-stepper"><span class="dim small">Match</span><button type="button" data-sqstep="${p.id}" data-kind="matchDay" data-delta="-1" aria-label="Decrease match-day SoloQ">−</button><b class="num">${plan.matchDay}</b><button type="button" data-sqstep="${p.id}" data-kind="matchDay" data-delta="1" aria-label="Increase match-day SoloQ">+</button></div>
+        </div>
+      </td>
+      <td><span class="fc">${fc.map(c => `<i style="height:${Math.max(2, Math.round(c / 4))}px;background:${condColor(c)}" title="${c}"></i>`).join('')}</span> <span class="num small">${Math.round(p.condition)}→${fc.at(-1)}</span>${fcWarn}</td>
+    </tr>`;
+  }).join('');
+
+  return `<section class="card tr-card">
+    <div class="tr-toolbar">
+      <div class="row wrap" style="gap:10px">
+        <span class="caps dim">Team SoloQ Preset</span>
+        ${seg('sqpreset', [['light', 'Light'], ['standard', 'Standard'], ['grind', 'Grind'], ['custom', 'Custom']], curPreset)}
+      </div>
+      <div class="row wrap" style="gap:10px">
+        <span class="pill ${leftPts < 0 ? 'bad' : leftPts === 0 ? 'warn' : 'good'}">Focus Budget: <b class="num">${leftPts} / ${FOCUS_POINTS}</b> pts left</span>
+        <div class="row" style="gap:4px">
+          ${[['all', 'All'], ['first', 'First Team'], ['academy', 'Academy']].map(([k, l]) => `<button type="button" class="chip ${indivFilter === k ? 'on' : ''}" data-indiv-filter="${k}">${l}</button>`).join('')}
+        </div>
+      </div>
+    </div>
+    <div class="tr-tbl-scroll">
+      <table>
+        <thead><tr><th>Player</th><th>Personality</th><th>OVR / POT &amp; Trend</th><th>Attribute Focus</th><th>SoloQ Champ Focus</th><th>SoloQ Volume</th><th>7-Day Condition Forecast</th></tr></thead>
+        <tbody>${rowsHtml || '<tr><td colspan="7" class="dim small">No players in this filter.</td></tr>'}</tbody>
+      </table>
+    </div>
+    <p class="dim small tr-card-note">Forecast includes booked Scrims, SoloQ targets, Dev Lab, and scheduled Stage Matches. Personality affects training efficiency and SoloQ compliance.</p>
+  </section>`;
+}
+
+function renderDevLabTab(W, u) {
+  const active = activeLabPlayers(W, u);
+  const mentees = eligibleMentees(W, u);
+  if (!mentees.some(p => p.id === labDraft.menteeId)) labDraft.menteeId = mentees[0]?.id ?? null;
+  const mentors = eligibleMentors(W, u, labDraft.menteeId);
+  if (!mentors.some(p => p.id === labDraft.mentorId)) labDraft.mentorId = mentors[0]?.id ?? null;
+  if (!MENTOR_TRACK_IDS.includes(labDraft.trackId)) labDraft.trackId = 'champ_mastery';
+
+  const selMentor = labDraft.mentorId ? W.players[labDraft.mentorId] : null;
+  const selMentee = labDraft.menteeId ? W.players[labDraft.menteeId] : null;
+  const teachable = (selMentor && selMentee) ? mentorTeachableChamps(selMentor, selMentee) : [];
+  if (labDraft.trackId === 'champ_mastery' && !teachable.includes(labDraft.champId)) {
+    labDraft.champId = teachable[0] ?? null;
+  }
+
+  const activeHtml = active.length
+    ? `<div class="tr-pair-list">${active.map(p => {
+      const dl = p.devLab;
+      const m = dl?.mentorId ? W.players[dl.mentorId] : null;
+      const trackId = dl?.track ?? dl?.id;
+      const track = MENTOR_TRACKS[trackId];
+      const total = dl?.totalWeeks ?? 6;
+      const left = dl?.weeksLeft ?? 0;
+      const done = Math.max(0, total - left);
+      const pctDone = Math.round((done / Math.max(1, total)) * 100);
+      const prev = m ? mentorshipPreview(W, m.id, p.id, trackId, dl?.champId ?? null) : null;
+      return `<div class="tr-pair-card ${dl?.paused ? 'is-paused' : ''}">
+        <div class="tr-pair-head">
+          <div class="row wrap" style="gap:6px">
+            <span class="pill tr-mini-pill">${esc(track?.name ?? trackId)}${dl?.champId ? ` · ${esc(CHAMPS[dl.champId]?.name ?? dl.champId)}` : ''}</span>
+            ${dl?.paused ? '<span class="pill warn tr-mini-pill">PAUSED</span>' : ''}
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" data-labcancel="${p.id}">Withdraw</button>
+        </div>
+        <div class="tr-pair-bodies">
+          <div class="tr-pair-p">
+            ${m ? sprite(m.id, u.color, 32) : ''}
+            <div><span class="caps dim">Mentor</span><div>${m ? pLink(m) : '<span class="dim">—</span>'}</div><div class="dim small">${m ? `${m.age}y · ${ROLE_SHORT[m.role]}` : ''} ${m ? renderPersBadge(W, m) : ''}</div></div>
+          </div>
+          <div class="tr-pair-arrow disp xl dim">→</div>
+          <div class="tr-pair-p">
+            ${sprite(p.id, u.color, 32)}
+            <div><span class="caps dim">Mentee</span><div>${pLink(p)}</div><div class="dim small">${p.age}y · ${ROLE_SHORT[p.role]} ${renderPersBadge(W, p)}</div></div>
+          </div>
+        </div>
+        <div class="tr-pair-prog">
+          <div class="row between small"><span class="dim">${dl?.paused ? 'Paused while unavailable' : `Week ${done} of ${total}`}</span><span class="num">${left}w left</span></div>
+          ${bar(pctDone, dl?.paused ? 'var(--c-warn)' : 'var(--c-action)', '100%')}
+        </div>
+        ${prev ? `<div class="dim small">${esc(prev.band)} compatibility (${prev.score}/100) · ${esc(prev.expectedSummary)}</div>` : ''}
+      </div>`;
+    }).join('')}</div>`
+    : `<div class="pad-s">${empty('No active mentorship pairings', `Pair an experienced mentor with a young prospect (age ≤ ${DEV_LAB_MAX_AGE}) on the right.`)}</div>`;
+
+  const history = u.devLabHistory ?? [];
+  const histHtml = history.length
+    ? `<div class="tr-tbl-scroll"><table><thead><tr><th>Mentor → Mentee</th><th>Track</th><th>Gained</th><th class="n">Date</th></tr></thead><tbody>
+        ${history.map(h => `<tr>
+          <td class="small"><b>${esc(h.mentorName ?? '—')}</b> → ${esc(h.menteeName ?? '—')}</td>
+          <td class="small">${esc(h.program ?? h.track ?? '—')}</td>
+          <td class="small">${esc(h.gained ?? '—')}</td>
+          <td class="n small num dim">${esc(fmtDate(h.year, h.day, { day: 'numeric', month: 'short' }))}</td>
+        </tr>`).join('')}
+      </tbody></table></div>`
+    : `<div class="pad-s">${empty('No completed mentorships yet', 'Finished 6-week cycles are logged here.')}</div>`;
+
+  const preview = (selMentor && selMentee)
+    ? mentorshipPreview(W, selMentor.id, selMentee.id, labDraft.trackId, labDraft.champId)
+    : null;
+  const bandCls = !preview ? 'dim' : preview.score >= 75 ? 'good' : preview.score >= 58 ? 'info' : preview.score >= 40 ? 'warn' : 'bad';
+  const canLaunch = active.length < DEV_LAB_MAX_ACTIVE && selMentor && selMentee && (labDraft.trackId !== 'champ_mastery' || !!labDraft.champId);
+
+  const trackCards = MENTOR_TRACK_IDS.map(id => {
+    const tr = MENTOR_TRACKS[id];
+    const on = labDraft.trackId === id;
+    return `<button type="button" class="tr-track-card ${on ? 'on' : ''}" data-lab-track="${id}">
+      <div class="row between"><b>${esc(tr.name)}</b><span class="pill tr-mini-pill">${on ? 'Selected' : '6 wk'}</span></div>
+      <span class="dim small">${esc(tr.summary)}</span>
+    </button>`;
+  }).join('');
+
+  return `<div class="tr-grid-6238">
+    <div class="stack">
+      <section class="card tr-card">
+        <div class="ch">
+          <h3>Active Mentorship Programs</h3>
+          <span class="meta">${active.length}/${DEV_LAB_MAX_ACTIVE} · AGE ≤ ${DEV_LAB_MAX_AGE}</span>
+        </div>
+        ${activeHtml}
+      </section>
+
+      <section class="card tr-card">
+        <div class="ch">
+          <h3>Recently Completed</h3>
+          <span class="meta">${history.length} logged</span>
+        </div>
+        ${histHtml}
+      </section>
+    </div>
+
+    <section class="card tr-card">
+      <div class="ch">
+        <h3>Start New Mentorship</h3>
+        <span class="meta">6-week cycle</span>
+      </div>
+      <div class="pad-s form">
+        ${active.length >= DEV_LAB_MAX_ACTIVE ? `<div class="notice">Both mentorship slots are currently full (${DEV_LAB_MAX_ACTIVE}/${DEV_LAB_MAX_ACTIVE}). Withdraw a pairing to start a new one.</div>` : ''}
+        <label><span class="caps dim">Mentee (Age ≤ ${DEV_LAB_MAX_AGE})</span>
+          ${mentees.length
+            ? select('lab-mentee', mentees.map(p => [p.id, `${p.name} (${ROLE_SHORT[p.role]}, ${p.age}y, OVR ${overall(p)}/${p.potential})`]), labDraft.menteeId)
+            : '<span class="dim small">No eligible young players (age ≤ 20) available.</span>'}
+        </label>
+        <label><span class="caps dim">Mentor</span>
+          ${mentors.length
+            ? select('lab-mentor', mentors.map(p => {
+              const pTag = personaKnown(W, p) ? ` · ${personalityProfile(p).label}` : '';
+              return [p.id, `${p.name} (${ROLE_SHORT[p.role]}, ${p.age}y${pTag})`];
+            }), labDraft.mentorId)
+            : '<span class="dim small">No eligible mentors available.</span>'}
+        </label>
+        <div class="mb">
+          <div class="caps dim mb">Mentorship Track</div>
+          <div class="tr-track-grid">${trackCards}</div>
+        </div>
+        ${labDraft.trackId === 'champ_mastery' ? `<label><span class="caps dim">Target Champion</span>
+          ${teachable.length
+            ? select('lab-champ', teachable.map(cid => [cid, `${CHAMPS[cid].name} (${MASTERY(selMentor.prof[cid])} → ${MASTERY(selMentee.prof[cid])})`]), labDraft.champId)
+            : '<span class="dim small warn">This mentor has no champion with a >3% mastery lead.</span>'}
+        </label>` : ''}
+        ${preview ? `<div class="tr-risk-box ${preview.warnings.length ? 'has-warn' : ''}">
+          <div class="row between mb">
+            <span class="caps dim">Compatibility &amp; Risk Preview</span>
+            <span class="pill ${bandCls}">${esc(preview.band)} · ${preview.score}/100</span>
+          </div>
+          <div class="small">${esc(preview.expectedSummary)}</div>
+          ${preview.warnings.length ? `<div class="tr-risk-warns">${preview.warnings.map(w => `<div class="small">⚠ ${esc(w)}</div>`).join('')}</div>` : '<div class="dim small" style="margin-top:4px">No negative rub-off risks detected.</div>'}
+        </div>` : ''}
+        <button type="button" class="btn btn-primary tr-full-btn mt" id="lab-launch-btn" ${canLaunch ? '' : 'disabled'}>Launch 6-Week Mentorship</button>
+      </div>
+    </section>
+  </div>`;
+}
+
+export function training(el) {
+  const W = state.W, u = userTeam(W);
+  const tabs = [
+    ['schedule', 'Schedule & Prep'],
+    ['scrims', 'Scrims & Analytics'],
+    ['individual', 'Individual & SoloQ'],
+    ['devlab', 'Dev Lab (Mentorship)'],
+  ];
+  const body = trainTab === 'scrims'
+    ? renderScrimsTab(W, u)
+    : trainTab === 'individual'
+      ? renderIndividualTab(W, u)
+      : trainTab === 'devlab'
+        ? renderDevLabTab(W, u)
+        : renderScheduleTab(W, u);
+
+  el.innerHTML = `<div class="subtabs tr-subtabs">${tabs.map(([id, label]) => `<a href="javascript:void(0)" class="${trainTab === id ? 'on' : ''}" data-tr-tab="${id}">${esc(label)}</a>`).join('')}</div>
+    <div class="pad tr-wrap">${body}</div>`;
+
+  // Sub-tab switches
+  on(el, '[data-tr-tab]', 'click', b => {
+    trainTab = b.dataset.trTab;
+    rr();
+  });
+
+  // Tab 1: quick book open slot
+  on(el, '[data-quick-book]', 'click', b => {
+    scrimDraft.slotKey = b.dataset.quickBook;
+    trainTab = 'scrims';
+    rr();
+  });
+
+  // Tab 1 & 2: cancel scrim
+  on(el, '[data-scrim-cancel]', 'click', b => {
+    const res = cancelScrim(W, +b.dataset.scrimCancel, u.id);
+    toast(res.msg, !res.ok);
+    rr();
+  });
+
+  // Tab 2: Book scrim form
+  $('select[data-scrim-opp]', el)?.addEventListener('change', e => {
+    scrimDraft.oppId = e.target.value || null;
+    scrimDraft.slotKey = '';
+    rr();
+  });
+  $('select[data-scrim-slot]', el)?.addEventListener('change', e => {
+    scrimDraft.slotKey = e.target.value || '';
+  });
+  on(el, '[data-scrim-games]', 'click', b => { scrimDraft.games = +b.dataset.scrimGames; rr(); });
+  on(el, '[data-scrim-lineup]', 'click', b => { scrimDraft.lineup = b.dataset.scrimLineup; rr(); });
+  $('#book-scrim-btn', el)?.addEventListener('click', () => {
+    const parsed = trParseSlotKey(scrimDraft.slotKey);
+    if (!scrimDraft.oppId || !parsed) return toast('Select an opponent and open slot.', true);
+    const res = bookScrim(W, {
+      teamA: u.id,
+      teamB: scrimDraft.oppId,
+      year: parsed.year,
+      day: parsed.day,
+      slot: parsed.slot,
+      games: scrimDraft.games,
+      lineupA: scrimDraft.lineup,
+      doctrineA: doctrineOfPlan(u.plan),
+    });
+    toast(res.msg, !res.ok);
+    if (res.ok) scrimDraft.slotKey = '';
+    rr();
+  });
+  on(el, '[data-scrim-exp]', 'click', (row, e) => {
+    if (e.target.closest('a, button')) return;
+    const id = +row.dataset.scrimExp;
+    expandedScrimId = expandedScrimId === id ? null : id;
+    rr();
+  });
+
+  // Tab 3: Individual & SoloQ
+  on(el, '[data-sqpreset]', 'click', b => {
+    const id = b.dataset.sqpreset;
+    if (id === 'custom') return;
+    applyTeamSoloqPreset(W, id);
+    toast(`Team SoloQ preset set to ${SOLOQ_POLICIES[id].label}.`);
+    rr();
+  });
+  on(el, '[data-indiv-filter]', 'click', b => { indivFilter = b.dataset.indivFilter; rr(); });
+  on(el, 'select[data-focus]', 'change', s => {
+    const err = setFocus(W, s.dataset.focus, s.value);
+    if (err) toast(err, true);
+    rr();
+  });
+  on(el, 'select[data-sqchamp]', 'change', s => {
+    const res = setSoloqPlan(W, s.dataset.sqchamp, { champ: s.value || null });
+    if (!res.ok) toast(res.msg, true);
+    rr();
+  });
+  on(el, '[data-sqstep]', 'click', b => {
+    const pid = b.dataset.sqstep;
+    const kind = b.dataset.kind;
+    const delta = +b.dataset.delta;
+    const p = W.players[pid];
+    if (!p) return;
+    const cur = getSoloqPlan(p, W);
+    const [lo, hi] = SOLOQ_LIMITS[kind];
+    const next = Math.max(lo, Math.min(hi, cur[kind] + delta));
+    if (next === cur[kind]) return;
+    const res = setSoloqPlan(W, pid, { [kind]: next });
+    if (!res.ok) toast(res.msg, true);
+    rr();
+  });
+
+  // Tab 4: Dev Lab (Mentorship)
+  $('select[data-lab-mentee]', el)?.addEventListener('change', e => {
+    labDraft.menteeId = e.target.value || null;
+    labDraft.champId = null;
+    rr();
+  });
+  $('select[data-lab-mentor]', el)?.addEventListener('change', e => {
+    labDraft.mentorId = e.target.value || null;
+    labDraft.champId = null;
+    rr();
+  });
+  on(el, '[data-lab-track]', 'click', b => {
+    labDraft.trackId = b.dataset.labTrack;
+    labDraft.champId = null;
+    rr();
+  });
+  $('select[data-lab-champ]', el)?.addEventListener('change', e => {
+    labDraft.champId = e.target.value || null;
+    rr();
+  });
+  on(el, '[data-labcancel]', 'click', b => {
+    const r = cancelDevLab(W, b.dataset.labcancel);
     toast(r.msg, !r.ok);
+    rr();
+  });
+  $('#lab-launch-btn', el)?.addEventListener('click', () => {
+    const res = enrollMentorship(W, {
+      mentorId: labDraft.mentorId,
+      menteeId: labDraft.menteeId,
+      trackId: labDraft.trackId,
+      champId: labDraft.trackId === 'champ_mastery' ? labDraft.champId : null,
+    }, u.id);
+    toast(res.msg, !res.ok);
+    if (res.ok) { labDraft.menteeId = null; labDraft.champId = null; }
     rr();
   });
 }
@@ -573,7 +1297,7 @@ export function tactics(el) {
       </div>
       <div class="tact-actions">
         <label class="tact-act-lbl"><span>Preset</span>${select('preset', [['', 'Custom'], ...Object.entries(PLAN_PRESETS).map(([k, p]) => [k, p.name])], Object.keys(PLAN_PRESETS).find(k => PLAN_PRESETS[k].name === plan.name) ?? '')}</label>
-        <label class="tact-act-lbl" title="Weekly scrims boost starter mastery &amp; chemistry"><span>Scrim</span>${select('scrim', [['', 'None'], ...scrimPartners(W, u).map(t => [t.id, `${t.name} (${t.rep})`])], u.scrim ?? '')}</label>
+        <button type="button" class="btn btn-secondary btn-xs" id="go-scrims">Scrims (${upcomingScrims(W, u.id).length}) →</button>
         <button type="button" class="btn btn-ghost btn-xs tact-reset" id="bp-reset" ${hasBpOverrides ? '' : 'disabled'}>Reset</button>
       </div>
     </header>
@@ -755,7 +1479,7 @@ export function tactics(el) {
     plan.name = 'Custom';
     rr();
   });
-  $('select[data-scrim]', el)?.addEventListener('change', e => { u.scrim = e.target.value || null; toast(u.scrim ? 'Scrims booked for Mondays.' : 'Scrims cancelled.'); });
+  $('#go-scrims', el)?.addEventListener('click', () => { trainTab = 'scrims'; location.hash = '#/training'; });
   $('select[data-preset]', el).onchange = e => { if (e.target.value) { u.plan = clonePlan(PLAN_PRESETS[e.target.value]); rr(); } };
   on(el, 'select[data-lane]', 'change', s => { const from = +s.dataset.lane, to = +s.value; [u.starters[from], u.starters[to]] = [u.starters[to], u.starters[from]]; rr(); });
 }
@@ -2457,6 +3181,7 @@ export function soloqScreen(el, args = []) {
           <span class="caps dim">Squad SoloQ Policy</span>
           ${seg('sqpol', Object.values(SOLOQ_POLICIES).map(x => [x.id, x.label]), sq.policy)}
           <span class="dim small sqq-pol-meta">${esc(pol.desc)}</span>
+          <a href="#/training" class="dim small" id="go-indiv-sq" style="margin-left:6px;text-decoration:underline">Per-player controls →</a>
         </div>
       </div>
       <div class="sqq-filters row between wrap">
@@ -2504,10 +3229,11 @@ export function soloqScreen(el, args = []) {
   on(el, '[data-sqpool]', 'click', b => { sqState.pool = b.dataset.sqpool; rr(); });
   on(el, '[data-sqrole]', 'click', b => { sqState.role = b.dataset.sqrole; rr(); });
   on(el, '[data-sqpol]', 'click', b => {
-    setSoloqPolicy(W, b.dataset.sqpol);
+    applyTeamSoloqPreset(W, b.dataset.sqpol);
     toast(`Squad SoloQ policy set to ${SOLOQ_POLICIES[b.dataset.sqpol].label}.`);
     rr();
   });
+  $('#go-indiv-sq', el)?.addEventListener('click', () => { trainTab = 'individual'; });
   on(el, '[data-sqmatch]', 'click', b => { sqState.selMatch = +b.dataset.sqmatch; rr(); });
   on(el, '[data-sqscout]', 'click', b => {
     const err = scout(W, b.dataset.sqscout);

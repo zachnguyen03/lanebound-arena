@@ -267,7 +267,15 @@ export function makePlayer(W, level, role, age = randInt(17, 27), region = pick(
   const p = {
     id: `p${W.nextPid++}`, name: picked.name, region, nationality, age, role,
     teamId: null, squad: null, morale: 70, condition: 90, form: [], focus: null, prof: {}, traits: [],
-    professionalism: randInt(5, 20), adaptability: rollAdaptability(), listed: false,
+    professionalism: randInt(5, 20),
+    mental: {
+      determination: randInt(4, 19),
+      ambition: randInt(4, 19),
+      temperament: randInt(4, 19),
+      loyalty: randInt(4, 19),
+      pressure: randInt(4, 19),
+    },
+    adaptability: rollAdaptability(), listed: false,
   };
   const w = ROLE_WEIGHTS[role];
   for (const k of ATTRS) p[k] = Math.round(clamp(level + rand(-11, 11) + (w[k] >= 0.15 ? 4 : 0), 12, 96));

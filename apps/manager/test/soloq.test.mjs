@@ -226,7 +226,7 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   soloqDaily(W, new Set());
   const grindDelta = soloqPlayerEntry(W, starter.id).gp - gpBeforeGrind;
   assert.ok(grindDelta >= 2 && grindDelta <= 6, `grind policy should give 2-6 pro games (got ${grindDelta})`);
-  assert.equal(starter.condition, 88, 'grind policy should cost -2 condition/day');
+  assert.equal(starter.condition, 87.6, 'grind policy (6 off-day, 2 extra games) should cost -2.4 condition/day');
 
   setSoloqPolicy(W, 'standard');
 }
@@ -324,21 +324,29 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   assert.deepEqual(rep.players[2].pocketPicks.map(x => x.champ), ['helvar'], 'scoutReport should include opponent starter pocketPicks');
 
   // 8c. policy === 'grind' increases wrist RSI risk vs standard/light
-  // Set starter0 to low condition and heavy drills (neutral staff) so wristChance is clearly bounded.
+  // Seed 12 recent scrim games (replacing legacy heavyDrills) and low condition with neutral staff.
   const savedStaff = uTeam.staff;
   uTeam.staff = {};
-  uTeam.training.plan = ['mechanics', 'mechanics', 'mechanics', 'mechanics', 'vod', 'vod', 'vod', 'vod', 'rest', 'rest'];
+  const savedScrims = W2.scrims;
+  W2.scrims = {
+    bookings: [],
+    history: [
+      { id: 901, teamA: uTeam.id, teamB: opp.id, year: W2.year, day: W2.day - 1, games: 12 },
+    ],
+    nextId: 902,
+  };
   for (const id of uTeam.players) {
     const p = W2.players[id];
     delete p.health;
+    delete p.soloqPlan;
     p.condition = 55;
     p.professionalism = 10;
   }
-  // Base wristChance for cond=55, heavyDrills=4, prof=10:
+  // Base wristChance for cond=55, scrimGames=12 (scrimLoad=0.024), prof=10:
   // profFactor = 1.15 - 10/40 = 0.9
-  // base = (0.015 + 2*0.012 + 7*0.0012) * 0.9 = 0.0474 * 0.9 = 0.04266
-  // standard = 0.04266, grind = 0.057591, light = 0.031995
-  // Pick a deterministic rng returning 0.05: triggers under grind (0.05 < 0.0576), does NOT trigger under standard (0.05 >= 0.0427) or light (0.05 >= 0.032).
+  // base = (0.015 + 0.024 + 7*0.0012) * 0.9 = 0.0474 * 0.9 = 0.04266
+  // standard (4->1.05x) = 0.04479, grind (6->1.35x) = 0.05759, light (2->0.75x) = 0.03200
+  // Pick a deterministic rng returning 0.05: triggers under grind (0.05 < 0.0576), does NOT trigger under standard or light.
   setSoloqPolicy(W2, 'standard');
   healthWeekly(W2, () => 0.05);
   assert.equal(uTeam.players.some(id => W2.players[id].health?.id === 'wrist_strain'), false, 'standard policy should not trigger wrist RSI at rng=0.05');
@@ -351,6 +359,7 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   healthWeekly(W2, () => 0.05);
   assert.equal(uTeam.players.some(id => W2.players[id].health?.id === 'wrist_strain'), true, 'grind policy should raise wrist RSI risk (1.35x)');
   for (const id of uTeam.players) delete W2.players[id].health;
+  W2.scrims = savedScrims;
   uTeam.staff = savedStaff;
   setSoloqPolicy(W2, 'standard');
 

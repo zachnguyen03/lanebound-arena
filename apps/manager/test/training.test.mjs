@@ -11,21 +11,20 @@ const U = userTeam(W), AI = W.teams.find(t => t.id !== U.id && t.tier === 0);
 assert.deepEqual(sharpness({ training: {} }), { dmg: 0, ms: 0, cap: 0, taken: 0 });
 assert.equal(sharpness({ training: { log: Array(10).fill('teamfight') } }).dmg, 0.006);
 const mixed = ['teamfight', 'teamfight', 'teamfight', 'macro', 'macro', 'vod', 'rest', 'rest', 'rest', 'rest'];
-assert.deepEqual(sharpness({ training: { log: mixed } }), { dmg: 0.006, ms: 0, cap: 0.06, taken: -0.003 });
+assert.deepEqual(sharpness({ training: { log: mixed } }), { dmg: 0.006, ms: 0, cap: 0.06, taken: -0.002 });
 assert.deepEqual(sharpness({ training: { log: ['aggression', 'aim', 'mechanics', 'mental', 'champion'] } }), { dmg: 0.002, ms: 0.015, cap: 0, taken: 0 });
 
+// Daily condition provides baseline recovery (drills removed from active gameplay; fatigue comes from scrims/matches/SoloQ/Dev Lab).
 U.training.log = [];
-for (let d = 0; d < 21; d++) dailyCondition(W, U, d % 7);
-assert.equal(U.training.log.length, 10);
-assert.deepEqual(U.training.log.slice(-2), [DEFAULT_PLAN[8], DEFAULT_PLAN[9]]);
-
-// Mental session: +1 morale for starters, clamped to the head coach's bounds.
-U.training.plan = Array(10).fill('mental'); U.training.log = [];
+const condStart = W.players[U.starters[0]].condition = 80;
+dailyCondition(W, U, 1); // weekday: +4
+assert.equal(W.players[U.starters[0]].condition, condStart + 4, 'weekday baseline recovery is +4');
+dailyCondition(W, U, 0); // weekend: +7
+assert.equal(W.players[U.starters[0]].condition, condStart + 11, 'weekend baseline recovery is +7');
+assert.equal(U.training.log.length, 0, 'dailyCondition no longer logs weekday drills');
 const st = U.starters.map(id => W.players[id]); st.forEach(p => { p.morale = 50; });
 dailyCondition(W, U, 1);
-assert.ok(st.every(p => p.morale === 52), 'two mental sessions, +1 each');
-st[0].morale = 100; dailyCondition(W, U, 1);
-assert.equal(st[0].morale, 100, 'a session never lowers morale');
+assert.ok(st.every(p => p.morale === 50), 'dailyCondition no longer applies mental drill morale');
 U.training.plan = null;
 
 // Drills grow only below potential.

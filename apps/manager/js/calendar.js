@@ -23,6 +23,7 @@ import { fansAfterGame } from './fans.js';
 import { historyAfterGame, historyTrophy, hasRetiredJersey } from './history.js';
 import { healthDaily, healthAttrPenalty } from './health.js';
 import { soloqDaily, offseasonSoloQ } from './soloq.js';
+import { scrimDaily } from './scrims.js';
 import { worldcupAppointCoaches, worldcupAssembleSquads, worldcupStartGroups, worldcupCheckAdvance, worldcupSummary } from './worldcup.js';
 import { recordsAfterGame, hofInductClass, hofScore, HOF_KEEP_MIN } from './records.js';
 import { rollArena } from './arenas.js';
@@ -1147,6 +1148,7 @@ export function endDay(W) {
   healthDaily(W);
   const playingTodayTeamIds = new Set();
   for (const s of todaySeries(W)) { playingTodayTeamIds.add(s.a); playingTodayTeamIds.add(s.b); }
+  scrimDaily(W, playingTodayTeamIds);
   soloqDaily(W, playingTodayTeamIds);
   scoutingTick(W); expireOffers(W);
   W.day++;

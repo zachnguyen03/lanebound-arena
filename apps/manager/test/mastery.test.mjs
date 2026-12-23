@@ -162,11 +162,10 @@ console.log('mastery.test ok');
   for (let i = 0; i < 4; i++) develop(W, ai);
   assert.ok(ai.prof[buffed] <= 0.8 + 1e-9, `no AI patch practice: ${ai.prof[buffed]}`);
   W.patch = null;
-  // develop records the week's champion-drill count; retired passes through develop
+  // Weekday champion drills were removed from develop(); retired still passes through safely
   const u = W.teams.find(t => t.id === W.userTeamId), up = W.players[u.starters[0]];
-  u.training.plan = ['champion', 'champion', 'aim', 'champion', 'rest', 'vod', 'mental', 'macro', 'aim', 'rest'];
   develop(W, up);
-  assert.equal(up.champSessions, 3);
+  assert.equal(up.champSessions, undefined, 'develop no longer counts removed weekday champion drills');
   develop(W, ret); // weekly() skips retired, but develop must not throw on prof = {}
   assert.deepEqual(ret.prof, {});
   // soloqDaily routes through grind: everyone near ceiling, so any game gains < 0.006
@@ -218,19 +217,24 @@ console.log('mastery.test ok');
   console.log('mastery task4 ok');
 }
 
-// devlab mastery gain updates peak/lastPlayed
+// devlab champ_mastery mentorship gain updates peak/lastPlayed
 {
   const { createWorld, setUserTeam } = await import('../js/career.js');
-  const { enrollDevLab, devLabWeekly, DEV_LAB_WEEKS, DEV_PROGRAMS } = await import('../js/devlab.js');
+  const { devLabWeekly } = await import('../js/devlab.js');
+  const { CHAMP_IDS, CHAMPS } = await import('../js/data.js');
   const W = createWorld(); setUserTeam(W, W.teams.find(t => t.tier === 0).id);
   const t = W.teams.find(x => x.id === W.userTeamId);
-  const pid = Object.keys(DEV_PROGRAMS).find(k => DEV_PROGRAMS[k].masteryGain);
-  const p = W.players[t.starters[0]];
-  p.peak = {}; p.lastPlayed = {};
-  p.devLab = { id: pid, weeksLeft: 1 };
-  devLabWeekly(W, () => 0.99);
-  const ids = Object.keys(p.lastPlayed);
-  assert.ok(ids.length > 0, 'devlab stamped lastPlayed');
-  for (const id of ids) { assert.equal(p.lastPlayed[id], absDay(W)); assert.ok(p.peak[id] >= p.prof[id]); }
+  const mentee = W.players[t.starters[0]];
+  const mentor = W.players[t.starters[1]];
+  const cid = CHAMP_IDS.find(c => CHAMPS[c].roles.includes(mentee.role)) ?? CHAMP_IDS[0];
+  mentee.age = 19; mentee.prof = { ...(mentee.prof ?? {}), [cid]: 0.72 };
+  mentor.age = 26; mentor.prof = { ...(mentor.prof ?? {}), [cid]: 1.05 };
+  mentee.peak = {}; mentee.lastPlayed = {};
+  mentee.devLab = { id: 'champ_mastery', track: 'champ_mastery', mentorId: mentor.id, menteeId: mentee.id, champId: cid, weeksLeft: 1, totalWeeks: 6, paused: false };
+  devLabWeekly(W, () => 0.5);
+  const ids = Object.keys(mentee.lastPlayed);
+  assert.ok(ids.includes(cid), 'devlab stamped lastPlayed for mentored champion');
+  assert.equal(mentee.lastPlayed[cid], absDay(W));
+  assert.ok(mentee.peak[cid] >= mentee.prof[cid]);
   console.log('mastery devlab ok');
 }
