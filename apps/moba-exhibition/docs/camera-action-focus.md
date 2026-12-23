@@ -241,7 +241,8 @@ For each candidate:
   stays between its edges. The HUD cue then names the boss (`OBJECTIVE · TIDE SERPENT`).
 - **Fog:** with a `team` set, enemies it cannot see are removed before anything else, and so are
   events at places it cannot see (tower and nexus news excepted) and casts of unseen enemies. A boss
-  fight counts only where the team sees the pit. The app builds that team's rig when fog is on.
+  fight counts only where the team sees the pit. The sim worker builds both
+  teams' rigs after it has sent the match; until a team's rig has arrived, the app shows the full map.
 - **Score:**
   - presence `0.8 * memberCount`
   - mixed-team bonus `+2.2`

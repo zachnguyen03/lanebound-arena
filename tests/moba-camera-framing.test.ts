@@ -86,6 +86,34 @@ describe("the camera under fog", () => {
     expect(path(near, "blue")).toEqual(path(near, null));
   });
 
+  /** Blue's path over two blue champions, with `others` on the map and `events` (made per tick). */
+  const seenBy = (others: MobaChampionFrame[], events: MobaEvent[] = []) =>
+    path({ frames: Array.from({ length: 40 }, (_, i) => frame([...own, ...others], [], i / 10)), events }, "blue");
+  const at = (i: number) => ({ t: i / 10, tick: i, seq: i });
+  // Out of blue's sight, and enough of them to take the focus.
+  const hidden = [0, 1, 2, 3].map((i) => champ(`h${i}`, "red", 54 + i, 10));
+
+  it("takes no account of champions the team cannot see", () => {
+    expect(seenBy(hidden)).toEqual(seenBy([]));
+  });
+
+  it("takes no account of events at places the team cannot see", () => {
+    const kills = [5, 15, 25].map((i): MobaEvent => ({ ...at(i), type: "champion_killed", victim_id: "h0", killer_id: "h1", team: "red", x: 55, y: 10 }));
+    expect(seenBy([], kills)).toEqual(seenBy([]));
+  });
+
+  it("takes no account of a cast by an unseen enemy, even one that lies in view", () => {
+    // The caster has since left sight: the event still carries the place it cast from.
+    const casts = [5, 15, 25].map((i): MobaEvent => ({ ...at(i), type: "ability_cast", unit_id: "h0", team: "red", skill: "R", caster_x: 30, caster_y: 34 }));
+    expect(seenBy(hidden, casts)).toEqual(seenBy(hidden));
+  });
+
+  it("says nothing of a boss fight at a pit the team cannot see, with its own champion near", () => {
+    // Behind the pit wall: within reach of the serpent, out of sight of it.
+    const f = (team: MobaTeam) => stepCamera(null, { frame: frame([champ("a", team, 14.6, 19.1)], [serpent()]), events: [] }, { team });
+    expect(f("blue").reason).not.toBe("objective");
+    expect(stepCamera(null, { frame: frame([champ("a", "blue", 14.6, 19.1)], [serpent()]), events: [] }).reason).toBe("objective");
+  });
   it("says nothing of a boss fight the team cannot see", () => {
     const m = match(() => ({ x: 20.6, y: 23 }), [serpent()]);
     expect(path(m, "blue")[0]!.reason).not.toBe("objective");

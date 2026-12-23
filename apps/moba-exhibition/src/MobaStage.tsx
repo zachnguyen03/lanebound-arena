@@ -37,7 +37,7 @@ const REBUILD_MS = 1000;
 /** The team whose fog is shown, if one is. */
 const viewer = (p: Props) => (p.fogMode === "blue" || p.fogMode === "red" ? p.fogMode : null);
 
-function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Shown, camera: CameraView, time: number, p: Props, plateMemory: PlateMemory): void {
+function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Shown, camera: CameraView, time: number, p: Props, plateMemory: PlateMemory, still: boolean): void {
   const view = viewTransform(w, h, p.mode, camera);
   const ppu = view.scale * CAMERA_PX;
   const champPositions = new Map<string, { x: number; y: number; fade?: number }>();
@@ -55,6 +55,7 @@ function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Sh
     mode: p.mode,
     fogMode: p.fogMode ?? "off",
     plateMemory,
+    still,
     worldToScreen: (x, y) => ({ sx: x * ppu + view.offsetX, sy: y * ppu + view.offsetY }),
     plateHeight: (of) => (of === "champion" ? UNIT_HEIGHT.champion : "archetype" in of ? campTop(of) : structureTop(of)) * ppu + 8,
     champPositions,
@@ -183,7 +184,7 @@ export function MobaStage(props: Props): ReactElement {
       ctx.clearRect(0, 0, width, height);
       // A paused moment looks the same however it was reached.
       if (!s.playing) plateMemory.clear();
-      drawHud(ctx, width, height, shown, camera, time, s, plateMemory);
+      drawHud(ctx, width, height, shown, camera, time, s, plateMemory, motion.matches);
       drawFrameChrome(ctx, width, height, s.mode);
       // The time on screen with every picture in it: what the browser tests wait for.
       if (stage.loading) delete root.dataset.drawn;

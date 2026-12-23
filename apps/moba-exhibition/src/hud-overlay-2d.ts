@@ -43,6 +43,8 @@ export interface HudOverlay2DParams {
   speed?: number;
   /** Carries the plates' places from one frame to the next, so that they do not jump about. */
   plateMemory?: PlateMemory;
+  /** Reduced motion: plates move at once. */
+  still?: boolean;
 }
 
 export interface PlateRect {
@@ -62,19 +64,22 @@ export interface Plate {
   down: number;
 }
 
-/** Plates in the order they were placed, and whether each one was pushed off its own spot. */
-export type PlateMemory = Map<string, boolean>;
+/** Plates in the order they were placed: how far each was drawn from its own spot, and when. */
+export type PlateMemory = Map<string, { pushed: boolean; dy: number; t: number }>;
 
 /** Two plates trade places only once one is this far below the other (CSS px). */
 const SWAP_PX = 8;
 /** A pushed plate comes back only once it is this clear of what pushed it. */
 const SETTLE_PX = 6;
+/** Time constant of a plate's glide to a new place, in match seconds: nearly there after 0.12 s. */
+const EASE_S = 0.04;
 
 /**
  * Moves each plate up (down where the screen ends) until it covers neither another plate nor
- * anything in `fixed`. The lowest champion keeps its place.
+ * anything in `fixed`. The lowest champion keeps its place. Given the match `time`, a plate glides
+ * to a new place instead of jumping there.
  */
-export function stackPlates(plates: Plate[], fixed: readonly PlateRect[], memory: PlateMemory): void {
+export function stackPlates(plates: Plate[], fixed: readonly PlateRect[], memory: PlateMemory, time?: number): void {
   const rank = new Map([...memory.keys()].map((id, i) => [id, i]));
   plates.sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size) || b.cy - a.cy);
   for (let i = 1; i < plates.length; i++) {
@@ -86,7 +91,8 @@ export function stackPlates(plates: Plate[], fixed: readonly PlateRect[], memory
   memory.clear();
   const placed = [...fixed];
   for (const p of plates) {
-    const slack = pushed.get(p.id) ? SETTLE_PX : 0;
+    const prev = pushed.get(p.id);
+    const slack = prev?.pushed ? SETTLE_PX : 0;
     const hit = (y: number) =>
       placed.find((r) => p.cx - p.w / 2 < r.x1 + slack && r.x0 < p.cx + p.w / 2 + slack && y - p.up < r.y1 + slack && r.y0 < y + p.down + 1);
     let y = p.cy;
@@ -97,9 +103,14 @@ export function stackPlates(plates: Plate[], fixed: readonly PlateRect[], memory
       y = Math.max(p.cy, p.up);
       for (let r = hit(y); r; r = hit(y)) y = r.y1 + slack + p.up + 0.5;
     }
-    memory.set(p.id, y !== p.cy);
-    p.cy = y;
+    // The others stack on where this plate is going, not on where it is on the way.
     placed.push({ x0: p.cx - p.w / 2, x1: p.cx + p.w / 2, y0: y - p.up, y1: y + p.down });
+    const target = y - p.cy;
+    const dt = prev && time !== undefined ? time - prev.t : NaN;
+    // A scrub or a jump in time goes straight there.
+    const dy = prev && dt >= 0 && dt < 0.5 ? target + (prev.dy - target) * Math.exp(-dt / EASE_S) : target;
+    memory.set(p.id, { pushed: target !== 0, dy, t: time ?? 0 });
+    p.cy += dy;
   }
 }
 
@@ -325,6 +336,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     info,
     speed = 1,
     plateMemory = new Map(),
+    still = false,
   } = params;
 
   if (width <= 0 || height <= 0) return;
@@ -423,7 +435,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     });
   }
 
-  stackPlates(plates, bossPlates, plateMemory);
+  stackPlates(plates, bossPlates, plateMemory, still ? undefined : time);
 
   for (const pl of plates) {
     ctx.globalAlpha = pl.alpha;

@@ -3,6 +3,7 @@ import { buildCameraRig, cameraRigViewAt } from "../apps/moba-exhibition/src/cam
 import { createSimClient } from "../apps/moba-exhibition/src/sim/client.js";
 import {
   packRun,
+  rigMessages,
   runMessages,
   unpackRun,
   type PackedRun,
@@ -268,6 +269,34 @@ describe("createSimClient", () => {
     expect(workers).toHaveLength(1); // the worker keeps its checkpoints
   });
 
+  it("sends each team's fog camera after the result, and drops those of an older one", async () => {
+    const { client, workers } = setup();
+    const match = runMoba(config, { checkpointEveryS: EVERY_S });
+    const arrived = vi.fn();
+    const deliverRun = async (id: number) => {
+      const pending = client.run(config, arrived);
+      for (const message of messages(id, packRun(match))) workers[0]!.reply(message);
+      return pending;
+    };
+    const first = await deliverRun(1);
+    expect(first.fogRigs).toEqual({});
+    const blue = rigMessages(1, "blue", match).map((m) => structuredClone(m));
+    expect(blue.length).toBeGreaterThan(1);
+    for (const message of blue) workers[0]!.reply(message);
+    expect(arrived).toHaveBeenCalledTimes(1);
+    const built = buildCameraRig(match.renderFrames, match.events, "blue");
+    expect(first.fogRigs.blue!.frames).toBe(first.renderFrames);
+    expect(first.fogRigs.blue!.cues).toEqual(built.cues);
+    for (const i of sampleTicks(match.renderFrames.length)) {
+      expect(cameraRigViewAt(first.fogRigs.blue, i / 10 + 0.05)).toEqual(cameraRigViewAt(built, i / 10 + 0.05));
+    }
+
+    const second = await deliverRun(2);
+    for (const message of rigMessages(1, "red", match)) workers[0]!.reply(message);
+    expect(arrived).toHaveBeenCalledTimes(1);
+    expect(second.fogRigs).toEqual({});
+  });
+
   it("surfaces a simulation error, then works again on the same worker", async () => {
     const { client, workers } = setup();
     const failed = client.run(config);
@@ -310,6 +339,31 @@ describe("createSimClient", () => {
     client.dispose();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     expect(workers[0]!.terminate).toHaveBeenCalled();
+  });
+});
+
+describe("sim worker", () => {
+  it("sends the match first, then blue's and red's camera, and none for a superseded run", async () => {
+    vi.useFakeTimers();
+    const sent: SimResponse[] = [];
+    const self = { postMessage: (m: SimResponse) => sent.push(m), onmessage: null as null | ((e: { data: SimRequest }) => void) };
+    vi.stubGlobal("self", self);
+    await import("../apps/moba-exhibition/src/sim/sim.worker.js");
+    const config = { ...defaultMobaConfig(), maxT: 5 };
+    const kinds = () => sent.splice(0).map((m) => `${m.id} ${"rig" in m ? m.rig : "part" in m ? "part" : "run"}`).filter((k, i, all) => !k.endsWith("part") && k !== all[i - 1]);
+
+    self.onmessage!({ data: { id: 1, config } });
+    expect(kinds()).toEqual(["1 run"]);
+    vi.runAllTimers();
+    expect(kinds()).toEqual(["1 blue", "1 red"]);
+
+    self.onmessage!({ data: { id: 2, config } });
+    vi.advanceTimersToNextTimer();
+    self.onmessage!({ data: { id: 3, config } });
+    vi.runAllTimers();
+    expect(kinds()).toEqual(["2 run", "2 blue", "3 run", "3 blue", "3 red"]);
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 });
 

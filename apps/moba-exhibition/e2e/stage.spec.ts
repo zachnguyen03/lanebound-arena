@@ -10,7 +10,7 @@ const MATCH = {
   /** Early lanes, for the whole map and the fog. */
   opening: 30,
   /** Champions channelling a recall, whose rings move unless motion is reduced. */
-  recall: 195,
+  recall: 186,
   /** Four on four with shots in the air, for the 16:9 camera. */
   fight: 425,
 };

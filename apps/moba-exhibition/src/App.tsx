@@ -15,7 +15,7 @@ import type {
   MobaTeam,
 } from "@sim/moba/index";
 import { MobaStage, type FogMode, type MobaViewMode } from "./MobaStage";
-import { buildCameraRig, cameraRigCueAt, cameraRigViewAt } from "./cameraRig";
+import { cameraRigCueAt, cameraRigViewAt } from "./cameraRig";
 import { Minimap } from "./Minimap";
 import { mobaArtUrl } from "./moba-assets";
 import {
@@ -474,6 +474,8 @@ export default function App(): ReactElement {
   const [fogMode, setFogMode] = useState<FogMode>("off");
   const [navDebug, setNavDebug] = useState(false);
   const [drawer, setDrawer] = useState<DrawerKind>(null);
+  /** Redraws when a fog camera has arrived in `result.fogRigs`. */
+  const [, setFogRigs] = useState(0);
   const simRef = useRef<SimClient | null>(null);
   /** Exact display-clock time (60 fps while playing); React HUD state is throttled to ~10 Hz. */
   const timeRef = useRef(0);
@@ -486,7 +488,7 @@ export default function App(): ReactElement {
     setBusy(true);
     setError(null);
     const started = performance.now();
-    simRef.current!.run(nextConfig).then(
+    simRef.current!.run(nextConfig, () => setFogRigs((n) => n + 1)).then(
       (next) => {
         endRef.current = next.state.t;
         setBusy(false);
@@ -572,15 +574,13 @@ export default function App(): ReactElement {
   );
   const champs = useMemo(() => championMap(frame), [frame]);
 
-  // Directed camera, computed by the sim worker with each result.
-  // The worker's rig sees the whole map. Under fog the camera may only go by what the team sees.
-  const cameraRig = useMemo(() => {
-    if (!result) return null;
-    if (viewMode !== "camera" || (fogMode !== "blue" && fogMode !== "red")) return result.cameraRig;
-    return buildCameraRig(result.renderFrames, result.events, fogMode);
-  }, [result, viewMode, fogMode]);
-  const cameraCue = viewMode === "camera" && cameraRig ? cameraRigCueAt(cameraRig, currentTime) : null;
-  const cameraView = viewMode === "camera" && cameraRig ? cameraRigViewAt(cameraRig, currentTime) : null;
+  // Directed camera, computed by the sim worker. Under fog it goes by what the team sees; that rig
+  // arrives after the match, and until then the full map is shown.
+  const teamRig = result && (fogMode === "off" ? result.cameraRig : result.fogRigs[fogMode]);
+  const view: MobaViewMode = teamRig ? viewMode : "full";
+  const cameraRig = teamRig ?? result?.cameraRig ?? null;
+  const cameraCue = view === "camera" && cameraRig ? cameraRigCueAt(cameraRig, currentTime) : null;
+  const cameraView = view === "camera" && cameraRig ? cameraRigViewAt(cameraRig, currentTime) : null;
   const matchMeta = useMemo(() => (result ? matchMetaFromEvents(result.events) : null), [result]);
   const nextObjective: ObjectiveCue =
     frame && matchMeta ? objectiveCue(frame, matchMeta, currentTime) : { label: "NEXT · PRESSURE CLOCK", tone: "neutral" };
@@ -670,7 +670,7 @@ export default function App(): ReactElement {
     <div
       className="moba-app"
       data-hud-time={currentTime.toFixed(2)}
-      data-moba-view={viewMode}
+      data-moba-view={view}
       data-moba-focus={cameraCue?.label ?? ""}
       data-moba-zoom={cameraView ? cameraView.zoom.toFixed(2) : ""}
     >
@@ -776,12 +776,12 @@ export default function App(): ReactElement {
             <TeamRail team="blue" frame={frame} hud={blueHud} />
 
             <section className="stage-column">
-              <div className={`canvas-shell ${viewMode}`}>
+              <div className={`canvas-shell ${view}`}>
                 <MobaStage
                   frames={renderFrames}
                   time={Math.min(playhead, duration + END_TAIL_S)}
                   events={result.events}
-                  mode={viewMode}
+                  mode={view}
                   fogMode={fogMode}
                   navDebug={navDebug}
                   playing={playing}
@@ -813,10 +813,10 @@ export default function App(): ReactElement {
                     <div className="stage-busy" role="status">
                       {busy ? "Re-simulating…" : ""}
                     </div>
-                    <div className={`camera-chip ${viewMode === "camera" ? "auto" : "fullmap"}`}>
+                    <div className={`camera-chip ${view === "camera" ? "auto" : "fullmap"}`}>
                       <span className={`camera-live-dot ${playing ? "on" : ""}`} />
                       <HudGlyph kind="camera" />
-                      {viewMode === "camera" && cameraCue ? (
+                      {view === "camera" && cameraCue ? (
                         <>
                           <b>AUTO</b>
                           <span className="camera-cue-text">{cameraCue.label}</span>
@@ -852,7 +852,7 @@ export default function App(): ReactElement {
                   </div>
                   <div className="stage-corner top-right">
                     {navDebug ? <div className="nav-debug-chip">NAV DEBUG · cell {getNavGrid().cell} u · {getNavGrid().cols}×{getNavGrid().rows}</div> : null}
-                    {viewMode === "camera" ? <Minimap frame={frame} camera={cameraView} fog={fogMode} /> : null}
+                    {view === "camera" ? <Minimap frame={frame} camera={cameraView} fog={fogMode} /> : null}
                   </div>
                   <div className="stage-corner bottom-left">
                     {frame?.pressure ? <div className="pressure-chip">PRESSURE CLOCK</div> : null}
