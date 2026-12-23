@@ -4,6 +4,8 @@ import { expect, test as base, type Page } from "@playwright/test";
 /**
  * The match behind every test. When the simulation changes, pick the seed and times again here,
  * then `npm run moba:e2e -- --update-snapshots` retakes the pictures.
+ * The simulation has changed since these were picked: pick the times again and retake the pictures
+ * before the next e2e run.
  */
 const MATCH = {
   seed: 20261221,

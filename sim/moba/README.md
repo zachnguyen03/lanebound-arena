@@ -154,7 +154,8 @@ enemy; stealth wards need vision.
 (`ai/perception.ts`); HP, level and items of an unseen enemy are those last seen, or estimates; enemy gold is
 estimated from the scoreboard. Deaths, respawns, structures and the score are public. New AI code should read
 enemies through `visibleEnemyChampions`, `locatedEnemies`, `knownEnemies` or `championsAsKnown`, not
-`state.champions`.
+`state.champions`. Two exceptions remain: the AI reads a neutral camp's HP and whether it is alive without
+sight of it, and `safeToRecall` counts unseen enemy minions within 6.
 
 ## Navigation and collision
 
