@@ -1,4 +1,5 @@
 import { dist, isRooted, slowFraction, speedBonus } from "../../combat.js";
+import { msMult } from "../../passives.js";
 import { clampToMap, FOUNTAIN, laneDir, laneLength, laneOffsetPoint, NEXUS_POS } from "../../map.js";
 import { clearNavLine, findNavPath, type NavDanger } from "../../navigation.js";
 import { CELL, GRID_SIZE, nearestWalkable, walkGrid } from "../../map/grid.js";
@@ -204,7 +205,7 @@ function navDestination(state: MobaState, c: MobaChampion, tx: number, ty: numbe
 export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: number): void {
   if (isRooted(c, state.t)) return;
   const dest = navDestination(state, c, tx, ty);
-  const speed = c.stats.ms * (1 - slowFraction(c, state.t)) * (1 + speedBonus(c, state.t));
+  const speed = c.stats.ms * msMult(state, c) * (1 - slowFraction(c, state.t)) * (1 + speedBonus(c, state.t));
   const step = speed * 0.1;
   const dx = dest.x - c.x;
   const dy = dest.y - c.y;

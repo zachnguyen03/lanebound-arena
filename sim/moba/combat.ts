@@ -4,6 +4,19 @@
  * are shared across all 30 kits. Arena-specific bespoke kit scripts/passives
  * stay in the arena engine.
  */
+import {
+  asMult,
+  breakShields,
+  healMult,
+  incomingMult,
+  onAttackHit,
+  onCast,
+  onDamaged,
+  onSkillHit,
+  outgoingMult,
+  passiveResist,
+  type PassiveFx,
+} from "./passives.js";
 import { abilityBaseRaw } from "../formula.js";
 import { castTimeline, capabilitiesFor, mitigation } from "../combat/kernel.js";
 import { isPilotKitAbility } from "../combat/world.js";
@@ -149,9 +162,22 @@ export function moveToward(actor: { x: number; y: number }, tx: number, ty: numb
   actor.y = p.y;
 }
 
-export function effectiveResist(target: MobaActor, school: "physical" | "magic"): number {
-  if (target.kind !== "champion") return 0;
-  return school === "physical" ? target.stats.pres : target.stats.mres;
+/** How passive rules deal damage, heal and shield. */
+export function passiveFx(state: MobaState, hooks: CombatHooks): PassiveFx {
+  return {
+    heal: (target, amount) => {
+      if (target.alive) target.hp = Math.min(target.maxHp, target.hp + amount * healMult(state, target));
+    },
+    shield: (target, amount, durationS) => addStatus(target, { kind: "shield", until: state.t + durationS, value: amount }, state.t),
+    damage: (sourceId, targetId, raw, school) => {
+      applyDamage(state, sourceId, targetId, raw, school, hooks, { isAttack: true, bonus: true });
+    },
+  };
+}
+
+/** Seconds from one basic attack to the next. */
+export function attackInterval(state: MobaState, c: MobaChampion): number {
+  return Math.max(0.35, 1 / Math.max(0.3, c.stats.as * asMult(state, c)));
 }
 
 /** Prevent abilities from killing structures: only basic attacks damage structures. */
@@ -193,8 +219,8 @@ export function applyDamage(
   rawAmount: number,
   school: "physical" | "magic" | "true",
   hooks: CombatHooks,
-  /** `released`: the amount was fixed when the shot left, weakening included. */
-  opts: { isAttack?: boolean; released?: boolean } = {},
+  /** `released`: the amount was fixed when the shot left, weakening included. `bonus`: passive damage, not another hit. */
+  opts: { isAttack?: boolean; released?: boolean; bonus?: boolean } = {},
 ): number {
   const target = findActor(state, targetId);
   if (!target || !target.alive) return 0;
@@ -218,10 +244,13 @@ export function applyDamage(
     }
   }
   if (raw <= 0) return 0;
-  const resist = school === "true" || target.kind !== "champion" ? 0 : effectiveResist(target, school);
+  const isAttack = !!opts.isAttack;
+  raw *= outgoingMult(state, source, target, source?.kind === "champion" && !isAttack) * incomingMult(state, target, source, isAttack);
+  const resist = school === "true" ? 0 : passiveResist(state, target, school);
   let dealt = raw * mitigation(resist);
 
   if (target.kind === "champion") {
+    if (source && !isAttack) dealt *= breakShields(state, source, target);
     // Shields absorb before HP.
     for (const s of target.statuses) {
       if (s.kind !== "shield" || s.until <= state.t || dealt <= 0) continue;
@@ -244,6 +273,7 @@ export function applyDamage(
       target.assistLog = target.assistLog.filter((a) => state.tick - a.tick <= 80 && a.id !== source.id);
       target.assistLog.push({ id: source.id, tick: state.tick });
     }
+    if (actual > 0) onDamaged(state, target, source, passiveFx(state, hooks));
   }
 
   if (source && source.kind === "champion") {
@@ -271,6 +301,8 @@ export function applyDamage(
       hooks.onStructureDeath(target, source && source.kind === "champion" ? source : null);
     }
   }
+  // After the damage, so a hit's own effect (Rust) starts with the next one.
+  if (isAttack && !opts.bonus && source?.kind === "champion") onAttackHit(state, source, target, passiveFx(state, hooks));
   return actual;
 }
 
@@ -403,7 +435,7 @@ export function launchAttack(state: MobaState, source: MobaActor, target: MobaAc
   const damage = source.kind === "champion" ? raw * (1 - weakenFraction(source, state.t)) : raw;
   const kind = source.kind === "champion" ? "attack" : source.kind === "minion" ? "minion" : "tower";
   spawnProjectile(state, { ...homing(source, target, ATTACK_SPEED[source.kind]), kind, skill: null, damage }, hooks);
-  const resist = target.kind === "champion" ? effectiveResist(target, "physical") : 0;
+  const resist = passiveResist(state, target, "physical");
   return Math.min(target.hp, damage * mitigation(resist));
 }
 
@@ -454,7 +486,8 @@ export function applyAbilityPayload(
     if (enemy.kind === "champion" && enemy.alive) {
       for (const cc of ab.cc ?? []) {
         const kind = cc.kind.toLowerCase();
-        if (kind.includes("stun") || kind.includes("knock") || kind.includes("sleep") || kind.includes("fear") || kind.includes("taunt") || kind.includes("petrify") || kind.includes("suppress") || kind.includes("charm")) {
+        // MOBA has no banish or hex status; a stun is the nearest.
+        if (kind.includes("banish") || kind.includes("hex") || kind.includes("stun") || kind.includes("knock") || kind.includes("sleep") || kind.includes("fear") || kind.includes("taunt") || kind.includes("petrify") || kind.includes("suppress") || kind.includes("charm")) {
           addStatus(enemy, { kind: "stun", until: state.t + Math.min(1.6, cc.duration_s), value: 0 }, state.t);
           appliedCc.push("stun");
         } else if (kind.includes("root") || kind.includes("bind") || kind.includes("snare") || kind.includes("leash")) {
@@ -486,6 +519,7 @@ export function applyAbilityPayload(
         moveToward(enemy, enemy.x + (dx / d) * Math.min(2.2, ab.knockback), enemy.y + (dy / d) * Math.min(2.2, ab.knockback), 2.2);
       }
     }
+    onSkillHit(state, caster, enemy, skill, dealt, passiveFx(state, hooks));
     if (appliedCc.includes("stun") || appliedCc.includes("silence")) interruptCast(state, enemy as MobaChampion, caster.id, hooks);
     if (dealt > 0 || appliedCc.length > 0) {
       hooks.emit("ability_hit", {
@@ -509,7 +543,7 @@ export function applyAbilityPayload(
   const shieldRaw = ab.shield ? ab.shield.base + ab.shield.pow * caster.stats.pow : 0;
   for (const ally of allyTargets) {
     if (!ally.alive) continue;
-    if (healRaw > 0) ally.hp = Math.min(ally.maxHp, ally.hp + healRaw);
+    if (healRaw > 0) ally.hp = Math.min(ally.maxHp, ally.hp + healRaw * healMult(state, ally));
     if (shieldRaw > 0) addStatus(ally, { kind: "shield", until: state.t + (ab.shield?.duration_s ?? 3), value: shieldRaw }, state.t);
     if (ab.dispel) {
       const hadHard = ally.statuses.some((s) => (s.kind === "stun" || s.kind === "root" || s.kind === "silence") && s.until > state.t);
@@ -803,8 +837,12 @@ export function resolveAbility(state: MobaState, cast: MobaPendingCast, hooks: C
   }
 
   const combined = [...enemyHits, ...allyHits];
-  return () =>
+  const allies = includeSelf && !allyHits.includes(caster) ? [...allyHits, caster] : allyHits;
+  return () => {
+    // Before the hits, so a field laid by this cast counts for them.
+    onCast(state, caster, skill, aim, allies);
     applyAbilityPayload(state, caster, ab, skill, combined, hooks, { primaryId: cast.targetId, pushCentre, includeSelf });
+  };
 }
 
 /** Nearest hostile target with an optional predicate, deterministic tie-break by id. */

@@ -198,6 +198,8 @@ export interface MobaChampion {
   cds: { Q: number; W: number; R: number };
   castLockUntil: number;
   statuses: MobaStatus[];
+  /** Passive counters and end times (passives.ts). */
+  passive: Record<string, number>;
   /** Active personal buffs from buff camps (serialized/checkpoint-safe). */
   buffs: MobaChampionBuff[];
   recallStartTick: number | null;
@@ -442,6 +444,7 @@ export interface Sighting {
   level: number;
   alive: boolean;
   items: string[];
+  trophies?: number;
 }
 
 export interface MobaState {

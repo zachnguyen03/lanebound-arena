@@ -5,6 +5,7 @@
  * Nothing here is stored: every answer follows from the state, the shot and a
  * key, so checkpoints need no new field and calls never depend on their order.
  */
+import { msMult } from "../passives.js";
 import { autoResetS, comboFollowS, decisionLagS, diveSlack, mistakeBand } from "../../ai/attributes.js";
 import type { PlayerAttrs } from "../../types.js";
 import { abilityForChampion, isRooted, slowFraction, speedBonus } from "../combat.js";
@@ -313,7 +314,7 @@ export function dodgePlan(state: ShotState, c: Player): Point | null {
   // Soonest first. Shots not yet noticed stay in the list and are passed over below.
   shots.sort((a, b) => tickAt(a.when(c)) - tickAt(b.when(c)) || (a.order() < b.order() ? -1 : a.order() > b.order() ? 1 : 0));
 
-  const speed = c.stats.ms * (1 - slowFraction(c, state.t)) * (1 + speedBonus(c, state.t));
+  const speed = c.stats.ms * msMult(state, c) * (1 - slowFraction(c, state.t)) * (1 + speedBonus(c, state.t));
   // A champion still casting cannot step until the cast ends.
   const locked = Math.max(0, c.castLockUntil - state.t);
   /** How far the champion gets before this shot arrives. */

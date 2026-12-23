@@ -1,5 +1,6 @@
 /** Execution phases: what the champion does with the plan once nothing was cast. */
-import { canSee, critRoll, dist, isRooted, launchAttack, type CombatHooks } from "../../combat.js";
+import { msMult } from "../../passives.js";
+import { attackInterval, canSee, critRoll, dist, isRooted, launchAttack, type CombatHooks } from "../../combat.js";
 import { attackCampWithBasic } from "../../camp_ai_helpers.js";
 import { clampToMap, closestLanePoint, FOUNTAIN, laneDir } from "../../map.js";
 import { clearNavLine } from "../../navigation.js";
@@ -26,7 +27,7 @@ function attackIfReady(
     critRoll(state, c.id, target.id) < c.stats.crit;
   let raw = c.stats.atk * (crit ? 1.75 : 1);
   const dealt = launchAttack(state, c, target, raw, hooks);
-  c.autoCd = state.t + Math.max(0.35, 1 / Math.max(0.3, c.stats.as));
+  c.autoCd = state.t + attackInterval(state, c);
   hooks.emit("basic_attack", {
     unit_id: c.id,
     team: c.team,
@@ -70,7 +71,7 @@ export function wardClearPhase({ state, c, hooks, mode }: MicroContext, plan: Mi
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0];
     if (ward) {
       damageWard(state, ward.id, c.id, c.stats.atk, hooks);
-      c.autoCd = state.t + Math.max(0.35, 1 / Math.max(0.3, c.stats.as));
+      c.autoCd = state.t + attackInterval(state, c);
       hooks.emit("basic_attack", {
         unit_id: c.id,
         team: c.team,
@@ -302,7 +303,7 @@ function walksIntoReach(ctx: MicroContext, plan: MicroPlan, goal: { x: number; y
   const threat = spacingThreat(ctx, plan);
   const far = dist(c.x, c.y, goal.x, goal.y);
   if (!threat || far <= 0) return false;
-  const step = Math.min(far, c.stats.ms * 0.1) / far;
+  const step = Math.min(far, c.stats.ms * msMult(ctx.state, c) * 0.1) / far;
   const next = dist(c.x + (goal.x - c.x) * step, c.y + (goal.y - c.y) * step, threat.enemy.x, threat.enemy.y);
   return next < threat.d && next < threat.reach + (justBacked(ctx) ? SPACING_SLACK : 0);
 }

@@ -2,6 +2,7 @@
  * What each team honestly knows about the enemy: the last time it saw each
  * champion. Stored on MobaState so checkpoints resume with the same memory.
  */
+import { atkMult } from "../passives.js";
 import { FOUNTAIN } from "../map.js";
 import { statsFor } from "../rules.js";
 import { MOBA_TICK_RATE, type MobaChampion, type MobaState, type MobaTeam } from "../types.js";
@@ -34,7 +35,7 @@ export function updateSightings(state: MobaState): void {
         if (known) known.alive = false;
       } else if (isPointVisible(state, team, c.x, c.y)) {
         const { x, y, hp, maxHp, level } = c;
-        seen[c.id] = { tick: state.tick, x, y, hp, maxHp, level, alive: true, items: c.items.slice() };
+        seen[c.id] = { tick: state.tick, x, y, hp, maxHp, level, alive: true, items: c.items.slice(), trophies: c.passive.trophies ?? 0 };
       } else if (known && !known.alive) {
         Object.assign(known, { alive: true, hp: known.maxHp, ...FOUNTAIN[c.team] });
       }
@@ -68,11 +69,15 @@ function asKnown(state: MobaState, team: MobaTeam, c: MobaChampion): MobaChampio
   const level = recent?.level ?? Math.round(ours.reduce((n, a) => n + a.level, 0) / ours.length);
   const items = recent?.items ?? c.build.slice(0, 1);
   const stats = statsFor(c.champ, level, items);
+  // Only the trophies the team has seen: `...c` would carry the unseen enemy's passive state.
+  const passive = { trophies: last?.trophies ?? 0 };
+  stats.atk *= atkMult({ ...c, level, passive });
   return {
     ...c,
     level,
     items,
     stats,
+    passive,
     hp: c.alive ? (recent?.hp ?? stats.hp) : 0,
     maxHp: recent?.maxHp ?? stats.hp,
     x: last?.x ?? FOUNTAIN[c.team].x,

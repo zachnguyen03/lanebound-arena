@@ -1,4 +1,5 @@
-import { statsFor, XP_TO_LEVEL } from "./rules.js";
+import { refreshBuffedChampionStats } from "./camps.js";
+import { XP_TO_LEVEL } from "./rules.js";
 import type { MobaChampion, MobaState } from "./types.js";
 import { canAffordNextItem, nextItemInfo } from "./ai/valuations.js";
 
@@ -7,12 +8,11 @@ export interface EconomyHooks {
 }
 
 /** Recompute max HP and derived stats from level + items; preserve current HP ratio for purchases. */
-export function refreshChampionStats(c: MobaChampion, preserveRatio = true): void {
+export function refreshChampionStats(state: MobaState, c: MobaChampion, preserveRatio = true): void {
   const oldMax = c.maxHp;
   const ratio = oldMax > 0 ? c.hp / oldMax : 1;
-  const s = statsFor(c.champ, c.level, c.items);
-  c.stats = s;
-  c.maxHp = s.hp;
+  refreshBuffedChampionStats(state, c);
+  c.maxHp = c.stats.hp;
   c.hp = preserveRatio ? Math.min(c.maxHp, Math.max(1, ratio * c.maxHp)) : Math.min(c.maxHp, c.hp + Math.max(0, c.maxHp - oldMax));
 }
 
@@ -25,7 +25,7 @@ export function buyItemsAtBase(state: MobaState, c: MobaChampion, hooks: Economy
     if (!info) break;
     c.gold -= info.item.cost;
     c.items.push(info.item.id);
-    refreshChampionStats(c, true);
+    refreshChampionStats(state, c, true);
     bought += 1;
     hooks.emit("item_buy", {
       unit_id: c.id,
@@ -49,12 +49,11 @@ export function grantXp(state: MobaState, c: MobaChampion, amount: number, hooks
     if (c.xp < nextThreshold) break;
     const oldMax = c.maxHp;
     c.level += 1;
-    c.stats = statsFor(c.champ, c.level, c.items);
+    refreshBuffedChampionStats(state, c);
     c.maxHp = c.stats.hp;
     c.hp = Math.min(c.maxHp, c.hp + (c.maxHp - oldMax) + 60);
     leveled = true;
     hooks.emit("level_up", { unit_id: c.id, team: c.team, level: c.level, R_unlocked: c.level >= 5 });
   }
   void leveled;
-  void state;
 }

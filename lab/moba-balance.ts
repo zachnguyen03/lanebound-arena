@@ -185,6 +185,7 @@ interface Row {
   champsWithItems: number;
   maxLevel: number;
   movement?: Movement;
+  picks?: Record<"blue" | "red", string[]>;
 }
 
 function summarize(seed: number, config: MobaConfig, withMovement = false): Row {
@@ -300,7 +301,8 @@ function playGame(index: number, lineups: string): Row {
   const seed = 1_000_000 + (index + 1) * 7919;
   const blue = randomFive(seed, 0);
   const red = lineups === "mirror" ? blue : randomFive(seed, 1);
-  return summarize(seed, { seed, blue: { picks: blue }, red: { picks: red } }, index < MOVEMENT_GAMES);
+  const row = summarize(seed, { seed, blue: { picks: blue }, red: { picks: red } }, index < MOVEMENT_GAMES);
+  return { ...row, picks: { blue, red } };
 }
 
 /** 95% Wilson score interval. */
@@ -311,6 +313,18 @@ function wilson95(p: number, n: number): [number, number] {
   const half = z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n));
   const scale = 1 + (z * z) / n;
   return [(mid - half) / scale, (mid + half) / scale];
+}
+
+/** Win rate per champion. A game with the champion on both sides says nothing about it, nor does a draw. */
+function championRates(rows: Row[]) {
+  return CHAMPION_IDS.map((champ) => {
+    const results = rows.flatMap((r) => {
+      const blue = r.picks!.blue.includes(champ);
+      return r.winner !== "draw" && blue !== r.picks!.red.includes(champ) ? [r.winner === (blue ? "blue" : "red")] : [];
+    });
+    const winRate = ratio([results.filter(Boolean).length, results.length]);
+    return { champ, games: results.length, winRate, ci95: wilson95(winRate, results.length) };
+  });
 }
 
 async function runGate(): Promise<void> {
@@ -365,6 +379,7 @@ async function runGate(): Promise<void> {
     homeShare: pooled("home"),
     medianDurationMin: med(sorted(rows.map((r) => r.durationMin))),
     medianKills: med(sorted(rows.map((r) => r.kills))),
+    champions: lineups === "random" ? championRates(rows) : [],
   };
 
   if (process.argv.includes("--json")) {
@@ -380,6 +395,9 @@ async function runGate(): Promise<void> {
         `reversals/moving min ${result.reversalsPerMovingMinute.toFixed(1)} | blocked ${pct(result.blockedShare, 1)} | ` +
         `idle runs/match min ${result.idleRunsPerMatchMinute.toFixed(2)} | near own fountain ${pct(result.homeShare, 1)}`,
       `median duration ${result.medianDurationMin.toFixed(1)} min | median kills ${result.medianKills}`,
+      ...result.champions.map(
+        (c) => `${c.champ.padEnd(9)} ${pct(c.winRate, 1)} of ${c.games} (95% CI ${pct(c.ci95[0], 1)} to ${pct(c.ci95[1], 1)})`,
+      ),
     ].join("\n"),
   );
 }

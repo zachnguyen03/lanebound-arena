@@ -1,5 +1,5 @@
 /**
- * MOBA champion passives. Rules over MobaState; combat does not call them yet.
+ * MOBA champion passives. Rules over MobaState; combat calls them.
  * Every number comes from KITS. Damage, heals and shields go back to the caller
  * through PassiveFx. No multiplier or passive damage involves a structure, and a
  * camp takes none either.
@@ -10,6 +10,10 @@
  */
 import { KITS, type PassiveDef } from "../../data/champions/kits.js";
 import type { MobaActor, MobaCamp, MobaChampion, MobaState } from "./types.js";
+
+// The quiet time that re-arms Saelo's shield is only written in the kit's text: "... for 8.0 s".
+const REWIND_RESET_S = Number(/([\d.]+) s/.exec(KITS.saelo!.passive.reset ?? "")?.[1]);
+if (!Number.isFinite(REWIND_RESET_S)) throw new Error("saelo passive reset has no number of seconds");
 
 /** Counters and end times only, so checkpoints stay plain data. */
 export type PassiveChampion = MobaChampion & { passive: Record<string, number> };
@@ -322,8 +326,7 @@ export function tickPassives(state: MobaState): void {
       continue;
     }
     const p = KITS[c.champ]?.passive;
-    // The quiet time is only written in the kit's text: "out of any declared fight for 8.0 s".
-    if (m.rewind_used && state.t - c.lastDamagedTick >= Number(/([\d.]+) s/.exec(p!.reset!)![1])) delete m.rewind_used;
-    if (m.field_until && p?.salt_tether && !near(c, { x: m.field_x!, y: m.field_y! }, p.salt_tether)) delete m.field_until;
+    if (m.rewind_used && state.t - c.lastDamagedTick >= REWIND_RESET_S) m.rewind_used = 0;
+    if (m.field_until && p?.salt_tether && !near(c, { x: m.field_x!, y: m.field_y! }, p.salt_tether)) m.field_until = 0;
   }
 }

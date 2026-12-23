@@ -13,7 +13,7 @@ import { updateSightings } from "./ai/perception.js";
 import { tickMobaAi } from "./ai/index.js";
 import { JUNGLE_OBJECTIVE_HOOK } from "./camp_ai_helpers.js";
 import { castPose, makeTickRenderFrames, projectileFrame, TickReplayRecorder, wardFrame, wardTick } from "./replay.js";
-import { activeTeamMinionPowerMult, championFrameBuffs, createInitialCamps, updateCamps } from "./camps.js";
+import { activeTeamMinionPowerMult, championFrameBuffs, createInitialCamps, updateCamps, refreshBuffedChampionStats } from "./camps.js";
 import { updateWards } from "./wards.js";
 import { isWalkable } from "./map/grid.js";
 import { separateUnits } from "./separation.js";
@@ -21,6 +21,7 @@ import { applyDamage, canSee, dist, findActor, launchAttack, structureTargetable
 import { stepCombat } from "./projectiles.js";
 import { resetNav } from "./ai/micro/movement.js";
 import { grantXp, type EconomyHooks } from "./economy.js";
+import { onTakedown, tickPassives } from "./passives.js";
 import {
   FOUNTAIN,
   laneLength,
@@ -143,6 +144,7 @@ function createChampion(
     cds: { Q: 0, W: 0, R: 0 },
     castLockUntil: 0,
     statuses: [],
+    passive: {},
     buffs: [],
     recallStartTick: null,
     recallEndTick: null,
@@ -454,6 +456,10 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
         killerChamp.gold += state.rules.killGold + shutdownGold;
         killerChamp.goldEarned += state.rules.killGold + shutdownGold;
         grantXp(state, killerChamp, xpGain, economyHooks);
+        const takedown = (c: MobaChampion): void => {
+          if (onTakedown(state, c)) refreshBuffedChampionStats(state, c);
+        };
+        takedown(killerChamp);
         // Assists: enemies who damaged the victim in the last 8 s, excluding the killer.
         const seen = new Set<string>();
         for (const a of victim.assistLog) {
@@ -465,6 +471,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
           helper.gold += state.rules.assistGold;
           helper.goldEarned += state.rules.assistGold;
           grantXp(state, helper, 35 + victim.level * 5, economyHooks);
+          takedown(helper);
           assistIds.push(helper.id);
         }
         assistIds = assistIds.sort();
@@ -1122,6 +1129,7 @@ function runTicks(config: MobaConfig, opts: MobaRunOptions, prior?: RunPrefix): 
     updateStructures();
     fountainBurn();
     passiveRegen();
+    tickPassives(state);
 
     // 4) Clock, exposure, passive income.
     checkPressure();

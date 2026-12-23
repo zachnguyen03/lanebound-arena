@@ -3,9 +3,10 @@
  * Kept separate from sim/moba/ai/** so the AI layer can wire targeting later
  * without duplicating range/target-selection/event logic.
  */
-import { critRoll, dist } from "./combat.js";
+import { attackInterval, critRoll, dist, passiveFx, type CombatHooks } from "./combat.js";
+import { onAttackHit } from "./passives.js";
 import { MOBA_MAP } from "./map.js";
-import { damageCamp, findCamp, type CampEmitHooks } from "./camps.js";
+import { damageCamp, findCamp } from "./camps.js";
 import { locatedEnemies } from "./ai/perception.js";
 import type { CampArchetype, MobaCamp, MobaChampion, MobaState, MobaTeam } from "./types.js";
 import type { ExtraObjective, ObjectiveScoringHook } from "./ai/objectives.js";
@@ -51,7 +52,7 @@ export function attackCampWithBasic(
   state: MobaState,
   c: MobaChampion,
   campId: string,
-  hooks: CampEmitHooks,
+  hooks: CombatHooks,
   purpose = "Jungle",
 ): boolean {
   if (!c.alive) return false;
@@ -65,7 +66,8 @@ export function attackCampWithBasic(
   const before = camp.hp;
   damageCamp(state, camp.id, c.id, raw, "physical", hooks, { isAttack: true });
   const dealt = before - camp.hp;
-  c.autoCd = state.t + Math.max(0.35, 1 / Math.max(0.3, c.stats.as));
+  onAttackHit(state, c, camp, passiveFx(state, hooks));
+  c.autoCd = state.t + attackInterval(state, c);
   hooks.emit("basic_attack", {
     unit_id: c.id,
     team: c.team,

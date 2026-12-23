@@ -8,6 +8,7 @@
  */
 import { applyDamage, dist, findChampion, weakenFraction, type CombatHooks } from "./combat.js";
 import { grantXp } from "./economy.js";
+import { atkMult as passiveAtkMult } from "./passives.js";
 import { MAP_DEF } from "./map.js";
 import { enemyOf, statsFor, TIDE_ASPECTS } from "./rules.js";
 import type {
@@ -267,7 +268,7 @@ function activeTeamBuffs(state: MobaState, team: MobaTeam): MobaTeamBuff[] {
 /** Recompute a champion's derived stats from level/items plus active buffs. */
 export function refreshBuffedChampionStats(state: MobaState, c: MobaChampion): void {
   const base: MobaStats = statsFor(c.champ, c.level, c.items);
-  let atkMult = 1;
+  let atkMult = passiveAtkMult(c);
   let powMult = 1;
   let cdrBonus = 0;
   let asBonus = 0;
