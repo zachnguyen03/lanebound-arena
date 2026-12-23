@@ -5,12 +5,12 @@ import { attackCampWithBasic } from "../../camp_ai_helpers.js";
 import { clampToMap, closestLanePoint, FOUNTAIN, laneDir } from "../../map.js";
 import { clearNavLine } from "../../navigation.js";
 import { MOBA_DT, type MobaActor, type MobaChampion, type MobaState, type MobaStructure } from "../../types.js";
-import { visibleEnemyWards } from "../../vision.js";
+import { isChampionVisibleTo, visibleEnemyWards } from "../../vision.js";
 import { damageWard } from "../../wards.js";
 import { isArmed, structureRange } from "../valuations.js";
 import { afterAttackS, afterCast, spacingShortfall } from "../skill.js";
 import { finishIntent, ownTowerNear, targetCentricRatio, type MicroContext, type MicroPlan } from "./context.js";
-import { canStrike, moveHero, towerThreatAt } from "./movement.js";
+import { moveHero, strikePoint, towerThreatAt } from "./movement.js";
 import { canSiegeStructure } from "./targeting.js";
 
 function attackIfReady(
@@ -151,7 +151,7 @@ function kiteStep(ctx: MicroContext, e: MobaChampion): boolean {
   let vx = (c.x - e.x) / (d || 1);
   let vy = (c.y - e.y) / (d || 1);
   for (const other of state.champions) {
-    if (!other.alive || other.team === c.team || other.id === e.id) continue;
+    if (!other.alive || other.team === c.team || other.id === e.id || !isChampionVisibleTo(state, c.team, other)) continue;
     const od = dist(other.x, other.y, c.x, c.y);
     if (od > 4.6 || od < 1e-6) continue;
     const w = ((4.6 - od) / 4.6) * 0.7;
@@ -226,6 +226,9 @@ export function attackPhase(ctx: MicroContext, plan: MicroPlan): boolean {
       finishIntent(c, moved ? "Kite" : plan.attackReason);
       return true;
     }
+    // Standing still on a wave inside an enemy champion's reach is how wave clearers died.
+    const threat = tgt.kind === "minion" ? spacingThreat(ctx, plan) : null;
+    if (threat && threat.d < threat.reach) return false;
     finishIntent(c, plan.attackReason);
     return true;
   }
@@ -238,7 +241,8 @@ export function attackPhase(ctx: MicroContext, plan: MicroPlan): boolean {
     if (!diveOk) chase = false;
   }
   // A target only hit from under an uncovered tower is dropped: walking at it ends at the edge.
-  if (chase && !canStrike(state, c, tgt, c.stats.range)) return false;
+  const at = chase ? strikePoint(state, c, tgt, c.stats.range) : null;
+  if (chase && !at) return false;
   // A minion is not worth walking into an enemy champion's reach for, and nothing is just after
   // backing out of it. Wait at its edge: walking elsewhere would allow the chase again next tick.
   if (chase && (tgt.kind === "minion" || justBacked(ctx)) && walksIntoReach(ctx, plan, tgt)) {
@@ -249,13 +253,13 @@ export function attackPhase(ctx: MicroContext, plan: MicroPlan): boolean {
   }
   // A chase already under way goes a little further than a new one starts, or it stutters at the limit.
   const leash = c.intent === plan.attackReason ? 12 + CHASE_SLACK : 12;
-  if (chase && dist(tgt.x, tgt.y, anchor.x, anchor.y) <= leash) {
-    if (!rooted && !recovering) moveHero(state, c, tgt.x, tgt.y);
+  if (at && dist(tgt.x, tgt.y, anchor.x, anchor.y) <= leash) {
+    if (!rooted && !recovering) moveHero(state, c, at.x, at.y);
     finishIntent(c, plan.attackReason);
     return true;
   }
-  if (chase && tgt.kind === "structure") {
-    if (!rooted) moveHero(state, c, tgt.x, tgt.y);
+  if (at && tgt.kind === "structure") {
+    if (!rooted) moveHero(state, c, at.x, at.y);
     finishIntent(c, plan.attackReason);
     return true;
   }
@@ -340,7 +344,11 @@ export function holdAnchorPhase(ctx: MicroContext, plan: MicroPlan): boolean {
   }
   const dAnchor = dist(c.x, c.y, safeAnchor.x, safeAnchor.y);
   // Just attacked and close to the spot: stay with the wave instead of stepping back between targets.
-  if (mode !== "retreat" && mode !== "recall" && dAnchor <= SETTLE_RANGE && state.t < c.autoCd + SETTLE_S) return true;
+  if (mode !== "retreat" && mode !== "recall" && dAnchor <= SETTLE_RANGE && state.t < c.autoCd + SETTLE_S) {
+    // Say so: an intent left from a run at a champion would start the run again (keepClosing).
+    finishIntent(c, mode === "defend" ? "Hold lane" : mode === "push" ? "Wait for wave" : "Farm lane");
+    return true;
+  }
   // Wait at the edge of a reach only when the enemy can still be hit from there. Outside a longer
   // one, both sides stood off for a minute and more.
   const threat = spacingThreat(ctx, plan);

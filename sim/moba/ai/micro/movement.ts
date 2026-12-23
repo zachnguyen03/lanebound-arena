@@ -2,7 +2,7 @@ import { dist, isRooted, slowFraction, speedBonus } from "../../combat.js";
 import { msMult } from "../../passives.js";
 import { clampToMap, FOUNTAIN, laneDir, laneLength, laneOffsetPoint, NEXUS_POS } from "../../map.js";
 import { clearNavLine, findNavPath, type NavDanger } from "../../navigation.js";
-import { CELL, GRID_SIZE, nearestWalkable, walkGrid } from "../../map/grid.js";
+import { CELL, GRID_SIZE, isWalkable, nearestWalkable, walkGrid } from "../../map/grid.js";
 import { enemyOf } from "../../rules.js";
 import type { MobaChampion, MobaState, MobaStructure, MobaTeam } from "../../types.js";
 import { isArmed, structureRange } from "../valuations.js";
@@ -40,12 +40,29 @@ export function towerThreatAt(state: MobaState, team: MobaTeam, x: number, y: nu
   return { unsafe: false, structure: null };
 }
 
-/** False when `t` can only be struck from under an uncovered tower, where moveHero will not walk. */
-export function canStrike(state: MobaState, c: MobaChampion, t: { x: number; y: number }, range: number): boolean {
+/** Ways round a target from the straight approach, nearest first. */
+const SIDES = [1, -1, 2, -2, 3, -3, 4].map((k) => (k * Math.PI) / 4);
+
+/**
+ * Where to walk to so as to strike `t`: `t` itself when the straight approach is open, else a
+ * spot at `range` on another side. Null when `t` can only be struck from under an uncovered
+ * tower, where moveHero will not walk.
+ */
+export function strikePoint(state: MobaState, c: MobaChampion, t: { x: number; y: number }, range: number): { x: number; y: number } | null {
   const d = dist(c.x, c.y, t.x, t.y);
-  if (d <= range || towerThreatAt(state, c.team, c.x, c.y).unsafe) return true;
-  const k = range / d;
-  return !towerThreatAt(state, c.team, t.x + (c.x - t.x) * k, t.y + (c.y - t.y) * k).unsafe;
+  if (d <= range || towerThreatAt(state, c.team, c.x, c.y).unsafe) return t;
+  const ux = (c.x - t.x) / d;
+  const uy = (c.y - t.y) / d;
+  if (!towerThreatAt(state, c.team, t.x + ux * range, t.y + uy * range).unsafe) return t;
+  // Red turns the other way first, as the mirrored map does.
+  const turn = c.team === "blue" ? 1 : -1;
+  for (const a of SIDES) {
+    const cos = Math.cos(a);
+    const sin = Math.sin(a) * turn;
+    const p = { x: t.x + (ux * cos - uy * sin) * range, y: t.y + (uy * cos + ux * sin) * range };
+    if (isWalkable(p.x, p.y) && !towerThreatAt(state, c.team, p.x, p.y).unsafe) return p;
+  }
+  return null;
 }
 
 /** How far outside a range a champion waits. */
@@ -252,7 +269,7 @@ export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: numb
   const walkable = candidates.filter((p) => clearNavLine(c.x, c.y, p.x, p.y));
   // A step into a shot the player has noticed is passed over for the next one.
   const enters = dodging ? null : entersShot(state, c);
-  const open = enters ? (p: { x: number; y: number }) => !enters(p) : () => true;
+  const open = enters ? (p: { x: number; y: number }) => !enters(p, { x: tx, y: ty }) : () => true;
   const offTower = (p: { x: number; y: number }) => !unsafe(p) || out(p);
   const chosen = walkable.find((p) => offTower(p) && open(p)) ?? (detour || walkable.some(offTower) ? undefined : walkable.find(open));
   if (!chosen) return;

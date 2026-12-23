@@ -1,0 +1,202 @@
+/** The team rules as the live AI uses them, and the faults that came with connecting them. */
+import { describe, expect, it } from "vitest";
+import { tickChampion } from "../sim/moba/ai/index.js";
+import { computeDirective } from "../sim/moba/ai/jobs.js";
+import { laneAnchor } from "../sim/moba/ai/anchors.js";
+import { buildContext, ownTowerNear, type MicroPlan } from "../sim/moba/ai/micro/context.js";
+import { strikePoint, towerThreatAt } from "../sim/moba/ai/micro/movement.js";
+import { attackPhase, holdAnchorPhase } from "../sim/moba/ai/micro/spacing.js";
+import { missingDefenders } from "../sim/moba/ai/objectives.js";
+import { updateSightings } from "../sim/moba/ai/perception.js";
+import { entersShot } from "../sim/moba/ai/skill.js";
+import { abilityForChampion, type CombatHooks } from "../sim/moba/combat.js";
+import { FOUNTAIN, lanePoint } from "../sim/moba/map.js";
+import { isWalkable } from "../sim/moba/map/grid.js";
+import { createInitialState, defaultMobaConfig } from "../sim/moba/simulate.js";
+import type { MobaChampion, MobaMinion, MobaState } from "../sim/moba/types.js";
+
+type P = { x: number; y: number };
+
+const d = (a: P, b: P): number => Math.hypot(a.x - b.x, a.y - b.y);
+const hooks: CombatHooks = { emit: () => {} } as unknown as CombatHooks;
+
+function champ(state: MobaState, id: string): MobaChampion {
+  return state.champions.find((c) => c.id === id)!;
+}
+
+function place(c: MobaChampion, p: P): MobaChampion {
+  c.x = p.x;
+  c.y = p.y;
+  return c;
+}
+
+/** Everyone at home and no structure standing. */
+function fresh(): MobaState {
+  const state = createInitialState(defaultMobaConfig(7));
+  state.tick = 100;
+  state.t = 10;
+  for (const c of state.champions) place(c, FOUNTAIN[c.team]);
+  for (const s of state.structures) s.alive = false;
+  return state;
+}
+
+const minion = (team: "blue" | "red", p: P, s = 0.5): MobaMinion =>
+  ({ kind: "minion", id: `m:${team}:${p.x}`, team, lane: "mid", s, x: p.x, y: p.y, hp: 300, maxHp: 300, alive: true, statuses: [] }) as unknown as MobaMinion;
+
+const noPlan = (): MicroPlan => ({
+  target: null,
+  championTarget: null,
+  championEngage: null,
+  campEngage: null,
+  attackReason: "",
+  shouldChase: false,
+  backOffPush: false,
+  baiting: false,
+});
+
+/** Open ground on the blue side of the river. */
+const MID = lanePoint("mid", 0.4);
+
+describe("known faults", () => {
+  it("does not take a slow telegraph for one it will walk through when the goal is inside it", () => {
+    const state = fresh();
+    const victim = place(champ(state, "blue:mid"), MID);
+    victim.attrs = { ...victim.attrs, reflexes: 99 };
+    const caster = place(champ(state, "red:adc"), { x: MID.x + 5, y: MID.y - 5 });
+    caster.champ = "isra";
+    state.tick = 109;
+    state.t = 10.9;
+    const ab = abilityForChampion("isra", "Q")!;
+    const centre = { x: MID.x + 2, y: MID.y };
+    state.pendingCasts = [
+      { id: "cast", team: "red", sourceId: caster.id, champ: "isra", skill: "Q", startedAt: 10 - ab.cast_s, releaseAt: 11, landAt: 12, aimX: centre.x, aimY: centre.y, targetId: null },
+    ];
+    const step = { x: victim.x + 0.7, y: victim.y };
+    const enters = entersShot(state, victim)!;
+    expect(enters(step, { x: MID.x + 12, y: MID.y })).toBe(false);
+    expect(enters(step, centre)).toBe(true);
+  });
+
+  it("keeps the peel delay running when the threat drops out for a moment", () => {
+    const state = fresh();
+    const support = place(champ(state, "blue:support"), MID);
+    support.job = "farm";
+    support.jobLane = "mid";
+    const carry = place(champ(state, "blue:adc"), { x: MID.x + 1, y: MID.y });
+    carry.hp = carry.maxHp * 0.5;
+    const threat = champ(state, "red:jungle");
+    const near = { x: MID.x + 3, y: MID.y };
+    const turn = (at: P, tick: number): void => {
+      state.tick = tick;
+      state.t = tick / 10;
+      place(threat, at);
+      place(support, MID);
+      tickChampion(state, support, hooks);
+    };
+    turn(near, 100);
+    expect(support.peelCall).toMatchObject({ id: threat.id, tick: 100 });
+    turn(FOUNTAIN.red, 103);
+    turn(near, 106);
+    expect(support.peelCall).toMatchObject({ id: threat.id, tick: 100 });
+    turn(FOUNTAIN.red, 130);
+    expect(support.peelCall).toBeNull();
+  });
+
+  it("strikes from another side when the straight way ends under a tower, and drops a dive with no side", () => {
+    const state = fresh();
+    const tower = state.structures.find((s) => s.id === "red:mid:outer")!;
+    tower.alive = true;
+    const c = champ(state, "blue:top");
+    const range = c.stats.range;
+    const at = (r: number, a: number): P => ({ x: tower.x + Math.cos(a) * r, y: tower.y + Math.sin(a) * r });
+    // Across the tower from the target, so the straight approach ends inside its range.
+    const a = Array.from({ length: 64 }, (_, i) => (i * Math.PI) / 32).find((v) => {
+      const target = at(state.rules.towerRange + 0.6, v);
+      const spot = strikePoint(state, place(c, at(state.rules.towerRange + 3, v + Math.PI)), target, range);
+      return isWalkable(target.x, target.y) && isWalkable(c.x, c.y) && spot !== null && spot !== target;
+    })!;
+    const target = at(state.rules.towerRange + 0.6, a);
+    const spot = strikePoint(state, place(c, at(state.rules.towerRange + 3, a + Math.PI)), target, range)!;
+    expect(towerThreatAt(state, "blue", spot.x, spot.y).unsafe).toBe(false);
+    expect(d(spot, target)).toBeCloseTo(range, 6);
+    expect(strikePoint(state, c, { x: tower.x, y: tower.y }, range)).toBeNull();
+  });
+
+  it("does not keep the intent of a fight while it holds with the wave", () => {
+    const state = fresh();
+    const c = place(champ(state, "blue:adc"), MID);
+    c.intent = "Defend fight";
+    c.autoCd = state.t;
+    const directive = { anchorX: c.x, anchorY: c.y, mode: "farm" as const, allowStructure: false, holdStill: false, startedRecall: false, lane: "mid" as const };
+    holdAnchorPhase(buildContext(state, c, directive, hooks), noPlan());
+    expect(c.intent).toBe("Farm lane");
+  });
+
+  it("does not stand on a wave inside an enemy champion's reach while its attack is not ready", () => {
+    const state = fresh();
+    const c = place(champ(state, "blue:adc"), MID);
+    c.autoCd = state.t + 0.8;
+    place(champ(state, "red:adc"), { x: MID.x + 3, y: MID.y });
+    const directive = { anchorX: c.x, anchorY: c.y, mode: "defend" as const, allowStructure: false, holdStill: false, startedRecall: false, lane: "mid" as const };
+    const plan = { ...noPlan(), target: minion("red", { x: MID.x, y: MID.y + 2 }), attackReason: "Clear wave" };
+    expect(attackPhase(buildContext(state, c, directive, hooks), plan)).toBe(false);
+    place(champ(state, "red:adc"), FOUNTAIN.red);
+    expect(attackPhase(buildContext(state, c, directive, hooks), plan)).toBe(true);
+  });
+
+  it("kites the same whether or not an enemy it cannot see stands by", () => {
+    const run = (hidden: P): P => {
+      const state = fresh();
+      state.rules.championVision = 4;
+      state.rules.structureVision = 0;
+      const c = place(champ(state, "blue:adc"), MID);
+      c.autoCd = state.t + 0.1;
+      const seen = place(champ(state, "red:adc"), { x: MID.x + 2.5, y: MID.y });
+      place(champ(state, "red:mid"), hidden);
+      const directive = { anchorX: c.x, anchorY: c.y, mode: "fight" as const, allowStructure: false, holdStill: false, startedRecall: false, lane: "mid" as const };
+      attackPhase(buildContext(state, c, directive, hooks), { ...noPlan(), target: seen, championTarget: seen });
+      return { x: c.x, y: c.y };
+    };
+    const alone = run(FOUNTAIN.red);
+    expect(d(alone, MID)).toBeGreaterThan(0.1);
+    expect(run({ x: MID.x, y: MID.y + 4.3 })).toEqual(alone);
+  });
+
+  it("counts a tower as near only inside its real range", () => {
+    const state = fresh();
+    const tower = state.structures.find((s) => s.id === "blue:mid:outer")!;
+    tower.alive = true;
+    const r = state.rules.towerRange;
+    expect(ownTowerNear(state, "blue", tower.x + r - 0.1, tower.y)).toBe(true);
+    expect(ownTowerNear(state, "blue", tower.x + r + 0.5, tower.y)).toBe(false);
+  });
+
+  it("farms behind the wave instead of holding a quiet tower", () => {
+    const state = fresh();
+    const tower = state.structures.find((s) => s.id === "blue:mid:outer")!;
+    tower.alive = true;
+    const c = place(champ(state, "blue:mid"), tower);
+    c.job = "defend";
+    c.jobLane = "mid";
+    c.calledTick = 0;
+    state.minions = [minion("blue", lanePoint("mid", 0.62), 0.62)];
+    const farm = laneAnchor(state, "blue", "mid", "farm");
+    const away = computeDirective(state, c);
+    expect(d({ x: away.anchorX, y: away.anchorY }, farm)).toBeLessThan(3);
+    state.minions.push(minion("red", { x: tower.x + 2, y: tower.y - 2 }));
+    const held = computeDirective(state, c);
+    expect(d({ x: held.anchorX, y: held.anchorY }, tower)).toBeLessThan(3);
+  });
+
+  it("assumes an enemy nobody can place is defending its own lane", () => {
+    const state = fresh();
+    expect(missingDefenders(state, "blue", "mid")).toBe(1);
+    expect(missingDefenders(state, "blue", "bot")).toBe(2);
+    place(champ(state, "blue:mid"), MID);
+    place(champ(state, "red:mid"), { x: MID.x + 2, y: MID.y });
+    updateSightings(state);
+    expect(missingDefenders(state, "blue", "mid")).toBe(0);
+    champ(state, "red:adc").alive = false;
+    expect(missingDefenders(state, "blue", "bot")).toBe(1);
+  });
+});

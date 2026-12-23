@@ -10,7 +10,7 @@ import { knownEnemies, LOCATION_S } from "../perception.js";
 import { evaluateTrade, findPeelThreat, focusScore, humanThresholdNoise, type DiveSafety } from "../outplay.js";
 import { hpRatio, inOwnFountain, localFight } from "../valuations.js";
 import { finishIntent, ownTowerNear, targetCentricRatio, type MicroContext, type MicroPlan } from "./context.js";
-import { canStrike, moveHero } from "./movement.js";
+import { moveHero, strikePoint } from "./movement.js";
 
 /**
  * The best enemy minion in `maxDist`. With `leash`, only one that can be taken: in
@@ -33,7 +33,7 @@ export function pickMinion(
     if (!m.alive || m.team !== enemy) continue;
     const d = dist(c.x, c.y, m.x, m.y);
     if (d > maxDist) continue;
-    if (leash && d > c.stats.range + 0.25 && (dist(m.x, m.y, leash.x, leash.y) > leash.r || !canStrike(state, c, m, c.stats.range))) continue;
+    if (leash && d > c.stats.range + 0.25 && (dist(m.x, m.y, leash.x, leash.y) > leash.r || !strikePoint(state, c, m, c.stats.range))) continue;
     const lethal = m.hp <= dmg * 1.06;
     if (lethalOnly && !lethal) continue;
     const score = (preferLowHp ? m.hp : 0) + d * (lethalOnly ? 1.1 : 2.2);
@@ -90,6 +90,12 @@ interface Focus {
 
 type FocusPick = { e: MobaChampion; dive: DiveSafety; score: number };
 
+/** The longest a peel threat may go unseen and still count as the same one. */
+const PEEL_GAP_TICKS = 10;
+
+/** A dive the tower would refuse at its edge is not planned at all, or it is retried every tick. */
+const reachable = (state: MobaState, c: MobaChampion, e: MobaChampion): boolean => !!strikePoint(state, c, e, c.stats.range);
+
 /**
  * Focus target selection with sticky memory (serialized in c.jobTargetId) and
  * a cadence set by the player's decision.
@@ -97,7 +103,9 @@ type FocusPick = { e: MobaChampion; dive: DiveSafety; score: number };
 function readFocus({ state, c, read }: MicroContext): Focus {
   // A carry in trouble is a call to peel: it is answered once the player has taken it in.
   const threat = findPeelThreat(state, c, 11);
-  if ((threat?.id ?? null) !== (c.peelCall?.id ?? null)) c.peelCall = threat ? { id: threat.id, tick: state.tick } : null;
+  // A threat that drops out for a moment is still the same call: the delay does not start again.
+  if (threat) c.peelCall = { id: threat.id, tick: c.peelCall?.id === threat.id ? c.peelCall.tick : state.tick, seenTick: state.tick };
+  else if (c.peelCall && state.tick - c.peelCall.seenTick > PEEL_GAP_TICKS) c.peelCall = null;
   const peelTarget = threat && state.tick >= c.peelCall!.tick + followTicks(c) ? threat : null;
   const currentId = c.jobTargetId;
   const currentEnemy =
@@ -129,7 +137,7 @@ function chooseChampionTarget(
       safety === "strict"
         ? d.safe || (ownTowerNear(state, c.team, currentEnemy.x, currentEnemy.y) && ratio > 0.3)
         : d.safe || ownTowerNear(state, c.team, currentEnemy.x, currentEnemy.y);
-    if (allowed) return { e: currentEnemy, dive: d, score: 1 };
+    if (allowed && reachable(state, c, currentEnemy)) return { e: currentEnemy, dive: d, score: 1 };
     return null;
   }
   const candidates = state.champions.filter(
@@ -155,6 +163,7 @@ function chooseChampionTarget(
         (e.id === peelTarget?.id && ownTowerNear(state, c.team, c.x, c.y));
       if (!allowed) continue;
     }
+    if (safety !== "none" && !reachable(state, c, e)) continue;
     const fs = focusScore(state, c, e, {
       read,
       currentTargetId: currentId,
@@ -439,7 +448,7 @@ function keepClosing({ state, c, getDive }: MicroContext, focus: Focus, plan: Mi
   const e = focus.currentEnemy;
   if (plan.target || plan.backOffPush || !e || !ENGAGE_REASONS.has(c.intent) || state.t < c.autoCd) return;
   const dive = getDive(e);
-  if (!dive.safe && !ownTowerNear(state, c.team, e.x, e.y)) return;
+  if ((!dive.safe && !ownTowerNear(state, c.team, e.x, e.y)) || !reachable(state, c, e)) return;
   plan.championTarget = plan.championEngage = plan.target = e;
   plan.attackReason = c.intent;
   plan.shouldChase = true;

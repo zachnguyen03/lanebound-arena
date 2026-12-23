@@ -154,7 +154,7 @@ function laneChampions(state: MobaState, team: MobaTeam, lane: Lane): { allies: 
 }
 
 /** Living enemies nobody can place, assumed to be defending their own lane: roles are public, absence is not. */
-function missingDefenders(state: MobaState, team: MobaTeam, lane: Lane): number {
+export function missingDefenders(state: MobaState, team: MobaTeam, lane: Lane): number {
   const located = new Set(locatedEnemies(state, team).map((c) => c.id));
   return state.champions.filter(
     (c) => c.team !== team && c.alive && !located.has(c.id) && ROLE_HOME_LANE[c.slot] === lane,

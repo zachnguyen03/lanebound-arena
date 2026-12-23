@@ -309,10 +309,13 @@ function hasNoticed(state: MobaState, c: MobaChampion, shot: Shot): boolean {
   return seen !== null && state.tick >= reactionTick(seen, c.attrs.reflexes, shot.dither());
 }
 
-/** Whether repeating the step to `p` leaves the shot's path again before the shot is there. */
-function through(c: MobaChampion, p: Point, s: Shot): boolean {
+/** Whether repeating the step to `p`, no farther than the goal is, leaves the shot's path again before the shot is there. */
+function through(c: MobaChampion, p: Point, s: Shot, goal: Point): boolean {
+  const last = Math.hypot(goal.x - c.x, goal.y - c.y) / (Math.hypot(p.x - c.x, p.y - c.y) || 1);
   for (let k = 2; k * MOBA_DT < s.when(p); k++) {
-    if (!s.covers({ x: c.x + (p.x - c.x) * k, y: c.y + (p.y - c.y) * k })) return true;
+    const n = Math.min(k, last);
+    if (!s.covers({ x: c.x + (p.x - c.x) * n, y: c.y + (p.y - c.y) * n })) return true;
+    if (k >= last) break;
   }
   return false;
 }
@@ -321,10 +324,10 @@ function through(c: MobaChampion, p: Point, s: Shot): boolean {
  * Whether a step to `p` would walk into a shot the player has noticed and is not in now; null when nothing is coming.
  * A shot the champion, walking on that way, is through before it arrives does not count.
  */
-export function entersShot(state: MobaState, c: MobaChampion): ((p: Point) => boolean) | null {
+export function entersShot(state: MobaState, c: MobaChampion): ((p: Point, goal: Point) => boolean) | null {
   const shots = threats(state, c);
   if (shots.length === 0) return null;
-  return (p) => shots.some((s) => s.covers(p) && !s.covers(c) && !through(c, p, s) && hasNoticed(state, c, s));
+  return (p, goal) => shots.some((s) => s.covers(p) && !s.covers(c) && !through(c, p, s, goal) && hasNoticed(state, c, s));
 }
 
 /** Where to step to avoid the most urgent shot that can still be avoided, or null. */

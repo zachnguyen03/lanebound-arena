@@ -10,7 +10,7 @@ import {
   type CombatRead,
   type DiveSafety,
 } from "../outplay.js";
-import { hpRatio, isArmed, localFight } from "../valuations.js";
+import { hpRatio, isArmed, localFight, structureRange } from "../valuations.js";
 import { safeDestination } from "./movement.js";
 
 /** What the phases of one champion tick share. Built once, after ward placement (wards change vision). */
@@ -52,11 +52,12 @@ export function finishIntent(c: MobaChampion, text: string): void {
   c.intent = text;
 }
 
-export function ownTowerNear(state: MobaState, team: MobaTeam, x: number, y: number, radius = 9.2): boolean {
+/** True when `x, y` is in range of one of our structures. */
+export function ownTowerNear(state: MobaState, team: MobaTeam, x: number, y: number): boolean {
   for (const s of state.structures) {
     if (!s.alive || s.team !== team || !isArmed(s)) continue;
     if (s.structureKind === "nexus" && !s.exposed) continue;
-    if (dist(x, y, s.x, s.y) <= radius) return true;
+    if (dist(x, y, s.x, s.y) <= structureRange(state, s)) return true;
   }
   return false;
 }

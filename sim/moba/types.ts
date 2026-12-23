@@ -227,7 +227,7 @@ export interface MobaChampion {
   /** When `jobTargetId` last changed: teammates join it after a delay. */
   targetSinceTick: number;
   /** The carry threat last seen, and since when. */
-  peelCall: { id: string; tick: number } | null;
+  peelCall: { id: string; tick: number; seenTick: number } | null;
   /** When the champion was last called to its team (group, close, defend). */
   calledTick: number;
   /** Neutral camp/objective id currently targeted by a jungle job (serialized). */

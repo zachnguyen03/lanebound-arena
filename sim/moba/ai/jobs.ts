@@ -67,6 +67,12 @@ function baseTowardEnemyDir(team: MobaTeam): { x: number; y: number } {
   return { x: dx / d, y: dy / d };
 }
 
+/** No enemy wave or enemy champion near `p`, as the team knows it. */
+function quiet(state: MobaState, team: MobaTeam, p: { x: number; y: number }): boolean {
+  const near = (o: { x: number; y: number }) => Math.hypot(o.x - p.x, o.y - p.y) <= 12;
+  return !state.minions.some((m) => m.alive && m.team !== team && near(m)) && !locatedEnemies(state, team).some(near);
+}
+
 /** Pick one living river objective for the whole team (centroid-nearest, id tie-break). */
 function groupObjective(state: MobaState, team: MobaTeam): MobaCamp | null {
   let n = 0;
@@ -437,7 +443,9 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
     return { ...base, anchorX: pos.x, anchorY: pos.y, mode: "defend", lane: null, node: "jobs.no_lane.base", reason: "regroup at base" };
   }
   if (job === "defend") {
-    const a = laneAnchor(state, team, lane, "defend");
+    let a = laneAnchor(state, team, lane, "defend");
+    // Nothing to hold off: farm behind our wave instead of standing at the tower for minutes.
+    if (quiet(state, team, a)) a = laneAnchor(state, team, lane, "farm");
     const dir = laneForwardDir(lane, a.s, team);
     const pos = formationAnchor(state, c, a, dir, lane, "defend");
     return {
