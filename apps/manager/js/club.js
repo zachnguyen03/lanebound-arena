@@ -409,7 +409,7 @@ export function scoutingTick(W) {
     if ((W.year - sc.year) * 365 + W.day - sc.start >= sc.days) {
       sc.done = true; const p = W.players[pid];
       if (p) { ensurePeople(W, p); p.personaKnown = true; }
-      if (p) mail(W, `Scouting report: ${p.name}`, `${roleLabel(p.role)}, age ${p.age}. Ability ${overall(p)}, potential ${p.potential}. ${p.traits.length ? `Traits: ${p.traits.join(', ')}. ` : ''}Personality: ${p.persona.map(k => PERSONAS[k].split(':')[0]).join(', ')}.`, 'scouting', { pid });
+      if (p) mail(W, `Scouting report: ${p.name}`, `${roleLabel(p.role)}, age ${p.age}. Ability ${overall(p)}. ${p.traits.length ? `Traits: ${p.traits.join(', ')}. ` : ''}Personality: ${p.persona.map(k => PERSONAS[k].split(':')[0]).join(', ')}.`, 'scouting', { pid });
     }
   }
 }

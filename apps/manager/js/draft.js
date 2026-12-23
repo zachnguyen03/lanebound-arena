@@ -3,6 +3,7 @@ import { CHAMPS, CHAMP_IDS, ROLES } from './data.js';
 import { effMastery } from './mastery.js';
 import { DRAFT_CFG } from './draftmeta.js';
 import { DOCTRINES, compFit } from './strategy.js';
+import { CARDS } from './cards.js';
 
 export const DRAFT_ORDER = [
   [0, 'ban'], [1, 'ban'], [0, 'ban'], [1, 'ban'], [0, 'ban'], [1, 'ban'],
@@ -58,12 +59,119 @@ function compOf(classes, id, open) {
   return { pen, why };
 }
 
-// mine / theirs = 5 players each, in ROLES order. prefs = { meta: { id: edge }, w, doctrine } — see draftPrefs.
-// Picks score in win-rate points: meta + mastery + plan fit + comp shape + deny + turbulence. Bans: strongest champion first, then what the opponent gains most.
+// Card-aware draft synergy: scores how well picking `id` in `slot` plays around our equipped cards
+// and avoids feeding enemy draft-conditional cards. Returns { pts, why }.
+const CARRY_CLS = new Set(['Marksman', 'Assassin', 'Mage']);
+const CARRY_STATS = new Set([
+  'soulstealer', 'domino', 'monarch', 'atk', 'as', 'execute', 'onhit_hp_pct', 'nth_hit',
+  'ambush_blink', 'ascended_mvp', 'convergence_judgment', 'vengeance_spike', 'q_charge',
+  'dmg', 'lifesteal', 'refund', 'vs_class',
+]);
+const ULT_STATS = new Set(['echo_ult', 'r_stun', 'r_cd', 'spell_steal', 'skill_amp']);
+const FRONT_STATS = new Set(['sunfire_aura', 'colossus_slam', 'martyr', 'respawn_surge']);
+const SUPP_STATS = new Set(['mirror_support', 'peel_save', 'hold_fortress']);
+
+function holderCardFit(cardDef, cls) {
+  const effs = cardDef.effects ?? [];
+  const stats = new Set(effs.map(e => e.stat));
+  const tierMult = (cardDef.cost ?? 1) >= 3 || cardDef.signature ? 1.25 : 1;
+
+  if (cardDef.trigger?.on === 'cc_dealt') {
+    return (cls === 'Tank' || cls === 'Fighter' ? 0.036 : cls === 'Enchanter' ? 0.02 : -0.015) * tierMult;
+  }
+  if (cardDef.trigger?.on === 'assists_no_kill' || cardDef.trigger?.on === 'peel_saves' || [...SUPP_STATS].some(s => stats.has(s))) {
+    return (cls === 'Enchanter' || cls === 'Tank' ? 0.035 : cls === 'Marksman' || cls === 'Assassin' ? -0.022 : 0) * tierMult;
+  }
+  if ([...ULT_STATS].some(s => stats.has(s))) {
+    return (cls === 'Mage' || cls === 'Assassin' ? 0.038 : cls === 'Enchanter' || cls === 'Tank' ? 0.024 : 0.008) * tierMult;
+  }
+  if ([...FRONT_STATS].some(s => stats.has(s))) {
+    return (cls === 'Tank' || cls === 'Fighter' ? 0.036 : cls === 'Marksman' || cls === 'Enchanter' ? -0.02 : 0) * tierMult;
+  }
+  if (stats.has('undying')) {
+    return (cls === 'Fighter' || cls === 'Marksman' || cls === 'Assassin' ? 0.03 : 0.01) * tierMult;
+  }
+  if (effs.some(e => e.target === 'owner' && CARRY_STATS.has(e.stat))) {
+    return (CARRY_CLS.has(cls) ? 0.038 : cls === 'Fighter' ? 0.02 : -0.024) * tierMult;
+  }
+  return 0;
+}
+
+function cardBelongsToSlot(card, slot, player) {
+  if (card.slot != null) return card.slot === slot;
+  if (card.pid != null && player?.id != null) return String(card.pid) === String(player.id);
+  return false;
+}
+
+export function cardDraftBonus(slot, id, player, ourCards = [], enemyCards = [], ourClasses = []) {
+  if (!ourCards?.length && !enemyCards?.length) return { pts: 0, why: null };
+  const cls = CHAMPS[id]?.cls;
+  if (!cls) return { pts: 0, why: null };
+  let pts = 0, topGain = 0, topWhy = null;
+  const note = (delta, label) => {
+    pts += delta;
+    if (delta > topGain) { topGain = delta; topWhy = label; }
+  };
+
+  for (const c of ourCards ?? []) {
+    const def = CARDS[c.id];
+    if (!def) continue;
+    // 1. Holder-specific synergy (e.g. Rover with Soulstealer/Domino Effect drafts a carry)
+    if (cardBelongsToSlot(c, slot, player)) {
+      const h = holderCardFit(def, cls);
+      if (h !== 0) note(h, `synergizes with ${def.name}`);
+    }
+    // 2. Team-wide draft-conditional cards
+    if (def.trigger?.our_classes >= 5) {
+      if (!ourClasses.includes(cls)) note(0.045, `builds ${def.name}`);
+      else pts -= 0.055;
+    } else if ((def.id === 'peel' || def.id === 'bodyguards-oath') && cls === 'Marksman' && !ourClasses.includes('Marksman')) {
+      note(0.018, `pairs with ${def.name}`);
+    }
+  }
+
+  // 3. Counter-drafting against visible enemy cards (avoid completing enemy_class / enemy_cls triggers)
+  for (const ec of enemyCards ?? []) {
+    const def = CARDS[ec.id];
+    if (!def) continue;
+    const tr = def.trigger;
+    const reqCls = tr?.on === 'enemy_class' ? tr.cls : tr?.enemy_cls;
+    const reqN = tr?.on === 'enemy_class' ? (tr.n ?? 1) : (tr?.enemy_n ?? 0);
+    if (reqCls && reqN > 0 && cls === reqCls) {
+      const have = ourClasses.filter(x => x === reqCls).length;
+      if (have + 1 >= reqN) pts -= 0.045;
+      else if (have + 2 >= reqN) pts -= 0.018;
+    }
+  }
+
+  return { pts, why: topWhy };
+}
+
+function enemyCardBanThreat(id, slot, oppPlayer, enemyCards = []) {
+  if (!enemyCards?.length) return { pts: 0, cardName: null };
+  const cls = CHAMPS[id]?.cls;
+  if (!cls) return { pts: 0, cardName: null };
+  let pts = 0, cardName = null;
+  for (const ec of enemyCards) {
+    const def = CARDS[ec.id];
+    if (!def || !cardBelongsToSlot(ec, slot, oppPlayer)) continue;
+    const h = holderCardFit(def, cls);
+    if (h > 0.02) {
+      const boost = h * 0.65;
+      pts += boost;
+      if (!cardName) cardName = def.name;
+    }
+  }
+  return { pts, cardName };
+}
+
+// mine / theirs = 5 players each, in ROLES order. prefs = { meta: { id: edge }, w, doctrine, cards, enemyCards } — see draftPrefs.
+// Picks score in win-rate points: meta + mastery + plan fit + card synergy + comp shape + deny + turbulence. Bans: strongest champion first, then what the opponent gains most.
 // Returns { id, slot, sc, why } — why is the analyst's reason.
 export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
   const free = CHAMP_IDS.filter(id => !isTaken(d, id)), meta = prefs.meta ?? {}, C = DRAFT_CFG;
   const { comfort, meta: mw, counter, noise, form = 0 } = prefs.w ?? { comfort: 1, meta: 1, counter: 0, noise: 1, form: 0 };
+  const ourCards = prefs.cards ?? [], enemyCards = prefs.enemyCards ?? [];
   const turb = () => (rng() - 0.5) * 2 * C.TURB * noise, edge = id => meta[id] ?? 0;
   const opp = openSlots(d.picks[1 - side]), ours = openSlots(d.picks[side]);
   const classes = d.picks[side].filter(Boolean).map(id => CHAMPS[id].cls);
@@ -74,9 +182,10 @@ export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
   const terms = (slot, id) => {
     const deny = counter > 0 && opp.length ? counter * C.DENY * Math.max(...opp.map(i => mw * edge(id) + mastPts(theirs[i], i, id))) : 0;
     const c = compOf(classes, id, ours.length);
-    return { m: mw * edge(id), mast: comfort * mastPts(mine[slot], slot, id), fit: plan(id), comp: c.pen, why: c.why, deny };
+    const cd = cardDraftBonus(slot, id, mine[slot], ourCards, enemyCards, classes);
+    return { m: mw * edge(id), mast: comfort * mastPts(mine[slot], slot, id), fit: plan(id), card: cd.pts, cardWhy: cd.why, comp: c.pen, why: c.why, deny };
   };
-  const sum = t => t.m + t.mast + t.fit + t.comp + t.deny;
+  const sum = t => t.m + t.mast + t.fit + t.card + t.comp + t.deny;
   const bestPick = (score) => {
     let best = null;
     for (const slot of ours) for (const id of free) { const t = terms(slot, id), sc = score(t); if (!best || sc > best.sc) best = { id, slot, sc, t }; }
@@ -91,7 +200,7 @@ export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
       const id = cands.map(id => [id, edge(id) + turb()]).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
       return { id, why: `Ban ${CHAMPS[id].name}: strongest this patch (staff read ${Math.round((0.5 + edge(id)) * 100)}%).` };
     }
-    const threat = (id, i) => gain(id, i) + form * C.FORM_PT * formThreat(theirs[i], id);
+    const threat = (id, i) => gain(id, i) + form * C.FORM_PT * formThreat(theirs[i], id) + enemyCardBanThreat(id, i, theirs[i], enemyCards).pts;
     let best = null;
     for (const id of cands) {
       const who = opp.reduce((a, i) => (threat(id, i) > threat(id, a) ? i : a), opp[0]);
@@ -99,7 +208,8 @@ export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
       if (!best || sc > best.sc) best = { id, who, sc };
     }
     const { id, who } = best, p = theirs[who], hot = form >= 0.6 && formThreat(p, id) >= 0.08;
-    return { id, sc: best.sc, why: `Ban ${CHAMPS[id].name}: ${p?.name ?? 'their'} best pick (${grade(effProf(p, who, id))} mastery${hot ? ', hot form' : ''}).` };
+    const cardThreat = enemyCardBanThreat(id, who, p, enemyCards).cardName;
+    return { id, sc: best.sc, why: `Ban ${CHAMPS[id].name}: ${p?.name ?? 'their'} best pick (${grade(effProf(p, who, id))} mastery${hot ? ', hot form' : ''}${cardThreat ? `, ${cardThreat} threat` : ''}).` };
   }
   // Turbulence is drawn once per candidate, so the reason is judged on the same scores the pick was.
   let best = null, bestNc = -Infinity;
@@ -111,7 +221,11 @@ export function aiChoice(d, side, mine, theirs, rng = Math.random, prefs = {}) {
   const { t } = best, cls = CHAMPS[best.id].cls;
   const needs = best.sc - t.comp < bestNc && ours.length <= 2 && !classes.some(FRONT) && FRONT(cls) ? 'team needs a frontline'
     : best.sc - t.comp < bestNc && ours.length === 1 ? ['magic', 'physical'].filter(x => !classes.some(c => DMG[c] === x) && DMG[cls] === x).map(x => `team needs ${x} damage`)[0] : null;
-  const reason = needs ?? (t.fit > Math.max(0, t.m, t.mast) ? `suits ${DOCTRINES[prefs.doctrine].name}` : t.m >= t.mast ? `staff read ${Math.round((0.5 + edge(best.id)) * 100)}%` : `${grade(effProf(mine[best.slot], best.slot, best.id))} mastery`);
+  const reason = needs
+    ?? (t.cardWhy && t.card > Math.max(0.015, t.m, t.mast, t.fit) ? t.cardWhy
+      : t.fit > Math.max(0, t.m, t.mast) ? `suits ${DOCTRINES[prefs.doctrine].name}`
+      : t.m >= t.mast ? `staff read ${Math.round((0.5 + edge(best.id)) * 100)}%`
+      : `${grade(effProf(mine[best.slot], best.slot, best.id))} mastery`);
   best.why = `${CHAMPS[best.id].name} for ${mine[best.slot].name}: ${reason}.`;
   delete best.t;
   return best;

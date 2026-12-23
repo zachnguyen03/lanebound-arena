@@ -281,23 +281,56 @@ function compProfileHtml(W, picks, side) {
     if (c?.cls === 'Tank' || c?.cls === 'Fighter') front++;
   }
   const tot = Math.max(1, phys + mag);
-  const physPct = Math.round((phys / tot) * 100);
+  const physPct = picked.length ? Math.round((phys / tot) * 100) : 50;
   const uPlan = team(W, side ? md.red : md.blue).plan;
   const docId = doctrineOfPlan(uPlan);
   const fit = compFit(picked, docId);
   const cls = fit >= 80 ? 'good' : fit < 60 ? 'bad' : 'warn';
   return `<div class="dv2-prof">
-    <div class="row between small"><span class="dim">Plan</span><b>${esc(DOCTRINES[docId].short)} · <span class="${cls}">${fit}% fit</span></b></div>
-    <div class="row between small"><span class="dim">Damage</span><span>${phys} Phys / ${mag} Mag · ${front} Front</span></div>
+    <div class="dv2-prof-row"><span class="dim">Doctrine</span><b>${esc(DOCTRINES[docId].short)} <span class="dv2-fit-pill ${cls}">${fit}%</span></b></div>
+    <div class="dv2-prof-row"><span class="dim">Damage Mix</span><span class="num"><b>${phys}</b>P · <b>${mag}</b>M · <b>${front}</b> FRT</span></div>
     <div class="dv2-dmgbar"><i class="ph" style="width:${physPct}%"></i><i class="mg" style="width:${100 - physPct}%"></i></div>
-    ${md.load[side].length ? `<div class="dv2-card-tags">${md.load[side].map(c => { const st = triggerStatus(c, md.draft, side); return `<span class="dv2-ctag ${st === 'Live' ? 'good' : st === 'Dead' ? 'bad' : ''}">${esc(cardView(c).name)} <i>${st}</i></span>`; }).join('')}</div>` : ''}
+  </div>`;
+}
+function railCardsHtml(W, side) {
+  if (W.classic) return '';
+  const cards = md.load?.[side] ?? [];
+  const focus = cards.reduce((n, c) => n + costOf(c), 0);
+  const items = cards.map(c => {
+    const v = cardView(c);
+    if (!v) return '';
+    const st = triggerStatus(c, md.draft, side);
+    const stCls = st === 'Live' ? 'good' : st === 'Dead' ? 'bad' : st.startsWith('Likely') ? 'gold' : 'dim';
+    const stShort = st.startsWith('Likely') ? st.replace('Likely · ', '') : st === 'Unmeasured' ? '—' : st;
+    const roleTag = c.slot != null ? ROLE_SHORT[ROLES[c.slot]] : '';
+    const owner = c.slot != null ? md.players[side]?.[c.slot] : null;
+    const pickedId = c.slot != null ? md.draft.picks[side]?.[c.slot] : null;
+    const pickedName = pickedId ? CHAMPS[pickedId]?.name : null;
+    return `<div class="dv2-citem rar-${v.rarity}" tabindex="0">
+      <div class="dv2-cart"><img class="px" src="${cardArt(v.id, v.sky, v.art)}" alt=""><span class="dv2-ccost num">${v.cost}</span></div>
+      <div class="dv2-cinfo">
+        <b class="dv2-cname">${esc(v.name)}</b>
+        <div class="dv2-csub">${roleTag ? `<span class="dv2-crole">${roleTag}${owner ? ` · ${esc(owner.name)}` : ''}</span>` : ''}<span class="dv2-cst ${stCls}">${esc(stShort)}</span></div>
+      </div>
+      <div class="dv2-cpop">
+        <div class="dv2-cpop-hd ${side ? 'r' : 'b'}">
+          <div class="dv2-cpop-who">${roleTag ? `<span class="dv2-role-tag">${roleTag}</span>` : ''}<b>${esc(owner?.name ?? sideName(side))}</b>${pickedName ? `<span class="dim">· ${esc(pickedName)}</span>` : ''}</div>
+          <span class="dv2-cst ${stCls}">${esc(st)}</span>
+        </div>
+        ${cardHTML(c, 'full', { inert: true })}
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="dv2-cards-sec">
+    <div class="dv2-cards-hd"><span class="caps">Tactic Cards</span><span class="num small dim">${cards.length}/${LOADOUT.size} · ${focus}F</span></div>
+    <div class="dv2-cards-list">${items || '<div class="dim small" style="padding:2px 0">No cards equipped</div>'}</div>
   </div>`;
 }
 function renderDraft(app) {
   const W = state.W, s = W.series[md.sid], d = md.draft, us = md.userSide, cur = turn(d), done = draftDone(d);
   const myTurn = cur && cur[0] === us, mine = md.players[us], theirs = md.players[1 - us];
   if (!done && !myTurn) setTimeout(() => aiStep(app), 500);
-  const prefs = draftPrefs(W, team(W, us ? md.red : md.blue)), strat = userTeam(W).staff.strategy;
+  const prefs = { ...draftPrefs(W, team(W, us ? md.red : md.blue)), cards: md.load?.[us] ?? [], enemyCards: md.load?.[1 - us] ?? [] }, strat = userTeam(W).staff.strategy;
   const suggestion = myTurn && strat ? strategyHint(d, us, mine, theirs, prefs, strat.rating, d.i + 7 * s.games.length) : null;
   if (myTurn && cur[1] === 'pick' && (md.slot == null || d.picks[us][md.slot])) md.slot = suggestion?.slot ?? d.picks[us].indexOf(null);
   const teams = [team(W, md.blue), team(W, md.red)];
@@ -305,11 +338,11 @@ function renderDraft(app) {
 
   const usedHtml = side => s.games.map(gid => W.games.find(g => g.id === gid)).filter(Boolean).map((g, i) => {
     const tid = side ? md.red : md.blue, sd = g.blue === tid ? 0 : 1;
-    return `<div class="used"><span class="caps">G${i + 1}</span>${g.picks[sd].map(id => champSprite(id, 24)).join('')}<span class="f ${g.winner === tid ? 'w' : 'l'}">${g.winner === tid ? 'W' : 'L'}</span></div>`;
+    return `<div class="used"><span class="caps">G${i + 1}</span>${g.picks[sd].map(id => champSprite(id, 22)).join('')}<span class="f ${g.winner === tid ? 'w' : 'l'}">${g.winner === tid ? 'W' : 'L'}</span></div>`;
   }).join('') || '<span class="dim small">First game of series</span>';
 
   const bansHtml = side => Array.from({ length: DRAFT_ORDER.filter(x => x[0] === side && x[1] === 'ban').length }, (_, i) => (
-    d.bans[side][i] ? `<span class="dv2-ban">${champSprite(d.bans[side][i], 28)}</span>` : '<span class="dv2-ban empty"></span>'
+    d.bans[side][i] ? `<span class="dv2-ban" title="${esc(CHAMPS[d.bans[side][i]]?.name ?? '')}">${champSprite(d.bans[side][i], 28)}</span>` : '<span class="dv2-ban empty"></span>'
   )).join('');
 
   const rail = side => {
@@ -318,12 +351,13 @@ function renderDraft(app) {
       const p = md.players[side][i], id = d.picks[side][i];
       const active = isMe && ((myTurn && cur[1] === 'pick' && md.slot === i) || md.swap === i);
       const isTurnSlot = cur && cur[0] === side && cur[1] === 'pick' && !id;
-      return `<div class="dv2-slot ${active ? 'active' : ''} ${isTurnSlot ? 'turn' : ''} ${side ? 'r' : 'b'}" ${isMe ? `data-slot="${i}" role="button" tabindex="0"` : ''}>
-        <div class="dv2-port">${id ? champSprite(id, 42) : `<span class="dv2-empty">${ROLE_SHORT[role]}</span>`}</div>
+      const mast = id && isMe ? MASTERY(effProf(p, i, id)) : '';
+      return `<div class="dv2-slot ${active ? 'active' : ''} ${isTurnSlot ? 'turn' : ''} ${id ? 'filled' : ''} ${side ? 'r' : 'b'}" ${isMe ? `data-slot="${i}" role="button" tabindex="0"` : ''}>
+        <div class="dv2-port">${id ? champSprite(id, 40) : `<span class="dv2-empty">${ROLE_SHORT[role]}</span>`}</div>
         <div class="dv2-smeta">
-          <div class="dv2-stop"><span class="caps dim">${ROLE_SHORT[role]}</span>${id && isMe ? `<span class="dv2-mast">${MASTERY(effProf(p, i, id))}</span>` : ''}</div>
+          <div class="dv2-stop"><span class="dv2-role-tag">${ROLE_SHORT[role]}</span>${mast ? `<span class="dv2-mast m-${mast.toLowerCase()}">${mast}</span>` : isMe && done ? '<span class="dv2-swap-hint">SWAP</span>' : ''}</div>
           <b class="dv2-sname">${id ? esc(CHAMPS[id].name) : esc(p.name)}</b>
-          ${id ? `<span class="dv2-splay dim">${esc(p.name)}</span>` : `<span class="dv2-splay dim">${active ? 'Picking…' : 'Open'}</span>`}
+          ${id ? `<span class="dv2-splay dim">${esc(p.name)}</span>` : `<span class="dv2-splay ${active ? 'gold' : 'dim'}">${active ? 'Picking…' : 'Open'}</span>`}
         </div>
       </div>`;
     }).join('');
@@ -333,9 +367,10 @@ function renderDraft(app) {
       : `<div class="dv2-rbody">${intel(W, teams[side])}</div>`;
     return `<aside class="dv2-rail ${side ? 'rside' : 'bside'}">
       <div class="dv2-slots">${rows}</div>
+      ${railCardsHtml(W, side)}
       <div class="dv2-rbox">
         <div class="dv2-rtabs">
-          <button class="dv2-rtab ${tab === 0 ? 'on' : ''}" data-rtab="${side}:0">${isMe ? 'Comp & Cards' : 'Scouting'}</button>
+          <button class="dv2-rtab ${tab === 0 ? 'on' : ''}" data-rtab="${side}:0">${isMe ? 'Comp' : 'Scouting'}</button>
           <button class="dv2-rtab ${tab === 1 ? 'on' : ''}" data-rtab="${side}:1">Series (${s.games.length})</button>
         </div>
         ${panelBody}
@@ -353,42 +388,82 @@ function renderDraft(app) {
   const selId = md.sel && !lockReason(d, md.sel) ? md.sel : suggestion?.id ?? list.find(id => !lockReason(d, id));
   const selC = selId && CHAMPS[selId], selDef = selId && CHAMPIONS[selId], selKit = selId && KITS[selId];
   const selMod = selId && W.patch?.mods?.[selId];
+  const selModMv = selMod ? metaValue(selMod) : 0;
+  const selModSum = selMod ? formatModSummary(selMod, 4) : [];
   const selRow = selId && pStats.rows[selId];
   const selAr = selId && champArenaStats(W, selId, md.arena);
   const diff = s.wins[W.userTeamId] - s.wins[md.userSide ? md.blue : md.red];
+  const selMast = selId && slotP ? MASTERY(effProf(slotP, md.slot, selId)) : '';
 
-  const talkHtml = md.talk ? `<div class="small">${md.talk.map(r => `${esc(r.name)} <b class="${r.d > 0 ? 'good' : r.d < 0 ? 'bad' : ''}">${r.mood}</b>`).join(' · ')}</div>`
-    : `<div class="row wrap" style="gap:4px"><span class="caps dim">Team talk</span>${Object.entries(TALKS).map(([k, l]) => `<button class="btn btn-ghost btn-xs" data-talk="${k}">${l}</button>`).join('')}</div>`;
+  const talkHtml = md.talk ? `<div class="dv2-talk-res">${md.talk.map(r => `<span class="dv2-talk-chip">${esc(r.name)} <b class="${r.d > 0 ? 'good' : r.d < 0 ? 'bad' : ''}">${r.mood}</b></span>`).join('')}</div>`
+    : `<div class="dv2-talk-bar"><span class="caps dim">Talk</span>${Object.entries(TALKS).map(([k, l]) => `<button class="btn btn-ghost btn-xs" data-talk="${k}">${l}</button>`).join('')}</div>`;
 
-  const patchNotesHtml = (() => {
-    const mods = W.patch?.mods ?? {};
-    const entries = Object.entries(mods).map(([cid, m]) => ({ cid, m, mv: metaValue(m), sum: formatModSummary(m, 3) })).filter(x => x.sum.length).sort((a, b) => (a.cid === selId ? -1 : b.cid === selId ? 1 : Math.abs(b.mv) - Math.abs(a.mv))).slice(0, 5);
-    if (!entries.length) return '<span class="dim small">No balance changes this patch.</span>';
-    return entries.map(({ cid, mv, sum }) => {
-      const ch = sum.map(x => `${x.label} ${x.pct > 0 ? '+' : ''}${x.pct}%`).join(', ');
-      const icon = Math.abs(mv) < 0.01 ? '<span class="dim">⇄</span>' : `<span class="${mv > 0 ? 'good' : 'bad'}">${mv > 0 ? '▲' : '▼'}</span>`;
-      return `<div class="dv2-pnote ${cid === selId ? 'hi' : ''}">${icon} <b>${esc(CHAMPS[cid]?.name ?? cid)}</b> <span class="dim">${esc(ch)}</span></div>`;
-    }).join('');
+  // Projected comp impact for the right-hand command card
+  const impactHtml = (() => {
+    if (selModSum.length) {
+      return `<div class="dv2-imp-hd"><span class="caps dim">Patch ${esc(W.patch?.id ?? '1.0')} Changes</span><span class="dv2-pbadge ${selModMv > 0 ? 'up' : selModMv < 0 ? 'dn' : ''}">${selModMv > 0 ? '▲ BUFFED' : selModMv < 0 ? '▼ NERFED' : '⇄ ADJUSTED'}</span></div>
+        <div class="dv2-imp-chips">${selModSum.map(x => `<span class="dv2-ichip ${x.pct > 0 ? 'good' : 'bad'}">${esc(x.label)} <b>${x.pct > 0 ? '+' : ''}${x.pct}%</b></span>`).join('')}</div>`;
+    }
+    if (selId && myTurn && cur[1] === 'pick') {
+      const curPicked = d.picks[us].filter(Boolean);
+      const docId = doctrineOfPlan(team(W, us ? md.red : md.blue).plan);
+      const curFit = compFit(curPicked, docId);
+      const nextFit = compFit([...curPicked, selId], docId);
+      const dFit = nextFit - curFit;
+      const dmgSch = (selKit?.Q?.school ?? 'physical') === 'magic' ? 'Magic' : 'Physical';
+      return `<div class="dv2-imp-hd"><span class="caps dim">Draft Impact</span><span class="small dim">${esc(DOCTRINES[docId].short)}</span></div>
+        <div class="dv2-imp-chips">
+          <span class="dv2-ichip ${dFit > 0 ? 'good' : dFit < 0 ? 'bad' : ''}">Fit <b>${nextFit}%</b>${dFit ? ` (${dFit > 0 ? '+' : ''}${dFit})` : ''}</span>
+          <span class="dv2-ichip">${dmgSch}</span>
+          <span class="dv2-ichip">${esc(selC.cls)}</span>
+        </div>`;
+    }
+    if (selId && myTurn && cur[1] === 'ban') {
+      const oppTeam = team(W, us ? md.blue : md.red);
+      const r = scoutReport(W, oppTeam);
+      const isLikely = r.bans.includes(selId) || r.recent.some(x => x.id === selId);
+      return `<div class="dv2-imp-hd"><span class="caps dim">Ban Target</span><span class="small ${isLikely ? 'gold' : 'dim'}">${isLikely ? 'High Threat' : 'Denial'}</span></div>
+        <div class="dv2-imp-chips">
+          <span class="dv2-ichip">${esc(selC.cls)}</span>
+          <span class="dv2-ichip">${selC.roles.map(x => ROLE_SHORT[x]).join(' / ')}</span>
+          ${selRow?.picks ? `<span class="dv2-ichip">${(selRow.presence * 100).toFixed(0)}% P/B</span>` : ''}
+        </div>`;
+    }
+    return `<div class="dv2-imp-hd"><span class="caps dim">${done ? 'Draft Locked' : 'Champion Profile'}</span><span class="small dim">Patch ${esc(W.patch?.id ?? '1.0')}</span></div>
+      <div class="dv2-imp-chips">${done ? '<span class="dv2-ichip good">Click any two allies to swap lanes</span>' : selC ? `<span class="dv2-ichip">${esc(selC.cls)}</span><span class="dv2-ichip">${(selKit?.Q?.school ?? 'physical') === 'magic' ? 'Magic' : 'Physical'}</span><span class="dv2-ichip">${selC.roles.map(x => ROLE_SHORT[x]).join(' / ')}</span>` : '<span class="dv2-ichip dim">No balance changes</span>'}</div>`;
   })();
 
   const clockPct = Math.max(0, Math.min(100, (md.clock / CLOCK) * 100));
+  const ctaCls = done ? 'btn-start' : cur?.[1] === 'ban' ? 'btn-ban' : us ? 'btn-pick-r' : 'btn-pick-b';
 
   app.innerHTML = `<div class="dv2-wrap">
     ${matchTopBar(W, s, teams, 'draft')}
     <div class="dv2-head">
-      <div class="dv2-team b">${crest(teams[0], 30)}<div><b class="disp lg">${esc(teams[0].name)}</b><span class="blue caps">Blue</span></div><div class="dv2-bans">${bansHtml(0)}</div></div>
+      <div class="dv2-team b">
+        ${crest(teams[0], 30)}
+        <div class="dv2-tinfo"><b class="disp lg">${esc(teams[0].name)}</b><span class="blue caps">Blue Side</span></div>
+        <div class="dv2-ban-grp"><span class="dv2-ban-lbl">BANS</span><div class="dv2-bans">${bansHtml(0)}</div></div>
+      </div>
       <div class="dv2-mid">
-        <div class="dv2-score-line"><b class="disp score">${s.wins[md.blue]} – ${s.wins[md.red]}</b><span class="caps ${cur ? (cur[0] ? 'red' : 'blue') : ''}">${cur ? `${sideName(cur[0])} ${cur[1]} · ${d.i + 1}/${DRAFT_ORDER.length}` : 'Draft complete'}</span>${myTurn ? `<b class="num dv2-clk" id="clock">0:${String(md.clock).padStart(2, '0')}</b>` : ''}</div>
+        <div class="dv2-score-line">
+          <b class="disp score">${s.wins[md.blue]} – ${s.wins[md.red]}</b>
+          <span class="dv2-phase-pill ${cur ? (cur[0] ? 'r' : 'b') : 'done'}">${cur ? `${sideName(cur[0])} ${cur[1]} · ${d.i + 1}/${DRAFT_ORDER.length}` : 'Draft Complete'}</span>
+          ${myTurn ? `<b class="num dv2-clk ${md.clock <= 8 ? 'bad' : ''}" id="clock">0:${String(md.clock).padStart(2, '0')}</b>` : ''}
+        </div>
         <div class="dv2-tbar"><i class="${cur?.[0] ? 'r' : 'b'}" style="width:${myTurn ? clockPct : 100}%"></i></div>
       </div>
-      <div class="dv2-team r"><div class="dv2-bans">${bansHtml(1)}</div><div style="text-align:right"><b class="disp lg">${esc(teams[1].name)}</b><span class="red caps">Red</span></div>${crest(teams[1], 30)}</div>
+      <div class="dv2-team r">
+        <div class="dv2-ban-grp"><div class="dv2-bans">${bansHtml(1)}</div><span class="dv2-ban-lbl">BANS</span></div>
+        <div class="dv2-tinfo" style="text-align:right"><b class="disp lg">${esc(teams[1].name)}</b><span class="red caps">Red Side</span></div>
+        ${crest(teams[1], 30)}
+      </div>
     </div>
 
     <div class="dv2-body">
       ${rail(0)}
       <section class="dv2-center">
         <div class="dv2-filters">
-          ${[['', 'All'], ...ROLES.map(r => [r, ROLE_SHORT[r]])].map(([r, l]) => `<button class="chip ${md.role === r ? 'on' : ''}" data-role="${r}">${l}</button>`).join('')}
+          <div class="dv2-role-chips">${[['', 'All'], ...ROLES.map(r => [r, ROLE_SHORT[r]])].map(([r, l]) => `<button class="chip ${md.role === r ? 'on' : ''}" data-role="${r}">${l}</button>`).join('')}</div>
           <select id="dsort" class="dv2-sel" aria-label="Sort champions">
             <option value="default" ${md.sort === 'default' ? 'selected' : ''}>Sort: Default</option>
             <option value="wr" ${md.sort === 'wr' ? 'selected' : ''}>Sort: Win Rate</option>
@@ -396,7 +471,7 @@ function renderDraft(app) {
             <option value="mast" ${md.sort === 'mast' ? 'selected' : ''}>Sort: Mastery</option>
           </select>
           <button class="chip ${md.hide ? 'on' : ''}" id="hide">Hide taken (${unavailable})</button>
-          <input type="search" id="q" placeholder="Search…" value="${esc(md.q)}" aria-label="Search champions">
+          <input type="search" id="q" placeholder="Search champion…" value="${esc(md.q)}" aria-label="Search champions">
         </div>
 
         <div class="dv2-grid">${list.map(id => {
@@ -412,33 +487,63 @@ function renderDraft(app) {
         }).join('') || empty('No champions match')}</div>
 
         <div class="dv2-analytics">
-          <div class="dv2-apanel">
-            <div class="dv2-ahead"><span class="caps dim">Champion Stats</span>${selC ? `<span class="small dim">${selC.cls} · ${selC.roles.map(r => ROLE_SHORT[r]).join('/')}</span>` : ''}</div>
-            ${selC && selDef ? `<div class="dv2-cstats">
-              <div class="row" style="gap:8px;align-items:center">${champSprite(selId, 44)}<div><b class="disp lg">${esc(selC.name)}</b><div class="small dim">${slotP ? `${esc(slotP.name)} Mastery <b class="good">${MASTERY(effProf(slotP, md.slot, selId))}</b>` : 'Select slot'}</div></div></div>
-              <div class="dv2-snums">
-                <span>HP <b>${Math.round(selDef.l1.hp)}</b></span><span>ATK <b>${Math.round(selDef.l1.atk)}</b></span><span>POW <b>${Math.round(selDef.l1.pow)}</b></span>
-                <span>ARM <b>${Math.round(selDef.l1.pres)}</b></span><span>MR <b>${Math.round(selDef.l1.mres)}</b></span><span>MS <b>${selDef.l1.ms}</b></span>
+          <div class="dv2-apanel dv2-spot-panel">
+            ${selC && selDef ? `<div class="dv2-spot-top">
+              <div class="dv2-spot-art">${champSprite(selId, 46)}</div>
+              <div class="dv2-spot-meta">
+                <div class="dv2-spot-title">
+                  <b class="disp lg">${esc(selC.name)}</b>
+                  <span class="dv2-cls-tag">${esc(selC.cls)}</span>
+                  ${selModMv ? `<span class="dv2-pbadge ${selModMv > 0 ? 'up' : 'dn'}">${selModMv > 0 ? '▲' : '▼'}</span>` : ''}
+                </div>
+                <div class="dv2-spot-sub">
+                  <span class="dim">${selC.roles.map(r => ROLE_SHORT[r]).join(' · ')}</span>
+                  ${slotP && selMast ? `<span class="dv2-mast-pill m-${selMast.toLowerCase()}">${esc(slotP.name)} · <b>${selMast}</b></span>` : ''}
+                </div>
               </div>
-              ${selKit ? `<div class="dv2-kit small dim"><b>Q</b> ${esc(selKit.Q.name)} · <b>W</b> ${esc(selKit.W.name)} · <b>R</b> ${esc(selKit.R.name)}</div>` : ''}
-            </div>` : '<span class="dim small">Select a champion to inspect stats.</span>'}
+            </div>
+            <div class="dv2-snums">
+              <span><i>HP</i><b>${Math.round(selDef.l1.hp)}</b></span>
+              <span><i>ATK</i><b>${Math.round(selDef.l1.atk)}</b></span>
+              <span><i>POW</i><b>${Math.round(selDef.l1.pow)}</b></span>
+              <span><i>ARM</i><b>${Math.round(selDef.l1.pres)}</b></span>
+              <span><i>MR</i><b>${Math.round(selDef.l1.mres)}</b></span>
+              <span><i>MS</i><b>${selDef.l1.ms}</b></span>
+            </div>
+            ${selKit ? `<div class="dv2-abilities">
+              <span class="dv2-ab" title="Q · ${esc(selKit.Q.name)}"><b>Q</b>${esc(selKit.Q.name)}</span>
+              <span class="dv2-ab" title="W · ${esc(selKit.W.name)}"><b>W</b>${esc(selKit.W.name)}</span>
+              <span class="dv2-ab" title="R · ${esc(selKit.R.name)}"><b>R</b>${esc(selKit.R.name)}</span>
+            </div>` : ''}` : '<span class="dim small">Select a champion to inspect stats.</span>'}
           </div>
 
-          <div class="dv2-apanel">
-            <div class="dv2-ahead"><span class="caps dim">Split &amp; Arena Analytics</span><span class="small dim">${pStats.n} games</span></div>
-            ${selRow ? `<div class="dv2-ametrics">
-              <div class="dv2-mrow"><span class="dim">Patch Win Rate</span><b class="${selRow.win >= 0.52 ? 'good' : selRow.win <= 0.47 ? 'bad' : ''}">${selRow.picks ? `${(selRow.win * 100).toFixed(1)}%` : '–'}</b></div>
-              <div class="dv2-mrow"><span class="dim">Presence (P/B)</span><b>${(selRow.presence * 100).toFixed(0)}% <span class="dim small">(${selRow.picks}P/${selRow.bans}B)</span></b></div>
-              <div class="dv2-mrow"><span class="dim">${esc(arenaOf(md.arena).name)} WR</span><b>${selAr?.arenaWr != null ? `${(selAr.arenaWr * 100).toFixed(0)}% <span class="${selAr.delta >= 0 ? 'good' : 'bad'} small">(${selAr.delta >= 0 ? '+' : ''}${(selAr.delta * 100).toFixed(0)}%)</span>` : '<span class="dim">Sample &lt; 3</span>'}</b></div>
-              <div class="dv2-staff small">${done ? talkHtml : myTurn && suggestion ? `<b class="gold">Staff:</b> ${esc(suggestion.why)}` : !myTurn ? `${sideName(cur[0])} is ${cur[1]}ing…` : '<span class="dim">No strategy coach hired.</span>'}</div>
-            </div>` : ''}
+          <div class="dv2-apanel dv2-meta-panel">
+            <div class="dv2-kpi-row">
+              <div class="dv2-kpi">
+                <span class="dv2-klbl">Patch WR</span>
+                <b class="num dv2-kval ${selRow?.picks ? (selRow.win >= 0.52 ? 'good' : selRow.win <= 0.47 ? 'bad' : '') : 'dim'}">${selRow?.picks ? `${(selRow.win * 100).toFixed(1)}%` : '—'}</b>
+                <div class="dv2-kbar"><i style="width:${selRow?.picks ? Math.round(selRow.win * 100) : 0}%"></i></div>
+              </div>
+              <div class="dv2-kpi">
+                <span class="dv2-klbl">Presence</span>
+                <b class="num dv2-kval">${selRow ? `${(selRow.presence * 100).toFixed(0)}%` : '—'}</b>
+                <span class="dv2-ksub num dim">${selRow ? `${selRow.picks}P · ${selRow.bans}B` : `${pStats.n}g`}</span>
+              </div>
+              <div class="dv2-kpi">
+                <span class="dv2-klbl">${esc(arenaOf(md.arena).name.replace(/^The\s+/i, ''))}</span>
+                <b class="num dv2-kval ${selAr?.arenaWr != null ? (selAr.delta >= 0 ? 'good' : 'bad') : 'dim'}">${selAr?.arenaWr != null ? `${(selAr.arenaWr * 100).toFixed(0)}%` : 'LOW N'}</b>
+                <span class="dv2-ksub num ${selAr?.arenaWr != null ? (selAr.delta >= 0 ? 'good' : 'bad') : 'dim'}">${selAr?.arenaWr != null ? `${selAr.delta >= 0 ? '+' : ''}${(selAr.delta * 100).toFixed(0)}% Δ` : 'Sample < 3'}</span>
+              </div>
+            </div>
+            <div class="dv2-staff-box">
+              ${done ? talkHtml : myTurn && suggestion ? `<span class="dv2-staff-ic">◆</span><span class="dv2-staff-txt"><b>Staff:</b> ${esc(suggestion.why)}</span>` : !myTurn ? `<span class="dv2-staff-txt dim">${sideName(cur[0])} is ${cur[1]}ing…</span>` : '<span class="dv2-staff-txt dim">No strategy coach hired.</span>'}
+            </div>
           </div>
 
           <div class="dv2-apanel dv2-act-panel">
-            <div class="dv2-ahead"><span class="caps dim">Patch ${esc(W.patch?.id ?? '1.0')} Notes</span>${selMod ? '<span class="pill hi">Patched</span>' : ''}</div>
-            <div class="dv2-pnotes">${patchNotesHtml}</div>
+            <div class="dv2-imp-wrap">${impactHtml}</div>
             <div class="dv2-cta">
-              ${done ? '<button class="btn btn-blue btn-lg" id="start">Start Game ▸</button>' : myTurn ? `<button class="btn btn-blue btn-lg" id="lock" ${selId ? '' : 'disabled'}>${cur[1] === 'ban' ? `Ban ${selC ? esc(selC.name) : ''}` : `Lock In ${selC ? esc(selC.name) : ''}`} ▸</button>` : '<span class="dim small">Waiting for opponent…</span>'}
+              ${done ? `<button class="btn btn-lg ${ctaCls}" id="start">Start Game ▸</button>` : myTurn ? `<button class="btn btn-lg ${ctaCls}" id="lock" ${selId ? '' : 'disabled'}>${cur[1] === 'ban' ? `Ban ${selC ? esc(selC.name) : ''}` : `Lock In ${selC ? esc(selC.name) : ''}`} ▸</button>` : '<div class="dv2-wait">Waiting for opponent…</div>'}
             </div>
           </div>
         </div>
@@ -484,7 +589,7 @@ function aiStep(app) {
   const d = md.draft, cur = turn(d);
   if (!cur || cur[0] === md.userSide) return;
   const W = state.W, t = team(W, cur[0] ? md.red : md.blue);
-  const c = aiChoice(d, cur[0], md.players[cur[0]], md.players[1 - cur[0]], Math.random, draftPrefs(W, t, matchPlan(W, W.series[md.sid], t)));
+  const c = aiChoice(d, cur[0], md.players[cur[0]], md.players[1 - cur[0]], Math.random, { ...draftPrefs(W, t, matchPlan(W, W.series[md.sid], t)), cards: md.load?.[cur[0]] ?? [], enemyCards: md.load?.[1 - cur[0]] ?? [] });
   applyDraft(d, c.id, c.slot); md.clock = CLOCK;
   renderDraft(app);
 }
@@ -494,16 +599,23 @@ function intel(W, t) {
     const p = W.players[id];
     if (!p) return '';
     const pp = pocketPicksOf(W, p.id);
-    return pp.length ? `${ROLE_SHORT[p.role]} ${esc(p.name)}: ${pp.slice(0, 2).map(x => `${esc(CHAMPS[x.champ]?.name ?? x.champ)} ${Math.round(x.wr * 100)}%`).join(', ')}` : '';
+    return pp.length ? `<div class="dv2-sc-line"><span class="dv2-role-tag">${ROLE_SHORT[p.role]}</span><span>${esc(p.name)}</span><span class="dim">${pp.slice(0, 2).map(x => `${esc(CHAMPS[x.champ]?.name ?? x.champ)} ${Math.round(x.wr * 100)}%`).join(', ')}</span></div>` : '';
   }).filter(Boolean);
-  return `<div class="d-comp small"><span class="caps">Scouting</span><div>Form <b>${r.form || '–'}</b> · plan <b>${esc(r.plan)}</b> · chemistry <b>${r.chem}</b></div>
-    ${r.coach ? `<div>Coach <b>${r.coach.id ? `<a href="#/coach/${r.coach.id}">${esc(r.coach.name)}</a>` : esc(r.coach.name)}</b> · ${r.coach.style.draft} drafts, ${r.coach.style.cards.risk} cards${r.tags ? ` · likes ${r.tags.join(', ')}` : ''}</div>` : ''}
-    ${r.reads ? `<div class="warn">Has scouted you: <b>${esc(DOCTRINES[r.reads.doctrine].name)}</b> in ${r.reads.n} of your last ${r.reads.of} games.${r.reads.answer ? ` May switch to <b>${esc(DOCTRINES[r.reads.answer].name)}</b>.` : ''}</div>` : ''}
-    ${r.bans.length ? `<div>Likely bans ${r.bans.map(id => esc(CHAMPS[id].name)).join(', ')}</div>` : ''}
-    ${!W.classic ? `<div>Resting cards ${Object.entries(restOf(t)).map(([k, n]) => `${esc(CARDS[k.split(':')[1]]?.name ?? k.split(':')[1])} (${n})`).join(', ') || 'none'}</div>` : ''}
-    ${r.recent.length ? `<div>Recent picks ${r.recent.map(x => `${esc(CHAMPS[x.id].name)}×${x.n}`).join(', ')}</div>` : ''}
-    ${pockets.length ? `<div>SoloQ pocket picks · ${pockets.join(' · ')}</div>` : ''}
-    ${r.known ? r.players.map(p => `<div>${ROLE_SHORT[p.role]} ${esc(p.name)}: ${p.comfort.map(c => esc(CHAMPS[c].name)).join(', ') || '–'}</div>`).join('') : '<div class="dim">Comfort picks unknown. Scrim them, or build a level-4 analytics room.</div>'}</div>`;
+  const resting = !W.classic ? Object.entries(restOf(t)) : [];
+  return `<div class="dv2-scout">
+    <div class="dv2-sc-grid">
+      <div class="dv2-sc-kv"><span class="dim">Form</span><b>${esc(r.form || '—')}</b></div>
+      <div class="dv2-sc-kv"><span class="dim">Rep</span><b class="num">${t.rep}</b></div>
+      <div class="dv2-sc-kv"><span class="dim">Chem</span><b class="num">${r.chem}</b></div>
+    </div>
+    ${r.coach ? `<div class="dv2-sc-row"><span class="dim">Coach</span><span><b>${r.coach.id ? `<a href="#/coach/${r.coach.id}">${esc(r.coach.name)}</a>` : esc(r.coach.name)}</b> · ${esc(r.coach.style.draft)}</span></div>` : ''}
+    ${r.reads ? `<div class="dv2-sc-warn">Scouted your <b>${esc(DOCTRINES[r.reads.doctrine].short)}</b> (${r.reads.n}/${r.reads.of})${r.reads.answer ? ` → may pivot <b>${esc(DOCTRINES[r.reads.answer].short)}</b>` : ''}</div>` : ''}
+    ${r.bans.length ? `<div class="dv2-sc-chips"><span class="dim">Bans</span>${r.bans.map(id => `<span class="dv2-sc-chip">${esc(CHAMPS[id].name)}</span>`).join('')}</div>` : ''}
+    ${r.recent.length ? `<div class="dv2-sc-chips"><span class="dim">Recent</span>${r.recent.slice(0, 4).map(x => `<span class="dv2-sc-chip">${esc(CHAMPS[x.id].name)}×${x.n}</span>`).join('')}</div>` : ''}
+    ${resting.length ? `<div class="dv2-sc-chips"><span class="dim">Resting</span>${resting.map(([k, n]) => `<span class="dv2-sc-chip">${esc(CARDS[k.split(':')[1]]?.name ?? k.split(':')[1])} (${n})</span>`).join('')}</div>` : ''}
+    ${pockets.length ? `<div class="dv2-sc-sec"><span class="dim caps">Pocket Picks</span>${pockets.join('')}</div>` : ''}
+    ${r.known ? `<div class="dv2-sc-sec"><span class="dim caps">Comfort</span>${r.players.map(p => `<div class="dv2-sc-line"><span class="dv2-role-tag">${ROLE_SHORT[p.role]}</span><span>${esc(p.name)}</span><span class="dim">${p.comfort.map(c => esc(CHAMPS[c].name)).join(', ') || '—'}</span></div>`).join('')}</div>` : '<div class="dv2-sc-note dim">Comfort picks unknown — scrim or upgrade Analytics.</div>'}
+  </div>`;
 }
 
 // ================= Score graph (live, post-game, report, result mails) =================

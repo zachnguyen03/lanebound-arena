@@ -707,9 +707,16 @@ export function gameJob(W, s) {
   const [blue, red] = nextGameSides(s).map(id => team(W, id));
   const c = W.comps[s.comp];
   const isWC = c.kind === 'worldcup' || c.kind === 'wc-playin';
-  const d = autoDraft(starterPlayers(W, blue), starterPlayers(W, red), Math.random, { prefs: [blue, red].map(t => draftPrefs(W, t, matchPlan(W, s, t))) });
-  const full = involvesUser(W, s) || CFG.simDetail === 'all' || (CFG.simDetail === 'top' && (c.tier === 0 || c.kind === 'intl' || isWC));
   const [cb, cr] = [blue, red].map(t => loadCards(s, t, aiLoadout(W, s, t)));
+  const sideCards = [cb, cr];
+  const d = autoDraft(starterPlayers(W, blue), starterPlayers(W, red), Math.random, {
+    prefs: [blue, red].map((t, side) => ({
+      ...draftPrefs(W, t, matchPlan(W, s, t)),
+      cards: sideCards[side],
+      enemyCards: sideCards[1 - side],
+    })),
+  });
+  const full = involvesUser(W, s) || CFG.simDetail === 'all' || (CFG.simDetail === 'top' && (c.tier === 0 || c.kind === 'intl' || isWC));
   const cards = [cb, cr].flatMap((loadout, side) => loadout.map(c => ({ side, id: c.id, pid: c.pid, rarity: c.rarity })));
   const playoffs = c.kind === 'playoffs' || c.kind === 'intl' || isWC;
   const arena = rollArena();
@@ -796,9 +803,11 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
   const winner = sum.winner === 0 ? blue : red, c = W.comps[s.comp];
   const isWC = c.kind === 'worldcup' || c.kind === 'wc-playin';
   const arena = sum.config?.arena_effect ?? 'sanctum';
+  const firstCap = sum.events?.find(e => e.type === 'capture')?.side ?? -1;
+  const earlyKills = sum.events ? sum.events.filter(e => e.type === 'kill' && e.t <= 90).length : 0;
   const g = {
     id: W.nextGame++, comp: s.comp, sid: s.id, year: W.year, day: W.day, n: s.games.length + 1, blue, red, winner, dur: Math.round(sum.duration),
-    kills: sum.kills, score: sum.score, caps: sum.caps, fb: sum.fbSide, mvp: sum.mvp, picks: draft.picks, bans: draft.bans, arena,
+    kills: sum.kills, score: sum.score, caps: sum.caps, fb: sum.fbSide, fc: firstCap, ek: earlyKills, mvp: sum.mvp, picks: draft.picks, bans: draft.bans, arena,
     pl: c.tier === 0 || c.kind === 'intl' || isWC || involvesUser(W, s) ? sum.players.map(p => [p.pid, p.champ, p.k, p.d, p.a, p.obj, p.dmg, p.rating, Math.round(p.taken ?? 0), Math.round(p.heal ?? 0)]) : null, // lower tiers: result only (save size)
     fast: !!sum.fast, pt: W.patch?.id,
   };

@@ -1939,13 +1939,13 @@ const GAME_COLS = [
 const dhui = { opponent: '', split: null };
 function datahubView(el, W, u) {
   dhui.split ??= currentSplit(W);
-  const data = datahub(W, { year: W.year, split: dhui.split, teamId: u.id, opponentId: dhui.opponent || null });
+  const data = datahub(W, { year: W.year, split: dhui.split || null, teamId: u.id, opponentId: dhui.opponent || null });
   const s = data.summary, base = data.baseline;
   const label = data.team ? `${data.team.name} · ${dhui.opponent ? `vs ${team(W, dhui.opponent).name}` : 'all opponents'}` : 'Data Hub';
   const metric = (title, value, samples, baseline) => `<div class="card fin-kpi"><span class="caps dim">${title}</span><b class="disp xl">${samples >= 3 ? value : '–'}</b><span class="small dim">${samples} games${baseline != null ? ` · baseline ${baseline}` : ''}</span></div>`;
   const draftTable = (rows, title) => card(title, rows.length ? `${rows.reduce((n, r) => n + r.picks + r.bans, 0)} draft appearances` : '', rows.length ? `<table><thead><tr><th>Champion</th><th class="n">Pick</th><th class="n">Ban</th><th class="n">Win</th></tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(CHAMPS[r.id]?.name ?? r.id)}</b></td><td class="n">${num(r.pickPct, 0)}%</td><td class="n">${num(r.banPct, 0)}%</td><td class="n">${r.winPct == null ? '–' : `${num(r.winPct, 0)}%`}</td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No draft data', 'Play or save more games in this scope.')}</div>`);
   el.innerHTML = `<div class="pad">
-    <div class="filters">${select('dhopp', [['', 'All opponents'], ...W.teams.filter(t => t.id !== u.id).sort((a, b) => a.name.localeCompare(b.name)).map(t => [t.id, `${REGION_INFO[t.region].tag} · ${t.name}`])], dhui.opponent)}${seg('dhsplit', [['spring', 'Spring'], ['summer', 'Summer']], dhui.split)}<span class="dim small">${label}</span></div>
+    <div class="filters">${select('dhopp', [['', 'All opponents'], ...W.teams.filter(t => t.id !== u.id).sort((a, b) => a.name.localeCompare(b.name)).map(t => [t.id, `${REGION_INFO[t.region].tag} · ${t.name}`])], dhui.opponent)}${seg('dhsplit', [['', 'All Year'], ['spring', 'Spring'], ['summer', 'Summer']], dhui.split)}<span class="dim small">${label}</span></div>
     <section class="fin-kpis">
       ${metric('First objective', s.firstObjectiveRate == null ? '–' : `${s.firstObjectiveRate}%`, s.firstObjectiveSamples, base.firstObjectiveRate == null ? '–' : `${base.firstObjectiveRate}%`)}
       ${metric('First blood', s.firstBloodRate == null ? '–' : `${s.firstBloodRate}%`, s.firstBloodSamples, base.firstBloodRate == null ? '–' : `${base.firstBloodRate}%`)}
