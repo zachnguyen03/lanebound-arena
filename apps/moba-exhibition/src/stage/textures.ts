@@ -349,6 +349,8 @@ function drawArt(ppu: number): ReturnType<typeof drawMarks> & ReturnType<typeof 
 export class Textures {
   /** Bumps when a texture arrives, so a paused view knows to redraw. */
   revision = 0;
+  /** Images asked for and not here yet. */
+  pending = 0;
   private images = new Map<string, Texture | null | undefined>();
   // Keyed without building strings: units ask for these every frame.
   private poses = new Map<string, Texture[]>();
@@ -453,8 +455,10 @@ export class Textures {
     if (!url) return null;
     if (this.images.has(url)) return this.images.get(url);
     this.images.set(url, undefined);
+    this.pending++;
     const done = (texture: Texture | null) => {
       this.images.set(url, texture);
+      this.pending--;
       this.revision++;
     };
     load(url).then(

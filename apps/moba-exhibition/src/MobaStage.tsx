@@ -181,6 +181,9 @@ export function MobaStage(props: Props): ReactElement {
       ctx.clearRect(0, 0, width, height);
       drawHud(ctx, width, height, shown, camera, time, s);
       drawFrameChrome(ctx, width, height, s.mode);
+      // The time on screen with every picture in it: what the browser tests wait for.
+      if (stage.loading) delete root.dataset.drawn;
+      else root.dataset.drawn = time.toFixed(2);
     };
 
     createStage(root).then(

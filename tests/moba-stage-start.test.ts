@@ -20,6 +20,7 @@ class Node {
   childNodes: Node[] = [];
   parentNode: Node | null = null;
   style: Record<string, unknown> = { setProperty() {} };
+  dataset: Record<string, string> = {};
   attributes: Record<string, string> = {};
   constructor(public nodeType: number, public nodeName: string, private text = "") {}
   get tagName() {

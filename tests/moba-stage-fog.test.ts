@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fogged, fogMask, seenBy, seenEnemies, sightAt } from "../apps/moba-exhibition/src/stage/fog.js";
 import { recentFrames } from "../apps/moba-exhibition/src/stage/occluders.js";
 import { sampleWorld } from "../apps/moba-exhibition/src/stage/sampling.js";
-import { sightGrid, visibilityMask } from "../sim/moba/map/grid.js";
+import { hasLineOfSight, sightGrid, visibilityMask } from "../sim/moba/map/grid.js";
 import {
   defaultMobaConfig,
   frameVisionSources,
@@ -220,10 +220,11 @@ describe("fade of an enemy champion", () => {
   describe("the end of the team's own shot", () => {
     /**
      * A blue shot in frames 0 and 1, at x - 1 and x (so 10 a second), gone from the next and ended
-     * on the red champion at `target`. Times given to the result are after frame 1.
+     * on the red champion at `target`, at `endT`. Times given to the result are after frame 1.
      */
-    const volley = (target: { x: number; y: number }, x: number, skill: "Q" | null, team: MobaTeam = "blue", y = HOME.y) => {
-      const frames = replay(Array.from({ length: 12 }, () => target));
+    const volley = (target: { x: number; y: number }, x: number, skill: "Q" | null, team: MobaTeam = "blue", y = HOME.y, { endT = 0.2, dies = false } = {}) => {
+      // A killed target is dead from the frame of the hit on.
+      const frames = replay(Array.from({ length: 12 }, (_, i) => ({ ...target, alive: !(dies && i >= 2) })));
       const id = "0:shooter:shot";
       const champ = skill ? "saelo" : "huntress";
       const shot = (at: number) => ({ id, team, champ, kind: skill ? ("skill" as const) : ("attack" as const), skill, x: at, y, dx: 1, dy: 0 });
@@ -232,7 +233,7 @@ describe("fade of an enemy champion", () => {
       const events = [
         // Only a line shot is read from its launch; a minion's shot has no launch event at all.
         ...(skill ? [{ t: 0, tick: 0, seq: 0, type: "projectile_spawn", proj_id: id, x: x - 1, y, dx: 1, dy: 0, speed: 10 }] : []),
-        { t: 0.2, tick: 2, seq: 1, type: "projectile_end", proj_id: id, reason: "hit", x: target.x, y: target.y, target_id: frames[0]!.champions[1]!.id },
+        { t: endT, tick: 2, seq: 1, type: "projectile_end", proj_id: id, reason: "hit", x: target.x, y: target.y, target_id: frames[0]!.champions[1]!.id },
       ];
       return (time: number, viewer: MobaTeam | null = "blue") => sampleWorld(frames, 0.1 + time, events, 1, viewer).projectiles[0];
     };
@@ -257,6 +258,32 @@ describe("fade of an enemy champion", () => {
       expect(at(0.65)).toBeUndefined();
       // With the whole map in view it is the sim's own end.
       expect(volley(target, from.x, "Q", "blue", from.y)(0.05, null)!.y).toBeCloseTo(from.y + 0.25);
+    });
+
+    it("counts a hidden enemy the shot killed as unseen: the shot does not end on its place", () => {
+      const from = { x: 48, y: 14 };
+      const target = { x: from.x + 2, y: from.y + 0.5 };
+      expect(seen(target)).toBe(false);
+      const at = volley(target, from.x, "Q", "blue", from.y, { dies: true });
+      for (const t of [0.05, 0.15]) expect(at(t), `t=${t}`).toMatchObject({ x: expect.closeTo(from.x + 10 * t, 5), y: from.y });
+    });
+
+    it("stops a shot that flies on at a wall", () => {
+      // Open ground far out of sight, with a wall between 2 and 5 units east of it.
+      const spots = Array.from({ length: 112 }, (_, i) => 4 + i * 0.5).flatMap((y) => Array.from({ length: 30 }, (_, i) => ({ x: 40 + i * 0.5, y })));
+      const from = spots.find(({ x, y }) => hasLineOfSight(x, y, x + 2, y) && !hasLineOfSight(x, y, x + 5, y) && !seen({ x: x + 1, y: y + 0.5 }))!;
+      expect(from).toBeDefined();
+      const at = volley({ x: from.x + 1, y: from.y + 0.5 }, from.x, "Q", "blue", from.y);
+      expect(at(0.15)).toMatchObject({ x: expect.closeTo(from.x + 1.5, 5), y: from.y });
+      // Still inside the range of 7, so only the wall can have ended it.
+      expect(at(0.55)).toBeUndefined();
+    });
+
+    it("draws a shot that will hit a hidden enemy like any other until its last frame", () => {
+      const from = { x: 48, y: 14 };
+      // An end between two frames is in reach of the look-ahead while the shot is still in the next one.
+      const at = volley({ x: from.x + 2, y: from.y + 0.5 }, from.x, "Q", "blue", from.y, { endT: 0.15 });
+      expect(at(-0.05)).toMatchObject({ x: expect.closeTo(from.x - 0.5, 5), y: from.y });
     });
 
     it("flies another shot on only as far as the team sees", () => {

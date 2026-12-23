@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { shipsInMobaBuild } from "../apps/moba-exhibition/vite.config.js";
+import { copyShipped, shipsInMobaBuild } from "../apps/moba-exhibition/vite.config.js";
 import { campSpriteKey, minimapCampIconKey, mobaArtUrl, structureSpriteKey, wardSpriteKey } from "../apps/moba-exhibition/src/moba-assets.js";
 import { hdUrl, minionSheet } from "../apps/moba-exhibition/src/stage/textures.js";
 import { KITS } from "../data/champions/kits.js";
@@ -25,9 +26,30 @@ describe("MOBA build public files", () => {
 
   it("ships nothing else but the font licences", () => {
     const shipped = readdirSync(PUBLIC, { recursive: true, encoding: "utf8" })
-      .map((f) => f.split(path.sep).join("/"))
+      .map((f) => f.replaceAll("\\", "/"))
       .filter(shipsInMobaBuild);
     expect(shipped.filter((f) => !wanted.includes(f) && !/^hud\/fonts\/[^/]+\.(ttf|txt)$/.test(f))).toEqual([]);
+    const folders = [...new Set(shipped.map((f) => path.posix.dirname(f)))];
+    expect(folders.sort()).toEqual(["hud/fonts", ...champs.map((c) => `champions/${c}`)].sort());
+  });
+
+  it("takes a Windows path for the same file", () => {
+    expect(shipsInMobaBuild("champions\\huntress\\portrait.png")).toBe(true);
+  });
+
+  it("copies a linked file as a file, not as a link out of the build", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "moba-public-"));
+    try {
+      mkdirSync(path.join(dir, "public/hud/fonts"), { recursive: true });
+      writeFileSync(path.join(dir, "font"), "glyphs");
+      symlinkSync(path.join(dir, "font"), path.join(dir, "public/hud/fonts/a.ttf"));
+      copyShipped(path.join(dir, "public"), path.join(dir, "dist"));
+      const copy = path.join(dir, "dist/hud/fonts/a.ttf");
+      expect(lstatSync(copy).isSymbolicLink()).toBe(false);
+      expect(readFileSync(copy, "utf8")).toBe("glyphs");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

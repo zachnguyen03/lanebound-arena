@@ -1,6 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { cpSync, readdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 // Watch's public dir supplies champion portraits and HUD fonts.
@@ -11,9 +11,18 @@ const SHIPPED = [
   /^champions\/[^/]+\/portrait\.png$/,
 ];
 
-/** Whether MOBA mode can ask for this file (path relative to the public dir, "/" separated). */
+/** Whether MOBA mode can ask for this file (path relative to the public dir, either separator). */
 export function shipsInMobaBuild(file: string): boolean {
-  return SHIPPED.some((pattern) => pattern.test(file));
+  return SHIPPED.some((pattern) => pattern.test(file.replaceAll("\\", "/")));
+}
+
+export function copyShipped(from: string, to: string): void {
+  for (const file of readdirSync(from, { recursive: true, encoding: "utf8" })) {
+    if (!shipsInMobaBuild(file)) continue;
+    mkdirSync(path.dirname(path.join(to, file)), { recursive: true });
+    // copyFileSync follows links; cpSync would leave a link that points out of the build.
+    copyFileSync(path.join(from, file), path.join(to, file));
+  }
 }
 
 // The public dir also holds Watch's card art, preview GIFs and other modes, so the build copies
@@ -22,9 +31,7 @@ const copyMobaPublicFiles: Plugin = {
   name: "moba-public-files",
   apply: "build",
   writeBundle({ dir }) {
-    for (const file of readdirSync(PUBLIC_DIR, { recursive: true, encoding: "utf8" })) {
-      if (shipsInMobaBuild(file.split(path.sep).join("/"))) cpSync(path.join(PUBLIC_DIR, file), path.join(dir!, file));
-    }
+    copyShipped(PUBLIC_DIR, dir!);
   },
 };
 

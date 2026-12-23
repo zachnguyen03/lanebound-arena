@@ -71,11 +71,15 @@ describe("tree props", () => {
     }
   });
 
-  it("cover no tower, camp, objective, nexus or lane point", () => {
+  it("cover no tower, camp, objective, nexus, lane point, pit floor or base", () => {
     const sites = [
       ...[...MAP_SOURCE.towers, ...MAP_SOURCE.inhibitors].map((s) => ({ ...along(MAP_SOURCE.lanes[s.lane], s.s), r: 1 })),
       ...MAP_SOURCE.camps.map((c) => ({ x: c.x, y: c.y, r: 1 })),
-      ...Object.values(MAP_SOURCE.nexus).map((n) => ({ ...n, r: 1.5 })),
+      // Base floors: the paved yards round each nexus and fountain, inside their walls.
+      ...Object.values(MAP_SOURCE.nexus).map((n) => ({ ...n, r: 7 })),
+      ...Object.values(MAP_SOURCE.fountains).map((f) => ({ ...f, r: 5 })),
+      // Pit floors: out to the inner face of the painted pit walls.
+      ...MAP_SOURCE.camps.filter((c) => c.id.startsWith("objective:")).map((c) => ({ x: c.x, y: c.y, r: 3 })),
       ...Object.values(MAP_SOURCE.lanes).flatMap((lane) => Array.from({ length: 601 }, (_, i) => ({ ...along(lane, i / 600), r: 0 }))),
     ];
     for (const tree of TREE_PROPS) {

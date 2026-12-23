@@ -54,6 +54,8 @@ export interface Stage {
   readonly lost: boolean;
   /** Changes when the picture would differ for the same input (a texture arrived). */
   readonly revision: number;
+  /** Pictures are still on their way, so the drawn frame lacks some. */
+  readonly loading: boolean;
 }
 
 /** Design pixels (960 across the map) to CSS pixels; the HUD canvas uses the same numbers. */
@@ -134,6 +136,9 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
     },
     get revision() {
       return textures.revision;
+    },
+    get loading() {
+      return textures.pending > 0;
     },
     render(input) {
       if (lost) return null;
