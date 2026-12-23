@@ -10,6 +10,7 @@ import {
   type MobaTeam,
 } from "../types.js";
 import { clamp01, pushAiTrace, selectUtility, type UtilityOption } from "./decision.js";
+import { giveUpSide } from "./engage.js";
 import { buildTeamPlan, type ObjectiveScoringHook } from "./objectives.js";
 import { assessPhase } from "./phase.js";
 import { buildTeamView } from "./valuations.js";
@@ -163,6 +164,13 @@ export function updateTeamStrategy(
       ),
     };
     ai.desires[lane] = d;
+  }
+  // Too far behind to contest the coming objective: take the other side of the map instead.
+  const other = giveUpSide(state, team);
+  if (other) {
+    const d = ai.desires[other];
+    d.farm = clamp01(d.farm + 0.2);
+    d.defend = clamp01(d.defend + 0.2);
   }
 
   // Utility tree over goals: each goal inherits the best objective of that type

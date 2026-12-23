@@ -371,7 +371,9 @@ export function holdAnchorPhase(ctx: MicroContext, plan: MicroPlan): boolean {
     moveHero(state, c, safeAnchor.x, safeAnchor.y);
     finishIntent(
       c,
-      job === "push" || job === "split"
+      ctx.directive.campId
+        ? "Objective"
+        : job === "push" || job === "split"
         ? "Push lane"
         : job === "defend"
           ? "Defend lane"

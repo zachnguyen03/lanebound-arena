@@ -3,7 +3,7 @@ import { orderKey } from "../rules.js";
 import { buyItemsAtBase } from "../economy.js";
 import type { MobaAiTrace, MobaChampion, MobaConfig, MobaState, MobaTeam } from "../types.js";
 import { updateAssignments } from "./assignment.js";
-import { fightSlots, keepEngage, planEngage } from "./engage.js";
+import { fightSlots, keepEngage, keepSetup, planEngage } from "./engage.js";
 import { computeDirective, type JobDirective } from "./jobs.js";
 import { runChampionMicro } from "./micro/index.js";
 import { assessPhase } from "./phase.js";
@@ -64,6 +64,7 @@ export function tickTeamPlanning(
   if (state.tick >= ai.nextStrategyTick) {
     updateTeamStrategy(state, team, trace, { hook: options?.objectiveHook });
     ai.engage ??= planEngage(state, team);
+    ai.setup = keepSetup(state, team, ai.setup);
     ai.nextStrategyTick = state.tick + 10;
   }
   if (state.tick >= ai.nextAssignmentTick) {

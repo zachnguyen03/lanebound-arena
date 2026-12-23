@@ -269,6 +269,12 @@ function fightTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): void {
       }
     }
   }
+  if (directive.campId) {
+    // Sent to an objective: no other camp or wave draws it away.
+    const pit = findCamp(state, directive.campId);
+    if (!plan.target && !directive.wardAt && pit?.alive && dist(c.x, c.y, pit.x, pit.y) <= 9) plan.campEngage = pit;
+    return;
+  }
   if (!plan.target && job === "jungle") {
     let camp = c.campTargetId ? findCamp(state, c.campTargetId) : null;
     if (!camp || !camp.alive) {

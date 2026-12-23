@@ -263,6 +263,21 @@ export function planSetup(state: MobaState, team: MobaTeam): Setup | null {
   return { campId: camp.id, arriveByTick: Math.round(camp.respawnAt * MOBA_TICK_RATE), members: members.sort(), wardAt };
 }
 
+/** How long after it spawns the members stay to take an objective. */
+const STAY_S = 45;
+
+/**
+ * The setup to keep: the plan while one is coming, then the same members until the objective
+ * is taken or `STAY_S` has passed. A coach call or an open nexus comes first.
+ */
+export function keepSetup(state: MobaState, team: MobaTeam, setup: Setup | null = null): Setup | null {
+  if (state.activeCalls.some((c) => c.team === team) || state.structures.some((s) => s.structureKind === "nexus" && s.exposed)) return null;
+  const next = planSetup(state, team);
+  if (next || !setup) return next;
+  const up = state.camps.some((c) => c.id === setup.campId && c.alive);
+  return up && !farBehind(state, team) && state.tick < setup.arriveByTick + STAY_S * MOBA_TICK_RATE ? setup : null;
+}
+
 /** When too far behind to contest the coming objective: the lane to defend or farm instead. */
 export function giveUpSide(state: MobaState, team: MobaTeam): Lane | null {
   const camp = spawningObjective(state);

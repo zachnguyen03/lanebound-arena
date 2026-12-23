@@ -8,6 +8,7 @@ import { groupAnchor, laneAnchor } from "./anchors.js";
 import { decisionDue } from "./decision.js";
 import { locatedEnemies } from "./perception.js";
 import { followTicks } from "./skill.js";
+import { activeWards } from "../wards.js";
 import { canAffordNextItem, hpRatio, inOwnFountain, safeToRecall } from "./valuations.js";
 
 export type DirectiveMode = "farm" | "push" | "defend" | "fight" | "retreat" | "recall" | "idle";
@@ -20,6 +21,9 @@ export interface JobDirective {
   mode: DirectiveMode;
   /** This leg of a flight crosses a tower range: walk it without stepping round the tower. */
   underTower?: boolean;
+  /** The objective this one was sent to take, and where to ward on the way. */
+  campId?: string;
+  wardAt?: { x: number; y: number };
   /** The champion this one was called to fight; the anchor is its place around them. */
   calledTargetId?: string;
   /** Can the micro layer attack enemy structures while executing this job? */
@@ -350,6 +354,28 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
         reason: `holding in base at ${(hpRatio(c) * 100).toFixed(0)}% HP`,
       };
     }
+  }
+
+  const setup = state.teams[team].setup;
+  const pit = setup?.members.includes(c.id) ? findCamp(state, setup.campId) : null;
+  if (setup && pit) {
+    // The support wards the way the enemy would come, then joins.
+    const ward =
+      c.slot === "support" &&
+      c.wardCharges + c.controlWardCharges > 0 &&
+      !activeWards(state, team).some((w) => Math.hypot(w.x - setup.wardAt.x, w.y - setup.wardAt.y) <= 4);
+    const pos = ward ? setup.wardAt : formationAnchor(state, c, pit, baseTowardEnemyDir(team), null, "group");
+    return {
+      ...base,
+      anchorX: pos.x,
+      anchorY: pos.y,
+      mode: "fight",
+      lane: null,
+      node: "jobs.setup.objective",
+      reason: `set up for ${pit.name}`,
+      campId: pit.id,
+      wardAt: ward ? setup.wardAt : undefined,
+    };
   }
 
   // A team job is taken up once the player has taken the call in; until then they keep farming.

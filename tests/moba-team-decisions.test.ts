@@ -10,11 +10,14 @@ import { strikePoint, towerThreatAt } from "../sim/moba/ai/micro/movement.js";
 import { attackPhase, holdAnchorPhase } from "../sim/moba/ai/micro/spacing.js";
 import { missingDefenders } from "../sim/moba/ai/objectives.js";
 import { updateSightings } from "../sim/moba/ai/perception.js";
+import { keepSetup } from "../sim/moba/ai/engage.js";
+import { updateTeamStrategy } from "../sim/moba/ai/strategy.js";
+import { activeWards } from "../sim/moba/wards.js";
 import { abilityForChampion, type CombatHooks } from "../sim/moba/combat.js";
 import { FOUNTAIN, lanePoint } from "../sim/moba/map.js";
 import { isWalkable } from "../sim/moba/map/grid.js";
 import { createInitialState, defaultMobaConfig } from "../sim/moba/simulate.js";
-import type { MobaChampion, MobaMinion, MobaState } from "../sim/moba/types.js";
+import type { MobaCamp, MobaChampion, MobaMinion, MobaState } from "../sim/moba/types.js";
 
 type P = { x: number; y: number };
 
@@ -160,6 +163,84 @@ describe("team fights", () => {
     tick(state, []);
     expect(state.teams.blue.engage ?? null).toBeNull();
     expect(state.champions.filter((c) => c.team === "blue").every((c) => c.intent !== "Team fight")).toBe(true);
+  });
+});
+
+describe("objectives", () => {
+  /** The top objective spawns in `inS` seconds, the other much later. */
+  function spawning(inS: number): { state: MobaState; pit: MobaCamp } {
+    const state = createInitialState(defaultMobaConfig(7));
+    state.tick = 100;
+    state.t = 10;
+    const [pit, later] = state.camps.filter((c) => c.kind === "objective").sort((a, b) => a.x + a.y - (b.x + b.y));
+    for (const camp of state.camps) {
+      camp.alive = false;
+      camp.respawnAt = 1000;
+    }
+    pit!.respawnAt = state.t + inS;
+    later!.respawnAt = 1000;
+    return { state, pit: pit! };
+  }
+  const behind = (state: MobaState): void => {
+    champ(state, "red:mid").kills = 12;
+  };
+  const run = (state: MobaState, ticks: number): void => {
+    for (let i = 0; i < ticks; i++) {
+      state.tick += 1;
+      state.t = state.tick / 10;
+      updateSightings(state);
+      tickMobaAi(state, defaultMobaConfig(7), { emit: () => {}, onChampionHitChampion: () => {} } as unknown as CombatHooks);
+    }
+  };
+
+  for (const [team, foe] of [["blue", "red"], ["red", "blue"]] as const) {
+    it(`has three champions and a ward on the objective's side when it spawns (${team})`, () => {
+      const { state, pit } = spawning(30);
+      // Alone on the map: with the enemy there too they fight at the pit and some go home hurt.
+      for (const c of state.champions) if (c.team === foe) Object.assign(c, { alive: false, respawnAt: 1000 });
+      run(state, 300);
+      expect(state.champions.filter((c) => c.team === team && d(c, pit) <= 10).length).toBeGreaterThanOrEqual(3);
+      expect(activeWards(state, team).some((w) => d(w, pit) <= 8)).toBe(true);
+    });
+  }
+
+  it("keeps them there once it is up, and lets them go when it has been taken", () => {
+    const { state, pit } = spawning(5);
+    run(state, 20);
+    const members = state.teams.blue.setup!.members;
+    pit.alive = true;
+    run(state, 40);
+    expect(state.teams.blue.setup?.members).toEqual(members);
+    expect(computeDirective(state, champ(state, members[0]!)).campId).toBe(pit.id);
+    pit.alive = false;
+    pit.respawnAt = 1000;
+    run(state, 12);
+    expect(state.teams.blue.setup).toBeNull();
+  });
+
+  it("contests nothing far behind, and farms and defends the other side", () => {
+    const at = (inS: number) => {
+      const { state } = spawning(inS);
+      behind(state);
+      updateTeamStrategy(state, "blue");
+      return state;
+    };
+    const coming = at(20);
+    expect(keepSetup(coming, "blue")).toBeNull();
+    const quiet = at(500);
+    expect(coming.teams.blue.desires.bot.farm).toBeGreaterThan(quiet.teams.blue.desires.bot.farm + 0.1);
+    expect(coming.teams.blue.desires.bot.defend).toBeGreaterThan(quiet.teams.blue.desires.bot.defend + 0.1);
+    expect(coming.teams.blue.desires.top).toEqual(quiet.teams.blue.desires.top);
+  });
+
+  it("rallies a grouped champion away from an objective that is far off", () => {
+    const { state, pit } = spawning(60);
+    const c = place(champ(state, "blue:mid"), MID);
+    c.job = "group";
+    c.calledTick = 0;
+    expect(computeDirective(state, c).node).toBe("jobs.group.rally");
+    pit.alive = true;
+    expect(computeDirective(state, c).node).toBe("jobs.group.objective");
   });
 });
 

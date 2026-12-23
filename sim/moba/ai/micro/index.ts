@@ -18,8 +18,12 @@ export { towerThreatAt } from "./movement.js";
  * jungle paths, or beside a pushed lane. Supports drop control wards on
  * objective setups. No RNG; charge/cap/dedup rules live in wards.ts.
  */
-function maybePlaceWard(state: MobaState, c: MobaChampion, hooks: CombatHooks): void {
+function maybePlaceWard(state: MobaState, c: MobaChampion, hooks: CombatHooks, wardAt?: { x: number; y: number }): void {
   if (!c.alive || c.recallStartTick !== null) return;
+  if (wardAt && dist(c.x, c.y, wardAt.x, wardAt.y) <= 1.5) {
+    placeWard(state, c, c.controlWardCharges > 0 ? "control" : "stealth", hooks);
+    return;
+  }
   if (inOwnFountain(c.team, c.x, c.y)) return;
   const nearObjective = (state.camps ?? []).some(
     (camp) => camp.kind === "objective" && dist(c.x, c.y, camp.x, camp.y) <= 12,
@@ -101,7 +105,7 @@ export function runChampionMicro(
   hooks: CombatHooks,
 ): void {
   if (busyPhase(state, c, directive, hooks)) return;
-  maybePlaceWard(state, c, hooks);
+  maybePlaceWard(state, c, hooks, directive.wardAt);
 
   const ctx = buildContext(state, c, directive, hooks);
   const plan: MicroPlan = {
