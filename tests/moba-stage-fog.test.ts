@@ -118,8 +118,7 @@ describe("fogged", () => {
 
   it("shows a minion's death only if the team saw it where it died", () => {
     const frames = match().renderFrames;
-    let seenDeaths = 0;
-    let unseenDeaths = 0;
+    let deaths = 0;
     for (let tick = 600; tick < 4000; tick += 3) {
       const time = tick / 10 + 0.05;
       const dying = sampleWorld(frames, time).dying;
@@ -130,12 +129,11 @@ describe("fogged", () => {
         while (!frames[last]!.minions.some((m) => m.id === s.unit.id)) last--;
         const saw = seenEnemies(frames[last]!, "blue").has(s.unit.id);
         expect(shown.has(s.unit.id)).toBe(saw);
-        if (saw) seenDeaths++;
-        else unseenDeaths++;
+        deaths++;
       }
     }
-    expect(seenDeaths).toBeGreaterThan(0);
-    expect(unseenDeaths).toBeGreaterThan(0);
+    // Which way they went depends on the match; "a death the team did not see" below pins both.
+    expect(deaths).toBeGreaterThan(0);
   });
 
   it("gives the same picture after jumping backwards", () => {
@@ -333,6 +331,21 @@ describe("fade of an enemy champion", () => {
     const trail = enemyAt([from, inside, inside], 0.1).trail ?? [];
     for (const g of trail) expect(g.x).toBeLessThan(outside.x);
     expect(enemyAt([inside, { x: inside.x - 2, y: inside.y }, { x: inside.x - 2, y: inside.y }], 0.1).trail!.length).toBeGreaterThan(0);
+  });
+
+  it("shows a death it saw, and not a death the team did not see", () => {
+    const { inside, far } = spots();
+    const minion = match().renderFrames[3000]!.minions[0]!;
+    /** A red minion stands at `at` for two frames and is gone from the third. */
+    const dying = (at: { x: number; y: number }) => {
+      const frames = replay([far, far, far]);
+      for (const i of [0, 1]) frames[i] = { ...frames[i]!, minions: [{ ...minion, ...at, team: "red" }] };
+      const sample = sampleWorld(frames, 0.25);
+      expect(sample.dying).toHaveLength(1);
+      return fogged(frames, 0.25, sample, "blue").dying;
+    };
+    expect(dying(inside)).toHaveLength(1);
+    expect(dying(far)).toHaveLength(0);
   });
 
   it("tells the stage what the team sees now, and what it saw then", () => {

@@ -1,6 +1,6 @@
 import { Sprite } from "pixi.js";
 import { MAP_SOURCE, type Pt } from "@sim/moba/map/source";
-import { CAMERA_PX } from "../cameraRig";
+import { ART_PX, ART_RISE, CAMERA_PX, GROUND_SQUASH } from "../cameraRig";
 import { inside } from "./occluders";
 import type { Layers, StageInput } from "./stage";
 import type { Textures } from "./textures";
@@ -36,11 +36,18 @@ export function createLighting(layers: Layers, textures: Textures) {
     return layers.groundFx.addChild(sprite);
   };
 
+  /** A flame stands up out of the squashed ground layer, so it takes art proportions and lift. */
+  const flame = (x: number, y: number): Sprite => {
+    const sprite = light(x, y - 0.15 * ART_RISE, 1, 1.2, FLAME);
+    sprite.setSize(ART_PX, (1.2 * ART_PX) / GROUND_SQUASH);
+    return sprite;
+  };
+
   const bases = (["blue", "red"] as const).map((team) => {
     const n = MAP_SOURCE.nexus[team];
     return light(n.x, n.y, 15, 11, TEAM_TINT[team]);
   });
-  const torches = MAP_SOURCE.torches.map((t) => ({ halo: light(t.x, t.y, 3.6, 3, FLAME), core: light(t.x, t.y - 0.15, 1, 1.2, FLAME) }));
+  const torches = MAP_SOURCE.torches.map((t) => ({ halo: light(t.x, t.y, 3.6, 3, FLAME), core: flame(t.x, t.y) }));
   const water = waterSpots().map((p) => {
     const glint = light(p.x, p.y, 1.8, 0.3, WATER);
     // The river runs from the north-west to the south-east corner.

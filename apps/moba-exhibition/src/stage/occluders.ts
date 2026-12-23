@@ -158,10 +158,10 @@ function brushClumps(): Pt[] {
     const xs = points.map((p) => p.x);
     const ys = points.map((p) => p.y);
     const clumps: Pt[] = [];
-    for (let row = 0, y = Math.min(...ys) + 0.3; y < Math.max(...ys) + 0.45; row++, y += 0.45) {
+    for (let row = 0, y = Math.min(...ys) + 0.3; y < Math.max(...ys) + 0.45 * ART_RISE; row++, y += 0.45) {
       for (let x = Math.min(...xs) + 0.25 + (row % 2) * 0.3; x < Math.max(...xs); x += 0.6) {
         // The southern fringe reaches just past the outline, so a unit at its edge is in the grass too.
-        if (inside(x, y, points) || inside(x, y - 0.4, points)) clumps.push({ x, y });
+        if (inside(x, y, points) || inside(x, y - 0.4 * ART_RISE, points)) clumps.push({ x, y });
       }
     }
     return clumps;

@@ -1,7 +1,7 @@
 import { Mesh, MeshPlane, Sprite, Texture, type MeshGeometry } from "pixi.js";
 import type { MobaEvent, MobaTeam } from "@sim/moba/index";
 import { MAP_SOURCE } from "@sim/moba/map/source";
-import { ART_PX, CAMERA_PX, CAMERA_PY } from "../cameraRig";
+import { ART_PX, ART_RISE, CAMERA_PX, CAMERA_PY } from "../cameraRig";
 import { champProfile, type WalkRigKind } from "../champ-style";
 import type { Shown } from "./fog";
 import { brushRingDepth, inside, TREE, TREE_PROPS, type Standing } from "./occluders";
@@ -31,7 +31,7 @@ const STRIKE_S = 0.26;
 
 /** Where brush grass reaches: the outline and its southern fringe (occluders.ts). */
 function inBrush(x: number, y: number): boolean {
-  return MAP_SOURCE.brush.some((z) => inside(x, y, z.points) || inside(x, y - 0.4, z.points));
+  return MAP_SOURCE.brush.some((z) => inside(x, y, z.points) || inside(x, y - 0.4 * ART_RISE, z.points));
 }
 
 /** Everything a brush ring has to pass under when it stands further south. */
