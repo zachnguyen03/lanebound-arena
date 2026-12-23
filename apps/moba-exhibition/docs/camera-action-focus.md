@@ -147,7 +147,7 @@ replay-stable camera that:
 | Action weighting | 0.8 per participant, +2.2 mixed-team bonus, +2.2 boss fight, +2.4 per enemy pair proximity (within 8.5 u), +0.2 low-HP member, + event heat |
 | Quiet-phase split-push weighting | `quiet = 1 - maxActionHeat / 4.5`; single-team candidate near enemy structure / isolated / push job gets scaled bonus when quiet |
 | Stable scene tracking | Stable candidate keys + member-overlap continuation; minimum dwell 1.5 s; switch margin max(0.75, 15% held score); urgent bypass margin 3.0 |
-| Smooth, speed-limited pan | Exponential follow τ = 0.65 s plus max pan speed 18 u/s; exponential zoom τ = 0.55 s, max rate 1.6 zoom/s; settle/hold |
+| Smooth, speed-limited pan | Exponential follow τ = 0.72 s plus max pan speed 18 u/s; exponential zoom τ = 0.55 s, max rate 1.6 zoom/s; settle/hold |
 | Intentional hard cuts | Major event priorities: nexus 100, nexus exposed 90, multikill 85, tower 70; freshness 1.0 s / lead 0.35 s; cooldown 3.0 s; one cut per event key |
 | Snap on teleport / large jump | Member displacement > 10 u (excluding recall), raw target jump > 14 u, mode change, time jump > 2 s or backward |
 | Map bounds | Action camera center clamped so the 16:9 viewport stays inside map at current/target zoom; full-map pointer clamped to map [0,width]×[0,height] |
@@ -290,7 +290,7 @@ For each candidate:
    > 10 u (`teleportDistance`) between steps. Snap sets `snap = true`, `urgent = true`,
    `transition = "snap"`, position/zoom to the new target, bypassing easing.
 4. **Normal pan/ease:** move toward the target with exponential alpha
-   `1 - exp(-dt / 0.65)` capped to `maxPanSpeed * dt` (18 u/s); snap exactly to target when within
+   `1 - exp(-dt / 0.72)` capped to `maxPanSpeed * dt` (18 u/s); snap exactly to target when within
    1e-3 u. Zoom moves with `1 - exp(-dt / 0.55)` capped to `maxZoomRate * dt` (1.6/s) and is
    clamped to `zoomMin..zoomMax`. Re-clamp the center with the new zoom. If movement is below
    tolerance, `transition = "hold"`; otherwise `"pan"`. `dt <= 0` holds the current frame.
@@ -346,7 +346,7 @@ targetY, targetZoom` (raw desired this step), `focusKey`, `focusMembers`, `reaso
 (`lastCutTime`, `lastCutEventKey`, `lastCutEventTime`) and `tracking` (per-champion velocity
 cache for look-ahead/teleport snap).
 
-Important `DEFAULT_CAMERA_POLICY` values: map 64×64, aspect 16/9, zoom 2.0–3.1, pan τ 0.65 s,
+Important `DEFAULT_CAMERA_POLICY` values: map 64×64, aspect 16/9, zoom 2.0–3.1, pan τ 0.72 s,
 max pan 18 u/s, zoom τ 0.55 s, max zoom rate 1.6/s, look-back 2.0 s, look-ahead 0.75 s, event
 decay 0.85 s, lead 0.35 s / max 2 u, cluster link 9 u, engagement 8.5 u, event attach 10.5 u,
 fit padding 1.35, min dwell 1.5 s, switch margin 0.75 + 15%, urgent switch 3.0, cut cooldown

@@ -124,7 +124,7 @@ export const DEFAULT_CAMERA_POLICY: Readonly<CameraPolicyConfig> = Object.freeze
   aspect: 16 / 9,
   zoomMin: 2.0,
   zoomMax: 3.1,
-  panTau: 0.65,
+  panTau: 0.72,
   maxPanSpeed: 18,
   zoomTau: 0.55,
   maxZoomRate: 1.6,
