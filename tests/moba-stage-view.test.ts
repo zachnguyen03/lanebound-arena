@@ -16,10 +16,12 @@ type Look = Partial<Pick<Parameters<typeof drawHudOverlay2D>[0], "info" | "speed
   stand?: (i: number) => { x: number; y: number };
   /** Filled with where each text was written last. */
   wrote?: Map<string, { x: number; y: number }>;
+  /** Told of every filled rect. */
+  rect?: (x: number, y: number, w: number, h: number) => void;
 };
 
 /** Every text the overlay writes, with the opacity it was written at. */
-function texts(fades: Record<string, number>, events: MobaEvent[] = [], { stand = (i) => ({ x: 8 + i * 5, y: 30 }), wrote, ...extra }: Look = {}): Map<string, number> {
+function texts(fades: Record<string, number>, events: MobaEvent[] = [], { stand = (i) => ({ x: 8 + i * 5, y: 30 }), wrote, rect, ...extra }: Look = {}): Map<string, number> {
   const out = new Map<string, number>();
   const stack: number[] = [];
   const state: Record<string | symbol, unknown> = {
@@ -31,6 +33,7 @@ function texts(fades: Record<string, number>, events: MobaEvent[] = [], { stand 
       wrote?.set(text, { x, y });
     },
     measureText: () => ({ width: 40 }),
+    ...(rect && { fillRect: rect }),
   };
   const ctx = new Proxy(state, { get: (s, k) => (k in s ? s[k] : () => {}) });
   const champions = frame().champions;
@@ -101,6 +104,18 @@ describe("HUD plates under fog", () => {
     const c = frame().champions[0]!;
     const shown = (age: number, speed: number) => texts({}, [], { stand, speed, info: info({ marks: new Map([[c.id, { kind: "stun", age }]]) }) }).has("STUN");
     expect([shown(0.4, 1), shown(0.6, 1), shown(0.9, 2), shown(1.1, 2)]).toEqual([true, false, true, false]);
+  });
+
+  it("stacks plates clear of the level badge, which is taller than the bar", () => {
+    const badges: number[] = [];
+    // Full map: the badge is the 10 x 11 rect. Two champions stand on one spot.
+    texts({}, [], {
+      stand: (i) => (i < 2 ? { x: 20, y: 30 } : { x: 8 + i * 5, y: 45 }),
+      rect: (x, y, w, h) => w === 10 && h === 11 && Math.abs(x - 300) < 40 && y < 600 && badges.push(y),
+    });
+    const [above, below] = badges.sort((a, b) => a - b);
+    // A plate without labels: 13.5 above the bar's middle, 6.5 below it for the badge, 1.5 between.
+    expect(below! - above!).toBeGreaterThanOrEqual(21.5);
   });
 
   const kill = (victim: string): MobaEvent[] => [

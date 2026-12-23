@@ -439,7 +439,8 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
       w: badgeSize + barW,
       // The name, and the marks written over it.
       up: barH / 2 + 2 + (isCam ? 11 : 9) + labels.length * labelH,
-      down: barH / 2 + 1 + (ch.recall ? 5 : 0),
+      // The level badge is taller than the bar.
+      down: Math.max(barH / 2 + 1 + (ch.recall ? 5 : 0), badgeSize / 2 + 1),
       alpha,
       labels,
     });

@@ -79,6 +79,13 @@ describe("sampleWorld", () => {
     }
   });
 
+  it("gives a shot the target its projectile_end names, and none where it names none", () => {
+    const frames = volley([[shot("a", 10)], [shot("a", 11)], []]);
+    const end = (target_id: string | null): MobaEvent => ({ t: 0.2, tick: 2, seq: 1, type: "projectile_end", proj_id: "a", reason: "hit", x: 12, y: 30, target_id });
+    expect(sampleWorld(frames, 0.05, [end("red:top")]).projectiles[0]!.target).toBe("red:top");
+    expect(sampleWorld(frames, 0.05, [end(null)]).projectiles[0]).not.toHaveProperty("target");
+  });
+
   describe("hit flash", () => {
     const hurt = Array.from({ length: 200 }, (_, i) => ({ ...frame(i / 10, { ...champ(10, 20), hp: 1000 - i * 2 }), structures: [] }));
     const starts = (frames: MobaFrame[], speed: number, events: MobaEvent[] = []) => {
