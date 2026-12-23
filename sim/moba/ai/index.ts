@@ -49,7 +49,10 @@ export function tickMobaAi(
   });
   for (const c of actionOrder) {
     if (c.alive) tickChampion(state, c, hooks, trace);
-    else if (c.fleeRoute) delete c.fleeRoute;
+    else if (c.fleeRoute) {
+      delete c.fleeRoute;
+      delete c.havenTick;
+    }
   }
 }
 
@@ -79,6 +82,12 @@ export function tickCall(state: MobaState, team: MobaTeam): void {
   const before = ai.engage;
   if (!before) return;
   ai.engage = keepEngage(state, team, before);
+  if (!ai.engage) {
+    // Planned again at once: a gap would send everyone back to their jobs and out again. On the
+    // same target the call goes on, so nobody waits to take it in a second time.
+    ai.engage = planEngage(state, team);
+    if (ai.engage?.targetId === before.targetId) ai.engage.startTick = before.startTick;
+  }
   // A new call has its own side and members: the old places are no guide to it.
   const places = ai.engage && before.startTick === ai.engage.startTick && before.startTick !== state.tick ? ai.fightPlaces : {};
   ai.fightPlaces = ai.engage ? fightSlots(state, ai.engage, places) : {};
@@ -86,22 +95,31 @@ export function tickCall(state: MobaState, team: MobaTeam): void {
 
 /** A health share this good, at the end of a flight with nobody near, ends it: below it the champion recalls. */
 const ARRIVED_HP = 0.72;
+/** Ticks a hurter champion waits there for a recall before it walks home. */
+const HAVEN_WAIT_TICKS = 50;
 
 /** Keeps the way a fleeing champion runs, and ends a flight that has reached its haven. */
 function updateFlight(state: MobaState, c: MobaChampion): void {
   if (c.recallStartTick !== null || (!c.retreating && c.job !== "retreat")) {
     if (c.fleeRoute) delete c.fleeRoute;
+    if (c.havenTick !== undefined) delete c.havenTick;
+    return;
+  }
+  // Waited long enough: with no route stored, the way is home.
+  if (c.havenTick !== undefined && state.tick - c.havenTick > HAVEN_WAIT_TICKS) {
+    if (c.fleeRoute) delete c.fleeRoute;
     return;
   }
   const end = c.fleeRoute?.at(-1);
   // Waiting at an ally or a tower for the health to "recover" kept champions standing there.
-  if (
-    c.retreating && end && Math.hypot(c.x - end.x, c.y - end.y) < 1 && hpRatio(c) >= ARRIVED_HP &&
-    !locatedEnemies(state, c.team).some((e) => Math.hypot(e.x - c.x, e.y - c.y) <= 12)
-  ) {
-    c.retreating = false;
-    delete c.fleeRoute;
-    return;
+  if (end && Math.hypot(c.x - end.x, c.y - end.y) < 1) {
+    c.havenTick ??= state.tick;
+    if (c.retreating && hpRatio(c) >= ARRIVED_HP && !locatedEnemies(state, c.team).some((e) => Math.hypot(e.x - c.x, e.y - c.y) <= 12)) {
+      c.retreating = false;
+      delete c.fleeRoute;
+      delete c.havenTick;
+      return;
+    }
   }
   c.fleeRoute = retreatRoute(state, c, c.fleeRoute);
 }

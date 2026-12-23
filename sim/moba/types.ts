@@ -241,6 +241,10 @@ export interface MobaChampion {
   retreating: boolean;
   /** The way being fled (threat.ts retreatRoute), while the flight lasts. */
   fleeRoute?: Array<{ x: number; y: number; underTower?: true }>;
+  /** When the flight first reached its haven. */
+  havenTick?: number;
+  /** A defender who found its tower quiet and went to farm: kept until an enemy comes clearly near. */
+  laneQuiet?: boolean;
   /** Position anchored by the macro job. */
   anchorX: number;
   anchorY: number;

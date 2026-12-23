@@ -3,6 +3,7 @@
  * Kept separate from sim/moba/ai/** so the AI layer can wire targeting later
  * without duplicating range/target-selection/event logic.
  */
+import { farBehind } from "./ai/engage.js";
 import { attackInterval, critRoll, dist, passiveFx, type CombatHooks } from "./combat.js";
 import { onAttackHit } from "./passives.js";
 import { MOBA_MAP } from "./map.js";
@@ -105,7 +106,8 @@ export function chooseCampForChampion(
   opts: JungleChoiceOptions = {},
 ): MobaCamp | null {
   if (!c.alive) return null;
-  const includeObjectives = opts.includeObjectives !== false;
+  // A team far behind does not walk to the river for an objective.
+  const includeObjectives = opts.includeObjectives !== false && !farBehind(state, c.team);
   const camps = (state.camps ?? []).filter((camp) => {
     if (!camp.alive) return false;
     if (camp.kind === "objective" && !includeObjectives) return false;

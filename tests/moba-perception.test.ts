@@ -372,7 +372,8 @@ describe("MOBA perception — fog, specific decisions", () => {
     const nexus = state.structures.find((s) => s.team === "blue" && s.structureKind === "nexus")!;
     for (const s of state.structures) {
       if (s.structureKind === "nexus") s.exposed = true;
-      else if (s.team === "blue") s.alive = false;
+      // Both sides' towers, or blue is far behind on the score and contests no objective.
+      else s.alive = false;
     }
     nexus.hp = nexus.maxHp * 0.2;
     state.camps.find((c) => c.kind === "objective")!.alive = true;

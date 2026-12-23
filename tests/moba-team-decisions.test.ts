@@ -10,7 +10,10 @@ import { strikePoint, towerThreatAt } from "../sim/moba/ai/micro/movement.js";
 import { attackPhase, holdAnchorPhase } from "../sim/moba/ai/micro/spacing.js";
 import { missingDefenders } from "../sim/moba/ai/objectives.js";
 import { updateSightings } from "../sim/moba/ai/perception.js";
-import { keepSetup } from "../sim/moba/ai/engage.js";
+import { fightSlots, keepSetup } from "../sim/moba/ai/engage.js";
+import { diveSafety } from "../sim/moba/ai/outplay.js";
+import { selectTargets } from "../sim/moba/ai/micro/targeting.js";
+import { chooseCampForChampion } from "../sim/moba/camp_ai_helpers.js";
 import { updateTeamStrategy } from "../sim/moba/ai/strategy.js";
 import { activeWards } from "../sim/moba/wards.js";
 import { abilityForChampion, type CombatHooks } from "../sim/moba/combat.js";
@@ -85,6 +88,41 @@ describe("retreating", () => {
     });
   }
 
+  it("goes round an enemy on the way home when the detour is short enough", () => {
+    const state = fresh();
+    const c = place(champ(state, "blue:mid"), { x: 17, y: 48 });
+    for (const ally of state.champions) if (ally.team === "blue" && ally !== c) ally.alive = false;
+    const enemy = place(champ(state, "red:jungle"), { x: 11, y: 53.5 });
+    const scout = champ(state, "blue:support");
+    Object.assign(scout, { x: enemy.x, y: enemy.y, alive: true });
+    updateSightings(state);
+    scout.alive = false;
+    c.retreating = true;
+    c.hp = c.maxHp * 0.2;
+    let closest = Infinity;
+    walk(state, c, 120, () => {
+      closest = Math.min(closest, d(c, enemy));
+      return d(c, FOUNTAIN.blue) < 1;
+    });
+    expect(d(c, FOUNTAIN.blue)).toBeLessThan(1);
+    // The straight way home passes within a unit of it.
+    expect(closest).toBeGreaterThan(3.5);
+  });
+
+  it("walks home when no recall comes to a champion waiting hurt at its haven", () => {
+    const state = fresh();
+    const c = place(champ(state, "blue:mid"), MID);
+    const friend = place(champ(state, "blue:top"), { x: MID.x - 2, y: MID.y + 2 });
+    c.retreating = true;
+    c.hp = c.maxHp * 0.5;
+    walk(state, c, 40, () => c.havenTick !== undefined);
+    expect(c.havenTick).toBeDefined();
+    expect(d(c, friend)).toBeLessThan(2);
+    const from = d(c, FOUNTAIN.blue);
+    walk(state, c, 90, () => false);
+    expect(d(c, FOUNTAIN.blue)).toBeLessThan(from - 5);
+  });
+
   it("ends a flight that has reached its haven with health enough and nobody near", () => {
     const state = fresh();
     const c = place(champ(state, "blue:mid"), MID);
@@ -156,13 +194,56 @@ describe("team fights", () => {
     expect(computeDirective(state, c).node).toBe("jobs.engage");
   });
 
-  it("makes no call with the numbers against it", () => {
+  it("drops a call, and makes none, once the numbers are against it", () => {
     const { state, target } = lone();
+    tick(state, []);
+    expect(state.teams.blue.engage).toBeTruthy();
     for (const c of state.champions) if (c.team === "red") place(c, { x: target.x - 1, y: target.y });
     updateSightings(state);
-    tick(state, []);
+    for (let i = 0; i < 20; i++) tick(state, []);
     expect(state.teams.blue.engage ?? null).toBeNull();
     expect(state.champions.filter((c) => c.team === "blue").every((c) => c.intent !== "Team fight")).toBe(true);
+  });
+
+  /** Ticks a lone-target scene with the target held in place and alive. */
+  const hold = (state: MobaState, target: MobaChampion, ticks: number, each: () => void = () => {}): void => {
+    for (let i = 0; i < ticks; i++) {
+      tick(state, []);
+      place(target, BASE);
+      target.hp = target.maxHp;
+      each();
+    }
+  };
+
+  it("stays on its target when one call runs into the next", () => {
+    const { state, target } = lone();
+    hold(state, target, 20);
+    const first = state.teams.blue.engage!;
+    hold(state, target, 100, () => {
+      expect(state.teams.blue.engage).toMatchObject({ targetId: target.id, startTick: first.startTick });
+      for (const id of first.members) expect(computeDirective(state, champ(state, id)).calledTargetId).toBe(target.id);
+    });
+    expect(state.teams.blue.engage!.expiresTick).toBeGreaterThan(first.expiresTick + 40);
+  });
+
+  it("goes on calling it a team fight while the target is out of sight", () => {
+    const { state, target } = lone();
+    hold(state, target, 20);
+    const call = state.teams.blue.engage!;
+    state.rules.championVision = 0;
+    state.rules.structureVision = 0;
+    state.wards = [];
+    hold(state, target, 5);
+    for (const id of call.members) expect(champ(state, id).intent).toBe("Team fight");
+  });
+
+  it("gives no place to a member who has fallen or is fleeing", () => {
+    const { state, target } = lone();
+    hold(state, target, 1);
+    const call = state.teams.blue.engage!;
+    champ(state, "blue:top").alive = false;
+    champ(state, "blue:mid").retreating = true;
+    expect(Object.keys(fightSlots(state, call))).toEqual(["blue:jungle"]);
   });
 });
 
@@ -233,6 +314,68 @@ describe("objectives", () => {
     expect(coming.teams.blue.desires.top).toEqual(quiet.teams.blue.desires.top);
   });
 
+  it("sends nobody to a live objective from far behind", () => {
+    const { state, pit } = spawning(5);
+    pit.alive = true;
+    const mid = place(champ(state, "blue:mid"), MID);
+    mid.job = "group";
+    mid.calledTick = 0;
+    const jungle = champ(state, "blue:jungle");
+    jungle.job = "jungle";
+    const heads = (c: MobaChampion): number => {
+      const to = computeDirective(state, c);
+      return d({ x: to.anchorX, y: to.anchorY }, pit);
+    };
+    expect(heads(mid)).toBeLessThan(6);
+    expect(chooseCampForChampion(state, jungle)?.id).toBe(pit.id);
+    expect(heads(jungle)).toBeLessThan(6);
+    behind(state);
+    jungle.campTargetId = null;
+    expect(heads(mid)).toBeGreaterThan(6);
+    expect(chooseCampForChampion(state, jungle)).toBeNull();
+    expect(heads(jungle)).toBeGreaterThan(6);
+  });
+
+  /** A setup of three for blue, the objective just up and the members at it. */
+  function atPit() {
+    const { state, pit } = spawning(5);
+    run(state, 20);
+    const setup = state.teams.blue.setup!;
+    pit.alive = true;
+    state.tick = setup.arriveByTick + 1;
+    state.t = state.tick / 10;
+    for (const id of setup.members) place(champ(state, id), pit);
+    for (const c of state.champions) if (c.team === "red") place(c, FOUNTAIN.red);
+    return { state, pit, setup };
+  }
+
+  it("keeps only healthy members, and none against more enemies than they can take", () => {
+    const { state, pit, setup } = atPit();
+    const hurt = champ(state, setup.members[0]!);
+    hurt.hp = hurt.maxHp * 0.3;
+    expect(keepSetup(state, "blue", setup)!.members).toEqual(setup.members.slice(1));
+    for (const c of state.champions) if (c.team === "red") place(c, { x: pit.x + 1, y: pit.y });
+    expect(keepSetup(state, "blue", setup)).toBeNull();
+    for (const c of state.champions) if (c.team === "red" && c.id !== "red:mid") place(c, FOUNTAIN.red);
+    expect(keepSetup(state, "blue", setup)).not.toBeNull();
+  });
+
+  it("lets a member go to its own lane's tower when that is under attack", () => {
+    const { state, pit, setup } = atPit();
+    place(champ(state, "red:jungle"), { x: pit.x + 1, y: pit.y });
+    const mid = champ(state, "blue:mid");
+    mid.job = "defend";
+    mid.jobLane = "mid";
+    expect(computeDirective(state, mid).node).toBe("jobs.setup.objective");
+    const tower = state.structures.find((s) => s.id === "blue:mid:outer")!;
+    state.minions = [minion("red", { x: tower.x + 3, y: tower.y - 3 })];
+    expect(computeDirective(state, mid).node).toBe("jobs.defend.lane");
+    const kept = keepSetup(state, "blue", setup)!.members;
+    expect(kept).not.toContain("blue:mid");
+    expect(kept).toContain("blue:jungle");
+  });
+
+  // Guards the rally rule that was there before 11b; it passes without the setup code.
   it("rallies a grouped champion away from an objective that is far off", () => {
     const { state, pit } = spawning(60);
     const c = place(champ(state, "blue:mid"), MID);
@@ -270,6 +413,30 @@ describe("ganks", () => {
 });
 
 describe("known faults", () => {
+  it("never picks again a dive the tower would refuse", () => {
+    const state = fresh();
+    const tower = state.structures.find((s) => s.id === "red:mid:outer")!;
+    tower.alive = true;
+    const off = (r: number, side = 0): P => ({ x: tower.x - r * Math.SQRT1_2 + side, y: tower.y + r * Math.SQRT1_2 + side });
+    const c = place(champ(state, "blue:top"), off(state.rules.towerRange + 1.2));
+    // Deep under the tower, nearly dead, with enough friends by to call the dive safe.
+    const victim = place(champ(state, "red:mid"), off(3));
+    victim.hp = victim.maxHp * 0.12;
+    const jungle = place(champ(state, "blue:jungle"), off(state.rules.towerRange + 1.2, 1));
+    const support = place(champ(state, "blue:support"), off(state.rules.towerRange + 1.4, -1));
+    for (const x of [c, jungle, support, victim]) x.level = 5;
+    updateSightings(state);
+    expect(diveSafety(state, c, victim).safe).toBe(true);
+    const directive = { anchorX: c.x, anchorY: c.y, mode: "fight" as const, allowStructure: false, holdStill: false, startedRecall: false, lane: "mid" as const };
+    for (let i = 0; i < 10; i++) {
+      state.tick += 1;
+      state.t = state.tick / 10;
+      const plan = noPlan();
+      selectTargets(buildContext(state, c, directive, hooks), plan);
+      expect(plan.championTarget).toBeNull();
+    }
+  });
+
   it("does not take a slow telegraph for one it will walk through when the goal is inside it", () => {
     const state = fresh();
     const victim = place(champ(state, "blue:mid"), MID);
@@ -398,6 +565,25 @@ describe("known faults", () => {
     state.minions.push(minion("red", { x: tower.x + 2, y: tower.y - 2 }));
     const held = computeDirective(state, c);
     expect(d({ x: held.anchorX, y: held.anchorY }, tower)).toBeLessThan(3);
+  });
+
+  it("does not turn a defender to and fro on an enemy at the edge of its tower's ground", () => {
+    const state = fresh();
+    const tower = state.structures.find((s) => s.id === "blue:mid:outer")!;
+    tower.alive = true;
+    const c = place(champ(state, "blue:mid"), tower);
+    c.job = "defend";
+    c.jobLane = "mid";
+    c.calledTick = 0;
+    const quietAt = (away: number): boolean | undefined => {
+      state.minions = [minion("red", { x: tower.x + away, y: tower.y })];
+      computeDirective(state, c);
+      return c.laneQuiet;
+    };
+    expect(quietAt(20)).toBe(true);
+    expect(quietAt(12)).toBe(true);
+    expect(quietAt(9)).toBe(false);
+    expect(quietAt(12)).toBe(false);
   });
 
   it("assumes an enemy nobody can place is defending its own lane", () => {

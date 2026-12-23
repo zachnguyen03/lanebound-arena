@@ -7,10 +7,10 @@ import { dist, isStunned } from "../combat.js";
 import { FOUNTAIN, inFountain, MOBA_MAP, NEXUS_POS } from "../map.js";
 import { hasLineOfSight, isWalkable, nearestWalkable } from "../map/grid.js";
 import { clearNavLine, findNavPath } from "../navigation.js";
-import { enemyOf } from "../rules.js";
+import { enemyOf, ROLE_HOME_LANE } from "../rules.js";
 import { MOBA_TICK_RATE, type Lane, type MobaCamp, type MobaChampion, type MobaState, type MobaTeam, type Role } from "../types.js";
 import { isChampionVisibleTo, visibleEnemyChampions } from "../vision.js";
-import { championsAsKnown, knownEnemies, LOCATION_S } from "./perception.js";
+import { championsAsKnown, knownEnemies, LOCATION_S, locatedEnemies } from "./perception.js";
 import { championPower, hpRatio, isArmed, structureRange } from "./valuations.js";
 
 interface Point {
@@ -66,6 +66,10 @@ const TUNE = {
   /** Kills behind, a tower counting as `towerKills`, at which a team stops contesting. */
   behind: 7,
   towerKills: 3,
+  /** Under this health share a member is let go once the objective is up. */
+  stayHp: 0.5,
+  /** Visible enemies this near the objective count against staying for it. */
+  pitRadius: 12,
   /** The ward goes this far from the pit, towards the enemy. */
   wardReach: 5,
   /** Attack ranges under this are melee (champions have 1.4-1.6 or 4.6 and up). */
@@ -224,7 +228,7 @@ function spawningObjective(state: MobaState): MobaCamp | null {
 }
 
 /** Judged on the public score, which does not swing with who happens to be hurt or out of sight. */
-function farBehind(state: MobaState, team: MobaTeam): boolean {
+export function farBehind(state: MobaState, team: MobaTeam): boolean {
   let score = 0;
   for (const c of state.champions) score += c.team === team ? -c.kills : c.kills;
   for (const s of state.structures) {
@@ -263,6 +267,17 @@ export function planSetup(state: MobaState, team: MobaTeam): Setup | null {
   return { campId: camp.id, arriveByTick: Math.round(camp.respawnAt * MOBA_TICK_RATE), members: members.sort(), wardAt };
 }
 
+/** Enemies, as the team knows them, in range of one of our towers or inhibitors in `lane`. */
+export function underAttack(state: MobaState, team: MobaTeam, lane: Lane | null): boolean {
+  if (!lane) return false;
+  const enemies = [...state.minions.filter((m) => m.alive && m.team !== team), ...locatedEnemies(state, team)];
+  return state.structures.some(
+    (s) =>
+      s.alive && s.team === team && s.lane === lane &&
+      enemies.some((e) => dist(e.x, e.y, s.x, s.y) <= state.rules.towerRange),
+  );
+}
+
 /** How long after it spawns the members stay to take an objective. */
 const STAY_S = 45;
 
@@ -274,8 +289,18 @@ export function keepSetup(state: MobaState, team: MobaTeam, setup: Setup | null 
   if (state.activeCalls.some((c) => c.team === team) || state.structures.some((s) => s.structureKind === "nexus" && s.exposed)) return null;
   const next = planSetup(state, team);
   if (next || !setup) return next;
-  const up = state.camps.some((c) => c.id === setup.campId && c.alive);
-  return up && !farBehind(state, team) && state.tick < setup.arriveByTick + STAY_S * MOBA_TICK_RATE ? setup : null;
+  const pit = state.camps.find((c) => c.id === setup.campId && c.alive);
+  if (!pit || farBehind(state, team) || state.tick >= setup.arriveByTick + STAY_S * MOBA_TICK_RATE) return null;
+  const staying = state.champions.filter(
+    (c) =>
+      setup.members.includes(c.id) && c.alive && !c.retreating && !recalling(c) && hpRatio(c) >= TUNE.stayHp &&
+      !underAttack(state, team, ROLE_HOME_LANE[c.slot]),
+  );
+  const ours = staying.reduce((n, c) => n + strength(c, state.t), 0);
+  const theirs = visibleEnemyChampions(state, team)
+    .filter((e) => dist(e.x, e.y, pit.x, pit.y) <= TUNE.pitRadius)
+    .reduce((n, e) => n + strength(e, state.t), 0);
+  return staying.length > 0 && ours >= theirs * TUNE.keepOdds ? { ...setup, members: staying.map((c) => c.id).sort() } : null;
 }
 
 /** When too far behind to contest the coming objective: the lane to defend or farm instead. */
@@ -295,7 +320,7 @@ const TURNS = [0, ...Array.from({ length: 12 }, (_, i) => [i + 1, -i - 1]).flat(
  * otherwise replaced by the good one nearest to it.
  */
 export function fightSlots(state: MobaState, engage: Engage, previous: Readonly<Record<string, Point>> = {}): Record<string, Point> {
-  const members = state.champions.filter((c) => engage.members.includes(c.id)).sort(byId);
+  const members = state.champions.filter((c) => engage.members.includes(c.id) && c.alive && !c.retreating).sort(byId);
   const team = members[0]?.team;
   if (!team) return {};
   // Red turns the other way first, as the mirrored map does.

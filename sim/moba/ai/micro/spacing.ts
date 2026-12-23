@@ -223,7 +223,9 @@ export function attackPhase(ctx: MicroContext, plan: MicroPlan): boolean {
   if (inRange || called) {
     if (attackIfReady(state, c, tgt, hooks, plan.attackReason)) return true;
     if (called) {
-      if (!rooted && !recovering && dist(c.x, c.y, anchor.x, anchor.y) > 0.4) moveHero(state, c, anchor.x, anchor.y);
+      // A melee place plus this much slack is still within reach.
+      const slack = c.stats.range < 3 ? 0.15 : 0.4;
+      if (!rooted && !recovering && dist(c.x, c.y, anchor.x, anchor.y) > slack) moveHero(state, c, anchor.x, anchor.y);
       finishIntent(c, plan.attackReason);
       return true;
     }
@@ -331,7 +333,8 @@ function walksIntoReach(ctx: MicroContext, plan: MicroPlan, goal: { x: number; y
 export function spacePhase(ctx: MicroContext, plan: MicroPlan): boolean {
   const { state, c, anchor } = ctx;
   const threat = spacingThreat(ctx, plan);
-  if (!threat || !tooClose(c, threat.d, threat.reach)) return false;
+  // A called champion goes to its place (holdAnchorPhase).
+  if (ctx.directive.calledTargetId || !threat || !tooClose(c, threat.d, threat.reach)) return false;
   const dx = c.x - threat.enemy.x;
   const dy = c.y - threat.enemy.y;
   const mag = Math.hypot(dx, dy) || 1;
@@ -350,6 +353,12 @@ export function holdAnchorPhase(ctx: MicroContext, plan: MicroPlan): boolean {
     return true;
   }
   const dAnchor = dist(c.x, c.y, safeAnchor.x, safeAnchor.y);
+  // Called to a target out of sight: on to the place, under the same name.
+  if (ctx.directive.calledTargetId) {
+    if (dAnchor > 0.4) moveHero(state, c, safeAnchor.x, safeAnchor.y);
+    finishIntent(c, "Team fight");
+    return true;
+  }
   // Just attacked and close to the spot: stay with the wave instead of stepping back between targets.
   if (mode !== "retreat" && mode !== "recall" && dAnchor <= SETTLE_RANGE && state.t < c.autoCd + SETTLE_S) {
     // Say so: an intent left from a run at a champion would start the run again (keepClosing).

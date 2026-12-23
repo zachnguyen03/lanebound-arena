@@ -5,6 +5,7 @@ import { enemyOf } from "../../rules.js";
 import type { MobaCamp, MobaChampion, MobaMinion, MobaState, MobaStructure } from "../../types.js";
 import { isChampionVisibleTo } from "../../vision.js";
 import { followTicks, judgeDue } from "../skill.js";
+import { farBehind } from "../engage.js";
 import { decisionDue } from "../decision.js";
 import { knownEnemies, LOCATION_S } from "../perception.js";
 import { evaluateTrade, findPeelThreat, focusScore, humanThresholdNoise, type DiveSafety } from "../outplay.js";
@@ -283,7 +284,7 @@ function fightTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): void {
     }
     if (camp) plan.campEngage = camp;
   }
-  if (!plan.target && job === "group") {
+  if (!plan.target && job === "group" && !farBehind(state, c.team)) {
     let nearObjective: MobaCamp | null = null;
     let bestD = 9;
     for (const camp of state.camps ?? []) {

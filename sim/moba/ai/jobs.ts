@@ -8,6 +8,7 @@ import { groupAnchor, laneAnchor } from "./anchors.js";
 import { decisionDue } from "./decision.js";
 import { locatedEnemies } from "./perception.js";
 import { followTicks } from "./skill.js";
+import { farBehind, underAttack } from "./engage.js";
 import { activeWards } from "../wards.js";
 import { canAffordNextItem, hpRatio, inOwnFountain, safeToRecall } from "./valuations.js";
 
@@ -82,13 +83,15 @@ function baseTowardEnemyDir(team: MobaTeam): { x: number; y: number } {
 }
 
 /** No enemy wave or enemy champion near `p`, as the team knows it. */
-function quiet(state: MobaState, team: MobaTeam, p: { x: number; y: number }): boolean {
-  const near = (o: { x: number; y: number }) => Math.hypot(o.x - p.x, o.y - p.y) <= 12;
+function quiet(state: MobaState, team: MobaTeam, p: { x: number; y: number }, wasQuiet: boolean): boolean {
+  // The gap between the two keeps an enemy at the edge from turning the defender to and fro.
+  const near = (o: { x: number; y: number }) => Math.hypot(o.x - p.x, o.y - p.y) <= (wasQuiet ? 10 : 14);
   return !state.minions.some((m) => m.alive && m.team !== team && near(m)) && !locatedEnemies(state, team).some(near);
 }
 
 /** Pick one living river objective for the whole team (centroid-nearest, id tie-break). */
 function groupObjective(state: MobaState, team: MobaTeam): MobaCamp | null {
+  if (farBehind(state, team)) return null;
   let n = 0;
   let cx = 0;
   let cy = 0;
@@ -358,7 +361,9 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
 
   const setup = state.teams[team].setup;
   const pit = setup?.members.includes(c.id) ? findCamp(state, setup.campId) : null;
-  if (setup && pit) {
+  // A tower under attack comes first: the member's own, or the one it was sent to defend.
+  const needed = underAttack(state, team, ROLE_HOME_LANE[c.slot]) || (c.job === "defend" && underAttack(state, team, c.jobLane));
+  if (setup && pit && !needed) {
     // The support wards the way the enemy would come, then joins.
     const ward =
       c.slot === "support" &&
@@ -489,7 +494,8 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
   if (job === "defend") {
     let a = laneAnchor(state, team, lane, "defend");
     // Nothing to hold off: farm behind our wave instead of standing at the tower for minutes.
-    if (quiet(state, team, a)) a = laneAnchor(state, team, lane, "farm");
+    c.laneQuiet = quiet(state, team, a, c.laneQuiet === true);
+    if (c.laneQuiet) a = laneAnchor(state, team, lane, "farm");
     const dir = laneForwardDir(lane, a.s, team);
     const pos = formationAnchor(state, c, a, dir, lane, "defend");
     return {
