@@ -142,7 +142,7 @@ replay-stable camera that:
 | Hierarchical event importance | Weighted normalized action events (casts, hits, attacks, kills, structure destruction/damage, nexus, generic importance); time-decayed past + anticipated future weights |
 | Hero/group framing, both sides of a fight | Connected champion components (link radius 9 u); events attach every component with a member within 10.5 u; union includes the whole fight |
 | Weighted bbox/centroid | Champion centroid weighted by event involvement; bbox covers every member + attached action anchor; zoom fits bbox with 1.35 padding |
-| Wide baseline for spread fights / tight for duels | `visibleW = mapWidth / zoom`; fit required width/height via 16:9 aspect; clamp to `zoomMin..zoomMax` (default 1.5–2.3, configurable) |
+| Wide baseline for spread fights / tight for duels | `visibleW = mapWidth / zoom`; fit required width/height via 16:9 aspect; clamp to `zoomMin..zoomMax` (default 2.0–3.1, configurable) |
 | Look-ahead / space ahead | Smoothed actor velocity (τ = 0.25 s, speed clamp 20 u/s) × 0.35 s, capped at 2 u |
 | Action weighting | 0.8 per participant, +2.2 mixed-team bonus, +2.4 per enemy pair proximity (within 8.5 u), +0.2 low-HP member, + event heat |
 | Quiet-phase split-push weighting | `quiet = 1 - maxActionHeat / 4.5`; single-team candidate near enemy structure / isolated / push job gets scaled bonus when quiet |

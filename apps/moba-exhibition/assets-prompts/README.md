@@ -10,8 +10,6 @@ Complete, copy-paste-ready image-generation prompts for the next visual art pass
 
 ## 1. What exists now and what this pack adds
 
-What the stage renders today is described in `../docs/art-style.md`.
-
 This pack supplies prompts for:
 
 1. A **clean bare-terrain full map** with no baked champions, health bars, icons, towers, crystals, or UI.

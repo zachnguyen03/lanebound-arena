@@ -479,7 +479,9 @@ describe("fog", () => {
             const source = bySeq.get(effect.seq)!;
             if (
               !end.id && effect.kind === "skill" && point.x === source.caster_x && point.y === source.caster_y &&
-              [frames[frameIndexAt(frames, source.t + 1e-6)]!, born].some((f) => seenEnemies(f, team).has(effect.from.id!))
+              (seenEnemies(frames[frameIndexAt(frames, source.t + 1e-6)]!, team).has(effect.from.id!) ||
+                // Seen only at the release: then the team must also see the ground the ring lies on now.
+                (look(point.x, point.y) && seenEnemies(born, team).has(effect.from.id!)))
             ) continue;
             if (chosen && point.x === chosen.x && point.y === chosen.y) continue;
             // An unseen caster's ring on its own cast spot, which the team sees: the ground, not the caster.

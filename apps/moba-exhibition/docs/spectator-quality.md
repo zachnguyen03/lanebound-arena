@@ -91,7 +91,7 @@ median averages the two middle values for even counts.
 - `champion_killed` (any killer, including tower/nexus executions).
 
 Each fight event carries time, participants, position (from event payloads or the
-nearest HUD frame) and an interest weight mirroring the action camera:
+nearest HUD frame) and an interest weight of the harness's own (the camera weighs events differently):
 ultimate cast `2.4`, other cast `1.25`, champion basic attack `0.45`, kill `2.2`.
 
 **Action windows.** Fight events are clustered with single-linkage time/space

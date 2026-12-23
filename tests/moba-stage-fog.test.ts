@@ -260,6 +260,13 @@ describe("fade of an enemy champion", () => {
       expect(volley(target, from.x, "Q", "blue", from.y)(0.05, null)!.y).toBeCloseTo(from.y + 0.25);
     });
 
+    it("draws an enemy shot that hits the viewer's own unit to its end", () => {
+      // The blue shot, ended on a red champion, as red sees it: the target is red's own.
+      const from = { x: 48, y: 14 };
+      const at = volley({ x: from.x + 2, y: from.y + 0.5 }, from.x, "Q", "blue", from.y);
+      expect(at(0.05, "red")).toMatchObject({ x: expect.closeTo(from.x + 1, 5), y: expect.closeTo(from.y + 0.25, 5) });
+    });
+
     it("counts a hidden enemy the shot killed as unseen: the shot does not end on its place", () => {
       const from = { x: 48, y: 14 };
       const target = { x: from.x + 2, y: from.y + 0.5 };

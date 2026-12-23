@@ -244,7 +244,11 @@ const PICTURES = [
 for (const { name, at, view, fog } of PICTURES) {
   test(`looks as before: ${name}`, async ({ page }, info) => {
     const taking = info.config.updateSnapshots === "all" || info.config.updateSnapshots === "changed";
-    test.skip(!taking && !existsSync(info.snapshotPath(name, { kind: "screenshot" })), `No baseline for ${name} yet: npm run moba:e2e -- --update-snapshots`);
+    const missing = !taking && !existsSync(info.snapshotPath(name, { kind: "screenshot" }));
+    const why = `No baseline for ${name} yet: npm run moba:e2e -- --update-snapshots`;
+    // The terminal does not show why a test was skipped.
+    if (missing) console.log(why);
+    test.skip(missing, why);
     await open(page);
     await press(page, view);
     if (fog) await page.getByRole("button", { name: /^Fog/ }).click();
