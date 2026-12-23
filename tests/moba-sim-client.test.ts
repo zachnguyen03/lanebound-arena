@@ -362,6 +362,12 @@ describe("sim worker", () => {
     self.onmessage!({ data: { id: 3, config } });
     vi.runAllTimers();
     expect(kinds()).toEqual(["2 run", "2 blue", "3 run", "3 blue", "3 red"]);
+
+    // A request that fails leaves the match on screen, which still gets its cameras.
+    self.onmessage!({ data: { id: 4, config } });
+    self.onmessage!({ data: { id: 5, config: null as never } });
+    vi.runAllTimers();
+    expect(kinds()).toEqual(["4 run", "5 run", "4 blue", "4 red"]);
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });

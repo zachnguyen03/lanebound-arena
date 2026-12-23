@@ -82,3 +82,33 @@ describe("MobaStage with a stage", () => {
     start.stage = null;
   }, 60_000);
 });
+
+describe("MobaStage camera", () => {
+  it("cuts, not glides, to the other camera when the fog changes during playback", async () => {
+    const { act } = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { MobaStage } = await import("../apps/moba-exhibition/src/MobaStage.js");
+    const { CAMERA_PX } = await import("../apps/moba-exhibition/src/cameraRig.js");
+    const { defaultMobaConfig, runMoba } = await import("../sim/moba/index.js");
+    const frames = Array.from(runMoba({ ...defaultMobaConfig(), maxT: 1 }).renderFrames);
+    const rig = (x: number) => ({ frames, states: frames.map(() => ({ x, y: 20, zoom: 2.5, cut: false, urgent: false, transition: "hold" as const })), cues: [], duration: 1 });
+    const loops: Array<(now: number) => void> = [];
+    vi.stubGlobal("requestAnimationFrame", (f: (now: number) => void) => loops.push(f));
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const cameras: number[] = [];
+    start.stage = { lost: false, revision: 0, resize() {}, destroy() {}, render: (input: { sample: object; camera: { x: number } }) => (cameras.push(input.camera.x / CAMERA_PX), input.sample) };
+    const root = createRoot(doc.createElement("div") as unknown as Element);
+    let now = performance.now();
+    const draw = async (fogMode: "off" | "blue", x: number) => {
+      await act(async () => root.render(createElement(MobaStage, { frames, events: [], time: 0.5, mode: "camera", playing: true, fogMode, cameraRig: rig(x) })));
+      await act(async () => loops.at(-1)!((now += 16)));
+      return cameras.at(-1)!;
+    };
+    expect(await draw("off", 10)).toBeCloseTo(10);
+    expect(await draw("off", 12), "follows").toBeLessThan(11);
+    expect(await draw("blue", 40)).toBeCloseTo(40);
+    expect(await draw("off", 10)).toBeCloseTo(10);
+    await act(async () => root.unmount());
+    start.stage = null;
+  }, 60_000);
+});

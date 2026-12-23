@@ -16,11 +16,12 @@ function sendFogRigs(id: number, run: MobaRun, [team, ...rest]: MobaTeam[]): voi
 }
 
 self.onmessage = ({ data: { id, config } }: MessageEvent<SimRequest>) => {
-  newest = id;
   try {
     last = last ? rerunWithCalls(last, config) : runMoba(config, { checkpointEveryS: CHECKPOINT_EVERY_S });
     for (const [message, transfer] of runMessages(id, packRun(last))) reply(message, transfer);
     const run = last;
+    // Only now: a request that fails must not cut off the cameras of the match still on screen.
+    newest = id;
     setTimeout(() => sendFogRigs(id, run, ["blue", "red"]));
   } catch (err) {
     reply({ id, ok: false, error: err instanceof Error ? err.message : String(err) });

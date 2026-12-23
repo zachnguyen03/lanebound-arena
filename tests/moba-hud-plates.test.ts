@@ -95,6 +95,18 @@ describe("champion name plates", () => {
     expect(b(true), "reduced motion").toBe(to);
   });
 
+  it("glide as long in real time at every playback speed", () => {
+    // Where the moving plate is one display frame (1/60 s) after it was crowded.
+    const oneFrame = (speed: number) => {
+      const memory: PlateMemory = new Map();
+      stackPlates([plate("a", 100, 400), plate("b", 500, 399)], [], memory, 10, speed);
+      const out = [plate("a", 500, 400), plate("b", 500, 399)];
+      stackPlates(out, [], memory, 10 + speed / 60, speed);
+      return out.find((p) => p.id === "b")!.cy;
+    };
+    for (const speed of [2, 4, 8]) expect(oneFrame(speed), `${speed}x`).toBeCloseTo(oneFrame(1), 6);
+  });
+
   it("remember nothing of a plate that is gone", () => {
     const memory = new Map() as PlateMemory;
     stacked(crowd, memory);

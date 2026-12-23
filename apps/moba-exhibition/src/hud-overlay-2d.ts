@@ -71,15 +71,15 @@ export type PlateMemory = Map<string, { pushed: boolean; dy: number; t: number }
 const SWAP_PX = 8;
 /** A pushed plate comes back only once it is this clear of what pushed it. */
 const SETTLE_PX = 6;
-/** Time constant of a plate's glide to a new place, in match seconds: nearly there after 0.12 s. */
-const EASE_S = 0.04;
+/** Time constant of a plate's glide to a new place, in real seconds: nearly there after 0.15 s. */
+const EASE_S = 0.05;
 
 /**
  * Moves each plate up (down where the screen ends) until it covers neither another plate nor
  * anything in `fixed`. The lowest champion keeps its place. Given the match `time`, a plate glides
- * to a new place instead of jumping there.
+ * to a new place instead of jumping there; `speed` turns match time into the viewer's.
  */
-export function stackPlates(plates: Plate[], fixed: readonly PlateRect[], memory: PlateMemory, time?: number): void {
+export function stackPlates(plates: Plate[], fixed: readonly PlateRect[], memory: PlateMemory, time?: number, speed = 1): void {
   const rank = new Map([...memory.keys()].map((id, i) => [id, i]));
   plates.sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size) || b.cy - a.cy);
   for (let i = 1; i < plates.length; i++) {
@@ -95,20 +95,26 @@ export function stackPlates(plates: Plate[], fixed: readonly PlateRect[], memory
     const slack = prev?.pushed ? SETTLE_PX : 0;
     const hit = (y: number) =>
       placed.find((r) => p.cx - p.w / 2 < r.x1 + slack && r.x0 < p.cx + p.w / 2 + slack && y - p.up < r.y1 + slack && r.y0 < y + p.down + 1);
-    let y = p.cy;
+    /** Moves `y` past whatever is in the way, one rect at a time. */
+    const clear = (y: number, past: (r: PlateRect) => number): number => {
+      let r = hit(y);
+      for (let n = 0; r; r = hit(y)) {
+        // Every step leaves one rect behind for good: more steps than rects means a margin is broken.
+        if (++n > placed.length) throw new Error("name plates do not settle");
+        y = past(r);
+      }
+      return y;
+    };
     // Half a pixel past what `hit` asks: landing exactly on it, rounding could leave the two
-    // touching and the loop would never end.
-    for (let r = hit(y); r; r = hit(y)) y = r.y0 - p.down - 1.5;
-    if (y - p.up < 0) {
-      y = Math.max(p.cy, p.up);
-      for (let r = hit(y); r; r = hit(y)) y = r.y1 + slack + p.up + 0.5;
-    }
+    // touching and never settle.
+    let y = clear(p.cy, (r) => r.y0 - p.down - 1.5);
+    if (y - p.up < 0) y = clear(Math.max(p.cy, p.up), (r) => r.y1 + slack + p.up + 0.5);
     // The others stack on where this plate is going, not on where it is on the way.
     placed.push({ x0: p.cx - p.w / 2, x1: p.cx + p.w / 2, y0: y - p.up, y1: y + p.down });
     const target = y - p.cy;
     const dt = prev && time !== undefined ? time - prev.t : NaN;
     // A scrub or a jump in time goes straight there.
-    const dy = prev && dt >= 0 && dt < 0.5 ? target + (prev.dy - target) * Math.exp(-dt / EASE_S) : target;
+    const dy = prev && dt >= 0 && dt < 0.5 * speed ? target + (prev.dy - target) * Math.exp(-dt / (EASE_S * speed)) : target;
     memory.set(p.id, { pushed: target !== 0, dy, t: time ?? 0 });
     p.cy += dy;
   }
@@ -435,7 +441,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     });
   }
 
-  stackPlates(plates, bossPlates, plateMemory, still ? undefined : time);
+  stackPlates(plates, bossPlates, plateMemory, still ? undefined : time, speed);
 
   for (const pl of plates) {
     ctx.globalAlpha = pl.alpha;

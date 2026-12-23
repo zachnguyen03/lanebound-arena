@@ -160,7 +160,8 @@ export function MobaStage(props: Props): ReactElement {
       // A damped follow while playing; cuts happen on pause, scrub and mode change.
       const target = cameraRigViewAt(s.rig, time);
       let next = target;
-      if (camera && s.playing && s.mode === drawn?.mode) {
+      // Another fog is another camera: gliding from the last one could point at what this team cannot see.
+      if (camera && s.playing && s.mode === drawn?.mode && s.fogMode === drawn?.fogMode) {
         const k = 1 - Math.exp(-10 * dt);
         next = {
           x: camera.x + (target.x - camera.x) * k,
