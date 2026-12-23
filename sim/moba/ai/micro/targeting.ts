@@ -227,7 +227,7 @@ function retreatTargets(ctx: MicroContext, focus: Focus, plan: MicroPlan): boole
   if (!plan.target) {
     if (inOwnFountain(c.team, c.x, c.y)) finishIntent(c, "In base");
     else {
-      moveHero(state, c, safeAnchor.x, safeAnchor.y);
+      moveHero(state, c, safeAnchor.x, safeAnchor.y, false, ctx.directive.underTower);
       finishIntent(c, "Retreat");
     }
     return true;

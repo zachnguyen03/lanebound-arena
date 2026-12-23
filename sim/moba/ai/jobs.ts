@@ -18,6 +18,8 @@ export interface JobDirective {
   anchorX: number;
   anchorY: number;
   mode: DirectiveMode;
+  /** This leg of a flight crosses a tower range: walk it without stepping round the tower. */
+  underTower?: boolean;
   /** Can the micro layer attack enemy structures while executing this job? */
   allowStructure: boolean;
   /** True when the hero should not move, attack or cast this tick. */
@@ -34,6 +36,12 @@ export interface JobDirective {
 
 function homeFountain(team: MobaTeam): { x: number; y: number } {
   return FOUNTAIN[team];
+}
+
+/** The next leg of the way to safety, or home with no way stored. */
+function flee(c: MobaChampion): { anchorX: number; anchorY: number; underTower?: boolean } {
+  const leg = c.fleeRoute?.[0] ?? FOUNTAIN[c.team];
+  return { anchorX: leg.x, anchorY: leg.y, underTower: "underTower" in leg && leg.underTower === true };
 }
 
 function clampCoord(x: number, y: number): { x: number; y: number } {
@@ -299,7 +307,8 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
     const fallback = c.jobLane
       ? laneAnchor(state, team, c.jobLane, "defend")
       : { x: home.x, y: home.y };
-    return { ...base, anchorX: fallback.x, anchorY: fallback.y, mode: "retreat", lane, node: "jobs.recall.unsafe", reason: "recall unsafe: enemies or minions nearby" };
+    const way = c.retreating && c.fleeRoute?.length ? flee(c) : { anchorX: fallback.x, anchorY: fallback.y };
+    return { ...base, ...way, mode: "retreat", lane, node: "jobs.recall.unsafe", reason: "recall unsafe: enemies or minions nearby" };
   }
 
   if (c.job === "retreat" || c.retreating) {
@@ -315,7 +324,7 @@ export function computeDirective(state: MobaState, c: MobaChampion): JobDirectiv
         reason: `recovering in base at ${(hpRatio(c) * 100).toFixed(0)}% HP`,
       };
     }
-    return { ...base, anchorX: home.x, anchorY: home.y, mode: "retreat", lane, node: "jobs.retreat.run", reason: "retreating to fountain" };
+    return { ...base, ...flee(c), mode: "retreat", lane, node: "jobs.retreat.run", reason: "retreating to safety" };
   }
 
   if (ownFountain) {

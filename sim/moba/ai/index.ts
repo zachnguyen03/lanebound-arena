@@ -7,6 +7,8 @@ import { computeDirective, type JobDirective } from "./jobs.js";
 import { runChampionMicro } from "./micro/index.js";
 import { assessPhase } from "./phase.js";
 import { evaluateSurvival } from "./outplay.js";
+import { locatedEnemies } from "./perception.js";
+import { retreatRoute } from "./threat.js";
 import type { ObjectiveScoringHook } from "./objectives.js";
 import { consumeCoachCalls, updateTeamStrategy } from "./strategy.js";
 import { hpRatio, inOwnFountain } from "./valuations.js";
@@ -42,7 +44,10 @@ export function tickMobaAi(
     const kb = orderKey(state.seed, state.tick, b.id);
     return ka - kb || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   });
-  for (const c of actionOrder) if (c.alive) tickChampion(state, c, hooks, trace);
+  for (const c of actionOrder) {
+    if (c.alive) tickChampion(state, c, hooks, trace);
+    else if (c.fleeRoute) delete c.fleeRoute;
+  }
 }
 
 /** A team's strategy and assignment updates, when they are due. */
@@ -61,6 +66,28 @@ export function tickTeamPlanning(
     updateAssignments(state, team, trace, { hook: options?.objectiveHook });
     ai.nextAssignmentTick = state.tick + 10;
   }
+}
+
+/** A health share this good, at the end of a flight with nobody near, ends it: below it the champion recalls. */
+const ARRIVED_HP = 0.72;
+
+/** Keeps the way a fleeing champion runs, and ends a flight that has reached its haven. */
+function updateFlight(state: MobaState, c: MobaChampion): void {
+  if (c.recallStartTick !== null || (!c.retreating && c.job !== "retreat")) {
+    if (c.fleeRoute) delete c.fleeRoute;
+    return;
+  }
+  const end = c.fleeRoute?.at(-1);
+  // Waiting at an ally or a tower for the health to "recover" kept champions standing there.
+  if (
+    c.retreating && end && Math.hypot(c.x - end.x, c.y - end.y) < 1 && hpRatio(c) >= ARRIVED_HP &&
+    !locatedEnemies(state, c.team).some((e) => Math.hypot(e.x - c.x, e.y - c.y) <= 12)
+  ) {
+    c.retreating = false;
+    delete c.fleeRoute;
+    return;
+  }
+  c.fleeRoute = retreatRoute(state, c, c.fleeRoute);
 }
 
 /** One living champion's turn: fountain, survival override, directive, then micro. */
@@ -101,6 +128,8 @@ export function tickChampion(
       c.retreating = false;
     }
   }
+
+  updateFlight(state, c);
 
   const wasRecalling = c.recallStartTick !== null;
   const directive = computeDirective(state, c);

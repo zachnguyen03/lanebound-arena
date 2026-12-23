@@ -238,6 +238,8 @@ export interface MobaChampion {
   wardRechargeAt: number;
   controlWardRechargeAt: number;
   retreating: boolean;
+  /** The way being fled (threat.ts retreatRoute), while the flight lasts. */
+  fleeRoute?: Array<{ x: number; y: number; underTower?: true }>;
   /** Position anchored by the macro job. */
   anchorX: number;
   anchorY: number;

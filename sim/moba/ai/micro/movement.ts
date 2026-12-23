@@ -180,13 +180,13 @@ function isFleeing(c: MobaChampion): boolean {
  * so no path search runs; blocked routes are simplified via line-of-sight
  * waypoints and re-evaluated every few ticks.
  */
-function navDestination(state: MobaState, c: MobaChampion, tx: number, ty: number): { x: number; y: number } {
+function navDestination(state: MobaState, c: MobaChampion, tx: number, ty: number, underTower: boolean): { x: number; y: number } {
   const goalMoved = Math.hypot(tx - c.navGoalX, ty - c.navGoalY) > 1.5;
   const hasPath = Array.isArray(c.navPath) && c.navPath.length > 0;
   const needRepath = !hasPath || goalMoved || state.tick >= c.navRepathTick;
   // Fleeing from inside a range takes the short way. Outside one it goes round: the short way led into a
   // range the champion would not step into, and it shuffled at the edge for minutes (37,16).
-  const avoid = isFleeing(c) && towerThreatAt(state, c.team, c.x, c.y).unsafe ? [] : towerZones(state, c.team, tx, ty);
+  const avoid = underTower || (isFleeing(c) && towerThreatAt(state, c.team, c.x, c.y).unsafe) ? [] : towerZones(state, c.team, tx, ty);
   if (needRepath) {
     c.navGoalX = tx;
     c.navGoalY = ty;
@@ -220,10 +220,13 @@ function navDestination(state: MobaState, c: MobaChampion, tx: number, ty: numbe
   return { x: tx, y: ty };
 }
 
-/** One step towards a point. A dodge may cross a later shot; any other step waits rather than walk into one. */
-export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: number, dodging = false): void {
+/**
+ * One step towards a point. A dodge may cross a later shot; any other step waits rather than walk into one.
+ * `underTower` is for a flight with no way round: the tower is ignored, walls are not.
+ */
+export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: number, dodging = false, underTower = false): void {
   if (isRooted(c, state.t)) return;
-  const dest = navDestination(state, c, tx, ty);
+  const dest = navDestination(state, c, tx, ty, underTower);
   const speed = c.stats.ms * msMult(state, c) * (1 - slowFraction(c, state.t)) * (1 + speedBonus(c, state.t));
   const step = speed * 0.1;
   const dx = dest.x - c.x;
@@ -233,11 +236,11 @@ export function moveHero(state: MobaState, c: MobaChampion, tx: number, ty: numb
   const move = Math.min(d, step);
   const baseAngle = Math.atan2(dy, dx);
   const at = (off: number) => clampToMap(c.x + Math.cos(baseAngle + off) * move, c.y + Math.sin(baseAngle + off) * move);
-  const unsafe = (p: { x: number; y: number }) => towerThreatAt(state, c.team, p.x, p.y).unsafe;
+  const unsafe = (p: { x: number; y: number }) => !underTower && towerThreatAt(state, c.team, p.x, p.y).unsafe;
   // Which way an exact tie turns: opposite ways per team, as the mirrored map does.
   const turn = c.team === "blue" ? 1 : -1;
   const straight = at(0);
-  const tower = towerThreatAt(state, c.team, straight.x, straight.y).structure;
+  const tower = underTower ? null : towerThreatAt(state, c.team, straight.x, straight.y).structure;
   const goalUnsafe = tower !== null && unsafe({ x: tx, y: ty });
   // A goal under an uncovered tower cannot be reached: wait at the edge.
   if (goalUnsafe && !unsafe(c)) return;

@@ -57,6 +57,41 @@ const noPlan = (): MicroPlan => ({
 /** Open ground on the blue side of the river. */
 const MID = lanePoint("mid", 0.4);
 
+/** Runs one champion's turns until `done` or the ticks run out; returns the ticks used. */
+function walk(state: MobaState, c: MobaChampion, ticks: number, done: () => boolean): number {
+  for (let i = 1; i <= ticks; i++) {
+    state.tick += 1;
+    state.t = state.tick / 10;
+    tickChampion(state, c, hooks);
+    if (done()) return i;
+  }
+  return ticks + 1;
+}
+
+describe("retreating", () => {
+  for (const [team, pocket] of [["blue", { x: 37.2, y: 16.3 }], ["red", { x: 16.3, y: 37.2 }]] as const) {
+    it(`leaves the old pocket within 10 s (${team})`, () => {
+      const state = createInitialState(defaultMobaConfig(7));
+      state.tick = 100;
+      state.t = 10;
+      const c = place(champ(state, `${team}:mid`), pocket);
+      c.retreating = true;
+      c.hp = c.maxHp * 0.2;
+      expect(walk(state, c, 100, () => d(c, pocket) > 5)).toBeLessThanOrEqual(100);
+    });
+  }
+
+  it("ends a flight that has reached its haven with health enough and nobody near", () => {
+    const state = fresh();
+    const c = place(champ(state, "blue:mid"), MID);
+    place(champ(state, "blue:top"), { x: MID.x - 2, y: MID.y + 2 });
+    c.retreating = true;
+    c.hp = c.maxHp * 0.75;
+    expect(walk(state, c, 150, () => !c.retreating)).toBeLessThanOrEqual(150);
+    expect(c.fleeRoute).toBeUndefined();
+  });
+});
+
 describe("known faults", () => {
   it("does not take a slow telegraph for one it will walk through when the goal is inside it", () => {
     const state = fresh();
