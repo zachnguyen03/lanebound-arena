@@ -5,7 +5,7 @@ import { mail, team, pick, userTeam, overall } from './world.js';
 import { roleLabel } from './data.js';
 
 const $k = n => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}k`);
-const INBOX_PER_WEEK = 3, KEEP = 60;
+const INBOX_PER_WEEK = 3, KEEP = 120; // about half a season: a split MVP story must outlast the weekly solo-queue posts
 const poss = name => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 
 // Queue a story. imp: base importance 0-100. tone: -1 bad news for the clubs named, 0 neutral, 1 good.
