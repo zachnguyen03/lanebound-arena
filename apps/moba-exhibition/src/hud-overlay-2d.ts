@@ -11,6 +11,7 @@ import type {
 } from "@sim/moba/index";
 import { bossTitle } from "./cameraRig";
 import type { Cc, FightInfo } from "./stage/fight-info";
+import { UNIT_HEIGHT } from "./stage/units";
 
 const CC_COLOR: Record<Cc, string> = { stun: "#ffe066", root: "#9be27a", silence: "#c9a2ff", slow: "#8fd0ff" };
 /** A label that has nowhere clear to go covers a face or a bar no longer than this (real seconds). */
@@ -536,7 +537,8 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     const at = champPositions.get(pl.id);
     if (!at) continue;
     const foot = worldToScreen(at.x, at.y);
-    boxes.push({ id: pl.id, x0: foot.sx - 0.45 * ppu, x1: foot.sx + 0.45 * ppu, y0: foot.sy - 2.3 * ppu, y1: foot.sy - 1.3 * ppu });
+    const tall = UNIT_HEIGHT.champion * ppu;
+    boxes.push({ id: pl.id, x0: foot.sx - tall * 0.196, x1: foot.sx + tall * 0.196, y0: foot.sy - tall, y1: foot.sy - tall * 0.565 });
   }
 
   // 4. Crowd-control marks and ult names: above the champion's name, or under its feet where that

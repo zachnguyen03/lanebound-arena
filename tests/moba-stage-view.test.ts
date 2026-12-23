@@ -97,7 +97,7 @@ describe("HUD plates under fog", () => {
 
   it("lets a label with nowhere clear to go cover a neighbour for half a second only", () => {
     // Champion 0 has one neighbour on the spot and one just below: both of its places are taken.
-    const stand = (i: number) => (i === 0 || i === 1 ? { x: 20, y: 30 } : i === 2 ? { x: 20, y: 32.5 } : { x: 8 + i * 5, y: 45 });
+    const stand = (i: number) => (i === 0 ? { x: 20, y: 30 } : i === 1 ? { x: 20, y: 29.3 } : i === 2 ? { x: 20, y: 32.5 } : { x: 8 + i * 5, y: 45 });
     const c = frame().champions[0]!;
     const shown = (age: number, speed: number) => texts({}, [], { stand, speed, info: info({ marks: new Map([[c.id, { kind: "stun", age }]]) }) }).has("STUN");
     expect([shown(0.4, 1), shown(0.6, 1), shown(0.9, 2), shown(1.1, 2)]).toEqual([true, false, true, false]);

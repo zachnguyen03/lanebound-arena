@@ -13,6 +13,11 @@ import type { MinionClip } from "./sampling";
  */
 const HD_ART = import.meta.glob<string>("../assets/moba/hd/**/*.webp", { eager: true, import: "default", query: "?url&no-inline" });
 
+/** Height above the ground line in world units (art-style.md). */
+export const UNIT_HEIGHT = { champion: 1.6, melee: 1.0, caster: 1.0, siege: 1.2, super: 1.35 } as const;
+/** Half-width of the team ring under a champion, world units. */
+export const CHAMP_RING = UNIT_HEIGHT.champion * 0.313;
+
 /** The HD file that replaces the original at `key`, such as "structures/nexus-red-intact.png". */
 export function hdUrl(key: string): string | undefined {
   return HD_ART[`../assets/moba/hd/${key.replace(/\.\w+$/, ".webp")}`];
@@ -324,7 +329,7 @@ function drawMarks(ppu: number) {
     /** For structures, camps and wards. */
     wideRing: generated(ppu, MARK_W, MARK_H, 6, ringArt),
     /** The ring without the arc behind a champion's legs, to lie over the grass of a brush. */
-    ringFront: generated(ppu, MARK_W, MARK_H, 1.44, (ctx) => {
+    ringFront: generated(ppu, MARK_W, MARK_H, CHAMP_RING * 2, (ctx) => {
       ringArt(ctx);
       ctx.clearRect(MARK_W * 0.2, 0, MARK_W * 0.6, MARK_H / 2);
     }),

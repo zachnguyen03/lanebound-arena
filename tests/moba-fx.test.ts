@@ -339,7 +339,7 @@ describe("fog", () => {
   it("thins the dust of a fallen inhibitor where a champion it shows stands in it", () => {
     const fallen = [ev(1, 1, "structure_destroyed", { structure_id: "s", owner: "red", structure_kind: "inhibitor" })];
     const shown = (champion?: { fade?: number; dx: number }) => ({
-      champions: champion ? [{ unit: { id: "c", team: "red", champ: "helvar", alive: true }, x: 30 + champion.dx, y: 30, fade: champion.fade }] : [],
+      champions: champion ? [{ unit: { id: "c", team: "red", champ: "helvar", alive: true }, x: 30 + champion.dx, y: 29.67, fade: champion.fade }] : [],
       minions: [],
       dying: [],
       frame: { minions: [], camps: [], structures: [{ id: "s", x: 30, y: 30, team: "red" }] },

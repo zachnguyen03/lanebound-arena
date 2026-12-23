@@ -20,7 +20,7 @@ const MARKER_RADIUS = 0.95;
 /** An object smaller than this across is a shot's pellet: lying on a hit it says nothing. */
 const PELLET = 0.72;
 /** How high above the ground a shot flies, and a tower's leaves its crystal. */
-const CHEST = 0.9;
+const CHEST = UNIT_HEIGHT.champion * 0.39;
 const MINION_CHEST = 0.45;
 const CRYSTAL = 2.7;
 /** The streak's head is this far along its texture. */
@@ -56,7 +56,7 @@ interface Look {
 
 export function unitsOf({ champions, minions, dying, frame }: Shown): Map<string, FxUnit> {
   const out = new Map<string, FxUnit>();
-  for (const s of champions) out.set(s.unit.id, { x: s.x, y: s.y, team: s.unit.team, champ: s.unit.champ, lift: s.unit.alive ? 1 : 0.3, fade: s.fade });
+  for (const s of champions) out.set(s.unit.id, { x: s.x, y: s.y, team: s.unit.team, champ: s.unit.champ, lift: UNIT_HEIGHT.champion * (s.unit.alive ? 0.43 : 0.13), fade: s.fade });
   for (const list of [minions, dying]) for (const s of list) out.set(s.unit.id, { x: s.x, y: s.y, team: s.unit.team, lift: UNIT_HEIGHT[s.unit.kind] / 2, fade: s.fade });
   // Enemy minions out of sight are not shown, but effects must still know to leave them unmarked.
   for (const m of frame.minions) if (!out.has(m.id)) out.set(m.id, { x: m.x, y: m.y, team: m.team, lift: UNIT_HEIGHT[m.kind] / 2 });
@@ -345,7 +345,7 @@ export class Effects {
         }
         case "smear": {
           const reach = Math.min(1.7, layer.size);
-          const at = { x: from.x + Math.cos(heading) * reach * 0.45, y: from.y - 0.9 + Math.sin(heading) * reach * 0.45 };
+          const at = { x: from.x + Math.cos(heading) * reach * 0.45, y: from.y - CHEST + Math.sin(heading) * reach * 0.45 };
           this.put("over", this.textures.art.fxSmear, at.x, at.y, reach * 1.7, reach * 1.7, {
             tint: lighten(layer.color, 0.3),
             alpha: 0.8 * fade,
@@ -369,8 +369,8 @@ export class Effects {
     let cover = 0;
     for (const u of units.values()) {
       if (!u.champ) continue;
-      // The body's middle is about 1.1 above the feet.
-      cover = Math.max(cover, clamp01((reach + 0.5 - Math.hypot(x - u.x, y - (u.y - 1.1))) / 0.5) * (u.fade ?? 1));
+      // The body's middle is about half its height above the feet.
+      cover = Math.max(cover, clamp01((reach + 0.5 - Math.hypot(x - u.x, y - (u.y - UNIT_HEIGHT.champion * 0.48))) / 0.5) * (u.fade ?? 1));
     }
     return 1 - 0.8 * cover;
   }
@@ -389,7 +389,7 @@ export class Effects {
 
   /** A soft shaft of light standing on a unit. */
   private pillar(at: Point, tint: number, alpha: number): void {
-    this.put("over", this.textures.glow, at.x, at.y - 1.2, 1.5, 3.6, { tint, alpha, add: true });
+    this.put("over", this.textures.glow, at.x, at.y - UNIT_HEIGHT.champion * 0.52, UNIT_HEIGHT.champion * 0.65, UNIT_HEIGHT.champion * 1.57, { tint, alpha, add: true });
   }
 
   /** The champion's own object at a hit: what is of the ground stays there, the rest pops at body height. */
@@ -444,7 +444,7 @@ export class Effects {
       const phase = (effect.age * 0.8 + hash01(effect.seq, i, 1)) % 1;
       const a = hash01(effect.seq, i, 2) * Math.PI * 2;
       const size = 0.45 * (1 - phase * 0.5);
-      this.put("over", this.textures.art.fxFleck, at.x + Math.cos(a) * layer.size * 0.7, at.y + Math.sin(a) * layer.size * 0.4 - phase * 2.6, size, size, {
+      this.put("over", this.textures.art.fxFleck, at.x + Math.cos(a) * layer.size * 0.7, at.y + Math.sin(a) * layer.size * 0.4 - phase * UNIT_HEIGHT.champion * 1.13, size, size, {
         tint: lighten(i % 2 ? layer.color : teamTint(team), 0.3),
         alpha: Math.sin(phase * Math.PI),
       });

@@ -7,17 +7,16 @@ import type { Shown } from "./fog";
 import { brushRingDepth, inside, TREE, TREE_PROPS, type Standing } from "./occluders";
 import { eventIndexAt } from "./sampling";
 import type { Layers } from "./stage";
-import { depth, groundMark, minionSheet, placeMark, type Textures } from "./textures";
+import { CHAMP_RING, depth, groundMark, minionSheet, placeMark, UNIT_HEIGHT, type Textures } from "./textures";
 import { walkPose } from "./walk";
 
 const PX = CAMERA_PX;
 export const TEAM_TINT: Record<MobaTeam, number> = { blue: 0x4da3ff, red: 0xf5477a };
 const GOLD = 0xf2c14e;
 
-/** Height above the ground line in world units (art-style.md). */
-export const UNIT_HEIGHT = { champion: 2.3, melee: 1.0, caster: 1.0, siege: 1.2, super: 1.35 } as const;
+export { UNIT_HEIGHT };
 /** Shadow half-widths in world units (art-style.md). */
-const SHADOW_HALF = { champion: 0.55, melee: 0.34, caster: 0.34, siege: 0.55, super: 0.55 } as const;
+const SHADOW_HALF = { champion: 0.38, melee: 0.34, caster: 0.34, siege: 0.55, super: 0.55 } as const;
 /** Banner-empowered minions are drawn larger. */
 const BANNER_SIZE = 1.15;
 /** Pose strips: 128 px cells, feet near y = 119, a standing body about 112 px tall. */
@@ -39,7 +38,7 @@ function inBrush(x: number, y: number): boolean {
 function standingIn({ frame, champions, minions }: Shown): Standing[] {
   const at = (halfW: number) => (p: { x: number; y: number }) => ({ x: p.x, y: p.y, halfW });
   return [
-    ...champions.filter((c) => c.unit.alive && c.fade !== 0).map(at(0.7)),
+    ...champions.filter((c) => c.unit.alive && c.fade !== 0).map(at(UNIT_HEIGHT.champion * 0.3)),
     ...minions.map(at(0.5)),
     ...TREE_PROPS.map(at(TREE.halfW)),
     ...frame.structures.map(at(1.6)),
@@ -216,19 +215,19 @@ export class Units {
       placeMark(v.shadow, s.x, s.y, SHADOW_HALF.champion * (alive ? 1 : 1.5));
       v.shadow.visible = shown;
       v.shadow.alpha = (alive ? 1 : 0.5) * fade;
-      placeMark(v.ring, s.x, s.y, 0.72);
+      placeMark(v.ring, s.x, s.y, CHAMP_RING);
       v.ring.tint = TEAM_TINT[c.team];
       v.ring.visible = alive && shown;
       v.ring.alpha = v.ringFront.alpha = v.recallRing.alpha = fade;
       v.ringFront.visible = alive && shown && inBrush(s.x, s.y);
       if (v.ringFront.visible) {
-        placeMark(v.ringFront, s.x, s.y, 0.72);
+        placeMark(v.ringFront, s.x, s.y, CHAMP_RING);
         v.ringFront.zIndex = brushRingDepth(s.x, s.y, standing);
         v.ringFront.tint = TEAM_TINT[c.team];
       }
       v.recallRing.visible = recall && shown;
       if (recall) {
-        placeMark(v.recallRing, s.x, s.y, 1.05 + 0.12 * Math.sin(time * 5.2));
+        placeMark(v.recallRing, s.x, s.y, UNIT_HEIGHT.champion * (0.457 + 0.052 * Math.sin(time * 5.2)));
       }
 
       const body = v.body;

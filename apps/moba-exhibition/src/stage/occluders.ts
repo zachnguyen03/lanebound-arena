@@ -6,15 +6,15 @@ import { frameIndexAt } from "../model";
 import pines from "../assets/moba/hd/terrain/pines.json";
 import type { Shade } from "./fog";
 import type { Layers } from "./stage";
-import { groundMark, hdUrl, placeMark, type Textures } from "./textures";
+import { CHAMP_RING, groundMark, hdUrl, placeMark, UNIT_HEIGHT, type Textures } from "./textures";
 
 const PX = CAMERA_PX;
 const FADED = 0.45;
 /** A cover change with no walk behind it (death, respawn, blink) is spread over this long. */
 const FADE_S = 0.3;
 /** Half-width and height of a champion's body, world units. */
-const BODY_HALF = 0.45;
-const BODY_TALL = 1.9;
+const BODY_HALF = UNIT_HEIGHT.champion * 0.196;
+const BODY_TALL = UNIT_HEIGHT.champion * 0.826;
 
 /** Something standing up from the ground: its foot, and the half-width and height it hides. */
 export interface Occluder {
@@ -97,7 +97,6 @@ export interface Standing {
 const RING_OVER_GRASS = 1.5;
 /** Whatever stands closer than this south of a unit does not lower its ring. */
 const RING_MIN = 0.6;
-const RING_HALF = 0.72;
 
 /**
  * Depth of the ring a unit keeps in a brush: over all the grass that reaches it, but under anything
@@ -108,7 +107,7 @@ const RING_HALF = 0.72;
 export function brushRingDepth(x: number, y: number, standing: readonly Standing[]): number {
   let z = y + RING_OVER_GRASS;
   for (const o of standing) {
-    if (o.y >= y + RING_MIN && Math.abs(o.x - x) < RING_HALF + o.halfW) z = Math.min(z, o.y - 1e-3);
+    if (o.y >= y + RING_MIN && Math.abs(o.x - x) < CHAMP_RING + o.halfW) z = Math.min(z, o.y - 1e-3);
   }
   return z;
 }
