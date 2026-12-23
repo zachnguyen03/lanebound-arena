@@ -2,6 +2,7 @@ import { MOBA_DT, pointVisible, type MinionKind, type MobaChampionFrame, type Mo
 import { hasLineOfSight } from "@sim/moba/map/grid";
 import { KITS } from "../../../../data/champions/kits.js";
 import minionSheets from "../assets/moba/minions/manifest.json";
+import { artLength } from "../cameraRig";
 import { frameIndexAt } from "../model";
 import { seenEnemies, teamSight } from "./sight";
 
@@ -225,7 +226,7 @@ export function buildReplayPaths(frames: MobaFrame[]): ReplayPaths {
         if (!p.recall) path.dash[i - 1] = 1;
         continue;
       }
-      path.walked[i]! += step;
+      path.walked[i]! += artLength(c.x - p!.x, c.y - p!.y);
       // A frame's speed is the mean of the steps on both sides of it.
       path.speed[i - 1]! += speed / 2;
       path.speed[i] = speed / 2;
@@ -240,7 +241,7 @@ export function buildReplayPaths(frames: MobaFrame[]): ReplayPaths {
       let walked = track.walked[track.walked.length - 1] ?? 0;
       const step = p ? Math.hypot(m.x - p.x, m.y - p.y) : 0;
       if (step > STILL && step <= JUMP) {
-        walked += step;
+        walked += artLength(m.x - p!.x, m.y - p!.y);
         dir = heading(m.x - p!.x, m.y - p!.y, dir);
       }
       if (m.attackT !== undefined && m.attackT !== p?.attackT) {

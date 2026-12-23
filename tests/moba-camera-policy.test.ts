@@ -788,7 +788,7 @@ describe("MOBA camera policy — teleport snap, clamping, full-map pointer", () 
       expect(state.zoom).toBeGreaterThanOrEqual(2.0);
       expect(state.zoom).toBeLessThanOrEqual(2.6);
       const visibleW = 64 / state.zoom;
-      const visibleH = visibleW / (16 / 9);
+      const visibleH = visibleW; // the ground is foreshortened into 16:9
       const halfW = visibleW / 2;
       const halfH = visibleH / 2;
       expect(state.x).toBeGreaterThanOrEqual(halfW - 1e-9);

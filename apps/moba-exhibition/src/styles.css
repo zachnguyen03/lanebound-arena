@@ -322,8 +322,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   position: relative; flex: 0 0 auto; overflow: hidden; border-radius: 13px; border: 1px solid #304159;
   background: #081019; box-shadow: 0 18px 54px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
 }
-/* Locked reference scale: full map capped at 1024px; 16:9 camera capped at 1175×660. */
-.canvas-shell.full { width: min(100cqw, 100cqh, 1024px); aspect-ratio: 1 / 1; }
+/* Locked reference scale: both views are 16:9, capped at 1175×660. */
+.canvas-shell.full,
 .canvas-shell.camera { width: min(100cqw, 1175px, 177.78cqh); aspect-ratio: 16 / 9; }
 .moba-stage-3d { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .moba-gl-canvas, .moba-hud-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -451,14 +451,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 /* minimap (16:9 camera mode) */
 .minimap {
-  position: relative; width: 132px; height: 132px; flex: 0 0 auto;
+  position: relative; width: 176px; height: 99px; flex: 0 0 auto;
   background: transparent;
   filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.52));
 }
 .minimap-svg { display: block; width: 100%; height: 100%; }
 .minimap-terrain { filter: brightness(0.86) saturate(0.95); }
 .minimap-shade { fill: rgba(4, 9, 15, 0.14); }
-.minimap-frame { display: block; }
+.minimap-frame { position: absolute; inset: 0; pointer-events: none; border: 7px solid transparent; border-image-slice: 56; }
 .mm-icon-dead { filter: grayscale(1) brightness(0.65); opacity: 0.35; }
 .mm-nexus-exposed-ring { fill: none; stroke: rgba(242, 193, 78, 0.85); stroke-width: 1.8px; vector-effect: non-scaling-stroke; animation: mm-obj-pulse 1.5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .mm-tower { stroke: rgba(4, 9, 15, 0.85); stroke-width: 1.1px; vector-effect: non-scaling-stroke; }
@@ -647,7 +647,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   .rail-slot { display: none; }
   .stage-spotlight { max-width: 34%; }
   .camera-cue-text { max-width: 140px; }
-  .minimap { width: 112px; height: 112px; }
+  .minimap { width: 149px; height: 84px; }
 }
 
 @media (max-width: 1120px) {
@@ -673,7 +673,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   .moba-app { height: auto; min-height: 100vh; overflow: visible; }
   .broadcast-main { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; }
   .stage-column { order: 1; container-type: normal; height: auto; }
-  .canvas-shell.full { width: min(100%, 1024px); max-width: 100%; }
+  .canvas-shell.full,
   .canvas-shell.camera { width: 100%; max-width: 1175px; }
   .team-rail { order: 2; width: 100%; }
   .team-rail.red { order: 3; }

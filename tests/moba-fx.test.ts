@@ -3,7 +3,7 @@ import { KITS } from "../data/champions/kits.js";
 import { activeEffects, layersOf, placeEffect, telegraphShape, type FxUnit } from "../apps/moba-exhibition/src/stage/fx.js";
 import { Container, Texture, type Sprite } from "pixi.js";
 import { Effects, unitsOf } from "../apps/moba-exhibition/src/stage/fx-draw.js";
-import { CAMERA_PX } from "../apps/moba-exhibition/src/cameraRig.js";
+import { ART_PX, CAMERA_PX, CAMERA_PY } from "../apps/moba-exhibition/src/cameraRig.js";
 import SHOT_MANIFEST from "../apps/moba-exhibition/src/assets/moba/shots/manifest.json";
 import type { Shown } from "../apps/moba-exhibition/src/stage/fog.js";
 import type { Layers } from "../apps/moba-exhibition/src/stage/stage.js";
@@ -340,7 +340,7 @@ describe("fog", () => {
   it("thins the dust of a fallen inhibitor where a champion it shows stands in it", () => {
     const fallen = [ev(1, 1, "structure_destroyed", { structure_id: "s", owner: "red", structure_kind: "inhibitor" })];
     const shown = (champion?: { fade?: number; dx: number }) => ({
-      champions: champion ? [{ unit: { id: "c", team: "red", champ: "helvar", alive: true }, x: 30 + champion.dx, y: 29.67, fade: champion.fade }] : [],
+      champions: champion ? [{ unit: { id: "c", team: "red", champ: "helvar", alive: true }, x: 30 + champion.dx, y: 29.56, fade: champion.fade }] : [],
       minions: [],
       dying: [],
       frame: { minions: [], camps: [], structures: [{ id: "s", x: 30, y: 30, team: "red" }] },
@@ -527,11 +527,12 @@ describe("shots in flight", () => {
     const minions = [{ unit: { id: "m", team: "blue", kind: "melee" }, x: 20, y: 20 }];
     const height = (target?: string) => {
       const s = flying(shot());
-      return draw([], 1.2, { ...s, minions, projectiles: [{ ...s.projectiles![0]!, ...(target && { target }) }] } as unknown as Shown)[0]!.y / CAMERA_PX;
+      return draw([], 1.2, { ...s, minions, projectiles: [{ ...s.projectiles![0]!, ...(target && { target }) }] } as unknown as Shown)[0]!.y / CAMERA_PY;
     };
-    expect(height("m")).toBeCloseTo(20 - 0.4, 9);
+    // Heights are art; up the screen they cover 4/3 as much ground.
+    expect(height("m")).toBeCloseTo(20 - (0.4 * 4) / 3, 9);
     // A champion's chest without one, also for a minion the viewer is not shown.
-    expect(height()).toBeCloseTo(20 - 0.624, 9);
+    expect(height()).toBeCloseTo(20 - (0.624 * 4) / 3, 9);
     expect(height("hidden")).toBeCloseTo(height(), 9);
   });
 
@@ -558,8 +559,13 @@ describe("shots in flight", () => {
     };
     expect(object(1).scale.y).toBeGreaterThan(0);
     expect(object(-1).scale.y).toBeLessThan(0);
-    expect(object(1, 0.5).width / CAMERA_PX).toBeCloseTo(0.5);
-    expect(object(1, 6).width / CAMERA_PX).toBeLessThan(1);
+    expect(object(1, 0.5).width / ART_PX).toBeCloseTo(0.5);
+    expect(object(1, 6).width / ART_PX).toBeLessThan(1);
+  });
+
+  it("points a diagonal shot along its path on screen, not along its world angle", () => {
+    const [streak] = drawing().draw([], 1.2, flying(shot({ dx: Math.SQRT1_2, dy: Math.SQRT1_2 })));
+    expect(streak!.rotation).toBeCloseTo(Math.atan2(9, 16), 9);
   });
 
   it("lightens the wake behind a red arrow", () => {

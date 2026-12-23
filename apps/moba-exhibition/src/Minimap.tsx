@@ -1,36 +1,36 @@
 import type { ReactElement } from "react";
-import { isFrameUnitVisible, isFrameWardVisible, MOBA_MAP } from "@sim/moba/index";
+import { isFrameUnitVisible, isFrameWardVisible } from "@sim/moba/index";
 import type { MobaFrame } from "@sim/moba/index";
-import type { CameraView } from "./cameraRig";
+import { CAMERA_DESIGN, CAMERA_DESIGN_H, CAMERA_PX, CAMERA_PY, type CameraView } from "./cameraRig";
 import { minimapCampIconKey, mobaArtUrl } from "./moba-assets";
 
-const DESIGN = 960;
-const PX = DESIGN / MOBA_MAP.width;
+const PX = CAMERA_PX;
+const PY = CAMERA_PY;
 
 /**
  * Compact broadcast minimap for the 16:9 camera mode: shows structures, living champions
  * and the exact viewport rectangle so viewers always know where the director is looking.
  */
 export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | null; camera: CameraView | null; fog?: "off" | "blue" | "red" }): ReactElement {
-  const viewW = camera ? DESIGN / camera.zoom : 0;
-  const viewH = (viewW * 9) / 16;
+  const viewW = camera ? CAMERA_DESIGN / camera.zoom : 0;
+  const viewH = camera ? CAMERA_DESIGN_H / camera.zoom : 0;
   return (
     <div className="minimap" role="img" aria-label="Tactical minimap showing champions and camera viewport">
-      <svg className="minimap-svg" viewBox={`0 0 ${DESIGN} ${DESIGN}`} aria-hidden="true">
+      <svg className="minimap-svg" viewBox={`0 0 ${CAMERA_DESIGN} ${CAMERA_DESIGN_H}`} aria-hidden="true">
         <image
           href={mobaArtUrl("minimap/terrain-512.png")}
           x={0}
           y={0}
-          width={DESIGN}
-          height={DESIGN}
+          width={CAMERA_DESIGN}
+          height={CAMERA_DESIGN_H}
           className="minimap-terrain"
           preserveAspectRatio="none"
         />
-        <rect x={0} y={0} width={DESIGN} height={DESIGN} className="minimap-shade" />
+        <rect x={0} y={0} width={CAMERA_DESIGN} height={CAMERA_DESIGN_H} className="minimap-shade" />
         {frame
           ? frame.structures.map((s) => {
               const cx = s.x * PX;
-              const cy = s.y * PX;
+              const cy = s.y * PY;
               if (s.kind === "nexus") {
                 const size = 48;
                 return (
@@ -80,7 +80,7 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
         {frame
           ? (frame.camps ?? []).map((c) => {
               const cx = c.x * PX;
-              const cy = c.y * PX;
+              const cy = c.y * PY;
               if (c.kind === "objective") {
                 const size = 52;
                 const cls = c.alive
@@ -121,7 +121,7 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
               .filter((w) => fog === "off" || isFrameWardVisible(frame, fog, w))
               .map((w) => {
                 const cx = w.x * PX;
-                const cy = w.y * PX;
+                const cy = w.y * PY;
                 const size = w.kind === "control" ? 24 : 20;
                 return (
                   <g key={w.id}>
@@ -147,7 +147,7 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
               .filter((c) => c.alive && (fog === "off" || isFrameUnitVisible(frame, fog, c.team, c.x, c.y)))
               .map((c) => {
                 const cx = c.x * PX;
-                const cy = c.y * PX;
+                const cy = c.y * PY;
                 const low = c.maxHp > 0 && c.hp / c.maxHp <= 0.3;
                 return (
                   <g key={c.id} className={`mm-champ-group ${c.team}`}>
@@ -167,16 +167,9 @@ export function Minimap({ frame, camera, fog = "off" }: { frame: MobaFrame | nul
             className="mm-cam"
           />
         ) : null}
-        <image
-          href={mobaArtUrl("minimap/frame-512.png")}
-          x={0}
-          y={0}
-          width={DESIGN}
-          height={DESIGN}
-          className="minimap-frame"
-          pointerEvents="none"
-        />
       </svg>
+      {/* Nine-sliced, so the square painting keeps its corners and borders in a 16:9 box. */}
+      <div className="minimap-frame" style={{ borderImageSource: `url("${mobaArtUrl("minimap/frame-512.png")}")` }} />
     </div>
   );
 }

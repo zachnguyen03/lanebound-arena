@@ -3,7 +3,7 @@ import { hash01, type MinionKind, type MobaTeam } from "@sim/moba/index";
 import { KITS } from "../../../../data/champions/kits.js";
 import minionSheets from "../assets/moba/minions/manifest.json";
 import shotCells from "../assets/moba/shots/manifest.json";
-import { CAMERA_PX } from "../cameraRig";
+import { ART_PX, CAMERA_PX, CAMERA_PY, GROUND_SQUASH } from "../cameraRig";
 import { mobaArtUrl } from "../moba-assets";
 import { MINION_SCALE, type MinionClip } from "./sampling";
 
@@ -75,8 +75,6 @@ function fromCanvas(canvas: HTMLCanvasElement): Texture {
   return Texture.from({ resource: canvas, autoGenerateMipmaps: true }, true);
 }
 
-/** Ground marks are all 0.46 as tall as wide (art-style.md). */
-const GROUND_SQUASH = 0.46;
 const MARK_W = 128;
 const MARK_H = Math.round(MARK_W * GROUND_SQUASH);
 
@@ -99,9 +97,9 @@ export function depth(x: number, y: number): number {
 }
 
 export function placeMark(mark: Sprite, x: number, y: number, halfWidth: number): void {
-  mark.position.set(x * CAMERA_PX, y * CAMERA_PX);
+  mark.position.set(x * CAMERA_PX, y * CAMERA_PY);
   mark.zIndex = depth(x, y);
-  mark.setSize(halfWidth * 2 * CAMERA_PX, halfWidth * 2 * GROUND_SQUASH * CAMERA_PX);
+  mark.setSize(halfWidth * 2 * ART_PX, halfWidth * 2 * GROUND_SQUASH * ART_PX);
 }
 
 /** White over a dark under-stroke, faintly filled: tinting colours the line and leaves the edge dark. */
@@ -157,12 +155,19 @@ function strokes(ctx: CanvasRenderingContext2D, count: number, seed: number, at:
 }
 
 /** A brushed outline: a dark soft edge under a few offset white passes of uneven strength. */
-function brush(ctx: CanvasRenderingContext2D, path: () => void, width: number, seed: number): void {
+function brush(ctx: CanvasRenderingContext2D, path: () => void, width: number, seed: number, penTall = 1): void {
+  // A pen taller than wide, for what is foreshortened later: the line then looks even all round.
+  const stroke = () => {
+    ctx.save();
+    ctx.scale(1, penTall);
+    ctx.stroke();
+    ctx.restore();
+  };
   ctx.lineJoin = "round";
   ctx.strokeStyle = "rgba(6,8,12,0.28)";
   ctx.lineWidth = width * 2.4;
   path();
-  ctx.stroke();
+  stroke();
   for (const [spread, alpha] of [
     [2.2, 0.18],
     [1.3, 0.35],
@@ -170,7 +175,7 @@ function brush(ctx: CanvasRenderingContext2D, path: () => void, width: number, s
     ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
     ctx.lineWidth = width * spread;
     path();
-    ctx.stroke();
+    stroke();
   }
   // Dashes of different weight break the even line.
   ctx.lineCap = "round";
@@ -180,7 +185,7 @@ function brush(ctx: CanvasRenderingContext2D, path: () => void, width: number, s
     ctx.strokeStyle = "rgba(255,255,255,0.55)";
     ctx.lineWidth = width * (0.55 + 0.35 * i);
     path();
-    ctx.stroke();
+    stroke();
   }
   ctx.setLineDash([]);
 }
@@ -238,8 +243,8 @@ function drawFx(ppu: number) {
       strokes(ctx, 55, 7, (u, v, len) => ctx.arc(128, 128, 20 + 100 * Math.sqrt(u), v * 6.283, v * 6.283 + 0.3 + len));
     }),
     /** For small circles; `fxRingWide` keeps a large one from getting a fat edge. */
-    fxRing: disc(3, (ctx) => brush(ctx, circle(ctx, 116), 4.2, 11)),
-    fxRingWide: disc(6, (ctx) => brush(ctx, circle(ctx, 120), 1.9, 23)),
+    fxRing: disc(3, (ctx) => brush(ctx, circle(ctx, 116), 4.2, 11, 1 / GROUND_SQUASH)),
+    fxRingWide: disc(6, (ctx) => brush(ctx, circle(ctx, 120), 1.9, 23, 1 / GROUND_SQUASH)),
     /** A cloud of thrown paint and grit, ragged at the edge: what a hit leaves on the ground. */
     fxSplash: disc(3, (ctx) => {
       dab(ctx, 128, 128, 72, 0.75);

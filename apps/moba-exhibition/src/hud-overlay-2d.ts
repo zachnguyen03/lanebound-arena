@@ -35,6 +35,8 @@ export interface HudOverlay2DParams {
   mode: "full" | "camera";
   fogMode: "off" | "blue" | "red";
   worldToScreen: (wx: number, wy: number) => { sx: number; sy: number };
+  /** CSS px per unit of upright art; without it, the ground's scale across. */
+  artPpu?: number;
   /** How far above its foot point a unit's art reaches, in CSS px: plates clear it. */
   plateHeight: (of: "champion" | MobaStructureFrame | MobaCampFrame) => number;
   /** `fade` is the sprite's opacity under fog; a champion without one is fully shown. */
@@ -339,6 +341,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     fogMode,
     worldToScreen,
     plateHeight,
+    artPpu,
     champPositions,
     info,
     speed = 1,
@@ -529,7 +532,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
   ctx.globalAlpha = 1;
 
   // What a label must not sit on: every shown champion's head and health bar.
-  const ppu = worldToScreen(1, 0).sx - worldToScreen(0, 0).sx;
+  const ppu = artPpu ?? worldToScreen(1, 0).sx - worldToScreen(0, 0).sx;
   const boxes: Array<{ id: string; x0: number; x1: number; y0: number; y1: number }> = [];
   for (const pl of plates) {
     const half = (badgeSize + pl.barW) / 2;

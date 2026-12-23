@@ -1,7 +1,7 @@
 import { Sprite } from "pixi.js";
 import type { MobaChampionFrame, MobaFrame, MobaMinionFrame } from "@sim/moba/index";
 import { MAP_SOURCE, type Pt } from "@sim/moba/map/source";
-import { CAMERA_PX } from "../cameraRig";
+import { ART_PX, ART_RISE, ART_WIDE, CAMERA_PX, CAMERA_PY } from "../cameraRig";
 import { frameIndexAt } from "../model";
 import pines from "../assets/moba/hd/terrain/pines.json";
 import type { Shade } from "./fog";
@@ -16,7 +16,7 @@ const FADE_S = 0.3;
 const BODY_HALF = UNIT_HEIGHT.champion * 0.196;
 const BODY_TALL = UNIT_HEIGHT.champion * 0.826;
 
-/** Something standing up from the ground: its foot, and the half-width and height it hides. */
+/** Something standing up from the ground: its foot (world), and the half-width and height it hides (art units). */
 export interface Occluder {
   x: number;
   y: number;
@@ -40,10 +40,12 @@ export function occluderAlpha(o: Occluder, units: readonly Body[]): number {
   let cover = 0;
   for (const u of units) {
     if (!("champ" in u.unit) || !u.unit.alive) continue;
-    const behind = o.y - u.y;
+    // The ground between the two feet in art units, so that it compares with the art.
+    const behind = (o.y - u.y) / ART_RISE;
     if (behind <= 0) continue;
-    const wide = Math.min(o.x + o.halfW, u.x + BODY_HALF) - Math.max(o.x - o.halfW, u.x - BODY_HALF);
-    const tall = u.y - Math.max(o.y - o.top, u.y - BODY_TALL);
+    const aside = (u.x - o.x) / ART_WIDE;
+    const wide = Math.min(o.halfW, aside + BODY_HALF) - Math.max(-o.halfW, aside - BODY_HALF);
+    const tall = Math.min(o.top - behind, BODY_TALL);
     cover = Math.max(cover, ramp(wide / (BODY_HALF * (4 / 3))) * ramp(tall / 0.7) * ramp(behind / 0.15));
   }
   return 1 - (1 - FADED) * cover;
@@ -86,7 +88,7 @@ export function fadedAlpha(o: Occluder, recent: Recent): number {
   return alpha;
 }
 
-/** Something drawn in the units layer: where it stands and half its width (world units). */
+/** Something drawn in the units layer: where it stands (world) and half its width (art units). */
 export interface Standing {
   x: number;
   y: number;
@@ -94,9 +96,9 @@ export interface Standing {
 }
 
 /** Grass whose foot is up to this far south of a unit still reaches the unit's ring. */
-const RING_OVER_GRASS = 1.5;
+const RING_OVER_GRASS = 1.5 * ART_RISE;
 /** Whatever stands closer than this south of a unit does not lower its ring. */
-const RING_MIN = 0.6;
+const RING_MIN = 0.6 * ART_RISE;
 
 /**
  * Depth of the ring a unit keeps in a brush: over all the grass that reaches it, but under anything
@@ -107,7 +109,7 @@ const RING_MIN = 0.6;
 export function brushRingDepth(x: number, y: number, standing: readonly Standing[]): number {
   let z = y + RING_OVER_GRASS;
   for (const o of standing) {
-    if (o.y >= y + RING_MIN && Math.abs(o.x - x) < CHAMP_RING + o.halfW) z = Math.min(z, o.y - 1e-3);
+    if (o.y >= y + RING_MIN && Math.abs(o.x - x) < (CHAMP_RING + o.halfW) * ART_WIDE) z = Math.min(z, o.y - 1e-3);
   }
   return z;
 }
@@ -184,7 +186,7 @@ interface Prop extends Occluder {
 /** Trees and tall grass, sorted with the units by foot y. */
 export function createOccluders(layers: Layers, textures: Textures) {
   const prop = (p: Pt, art: Art, key: string, tint: number, flip: boolean): Prop => {
-    const sprite = new Sprite({ x: p.x * PX, y: p.y * PX, anchor: { x: 0.5, y: art.foot }, tint, zIndex: p.y, visible: false });
+    const sprite = new Sprite({ x: p.x * PX, y: p.y * CAMERA_PY, anchor: { x: 0.5, y: art.foot }, tint, zIndex: p.y, visible: false });
     // setSize keeps the sign, so a mirrored copy stays mirrored.
     if (flip) sprite.scale.x = -1;
     layers.units.addChild(sprite);
@@ -208,7 +210,7 @@ export function createOccluders(layers: Layers, textures: Textures) {
           const texture = textures.image(p.url);
           if (!texture) continue;
           p.sprite.texture = texture;
-          p.sprite.setSize(p.box * PX, p.box * PX);
+          p.sprite.setSize(p.box * ART_PX, p.box * ART_PX);
           p.sprite.visible = true;
         }
         p.sprite.alpha = fadedAlpha(p, recent);

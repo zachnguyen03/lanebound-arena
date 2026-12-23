@@ -1,7 +1,7 @@
 import { Application, Container, type Texture, type WebGLRenderer } from "pixi.js";
 import type { MobaEvent, MobaFrame } from "@sim/moba/index";
 import { sightGrid } from "@sim/moba/map/grid";
-import { CAMERA_DESIGN, type CameraView } from "../cameraRig";
+import { CAMERA_DESIGN, CAMERA_DESIGN_H, GROUND_SQUASH, type CameraView } from "../cameraRig";
 import { createFog, fogged, seenBy, sightAt, type Shown } from "./fog";
 import { Effects } from "./fx-draw";
 import { createLighting } from "./lighting";
@@ -58,14 +58,14 @@ export interface Stage {
   readonly loading: boolean;
 }
 
-/** Design pixels (960 across the map) to CSS pixels; the HUD canvas uses the same numbers. */
+/** Design pixels (960 x 540 for the whole map) to CSS pixels; the HUD canvas uses the same numbers. */
 export function viewTransform(w: number, h: number, mode: "full" | "camera", camera: CameraView) {
   if (mode === "camera") {
     const scale = (w * camera.zoom) / CAMERA_DESIGN;
     return { scale, offsetX: w / 2 - camera.x * scale, offsetY: h / 2 - camera.y * scale };
   }
-  const scale = Math.min(w, h) / CAMERA_DESIGN;
-  return { scale, offsetX: (w - CAMERA_DESIGN * scale) / 2, offsetY: (h - CAMERA_DESIGN * scale) / 2 };
+  const scale = Math.min(w / CAMERA_DESIGN, h / CAMERA_DESIGN_H);
+  return { scale, offsetX: (w - CAMERA_DESIGN * scale) / 2, offsetY: (h - CAMERA_DESIGN_H * scale) / 2 };
 }
 
 function swapTextures(node: Container, replaced: ReadonlyMap<Texture, Texture>): void {
@@ -102,6 +102,8 @@ export async function createStage(host: HTMLElement): Promise<Stage> {
     foreFx: new Container(),
     debug: new Container(),
   };
+  // What lies on the ground is drawn in a square and foreshortened here, all at once.
+  for (const flat of [layers.ground, layers.groundFx, layers.fog, layers.debug]) flat.scale.y = GROUND_SQUASH;
   world.addChild(...Object.values(layers));
   app.stage.addChild(world);
 

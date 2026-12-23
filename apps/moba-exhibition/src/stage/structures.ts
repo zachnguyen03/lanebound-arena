@@ -1,6 +1,6 @@
 import { Sprite, type Texture } from "pixi.js";
 import type { CampSide, MobaCampFrame, MobaEvent, MobaStructureFrame, StructureKind, WardKind } from "@sim/moba/index";
-import { CAMERA_PX } from "../cameraRig";
+import { ART_PX, CAMERA_PX, CAMERA_PY } from "../cameraRig";
 import { campSpriteKey, structureSpriteKey, wardSpriteKey } from "../moba-assets";
 import type { Shade, Shown } from "./fog";
 import { fadedAlpha, type Recent } from "./occluders";
@@ -78,7 +78,7 @@ export class Structures {
       this.views.set(id, v);
     }
     v.seen = this.pass;
-    v.body.position.set(x * PX, y * PX);
+    v.body.position.set(x * PX, y * CAMERA_PY);
     v.body.zIndex = y;
     return v;
   }
@@ -90,15 +90,15 @@ export class Structures {
     if (texture) {
       v.body.texture = texture;
       v.body.anchor.set(0.5, fit.foot);
-      v.body.setSize(fit.box * PX, fit.box * PX);
+      v.body.setSize(fit.box * ART_PX, fit.box * ART_PX);
       v.body.tint = 0xffffff;
     } else {
       v.body.texture = this.textures.disc;
       v.body.anchor.set(0.5, 1);
-      v.body.setSize(fit.box * 0.35 * PX, fit.box * 0.35 * PX);
+      v.body.setSize(fit.box * 0.35 * ART_PX, fit.box * 0.35 * ART_PX);
       v.body.tint = tint;
     }
-    if (shade) v.body.tint = shade(texture ? 0xffffff : tint, v.body.x / PX, v.body.y / PX);
+    if (shade) v.body.tint = shade(texture ? 0xffffff : tint, v.body.x / PX, v.body.y / CAMERA_PY);
   }
 
   /** `sees` is the fogged team's sight of a point; without it everything is in view. */
@@ -145,7 +145,7 @@ export class Structures {
       // The attack art would give away a hidden enemy at the pit.
       const attacking = objective && c.hp < c.maxHp && attacks.has(c.id) && (!sees || sees(c.x, c.y));
       this.paint(v, this.textures.image(hdUrl(campSpriteKey(c, attacking))), fit, SIDE_TINT[c.side], shade);
-      v.body.y += Math.sin(time * 2.5 + c.x) * 0.06 * PX;
+      v.body.y += Math.sin(time * 2.5 + c.x) * 0.06 * ART_PX;
       placeMark(v.shadow, c.x, c.y, fit.shadow);
       v.shadow.visible = true;
     }

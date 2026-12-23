@@ -17,7 +17,7 @@ function holds(state: CameraState, p: { x: number; y: number }, up: number, down
 }
 
 /** A champion with room for its sprite and name plate. */
-const whole = (state: CameraState, c: { x: number; y: number }) => holds(state, c, 3.5, 0.8, 1.5);
+const whole = (state: CameraState, c: { x: number; y: number }) => holds(state, c, 4.7, 1.1, 1.1);
 
 describe("a fight for an objective", () => {
   // South of the pit, as at 413 s of the default match.
@@ -27,7 +27,7 @@ describe("a fight for an objective", () => {
     const f = frame(takers, [serpent()]);
     const state = stepCamera(null, { frame: f, events: [] });
     expect(state.reason).toBe("objective");
-    expect(holds(state, serpent(), 5, 1.5, 2.5), "serpent").toBe(true);
+    expect(holds(state, serpent(), 6.7, 2, 1.9), "serpent").toBe(true);
     for (const c of takers) expect(whole(state, c), c.id).toBe(true);
     expect(buildCameraRig([f], []).cues[0]!.label).toBe("OBJECTIVE · TIDE SERPENT");
   });
@@ -57,7 +57,7 @@ describe("a team fight", () => {
     // A chain of champions, each within reach of the next, over 40 units from top to bottom.
     const champions = [0, 1, 2, 3, 4, 5].map((i) => champ(`c${i}`, i % 2 ? "red" : "blue", 30, 12 + i * 8));
     const state = stepCamera(null, { frame: frame(champions), events: [] });
-    expect(state.zoom).toBe(2);
+    expect(state.zoom).toBe(8 / 3);
     expect(state.y).toBeCloseTo(32, 5);
   });
 });

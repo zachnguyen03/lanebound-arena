@@ -128,11 +128,11 @@ describe("sampleWorld", () => {
   it("counts ground walked and speed for the walk cycle, without teleports", () => {
     const run = [frame(0, champ(10, 20)), frame(0.1, champ(10.3, 20)), frame(0.2, champ(10.6, 20)), frame(0.3, champ(40, 40))];
     expect(at(run, 0).walked).toBe(0);
-    expect(at(run, 0.15).walked).toBeCloseTo(0.45, 5);
+    expect(at(run, 0.15).walked).toBeCloseTo(0.45 / 0.75, 5);
     expect(at(run, 0.1).speed).toBeCloseTo(3, 4);
     expect(at(run, 0.05).speed).toBeCloseTo(2.25, 4);
     expect(at(run, 0.3)).toMatchObject({ speed: 0 });
-    expect(at(run, 0.3).walked).toBeCloseTo(0.6, 5);
+    expect(at(run, 0.3).walked).toBeCloseTo(0.6 / 0.75, 5);
   });
 
   it("does not walk a dash, but turns with it", () => {
@@ -144,7 +144,7 @@ describe("sampleWorld", () => {
   it("still walks a champion at the fastest speed the sim allows", () => {
     // 5.2 u/s cap with the largest 35% speed buff, over one 0.5 s frame.
     const haste = [frame(0, champ(10, 20)), frame(0.5, champ(13.51, 20))];
-    expect(at(haste, 0.5).walked).toBeCloseTo(3.51, 5);
+    expect(at(haste, 0.5).walked).toBeCloseTo(3.51 / 0.75, 5);
   });
 });
 
@@ -232,14 +232,15 @@ describe("sampleWorld minions", () => {
   });
 
   it("drives the walk cycle by ground covered, not by time", () => {
-    // A melee cycle is 0.96 units (1.2 at the 80% minions are drawn at): 8 frames of 0.12 units each.
-    const frames = march(0.12, 0);
+    // A melee cycle is 0.96 units of art (1.2 at the 80% minions are drawn at): 8 frames of 0.12 each,
+    // which straight down the map is 4/3 as much ground.
+    const frames = march(0, 0.12 / 0.75);
     const first = one(frames, 0.1).frame;
     for (let i = 1; i < 16; i++) {
       expect(one(frames, (i + 1) / 10 + 0.001)).toMatchObject({ clip: "walk", frame: (first + i) % 8 });
     }
     // Half the speed, half the frames for the same time.
-    const slow = march(0.06, 0);
+    const slow = march(0, 0.06 / 0.75);
     expect((one(slow, 1.701).frame - one(slow, 0.101).frame + 8) % 8).toBe(0);
     expect((one(slow, 0.901).frame - one(slow, 0.101).frame + 8) % 8).toBe(4);
   });

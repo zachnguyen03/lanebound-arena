@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { MobaEvent, MobaFrame } from "@sim/moba/index";
-import { buildCameraRig, cameraRigViewAt, CAMERA_PX, type CameraRig, type CameraView } from "./cameraRig";
+import { ART_PX, buildCameraRig, cameraRigViewAt, CAMERA_PX, CAMERA_PY, type CameraRig, type CameraView } from "./cameraRig";
 import { drawHudOverlay2D, type PlateMemory } from "./hud-overlay-2d";
 import { fightInfo } from "./stage/fight-info";
 import type { Shown } from "./stage/fog";
@@ -56,8 +56,9 @@ function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Sh
     fogMode: p.fogMode ?? "off",
     plateMemory,
     still,
-    worldToScreen: (x, y) => ({ sx: x * ppu + view.offsetX, sy: y * ppu + view.offsetY }),
-    plateHeight: (of) => (of === "champion" ? UNIT_HEIGHT.champion : "archetype" in of ? campTop(of) : structureTop(of)) * ppu + 8,
+    worldToScreen: (x, y) => ({ sx: x * ppu + view.offsetX, sy: y * view.scale * CAMERA_PY + view.offsetY }),
+    artPpu: view.scale * ART_PX,
+    plateHeight: (of) => (of === "champion" ? UNIT_HEIGHT.champion : "archetype" in of ? campTop(of) : structureTop(of)) * view.scale * ART_PX + 8,
     champPositions,
     info: fightInfo(p.frames, p.events, time, p.speed ?? 1, viewer(p)),
     speed: p.speed ?? 1,

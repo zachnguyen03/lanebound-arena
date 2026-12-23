@@ -55,7 +55,7 @@ export interface CameraPolicyConfig {
   team: MobaTeam | null;
   mapWidth: number;
   mapHeight: number;
-  /** Viewport width/height ratio in action mode (16/9). */
+  /** World width by world height of the action view: 1, as the ground is foreshortened into 16:9. */
   aspect: number;
   zoomMin: number;
   zoomMax: number;
@@ -121,9 +121,9 @@ export const DEFAULT_CAMERA_POLICY: Readonly<CameraPolicyConfig> = Object.freeze
   team: null,
   mapWidth: 64,
   mapHeight: 64,
-  aspect: 16 / 9,
-  zoomMin: 2.0,
-  zoomMax: 3.1,
+  aspect: 1,
+  zoomMin: 8 / 3,
+  zoomMax: 62 / 15,
   panTau: 0.72,
   maxPanSpeed: 18,
   zoomTau: 0.55,
@@ -289,8 +289,9 @@ interface EvaluatedCandidate extends PreparedCandidate {
 const EPS = 1e-9;
 
 /** World units a framed champion or boss needs around its foot point: its art, and the name plate above. */
-const CHAMPION_ROOM = { side: 1.5, up: 3.5, down: 0.8 };
-const BOSS_ROOM = { side: 2.5, up: 5, down: 1.5 };
+// Ground units: art is 0.75 as wide as ground and hides 4/3 as far up (cameraRig.ts).
+const CHAMPION_ROOM = { side: 1.1, up: 4.7, down: 1.1 };
+const BOSS_ROOM = { side: 1.9, up: 6.7, down: 2 };
 /** Everyone knows of these wherever they happen. */
 const PUBLIC_KINDS: ReadonlySet<ActionEventKind> = new Set(["tower_destroyed", "nexus_exposed", "nexus_destroyed"]);
 

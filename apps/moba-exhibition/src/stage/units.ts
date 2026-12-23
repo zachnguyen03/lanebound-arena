@@ -1,7 +1,7 @@
 import { Mesh, MeshPlane, Sprite, Texture, type MeshGeometry } from "pixi.js";
 import type { MobaEvent, MobaTeam } from "@sim/moba/index";
 import { MAP_SOURCE } from "@sim/moba/map/source";
-import { CAMERA_PX } from "../cameraRig";
+import { ART_PX, CAMERA_PX, CAMERA_PY } from "../cameraRig";
 import { champProfile, type WalkRigKind } from "../champ-style";
 import type { Shown } from "./fog";
 import { brushRingDepth, inside, TREE, TREE_PROPS, type Standing } from "./occluders";
@@ -234,7 +234,7 @@ export class Units {
       const pose = recall ? 3 : alive ? v.pose : 0;
       const texture = this.textures.pose(c.champ, pose);
       body.visible = texture !== undefined && shown;
-      body.position.set(s.x * PX, s.y * PX);
+      body.position.set(s.x * PX, s.y * CAMERA_PY);
       // Corpses lie under whoever walks over them. The index keeps two champions on one spot in a fixed order.
       body.zIndex = depth(s.x, alive ? s.y : s.y - 1) + index * 1e-6;
       body.alpha = (alive ? 1 : 0.7) * (0.35 + 0.65 * pop) * fade;
@@ -243,7 +243,7 @@ export class Units {
         if (body.texture !== texture) body.texture = texture;
         body.pivot.set(texture.width / 2, texture.height * CHAMP_FOOT);
         const bodyPx = (CHAMP_BODY_PX * texture.height) / 128;
-        const scale = ((UNIT_HEIGHT.champion * PX) / bodyPx) * (0.72 + 0.28 * pop);
+        const scale = ((UNIT_HEIGHT.champion * ART_PX) / bodyPx) * (0.72 + 0.28 * pop);
         body.scale.set(facing * scale, scale);
         body.tint = alive ? 0xffffff : 0x8d97ab;
         // Only the standing painting walks; attack and cast poses stay as painted.
@@ -252,7 +252,7 @@ export class Units {
         bend(body.geometry, texture.width, texture.height, walk);
       } else if (texture === null) {
         const disc = this.textures.disc;
-        const scale = (UNIT_HEIGHT.champion * 0.6 * PX) / disc.width;
+        const scale = (UNIT_HEIGHT.champion * 0.6 * ART_PX) / disc.width;
         if (body.texture !== disc) body.texture = disc;
         body.pivot.set(disc.width / 2, disc.height);
         body.scale.set(scale);
@@ -297,7 +297,7 @@ export class Units {
       ghost.visible = at !== undefined;
       if (!at) return;
       ghost.texture = body.texture;
-      ghost.position.set(at.x * PX, at.y * PX);
+      ghost.position.set(at.x * PX, at.y * CAMERA_PY);
       ghost.pivot.copyFrom(body.pivot);
       ghost.scale.copyFrom(body.scale);
       ghost.tint = TEAM_TINT[s.unit.team];
@@ -381,18 +381,18 @@ export class Units {
     const body = v.body;
     body.visible = texture !== undefined;
     body.alpha = v.barBack.alpha = v.barFill.alpha = fade;
-    body.position.set(s.x * PX, s.y * PX);
+    body.position.set(s.x * PX, s.y * CAMERA_PY);
     // Corpses lie under whoever walks over them.
     body.zIndex = depth(s.x, alive ? s.y : s.y - 1);
     if (texture) {
       body.texture = texture;
       body.anchor.set(0.5, sheet.footY / sheet.cell);
-      body.scale.set((MINION_SCALE * size * PX) / sheet.pxPerUnit);
+      body.scale.set((MINION_SCALE * size * ART_PX) / sheet.pxPerUnit);
       body.tint = 0xffffff;
     } else if (texture === null) {
       body.texture = this.textures.disc;
       body.anchor.set(0.5, 1);
-      body.scale.set((UNIT_HEIGHT[m.kind] * 0.6 * size * PX) / this.textures.disc.width);
+      body.scale.set((UNIT_HEIGHT[m.kind] * 0.6 * size * ART_PX) / this.textures.disc.width);
       body.tint = TEAM_TINT[m.team];
     }
 
@@ -400,13 +400,13 @@ export class Units {
     v.barBack.visible = v.barFill.visible = bar;
     if (bar) {
       const wide = 1.2 * MINION_SCALE;
-      const left = (s.x - wide / 2) * PX;
-      const top = (s.y - UNIT_HEIGHT[m.kind] * size - 0.25) * PX;
+      const left = s.x * PX - (wide / 2) * ART_PX;
+      const top = s.y * CAMERA_PY - (UNIT_HEIGHT[m.kind] * size + 0.25) * ART_PX;
       v.barBack.position.set(left - 1, top - 1);
-      v.barBack.setSize(wide * PX + 2, 0.14 * PX + 2);
+      v.barBack.setSize(wide * ART_PX + 2, 0.14 * ART_PX + 2);
       v.barBack.tint = 0x03070c;
       v.barFill.position.set(left, top);
-      v.barFill.setSize(wide * PX * Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp))), 0.14 * PX);
+      v.barFill.setSize(wide * ART_PX * Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp))), 0.14 * ART_PX);
       v.barFill.tint = banner ? GOLD : TEAM_TINT[m.team];
     }
   }

@@ -6,7 +6,7 @@ import { NineSliceSprite, Sprite, Texture, type Container } from "pixi.js";
 import { hash01, MOBA_DT, type MobaEvent, type MobaTeam } from "@sim/moba/index";
 import { KITS } from "../../../../data/champions/kits.js";
 import { champProfile } from "../champ-style";
-import { CAMERA_PX } from "../cameraRig";
+import { ART_PX, ART_RISE, ART_WIDE, artLength, CAMERA_PX, CAMERA_PY, GROUND_SQUASH, screenAngle } from "../cameraRig";
 import type { Shown } from "./fog";
 import { activeEffects, placeEffect, telegraphShape, WINDUP_TAIL_S, type ActiveEffect, type FxUnit, type Point } from "./fx";
 import { recipeFor, type FxLayer } from "./fx-recipes";
@@ -16,7 +16,8 @@ import { TEAM_TINT, UNIT_HEIGHT } from "./units";
 
 const PX = CAMERA_PX;
 const GOLD = 0xf2c14e;
-const MARKER_RADIUS = CHAMP_RING * 1.32;
+/** Ground units: the team ring is sized as art. */
+const MARKER_RADIUS = CHAMP_RING * 1.32 * ART_WIDE;
 /** An object smaller than this across is a shot's pellet: lying on a hit it says nothing. */
 const PELLET = 0.72;
 /** How high above the ground a shot flies, and a tower's leaves its crystal. */
@@ -42,7 +43,11 @@ function lighten(tint: number, k: number): number {
 }
 const teamTint = (team: MobaTeam | null): number => (team ? TEAM_TINT[team] : GOLD);
 
-/** `under` lies below the units; `over` above them (but below the minion health bars). */
+/**
+ * `under` lies below the units, on the foreshortened ground: sizes are in ground units. `over` stands
+ * above them (but below the minion health bars): sizes are in art units, and a height `h` above the
+ * ground is given as `y - h * ART_RISE`.
+ */
 type Level = "under" | "over";
 interface Look {
   tint: number;
@@ -54,6 +59,8 @@ interface Look {
   add?: boolean;
   /** Mirrored top to bottom. */
   flip?: boolean;
+  /** Art that stands on the ground: in `under`, keeps its own size and proportions. */
+  upright?: boolean;
 }
 
 export function unitsOf({ champions, minions, dying, frame }: Shown): Map<string, FxUnit> {
@@ -139,8 +146,10 @@ export class Effects {
     s.zIndex = this.z();
     s.texture = texture;
     s.anchor.set(look.ax ?? 0.5, look.ay ?? 0.5);
-    s.position.set(x * PX, y * PX);
-    s.setSize(w * PX, h * PX);
+    const ground = level === "under";
+    s.position.set(x * PX, y * (ground ? PX : CAMERA_PY));
+    const across = ground && !look.upright ? PX : ART_PX;
+    s.setSize(w * across, ground && look.upright ? (h * ART_PX) / GROUND_SQUASH : h * across);
     // setSize keeps the sign a pooled sprite had.
     s.scale.y = (look.flip ? -1 : 1) * Math.abs(s.scale.y);
     s.rotation = look.rotation ?? 0;
@@ -221,7 +230,7 @@ export class Effects {
    * object. `wake` is how far behind the shot the wake may reach.
    */
   drawShot(layer: FxLayer, champ: string | null, pos: Point, dir: Point, team: MobaTeam | null, wake = Infinity): void {
-    const angle = Math.atan2(dir.y, dir.x);
+    const angle = screenAngle(dir.x, dir.y);
     const width = Math.max(0.35, Math.min(2.4, layer.width ?? layer.size));
     const length = Math.min(Math.max(1.8, width * 1.8), wake / HEAD);
     const streak = this.textures.art.fxStreak;
@@ -261,9 +270,9 @@ export class Effects {
       let slope = 0;
       if (p.kind === "tower") {
         lift = Math.max(CHEST, CRYSTAL - age * 6);
-        if (lift > CHEST) slope = 6 / 13;
+        if (lift > CHEST) slope = (6 / 13) * ART_RISE;
         const tower = shown.frame.structures.find((s) => p.id.includes(`:${s.id}:`));
-        if (tower && age < 0.25) this.disc(this.textures.glow, tower.x, tower.y - CRYSTAL, 0.9, { tint: teamTint(p.team), alpha: 1 - age / 0.25, add: true }, "over");
+        if (tower && age < 0.25) this.disc(this.textures.glow, tower.x, tower.y - CRYSTAL * ART_RISE, 0.9, { tint: teamTint(p.team), alpha: 1 - age / 0.25, add: true }, "over");
       }
       const to = target ? minions.get(target) : undefined;
       if (to) {
@@ -274,19 +283,21 @@ export class Effects {
       const layer = shotLayer(p.champ, p.skill, p.kind);
       // Minion shots are many: small and faint, so champions' shots stand out.
       this.opacity = p.kind === "minion" ? 0.6 : 1;
-      this.drawShot(layer, p.champ, { x, y: y - lift }, { x: p.dx, y: p.dy + slope }, p.team, wake);
+      // The wake is measured along the path on the ground; the streak is art.
+      const look = artLength(p.dx, p.dy) / (Math.hypot(p.dx, p.dy) || 1);
+      this.drawShot(layer, p.champ, { x, y: y - lift * ART_RISE }, { x: p.dx, y: p.dy + slope }, p.team, wake * look);
       this.opacity = 1;
     }
   }
 
   /** A champion's rendered object, no longer than `span`. False while it is not there to draw. */
-  private art(level: Level, champ: string, key: string, at: Point, rotation: number, span: number, alpha = 1, anchorY = 0.5): boolean {
+  private art(level: Level, champ: string, key: string, at: Point, rotation: number, span: number, alpha = 1, anchorY = 0.5, upright = false): boolean {
     const shot = this.textures.shot(champ, key);
     if (!shot) return false;
     const fit = Math.min(1, span / shot.width);
     // Turned to point left it would be lit from below, so it is mirrored back.
     const flip = Math.cos(rotation) < 0;
-    this.put(level, shot.texture, at.x, at.y, shot.width * fit, shot.height * fit, { tint: 0xffffff, alpha, rotation, ay: anchorY, flip });
+    this.put(level, shot.texture, at.x, at.y, shot.width * fit, shot.height * fit, { tint: 0xffffff, alpha, rotation, ay: anchorY, flip, upright });
     return true;
   }
 
@@ -314,7 +325,7 @@ export class Effects {
       const k = effect.age / layer.durationS;
       if (k >= 1) continue;
       const lift = effect.part === "area" ? 0 : height;
-      const body = { x: place.x, y: place.y - lift };
+      const body = { x: place.x, y: place.y - lift * ART_RISE };
       const fade = (1 - k) ** 1.4;
       const sprite = champ && layer.sprite ? layer.sprite : null;
       switch (layer.primitive) {
@@ -355,11 +366,11 @@ export class Effects {
         }
         case "smear": {
           const reach = Math.min(1.7, layer.size);
-          const at = { x: from.x + Math.cos(heading) * reach * 0.45, y: from.y - CHEST + Math.sin(heading) * reach * 0.45 };
+          const at = { x: from.x + Math.cos(heading) * reach * 0.45, y: from.y - CHEST * ART_RISE + Math.sin(heading) * reach * 0.45 };
           this.put("over", this.textures.art.fxSmear, at.x, at.y, reach * 1.7, reach * 1.7, {
             tint: lighten(layer.color, 0.3),
             alpha: 0.8 * fade,
-            rotation: heading + (k - 0.5) * 1.5,
+            rotation: screenAngle(Math.cos(heading), Math.sin(heading)) + (k - 0.5) * 1.5,
           });
           break;
         }
@@ -380,7 +391,8 @@ export class Effects {
     for (const u of units.values()) {
       if (!u.champ) continue;
       // The body's middle is about half its height above the feet.
-      cover = Math.max(cover, clamp01((reach + 0.5 - Math.hypot(x - u.x, y - (u.y - UNIT_HEIGHT.champion * 0.48))) / 0.5) * (u.fade ?? 1));
+      const middle = u.y - UNIT_HEIGHT.champion * 0.48 * ART_RISE;
+      cover = Math.max(cover, clamp01((reach + 0.5 - artLength(x - u.x, y - middle)) / 0.5) * (u.fade ?? 1));
     }
     return 1 - 0.8 * cover;
   }
@@ -391,15 +403,16 @@ export class Effects {
       const a = ((i + hash01(seq, i, 5)) / 7) * Math.PI * 2;
       const out = radius * (0.25 + 0.55 * easeOut(k));
       const side = radius * (0.8 + 0.5 * hash01(seq, i, 6));
-      const x = at.x + Math.cos(a) * out;
-      const y = at.y - 1.8 - k * 1.2 + Math.sin(a) * out * 0.55;
+      // Laid out in art units, so it keeps its shape against what fell.
+      const x = at.x + Math.cos(a) * out * ART_WIDE;
+      const y = at.y - (1.8 + k * 1.2 - Math.sin(a) * out * 0.55) * ART_RISE;
       this.put("over", this.textures.art.fxSplash, x, y, side, side, { tint, alpha: alpha * this.thinned(units, x, y, side * 0.4), rotation: a });
     }
   }
 
   /** A soft shaft of light standing on a unit. */
   private pillar(at: Point, tint: number, alpha: number): void {
-    this.put("over", this.textures.glow, at.x, at.y - UNIT_HEIGHT.champion * 0.52, UNIT_HEIGHT.champion * 0.65, UNIT_HEIGHT.champion * 1.57, { tint, alpha, add: true });
+    this.put("over", this.textures.glow, at.x, at.y - UNIT_HEIGHT.champion * 0.52 * ART_RISE, UNIT_HEIGHT.champion * 0.65, UNIT_HEIGHT.champion * 1.57, { tint, alpha, add: true });
   }
 
   /** The champion's own object at a hit: what is of the ground stays there, the rest pops at body height. */
@@ -409,9 +422,9 @@ export class Effects {
     const span = Math.max(1.6, Math.min(5, layer.size * 2));
     const fade = 1 - clamp01((effect.age / layer.durationS - 0.7) / 0.3);
     // What is of the ground keeps its own size. A ridge is drawn standing on its lower edge.
-    if (shot.pose === "standing") this.art("under", champ, key, place, 0, shot.width, fade, 0.9);
+    if (shot.pose === "standing") this.art("under", champ, key, place, 0, shot.width, fade, 0.9, true);
     else if (shot.pose === "flat") this.art("under", champ, key, place, heading, shot.width, fade);
-    else this.art("over", champ, key, body, heading, span, fade);
+    else this.art("over", champ, key, body, screenAngle(Math.cos(heading), Math.sin(heading)), span, fade);
   }
 
   /** Motes: thrown outward from a hit, or rising around a unit for its own moments. */
@@ -426,13 +439,13 @@ export class Effects {
       const r = layer.size * far * (rises ? 0.55 + 0.25 * k : easeOut(k));
       const up = rises ? k * UNIT_HEIGHT.champion * (0.52 + 0.7 * hash01(effect.seq, i, 3)) : Math.sin(k * Math.PI) * (0.4 + (big ? 1.4 : 0.5) * hash01(effect.seq, i, 3));
       const x = place.x + Math.cos(a) * r;
-      const y = (rises ? place.y : body.y) + Math.sin(a) * r * 0.6 - up;
+      const y = (rises ? place.y : body.y) + Math.sin(a) * r - up * ART_RISE;
       const alpha = Math.min(1, (1 - k) * 1.8);
       // Every third mote is the champion's object, so the burst says whose it is.
       if (shot && i % 3 === 0) {
         const fit = Math.min(1, 1.4 / shot.width);
         // Arrows and shards point the way they fly.
-        const rotation = shot.width >= shot.height * 1.5 ? a : 0;
+        const rotation = shot.width >= shot.height * 1.5 ? screenAngle(Math.cos(a), Math.sin(a)) : 0;
         this.put("over", shot.texture, x, y, shot.width * fit, shot.height * fit, { tint: 0xffffff, alpha, rotation, flip: Math.cos(rotation) < 0 });
         continue;
       }
@@ -454,7 +467,7 @@ export class Effects {
       const phase = (effect.age * 0.8 + hash01(effect.seq, i, 1)) % 1;
       const a = hash01(effect.seq, i, 2) * Math.PI * 2;
       const size = 0.45 * (1 - phase * 0.5);
-      this.put("over", this.textures.art.fxFleck, at.x + Math.cos(a) * layer.size * 0.7, at.y + Math.sin(a) * layer.size * 0.4 - phase * UNIT_HEIGHT.champion * 1.13, size, size, {
+      this.put("over", this.textures.art.fxFleck, at.x + Math.cos(a) * layer.size * 0.7, at.y + Math.sin(a) * layer.size * 0.7 - phase * UNIT_HEIGHT.champion * 1.13 * ART_RISE, size, size, {
         tint: lighten(i % 2 ? layer.color : teamTint(team), 0.3),
         alpha: Math.sin(phase * Math.PI),
       });

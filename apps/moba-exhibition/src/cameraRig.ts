@@ -14,8 +14,29 @@ import {
  *  - derives compact, human-readable HUD cues from CameraState.reason/zone
  *  - snapshots the camera rig once per match result for scrubbing + minimap.
  */
+/**
+ * The map is seen from an angle: design space is 16:9 for the square world, so the ground is
+ * foreshortened and upright art is not. The sim knows nothing of this.
+ */
 export const CAMERA_DESIGN = 960;
+export const CAMERA_DESIGN_H = 540;
+/** Design px per world unit of ground: across, and down the screen. */
 export const CAMERA_PX = CAMERA_DESIGN / DEFAULT_CAMERA_POLICY.mapWidth;
+export const GROUND_SQUASH = CAMERA_DESIGN_H / CAMERA_DESIGN;
+export const CAMERA_PY = CAMERA_PX * GROUND_SQUASH;
+/** Design px per unit of upright art (units, structures, trees, bars): between the two ground scales. */
+export const ART_PX = CAMERA_PX * 0.75;
+/** World units of ground that one art unit covers across, and hides to the north by its height. */
+export const ART_WIDE = ART_PX / CAMERA_PX;
+export const ART_RISE = ART_PX / CAMERA_PY;
+
+/** World point on the ground to design px, and back. */
+export const toDesign = (x: number, y: number): { x: number; y: number } => ({ x: x * CAMERA_PX, y: y * CAMERA_PY });
+export const toWorld = (x: number, y: number): { x: number; y: number } => ({ x: x / CAMERA_PX, y: y / CAMERA_PY });
+/** The angle on screen of a direction on the ground. */
+export const screenAngle = (dx: number, dy: number): number => Math.atan2(dy * CAMERA_PY, dx * CAMERA_PX);
+/** How long a step on the ground looks, in art units. */
+export const artLength = (dx: number, dy: number): number => Math.hypot(dx / ART_WIDE, dy / ART_RISE);
 
 export type DirectorCueKind =
   | "idle"
@@ -51,7 +72,7 @@ export interface CameraRig {
   duration: number;
 }
 
-/** Camera center + zoom in design-pixel space (960×960 map, 16:9 viewport). */
+/** Camera center + zoom in design-pixel space (960×540 map, 16:9 viewport). */
 export interface CameraView {
   x: number;
   y: number;
@@ -235,13 +256,13 @@ function frameIndexAtTime(frames: readonly MobaFrame[], t: number): number {
 }
 
 function viewOfState(state: CameraShot): CameraView {
-  return { x: state.x * CAMERA_PX, y: state.y * CAMERA_PX, zoom: state.zoom };
+  return { ...toDesign(state.x, state.y), zoom: state.zoom };
 }
 
 function fallbackView(): CameraView {
   return {
     x: CAMERA_DESIGN / 2,
-    y: CAMERA_DESIGN / 2,
+    y: CAMERA_DESIGN_H / 2,
     zoom: DEFAULT_CAMERA_POLICY.zoomMin,
   };
 }
@@ -265,7 +286,7 @@ export function cameraRigViewAt(rig: CameraRig | null | undefined, t: number): C
   const alpha = span > 1e-6 ? clamp01((t - curFrame.t) / span) : 1;
   return {
     x: (a.x + (b.x - a.x) * alpha) * CAMERA_PX,
-    y: (a.y + (b.y - a.y) * alpha) * CAMERA_PX,
+    y: (a.y + (b.y - a.y) * alpha) * CAMERA_PY,
     zoom: a.zoom + (b.zoom - a.zoom) * alpha,
   };
 }

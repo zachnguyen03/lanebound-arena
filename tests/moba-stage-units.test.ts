@@ -145,3 +145,13 @@ describe("ruins", () => {
     }
   });
 });
+
+describe("the art scale", () => {
+  it("draws a champion with its own proportions, 0.75 of the ground's width scale, on its foreshortened spot", () => {
+    const [body] = drawing(champion("a")).draw(1).bodies;
+    // 112 of the cell's 128 px are a standing body, 1.6 units tall; this stand-in texture is 1 px.
+    expect(body!.scale.y).toBeCloseTo((1.6 * 15 * 0.75) / ((112 * Texture.WHITE.height) / 128), 9);
+    expect(body!.scale.x).toBeCloseTo(body!.scale.y, 9);
+    expect([body!.x, body!.y]).toEqual([20 * 15, 20 * 15 * (9 / 16)]);
+  });
+});

@@ -8,9 +8,9 @@ The painted champions (`hd/`), structures (`structures/`) and camps (`camps/`, `
 
 **Outline.** Minions: a single dark edge `#241b1e` (about 1 px) added to the finished frame, none between parts (an ink shell would black out the ambient occlusion).
 
-**Scale.** The map is 32 px per world unit; minion sprites are **64 px per unit** (`pxPerUnit`). On screen a unit is canvas width / 64 × zoom in the 16:9 camera: 48–72 px at zoom 2–3 on a 1536 px wide canvas. Nominal heights (height above the ground line; weapons may reach higher): champion 1.6, melee and caster minion 0.8, siege minion 0.96, super minion 1.08 (minion sheets are drawn at 80% of their rendered size), tower 3.3.
+**Scale.** The map is 32 px per world unit; minion sprites are **64 px per unit** (`pxPerUnit`). The screen shows the square world from an angle, 16:9 (`cameraRig.ts`): the ground is canvas width / 64 × zoom px per unit across and 9/16 of that down, and everything lying on it (map, decals, fog, skill areas) is foreshortened so. Upright art keeps its proportions at 0.75 of the across scale: a unit of art is 48–75 px at zoom 2.7–4.1 on a 1536 px wide canvas. Nominal heights (height above the ground line; weapons may reach higher): champion 1.6, melee and caster minion 0.8, siege minion 0.96, super minion 1.08 (minion sheets are drawn at 80% of their rendered size), tower 3.3.
 
-**Shadow** (drawn by the renderer at the foot point): ellipse, `rgba(3,7,12,0.44)`, half-height = 0.46 × half-width; half-width champion 0.38, siege and super minion 0.44, melee and caster minion 0.27, small camp 1.1 units.
+**Shadow** (drawn by the renderer at the foot point): ellipse, `rgba(3,7,12,0.44)`, half-height = 9/16 × half-width, half-widths in art units; half-width champion 0.38, siege and super minion 0.44, melee and caster minion 0.27, small camp 1.1 units.
 
 **Palette.**
 

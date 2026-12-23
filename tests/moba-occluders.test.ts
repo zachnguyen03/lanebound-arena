@@ -121,21 +121,21 @@ describe("brush ring depth", () => {
   const at = (x: number, y: number, halfW = 0.7) => ({ x, y, halfW });
 
   it("lies over its owner's grass", () => {
-    // Grass 1.15 tall still reaches the ring's lower edge, 0.33 south of the owner, from 1.48 south.
-    expect(brushRingDepth(10, 10, [])).toBeGreaterThan(10 + 1.48);
+    // Grass 1.15 art units tall (1.53 of ground) still reaches the ring's lower edge, 0.38 south.
+    expect(brushRingDepth(10, 10, [])).toBeGreaterThan(10 + 1.9);
   });
 
   it("lies under a champion, tree or structure standing further south", () => {
     for (const halfW of [0.7, TREE.halfW, 1.6]) {
-      for (const south of [0.7, 1, 1.4]) expect(brushRingDepth(10, 10, [at(10.5, 10 + south, halfW)])).toBeLessThan(10 + south);
+      for (const south of [0.9, 1.3, 1.8]) expect(brushRingDepth(10, 10, [at(10.5, 10 + south, halfW)])).toBeLessThan(10 + south);
     }
     // The nearest one decides.
-    expect(brushRingDepth(10, 10, [at(10, 11.2), at(10, 10.8)])).toBeLessThan(10.8);
+    expect(brushRingDepth(10, 10, [at(10, 11.5), at(10, 11)])).toBeLessThan(11);
   });
 
-  it("is not lowered by whoever stands closer than 0.6", () => {
-    // Two units nearly level swap places all the time: from 0.01 to 0.59 south nothing may change.
-    for (const south of [0.01, 0.3, 0.59]) expect(brushRingDepth(10, 10, [at(10, 10 + south)])).toBe(brushRingDepth(10, 10, []));
+  it("is not lowered by whoever stands closer than 0.8", () => {
+    // Two units nearly level swap places all the time: from 0.01 to 0.79 south nothing may change.
+    for (const south of [0.01, 0.3, 0.79]) expect(brushRingDepth(10, 10, [at(10, 10 + south)])).toBe(brushRingDepth(10, 10, []));
   });
 
   it("ignores what stands north or clear to one side", () => {
