@@ -1,5 +1,5 @@
 // Run: node test/stats.test.mjs
-// Stat bookkeeping invariants on ~6 weeks of a career, both engines (every 25th background game on the full engine).
+// Stat bookkeeping invariants on ~6 weeks of a career, both engines (user and top-league games run on the full engine, plus every 25th other game).
 import assert from 'node:assert/strict';
 import { createWorld, newSeason, setUserTeam, simTo, compKeys, playerRows, teamRows, champRows, gameRows, involvesUser } from '../js/career.js';
 import { runPayload } from '../js/fastsim.js';
@@ -11,7 +11,7 @@ let n = 0;
 const run = async ps => ps.map(p => { const s = runPayload({ ...p, fast: p.fast && n++ % 25 !== 0 }); sums.push(s); return s; });
 await simTo(W, run, { until: { year: W.year, day: 50 }, autoUser: true });
 const engines = { full: sums.filter(s => !s.fast), fast: sums.filter(s => s.fast) };
-assert.ok(engines.full.length >= 10 && engines.fast.length >= 300, `${engines.full.length} full, ${engines.fast.length} fast`);
+assert.ok(engines.full.length >= 10 && engines.fast.length >= 200, `${engines.full.length} full, ${engines.fast.length} fast`);
 
 // 1. Every summary is internally consistent.
 for (const [name, list] of Object.entries(engines)) for (const s of list) {

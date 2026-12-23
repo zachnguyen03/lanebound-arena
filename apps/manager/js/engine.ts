@@ -124,7 +124,7 @@ export function summarizeSim(r: ReturnType<typeof simulate>, teamA: EngineTeam, 
   const sweeps = [0, 0], anchored: Record<string, number> = {};
   const kills = [0, 0], caps = [0, 0], split = [{ kills: 0, obj: 0 }, { kills: 0, obj: 0 }], score = [0, 0];
   const events: Ev[] = [], timeline = [{ t: 0, s: [0, 0] }], streak = Array(10).fill(0), dead = Array(10).fill(false);
-  const point = (side: number, part: "kills" | "obj", t: number) => { split[side]![part]++; score[side]!++; timeline.push({ t, s: [...score] }); };
+  const point = (side: number, part: "kills" | "obj", t: number, n = 1) => { split[side]![part] += n; score[side]! += n; timeline.push({ t, s: [...score] }); };
   for (const e of r.events) {
     const t = Math.round(e.t * 10) / 10;
     switch (e.type) {
@@ -164,8 +164,8 @@ export function summarizeSim(r: ReturnType<typeof simulate>, teamA: EngineTeam, 
         break;
       }
       case "takedown_score": point(sideOf(e.team), "kills", t); break;
-      case "zone_tick": point(sideOf(e.team), "obj", t); events.push({ t, type: "majority", side: sideOf(e.team) }); break;
-      case "claim_award": point(sideOf(e.team), "obj", t); events.push({ t, type: "claim", side: sideOf(e.team) }); break;
+      case "zone_tick": point(sideOf(e.team), "obj", t, Number(e.pts ?? 1)); events.push({ t, type: "majority", side: sideOf(e.team) }); break;
+      case "claim_award": point(sideOf(e.team), "obj", t, 1 + Number(e.score_bonus ?? 0)); events.push({ t, type: "claim", side: sideOf(e.team) }); break;
       case "point_capture": caps[sideOf(e.team)]!++; events.push({ t, type: "capture", side: sideOf(e.team), point: e.point }); break;
       case "spree": {
         const i = idx(e.unit_id);

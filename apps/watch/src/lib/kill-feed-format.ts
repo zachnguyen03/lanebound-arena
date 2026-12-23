@@ -63,7 +63,7 @@ export function formatTakedownScoreRow(e: SimEvent, line?: Scoreline): string {
     red = line.red;
   }
   const what =
-    e.type === "zone_tick" && e.point === "majority" ? "majority +1"
+    e.type === "zone_tick" && e.point === "majority" ? `majority +${Number(e.pts ?? 1)}`
     : e.type === "shutdown" ? `SHUTDOWN ${shortUnitId(e.killer_id)} ends ${shortUnitId(e.victim_id)}'s ${e.streak} streak +1`
     : e.type === "sweep" ? "SWEEP all 3 points +1"
     : "scores";
