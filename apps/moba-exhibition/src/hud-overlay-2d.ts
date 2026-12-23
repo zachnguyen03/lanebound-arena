@@ -397,9 +397,9 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
   }
 
   // 3. Champion HP Bars & Nameplates with Vertical Collision Stacker
-  const barW = isCam ? 72 : 42;
-  const barH = isCam ? 8 : 5;
-  const badgeSize = isCam ? 16 : 11;
+  const barW = isCam ? 53 : 34;
+  const barH = isCam ? 6 : 5;
+  const badgeSize = isCam ? 13 : 11;
   const headLift = isCam ? 34 : 19;
   const headRaise = raise("champion", headLift);
   const labelH = isCam ? 11 : 9;
@@ -463,7 +463,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     ctx.fillRect(leftX, badgeY + badgeSize - 1.5, badgeSize - 1, 1.5);
 
     ctx.font = isCam
-      ? "700 9px Tomorrow, Inter, system-ui, sans-serif"
+      ? "700 10px Tomorrow, Inter, system-ui, sans-serif"
       : "700 7.5px Tomorrow, Inter, system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -512,7 +512,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
 
     // Compact gold RECALL micro-bar directly under HP bar
     if (pl.recall) {
-      const rw = isCam ? 48 : 34;
+      const rw = isCam ? 36 : 28;
       const rh = isCam ? 3 : 2.5;
       const rx = Math.round(barX + (pl.barW - rw) / 2);
       const ry = barY + pl.barH + 2;

@@ -5,7 +5,7 @@ import { CAMERA_PX } from "../cameraRig";
 import { champProfile, type WalkRigKind } from "../champ-style";
 import type { Shown } from "./fog";
 import { brushRingDepth, inside, TREE, TREE_PROPS, type Standing } from "./occluders";
-import { eventIndexAt } from "./sampling";
+import { eventIndexAt, MINION_SCALE } from "./sampling";
 import type { Layers } from "./stage";
 import { CHAMP_RING, depth, groundMark, minionSheet, placeMark, UNIT_HEIGHT, type Textures } from "./textures";
 import { walkPose } from "./walk";
@@ -16,7 +16,7 @@ const GOLD = 0xf2c14e;
 
 export { UNIT_HEIGHT };
 /** Shadow half-widths in world units (art-style.md). */
-const SHADOW_HALF = { champion: 0.38, melee: 0.34, caster: 0.34, siege: 0.55, super: 0.55 } as const;
+const SHADOW_HALF = { champion: 0.38, melee: 0.27, caster: 0.27, siege: 0.44, super: 0.44 } as const;
 /** Banner-empowered minions are drawn larger. */
 const BANNER_SIZE = 1.15;
 /** Pose strips: 128 px cells, feet near y = 119, a standing body about 112 px tall. */
@@ -39,7 +39,7 @@ function standingIn({ frame, champions, minions }: Shown): Standing[] {
   const at = (halfW: number) => (p: { x: number; y: number }) => ({ x: p.x, y: p.y, halfW });
   return [
     ...champions.filter((c) => c.unit.alive && c.fade !== 0).map(at(UNIT_HEIGHT.champion * 0.3)),
-    ...minions.map(at(0.5)),
+    ...minions.map(at(0.5 * MINION_SCALE)),
     ...TREE_PROPS.map(at(TREE.halfW)),
     ...frame.structures.map(at(1.6)),
     ...frame.camps.filter((c) => c.alive).map(at(1.2)),
@@ -387,7 +387,7 @@ export class Units {
     if (texture) {
       body.texture = texture;
       body.anchor.set(0.5, sheet.footY / sheet.cell);
-      body.scale.set((size * PX) / sheet.pxPerUnit);
+      body.scale.set((MINION_SCALE * size * PX) / sheet.pxPerUnit);
       body.tint = 0xffffff;
     } else if (texture === null) {
       body.texture = this.textures.disc;
@@ -399,13 +399,14 @@ export class Units {
     const bar = alive && (m.kind === "super" || m.kind === "siege" || banner);
     v.barBack.visible = v.barFill.visible = bar;
     if (bar) {
-      const left = (s.x - 0.6) * PX;
+      const wide = 1.2 * MINION_SCALE;
+      const left = (s.x - wide / 2) * PX;
       const top = (s.y - UNIT_HEIGHT[m.kind] * size - 0.25) * PX;
       v.barBack.position.set(left - 1, top - 1);
-      v.barBack.setSize(1.2 * PX + 2, 0.14 * PX + 2);
+      v.barBack.setSize(wide * PX + 2, 0.14 * PX + 2);
       v.barBack.tint = 0x03070c;
       v.barFill.position.set(left, top);
-      v.barFill.setSize(1.2 * PX * Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp))), 0.14 * PX);
+      v.barFill.setSize(wide * PX * Math.max(0, Math.min(1, m.hp / Math.max(1, m.maxHp))), 0.14 * PX);
       v.barFill.tint = banner ? GOLD : TEAM_TINT[m.team];
     }
   }

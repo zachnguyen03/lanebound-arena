@@ -521,6 +521,19 @@ describe("shots in flight", () => {
     }
   });
 
+  it("brings a shot down to the chest of the minion it hits", () => {
+    const { draw } = drawing();
+    const minions = [{ unit: { id: "m", team: "blue", kind: "melee" }, x: 20, y: 20 }];
+    const height = (target?: string) => {
+      const s = flying(shot());
+      return draw([], 1.2, { ...s, minions, projectiles: [{ ...s.projectiles![0]!, ...(target && { target }) }] } as unknown as Shown)[0]!.y / CAMERA_PX;
+    };
+    expect(height("m")).toBeCloseTo(20 - 0.4, 9);
+    // A champion's chest without one, also for a minion the viewer is not shown.
+    expect(height()).toBeCloseTo(20 - 0.624, 9);
+    expect(height("hidden")).toBeCloseTo(height(), 9);
+  });
+
   it("shows an enemy's shot only where the team sees it, with no wake back into the dark", () => {
     const { draw } = drawing();
     expect(draw([], 1.2, flying(shot()), "blue", () => false)).toEqual([]);

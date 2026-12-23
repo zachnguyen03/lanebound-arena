@@ -11,17 +11,19 @@ import type { Shown } from "./fog";
 import { activeEffects, placeEffect, telegraphShape, WINDUP_TAIL_S, type ActiveEffect, type FxUnit, type Point } from "./fx";
 import { recipeFor, type FxLayer } from "./fx-recipes";
 import type { Layers } from "./stage";
-import { FX_RIM, type Textures } from "./textures";
+import { CHAMP_RING, FX_RIM, type Textures } from "./textures";
 import { TEAM_TINT, UNIT_HEIGHT } from "./units";
 
 const PX = CAMERA_PX;
 const GOLD = 0xf2c14e;
-const MARKER_RADIUS = 0.95;
+const MARKER_RADIUS = CHAMP_RING * 1.32;
 /** An object smaller than this across is a shot's pellet: lying on a hit it says nothing. */
 const PELLET = 0.72;
 /** How high above the ground a shot flies, and a tower's leaves its crystal. */
 const CHEST = UNIT_HEIGHT.champion * 0.39;
-const MINION_CHEST = 0.45;
+const MINION_CHEST = UNIT_HEIGHT.melee * 0.45;
+/** A shot comes down (or up) to a minion's chest over this last stretch. */
+const DIVE = 1.5;
 const CRYSTAL = 2.7;
 /** The streak's head is this far along its texture. */
 const HEAD = 104 / 128;
@@ -241,7 +243,9 @@ export class Effects {
    */
   private shots(shown: Shown, time: number, fog: MobaTeam | null, sees?: (x: number, y: number) => boolean): void {
     this.opacity = 1;
-    for (const { unit: p, x, y } of shown.projectiles ?? []) {
+    // Only minions the viewer is shown, so that no shot points at a hidden one.
+    const minions = new Map([...shown.minions, ...shown.dying].map((s) => [s.unit.id, s]));
+    for (const { unit: p, x, y, target } of shown.projectiles ?? []) {
       const ability = p.champ && p.skill ? KITS[p.champ]?.[p.skill] : undefined;
       const free = !sees || (p.team === fog && ability?.shape === "line");
       if (!free && !sees(x, y)) continue;
@@ -260,6 +264,12 @@ export class Effects {
         if (lift > CHEST) slope = 6 / 13;
         const tower = shown.frame.structures.find((s) => p.id.includes(`:${s.id}:`));
         if (tower && age < 0.25) this.disc(this.textures.glow, tower.x, tower.y - CRYSTAL, 0.9, { tint: teamTint(p.team), alpha: 1 - age / 0.25, add: true }, "over");
+      }
+      const to = target ? minions.get(target) : undefined;
+      if (to) {
+        // unitsOf's lift, so the shot ends where the hit shows.
+        const chest = UNIT_HEIGHT[to.unit.kind] / 2;
+        lift = chest + (lift - chest) * clamp01(Math.hypot(to.x - x, to.y - y) / DIVE);
       }
       const layer = shotLayer(p.champ, p.skill, p.kind);
       // Minion shots are many: small and faint, so champions' shots stand out.
@@ -414,7 +424,7 @@ export class Effects {
       const a = hash01(effect.seq, i, 1) * Math.PI * 2;
       const far = 0.35 + 0.65 * hash01(effect.seq, i, 2);
       const r = layer.size * far * (rises ? 0.55 + 0.25 * k : easeOut(k));
-      const up = rises ? k * (1.2 + 1.6 * hash01(effect.seq, i, 3)) : Math.sin(k * Math.PI) * (0.4 + (big ? 1.4 : 0.5) * hash01(effect.seq, i, 3));
+      const up = rises ? k * UNIT_HEIGHT.champion * (0.52 + 0.7 * hash01(effect.seq, i, 3)) : Math.sin(k * Math.PI) * (0.4 + (big ? 1.4 : 0.5) * hash01(effect.seq, i, 3));
       const x = place.x + Math.cos(a) * r;
       const y = (rises ? place.y : body.y) + Math.sin(a) * r * 0.6 - up;
       const alpha = Math.min(1, (1 - k) * 1.8);

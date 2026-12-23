@@ -5,7 +5,7 @@ import minionSheets from "../assets/moba/minions/manifest.json";
 import shotCells from "../assets/moba/shots/manifest.json";
 import { CAMERA_PX } from "../cameraRig";
 import { mobaArtUrl } from "../moba-assets";
-import type { MinionClip } from "./sampling";
+import { MINION_SCALE, type MinionClip } from "./sampling";
 
 /**
  * The 64 px per unit art (scripts/sync_resolution.py). no-inline: small files would otherwise
@@ -14,7 +14,7 @@ import type { MinionClip } from "./sampling";
 const HD_ART = import.meta.glob<string>("../assets/moba/hd/**/*.webp", { eager: true, import: "default", query: "?url&no-inline" });
 
 /** Height above the ground line in world units (art-style.md). */
-export const UNIT_HEIGHT = { champion: 1.6, melee: 1.0, caster: 1.0, siege: 1.2, super: 1.35 } as const;
+export const UNIT_HEIGHT = { champion: 1.6, melee: MINION_SCALE, caster: MINION_SCALE, siege: 1.2 * MINION_SCALE, super: 1.35 * MINION_SCALE } as const;
 /** Half-width of the team ring under a champion, world units. */
 export const CHAMP_RING = UNIT_HEIGHT.champion * 0.313;
 

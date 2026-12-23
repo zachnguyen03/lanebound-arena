@@ -232,14 +232,14 @@ describe("sampleWorld minions", () => {
   });
 
   it("drives the walk cycle by ground covered, not by time", () => {
-    // A melee cycle is 1.2 units: 8 frames of 0.15 units each.
-    const frames = march(0.15, 0);
+    // A melee cycle is 0.96 units (1.2 at the 80% minions are drawn at): 8 frames of 0.12 units each.
+    const frames = march(0.12, 0);
     const first = one(frames, 0.1).frame;
     for (let i = 1; i < 16; i++) {
       expect(one(frames, (i + 1) / 10 + 0.001)).toMatchObject({ clip: "walk", frame: (first + i) % 8 });
     }
     // Half the speed, half the frames for the same time.
-    const slow = march(0.075, 0);
+    const slow = march(0.06, 0);
     expect((one(slow, 1.701).frame - one(slow, 0.101).frame + 8) % 8).toBe(0);
     expect((one(slow, 0.901).frame - one(slow, 0.101).frame + 8) % 8).toBe(4);
   });

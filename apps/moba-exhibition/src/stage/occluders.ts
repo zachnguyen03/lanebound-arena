@@ -44,7 +44,7 @@ export function occluderAlpha(o: Occluder, units: readonly Body[]): number {
     if (behind <= 0) continue;
     const wide = Math.min(o.x + o.halfW, u.x + BODY_HALF) - Math.max(o.x - o.halfW, u.x - BODY_HALF);
     const tall = u.y - Math.max(o.y - o.top, u.y - BODY_TALL);
-    cover = Math.max(cover, ramp(wide / 0.6) * ramp(tall / 0.7) * ramp(behind / 0.15));
+    cover = Math.max(cover, ramp(wide / (BODY_HALF * (4 / 3))) * ramp(tall / 0.7) * ramp(behind / 0.15));
   }
   return 1 - (1 - FADED) * cover;
 }

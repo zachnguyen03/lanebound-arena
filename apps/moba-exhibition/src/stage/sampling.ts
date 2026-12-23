@@ -34,6 +34,8 @@ const TURN_SLACK = 0.22;
 const STRIKE_FRAME: Record<MinionKind, number> = { melee: 3, caster: 3, siege: 2, super: 3 };
 /** Longest a shot flies on past an end the viewer may not be shown (match seconds). */
 const FLY_ON_S = 1;
+/** Minions are drawn at this share of the size their sheets were rendered at. */
+export const MINION_SCALE = 0.8;
 /** World units per walk cycle, about the rigs' stride. The cannon's is long so its spokes never seem to turn back. */
 const STRIDE: Record<MinionKind, number> = { melee: 1.2, caster: 1.1, siege: 1.6, super: 1.4 };
 
@@ -74,6 +76,8 @@ export interface ProjectileSample {
   unit: MobaProjectileFrame;
   x: number;
   y: number;
+  /** The unit it ends on, where the record says it hits one. */
+  target?: string;
 }
 
 export interface WorldSample {
@@ -325,7 +329,7 @@ function sampleMinion(paths: ReplayPaths, a: MobaMinionFrame, b: MobaMinionFrame
   }
   if (moving) {
     const walked = paths.walked[k]! + (paths.walked[next]! - paths.walked[k]!) * alpha;
-    const frame = Math.floor((walked / STRIDE[a.kind] + offset) * CLIPS.walk.frames + 1e-6) % CLIPS.walk.frames;
+    const frame = Math.floor((walked / (STRIDE[a.kind] * MINION_SCALE) + offset) * CLIPS.walk.frames + 1e-6) % CLIPS.walk.frames;
     return { ...sample, dir: row(paths.dir[alpha > 0 ? next : k]!, a.team), clip: "walk", frame };
   }
   const frame = Math.floor(Math.max(0, time) * CLIPS.idle.fps + offset * CLIPS.idle.frames) % CLIPS.idle.frames;
@@ -476,7 +480,8 @@ function sampleShots(frames: MobaFrame[], i: number, alpha: number, time: number
   for (const p of a.projectiles) {
     if (hidden.has(p.id)) continue;
     const n = (next.get(p.id) ?? log.ends.get(p.id) ?? p) as { x: number; y: number };
-    out.push({ unit: p, x: p.x + (n.x - p.x) * alpha, y: p.y + (n.y - p.y) * alpha });
+    const target = log.ends.get(p.id)?.target_id;
+    out.push({ unit: p, x: p.x + (n.x - p.x) * alpha, y: p.y + (n.y - p.y) * alpha, ...(typeof target === "string" && { target }) });
   }
   return out;
 }
