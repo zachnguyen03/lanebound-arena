@@ -144,10 +144,10 @@ replay-stable camera that:
 | Weighted bbox/centroid | Champion centroid weighted by event involvement; bbox covers every member + attached action anchor; zoom fits bbox with 1.35 padding |
 | Wide baseline for spread fights / tight for duels | `visibleW = mapWidth / zoom`; fit required width/height via 16:9 aspect; clamp to `zoomMin..zoomMax` (default 2.0–3.1, configurable) |
 | Look-ahead / space ahead | Smoothed actor velocity (τ = 0.25 s, speed clamp 20 u/s) × 0.35 s, capped at 2 u |
-| Action weighting | 0.8 per participant, +2.2 mixed-team bonus, +2.4 per enemy pair proximity (within 8.5 u), +0.2 low-HP member, + event heat |
+| Action weighting | 0.8 per participant, +2.2 mixed-team bonus, +2.2 boss fight, +2.4 per enemy pair proximity (within 8.5 u), +0.2 low-HP member, + event heat |
 | Quiet-phase split-push weighting | `quiet = 1 - maxActionHeat / 4.5`; single-team candidate near enemy structure / isolated / push job gets scaled bonus when quiet |
 | Stable scene tracking | Stable candidate keys + member-overlap continuation; minimum dwell 1.5 s; switch margin max(0.75, 15% held score); urgent bypass margin 3.0 |
-| Smooth, speed-limited pan | Exponential follow τ = 0.55 s plus max pan speed 18 u/s; exponential zoom τ = 0.55 s, max rate 1.6 zoom/s; settle/hold |
+| Smooth, speed-limited pan | Exponential follow τ = 0.65 s plus max pan speed 18 u/s; exponential zoom τ = 0.55 s, max rate 1.6 zoom/s; settle/hold |
 | Intentional hard cuts | Major event priorities: nexus 100, nexus exposed 90, multikill 85, tower 70; freshness 1.0 s / lead 0.35 s; cooldown 3.0 s; one cut per event key |
 | Snap on teleport / large jump | Member displacement > 10 u (excluding recall), raw target jump > 14 u, mode change, time jump > 2 s or backward |
 | Map bounds | Action camera center clamped so the 16:9 viewport stays inside map at current/target zoom; full-map pointer clamped to map [0,width]×[0,height] |
@@ -234,9 +234,18 @@ For each candidate:
   `max(2 * fitPadding * maxDx, 2 * fitPadding * maxDy * aspect, mapWidth / zoomMax)` with
   `fitPadding = 1.35`; `rawZoom = mapWidth / requiredWidth`; clamp to `zoomMin..zoomMax`.
   Close 2–3 champion fights hit `zoomMax`; a spread 5v5 widens smoothly toward `zoomMin`.
+- **Whole fights:** a boss is fought when it is alive, hurt and has a member within 8.5 u. For such a
+  candidate, and for a mixed one of four or more, every member gets room for its art and name plate
+  (1.5 u to each side, 3.5 u above, 0.8 u below; a boss 2.5 / 5 / 1.5). The zoom widens to hold that,
+  down to `zoomMin`, and the focus moves only as far as needed; where the group cannot fit, the focus
+  stays between its edges. The HUD cue then names the boss (`OBJECTIVE · TIDE SERPENT`).
+- **Fog:** with a `team` set, enemies it cannot see are removed before anything else, and so are
+  events at places it cannot see (tower and nexus news excepted) and casts of unseen enemies. A boss
+  fight counts only where the team sees the pit. The app builds that team's rig when fog is on.
 - **Score:**
   - presence `0.8 * memberCount`
   - mixed-team bonus `+2.2`
+  - boss fight `+2.2` (see below)
   - engagement heat: for each opposite-team pair within 8.5 u, `2.4 * (1 - distance / 8.5)`
   - low-HP bonus `+0.2` per member at ≤35% HP
   - attached event heat (time-weighted sum from §2.2)
@@ -251,7 +260,7 @@ For each candidate:
   farm/group/other ≤0.2, recall/retreat 0). When a real fight starts, `maxActionHeat` exceeds 4.5,
   `quiet = 0`, and the split bonus disappears entirely.
 - **Focus reason** classification priority: `nexus` (nexus event) → `multikill` → `objective`
-  (tower destroyed) → `kill` → `objective` (structure basic-attack damage) → `fight` (mixed
+  (tower destroyed) → `kill` → `objective` (boss fight, then structure basic-attack damage) → `fight` (mixed
   teams) → `split_push` (bonus > 0.75) → `cluster` (≥2 members) → `idle`.
 
 ### 2.5 Director decisions (hysteresis, cuts, snaps, smoothing)
@@ -281,7 +290,7 @@ For each candidate:
    > 10 u (`teleportDistance`) between steps. Snap sets `snap = true`, `urgent = true`,
    `transition = "snap"`, position/zoom to the new target, bypassing easing.
 4. **Normal pan/ease:** move toward the target with exponential alpha
-   `1 - exp(-dt / 0.55)` capped to `maxPanSpeed * dt` (18 u/s); snap exactly to target when within
+   `1 - exp(-dt / 0.65)` capped to `maxPanSpeed * dt` (18 u/s); snap exactly to target when within
    1e-3 u. Zoom moves with `1 - exp(-dt / 0.55)` capped to `maxZoomRate * dt` (1.6/s) and is
    clamped to `zoomMin..zoomMax`. Re-clamp the center with the new zoom. If movement is below
    tolerance, `transition = "hold"`; otherwise `"pan"`. `dt <= 0` holds the current frame.
@@ -337,7 +346,7 @@ targetY, targetZoom` (raw desired this step), `focusKey`, `focusMembers`, `reaso
 (`lastCutTime`, `lastCutEventKey`, `lastCutEventTime`) and `tracking` (per-champion velocity
 cache for look-ahead/teleport snap).
 
-Important `DEFAULT_CAMERA_POLICY` values: map 64×64, aspect 16/9, zoom 2.0–3.1, pan τ 0.55 s,
+Important `DEFAULT_CAMERA_POLICY` values: map 64×64, aspect 16/9, zoom 2.0–3.1, pan τ 0.65 s,
 max pan 18 u/s, zoom τ 0.55 s, max zoom rate 1.6/s, look-back 2.0 s, look-ahead 0.75 s, event
 decay 0.85 s, lead 0.35 s / max 2 u, cluster link 9 u, engagement 8.5 u, event attach 10.5 u,
 fit padding 1.35, min dwell 1.5 s, switch margin 0.75 + 15%, urgent switch 3.0, cut cooldown

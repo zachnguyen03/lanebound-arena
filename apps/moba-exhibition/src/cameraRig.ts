@@ -1,5 +1,5 @@
 import { closestLanePoint, NEXUS_POS as NEXUS } from "@sim/moba/index";
-import type { Lane, MobaEvent, MobaFrame, MobaStructureFrame } from "@sim/moba/index";
+import type { CampArchetype, Lane, MobaEvent, MobaFrame, MobaStructureFrame, MobaTeam } from "@sim/moba/index";
 import {
   computeCameraPath,
   DEFAULT_CAMERA_POLICY,
@@ -57,6 +57,8 @@ export interface CameraView {
   y: number;
   zoom: number;
 }
+
+export const bossTitle = (archetype: CampArchetype): string => (archetype === "serpent" ? "TIDE SERPENT" : "ABYSSAL LEVIATHAN");
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -147,7 +149,10 @@ function cueFromState(state: CameraState, frame: MobaFrame | null): DirectorCue 
       headline = "MULTIKILL";
       break;
     case "objective": {
-      if (near?.kind === "nexus") {
+      if (state.objective) {
+        kind = "objective";
+        headline = "OBJECTIVE";
+      } else if (near?.kind === "nexus") {
         kind = "nexus";
         headline = "NEXUS PRESSURE";
       } else if (near?.kind === "tower") {
@@ -190,7 +195,7 @@ function cueFromState(state: CameraState, frame: MobaFrame | null): DirectorCue 
   return {
     kind,
     headline,
-    label: `${headline} · ${z.zone}`,
+    label: `${headline} · ${state.reason === "objective" && state.objective ? bossTitle(state.objective) : z.zone}`,
     zone: z.zone,
     lane: z.lane,
     zoom: state.zoom,
@@ -202,11 +207,12 @@ function cueFromState(state: CameraState, frame: MobaFrame | null): DirectorCue 
 }
 
 /** Build the deterministic directed-camera rig for a replay track (reuses the pure policy module). */
-export function buildCameraRig(frames: readonly MobaFrame[], events: readonly MobaEvent[]): CameraRig {
+export function buildCameraRig(frames: readonly MobaFrame[], events: readonly MobaEvent[], team: MobaTeam | null = null): CameraRig {
   if (frames.length === 0) {
     return { frames: [], states: [], cues: [], duration: 0 };
   }
-  const states = computeCameraPath(frames, events);
+  // Under fog, groups lose and regain enemies as sight comes and goes: a slower pan rides that out.
+  const states = computeCameraPath(frames, events, team ? { team, panTau: 0.9 } : undefined);
   const cues = states.map((state, i) => cueFromState(state, frames[i] ?? null));
   return {
     frames,

@@ -16,7 +16,10 @@
  *   - computeCameraPath(frames, events, config?) -> CameraState[] (one per frame)
  *   - cameraViewRect(state, config?) -> visible world rect / full-map rect
  */
+import { pointVisible, type MobaCampFrame } from "@sim/moba/index";
+import { teamSight, type Sight } from "./stage/sight";
 import type {
+  CampArchetype,
   MobaChampionFrame,
   MobaEvent,
   MobaFrame,
@@ -48,6 +51,8 @@ export type CameraTransition = "init" | "cut" | "snap" | "pan" | "hold";
  */
 export interface CameraPolicyConfig {
   mode: MobaCameraMode;
+  /** The team whose fog is shown: nothing it cannot see steers the camera. */
+  team: MobaTeam | null;
   mapWidth: number;
   mapHeight: number;
   /** Viewport width/height ratio in action mode (16/9). */
@@ -113,12 +118,13 @@ export interface CameraPolicyConfig {
 
 export const DEFAULT_CAMERA_POLICY: Readonly<CameraPolicyConfig> = Object.freeze({
   mode: "action",
+  team: null,
   mapWidth: 64,
   mapHeight: 64,
   aspect: 16 / 9,
   zoomMin: 2.0,
   zoomMax: 3.1,
-  panTau: 0.55,
+  panTau: 0.65,
   maxPanSpeed: 18,
   zoomTau: 0.55,
   maxZoomRate: 1.6,
@@ -188,6 +194,8 @@ export interface CameraState {
   focusKey: string;
   /** Member champion ids of the selected focus candidate (for continuity matching). */
   focusMembers: string[];
+  /** The boss the selected champions are fighting, if any. */
+  objective: CampArchetype | null;
   reason: CameraFocusReason;
   /** Selected focus candidate's action score. */
   score: number;
@@ -269,6 +277,7 @@ interface PreparedCandidate {
   actionHeat: number;
   mixed: boolean;
   lowHpBonus: number;
+  objective: MobaCampFrame | null;
 }
 
 interface EvaluatedCandidate extends PreparedCandidate {
@@ -278,6 +287,12 @@ interface EvaluatedCandidate extends PreparedCandidate {
 }
 
 const EPS = 1e-9;
+
+/** World units a framed champion or boss needs around its foot point: its art, and the name plate above. */
+const CHAMPION_ROOM = { side: 1.5, up: 3.5, down: 0.8 };
+const BOSS_ROOM = { side: 2.5, up: 5, down: 1.5 };
+/** Everyone knows of these wherever they happen. */
+const PUBLIC_KINDS: ReadonlySet<ActionEventKind> = new Set(["tower_destroyed", "nexus_exposed", "nexus_destroyed"]);
 
 const JOB_SPLIT_BIAS: Readonly<Record<string, number>> = Object.freeze({
   push: 1.0,
@@ -704,6 +719,7 @@ function normalizeActionEvents(
   cfg: CameraPolicyConfig,
   champById: Map<string, MobaChampionFrame>,
   structureById: Map<string, MobaStructureFrame>,
+  sight: Sight | null,
 ): ActionEvent[] {
   const multikillKeys = detectMultikillKeys(events, time, cfg);
   const actionStart = time - Math.max(cfg.lookBack, cfg.cutFreshness) - 1e-6;
@@ -715,6 +731,11 @@ function normalizeActionEvents(
     if (evTime < actionStart || evTime > actionEnd) continue;
     const parsed = parseActionEvent(ev, frame, champById, structureById, multikillKeys);
     if (!parsed) continue;
+    if (sight && !PUBLIC_KINDS.has(parsed.kind)) {
+      if (!pointVisible(sight.sources, parsed.x, parsed.y)) continue;
+      // A cast lies on its caster, who may be gone from sight or not yet in it.
+      if (parsed.kind === "cast" && parsed.team !== cfg.team && !champById.has(parsed.ids[0] ?? "")) continue;
+    }
     let factor = 0;
     if (evTime <= time + 1e-9) {
       const age = Math.max(0, time - evTime);
@@ -905,6 +926,7 @@ function prepareCandidate(
   aliveById: Map<string, MobaChampionFrame>,
   heatByChampion: Map<string, number>,
   tracks: Record<string, CameraTrack>,
+  contested: readonly MobaCampFrame[],
 ): PreparedCandidate {
   const members: MobaChampionFrame[] = [];
   for (const id of raw.memberIds) {
@@ -998,7 +1020,6 @@ function prepareCandidate(
       targetZoom = clamp(rawZoom, cfg.zoomMin, cfg.zoomMax);
     }
   }
-  const target = clampFocusTarget(focusRawX, focusRawY, targetZoom, mode, cfg);
 
   let engagement = 0;
   const teams = new Set<MobaTeam>();
@@ -1020,6 +1041,31 @@ function prepareCandidate(
     if (champ.maxHp > 0 && champ.hp / champ.maxHp <= 0.35) lowHpBonus += 0.2;
   }
   const mixed = teams.size > 1;
+  const objective =
+    contested.find((boss) => members.some((m) => Math.hypot(m.x - boss.x, m.y - boss.y) <= cfg.engagementRadius)) ?? null;
+
+  // A team fight is shown whole, and so is a fight for a boss: everybody in it and the boss. Where
+  // that does not fit even zoomed out, the centre of the fight stays.
+  let focusX = focusRawX;
+  let focusY = focusRawY;
+  if (mode !== "full" && ((mixed && members.length >= 4) || objective)) {
+    const rooms = members.map((m) => ({ at: m as { x: number; y: number }, room: CHAMPION_ROOM }));
+    if (objective) rooms.push({ at: objective, room: BOSS_ROOM });
+    const x0 = Math.min(...rooms.map(({ at, room }) => at.x - room.side));
+    const x1 = Math.max(...rooms.map(({ at, room }) => at.x + room.side));
+    const y0 = Math.min(...rooms.map(({ at, room }) => at.y - room.up));
+    const y1 = Math.max(...rooms.map(({ at, room }) => at.y + room.down));
+    const whole = cfg.mapWidth / Math.max(x1 - x0, (y1 - y0) * cfg.aspect);
+    targetZoom = clamp(Math.min(targetZoom, whole), cfg.zoomMin, cfg.zoomMax);
+    const halfW = cfg.mapWidth / targetZoom / 2;
+    const halfH = halfW / cfg.aspect;
+    // The bounds cross where the group is wider than the view; the centre lies between them either
+    // way, so the focus does not jump as a fight grows past fitting.
+    const between = (v: number, a: number, b: number) => clamp(v, Math.min(a, b), Math.max(a, b));
+    focusX = between(focusX, x1 - halfW, x0 + halfW);
+    focusY = between(focusY, y1 - halfH, y0 + halfH);
+  }
+  const target = clampFocusTarget(focusX, focusY, targetZoom, mode, cfg);
 
   return {
     key: raw.key,
@@ -1034,6 +1080,7 @@ function prepareCandidate(
     actionHeat: eventHeat + engagement,
     mixed,
     lowHpBonus,
+    objective,
   };
 }
 
@@ -1089,6 +1136,7 @@ function classifyReason(prepared: PreparedCandidate, splitBonus: number): Camera
   if (active.some((e) => e.multikill)) return "multikill";
   if (active.some((e) => e.kind === "tower_destroyed" || e.kind === "objective_killed")) return "objective";
   if (active.some((e) => e.kind === "kill")) return "kill";
+  if (prepared.objective) return "objective";
   if (active.some((e) => e.kind === "attack_structure")) return "objective";
   if (prepared.mixed) return "fight";
   if (splitBonus > 0.75) return "split_push";
@@ -1117,7 +1165,11 @@ function stepResolved(
   cfg: CameraPolicyConfig,
   mode: MobaCameraMode,
 ): CameraState {
-  const frame = input.frame;
+  const sight = cfg.team ? teamSight(input.frame, cfg.team) : null;
+  // From here on an enemy the team does not see is not on the map at all.
+  const frame = sight
+    ? { ...input.frame, champions: input.frame.champions.filter((c) => c.team === cfg.team || sight.enemies.has(c.id)) }
+    : input.frame;
   const time = finiteNum(input.time) ?? frame.t;
   const dt = prev ? time - prev.time : 0;
   const champions = frame.champions ?? [];
@@ -1135,6 +1187,7 @@ function stepResolved(
     cfg,
     champById,
     structureById,
+    sight,
   );
   const heatByChampion = new Map<string, number>();
   for (const ev of actionEvents) {
@@ -1195,9 +1248,12 @@ function stepResolved(
     candidateMap.set("idle:center", { key: "idle:center", memberIds: [], events: [] });
   }
 
+  const contested = (frame.camps ?? []).filter(
+    (c) => c.kind === "objective" && c.alive && c.hp < c.maxHp && (!sight || pointVisible(sight.sources, c.x, c.y)),
+  );
   const rawCandidates = [...candidateMap.values()].sort((a, b) => compareStrings(a.key, b.key));
   const prepared = rawCandidates.map((raw) =>
-    prepareCandidate(raw, mode, cfg, aliveById, heatByChampion, tracks),
+    prepareCandidate(raw, mode, cfg, aliveById, heatByChampion, tracks, contested),
   );
   let maxActionHeat = 0;
   for (const p of prepared) maxActionHeat = Math.max(maxActionHeat, p.actionHeat);
@@ -1211,6 +1267,7 @@ function stepResolved(
     const baseScore =
       p.members.length * 0.8 +
       (p.mixed ? 2.2 : 0) +
+      (p.objective ? 2.2 : 0) +
       p.engagement +
       p.lowHpBonus +
       p.eventHeat;
@@ -1265,6 +1322,7 @@ function stepResolved(
     actionHeat: 0,
     mixed: false,
     lowHpBonus: 0,
+    objective: null,
     score: 0,
     splitBonus: 0,
     reason: "idle",
@@ -1461,6 +1519,7 @@ function stepResolved(
     targetZoom: selected.targetZoom,
     focusKey: selected.key,
     focusMembers: selected.memberIds.slice(),
+    objective: selected.objective?.archetype ?? null,
     reason: selected.reason,
     score: selected.score,
     cut,

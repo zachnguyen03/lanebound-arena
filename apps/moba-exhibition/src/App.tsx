@@ -15,7 +15,7 @@ import type {
   MobaTeam,
 } from "@sim/moba/index";
 import { MobaStage, type FogMode, type MobaViewMode } from "./MobaStage";
-import { cameraRigCueAt, cameraRigViewAt } from "./cameraRig";
+import { buildCameraRig, cameraRigCueAt, cameraRigViewAt } from "./cameraRig";
 import { Minimap } from "./Minimap";
 import { mobaArtUrl } from "./moba-assets";
 import {
@@ -573,7 +573,12 @@ export default function App(): ReactElement {
   const champs = useMemo(() => championMap(frame), [frame]);
 
   // Directed camera, computed by the sim worker with each result.
-  const cameraRig = result?.cameraRig ?? null;
+  // The worker's rig sees the whole map. Under fog the camera may only go by what the team sees.
+  const cameraRig = useMemo(() => {
+    if (!result) return null;
+    if (viewMode !== "camera" || (fogMode !== "blue" && fogMode !== "red")) return result.cameraRig;
+    return buildCameraRig(result.renderFrames, result.events, fogMode);
+  }, [result, viewMode, fogMode]);
   const cameraCue = viewMode === "camera" && cameraRig ? cameraRigCueAt(cameraRig, currentTime) : null;
   const cameraView = viewMode === "camera" && cameraRig ? cameraRigViewAt(cameraRig, currentTime) : null;
   const matchMeta = useMemo(() => (result ? matchMetaFromEvents(result.events) : null), [result]);

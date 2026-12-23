@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import type { MobaEvent, MobaFrame } from "@sim/moba/index";
 import { buildCameraRig, cameraRigViewAt, CAMERA_PX, type CameraRig, type CameraView } from "./cameraRig";
-import { drawHudOverlay2D } from "./hud-overlay-2d";
+import { drawHudOverlay2D, type PlateMemory } from "./hud-overlay-2d";
 import { fightInfo } from "./stage/fight-info";
 import type { Shown } from "./stage/fog";
 import { eventIndexAt, sampleWorld } from "./stage/sampling";
@@ -37,7 +37,7 @@ const REBUILD_MS = 1000;
 /** The team whose fog is shown, if one is. */
 const viewer = (p: Props) => (p.fogMode === "blue" || p.fogMode === "red" ? p.fogMode : null);
 
-function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Shown, camera: CameraView, time: number, p: Props): void {
+function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Shown, camera: CameraView, time: number, p: Props, plateMemory: PlateMemory): void {
   const view = viewTransform(w, h, p.mode, camera);
   const ppu = view.scale * CAMERA_PX;
   const champPositions = new Map<string, { x: number; y: number; fade?: number }>();
@@ -54,6 +54,7 @@ function drawHud(ctx: CanvasRenderingContext2D, w: number, h: number, sample: Sh
     events: p.events.slice(eventIndexAt(p.events, time - 0.9), eventIndexAt(p.events, time + 1e-6)),
     mode: p.mode,
     fogMode: p.fogMode ?? "off",
+    plateMemory,
     worldToScreen: (x, y) => ({ sx: x * ppu + view.offsetX, sy: y * ppu + view.offsetY }),
     plateHeight: (of) => (of === "champion" ? UNIT_HEIGHT.champion : "archetype" in of ? campTop(of) : structureTop(of)) * ppu + 8,
     champPositions,
@@ -108,6 +109,7 @@ export function MobaStage(props: Props): ReactElement {
     let drawnRevision = -1;
     let lastNow = performance.now();
     let camera: CameraView | null = null;
+    const plateMemory: PlateMemory = new Map();
 
     const applySize = () => {
       width = Math.max(1, Math.round(root.clientWidth));
@@ -179,7 +181,9 @@ export function MobaStage(props: Props): ReactElement {
       if (!shown) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      drawHud(ctx, width, height, shown, camera, time, s);
+      // A paused moment looks the same however it was reached.
+      if (!s.playing) plateMemory.clear();
+      drawHud(ctx, width, height, shown, camera, time, s, plateMemory);
       drawFrameChrome(ctx, width, height, s.mode);
       // The time on screen with every picture in it: what the browser tests wait for.
       if (stage.loading) delete root.dataset.drawn;

@@ -9,6 +9,7 @@ import type {
   MobaStructureFrame,
   MobaTeam,
 } from "@sim/moba/index";
+import { bossTitle } from "./cameraRig";
 import type { Cc, FightInfo } from "./stage/fight-info";
 
 const CC_COLOR: Record<Cc, string> = { stun: "#ffe066", root: "#9be27a", silence: "#c9a2ff", slow: "#8fd0ff" };
@@ -40,6 +41,66 @@ export interface HudOverlay2DParams {
   info?: FightInfo;
   /** Playback speed: match seconds per real second. */
   speed?: number;
+  /** Carries the plates' places from one frame to the next, so that they do not jump about. */
+  plateMemory?: PlateMemory;
+}
+
+export interface PlateRect {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/** A champion's plate: `cy` is its health bar, `up` and `down` what it takes above and below that. */
+export interface Plate {
+  id: string;
+  cx: number;
+  cy: number;
+  w: number;
+  up: number;
+  down: number;
+}
+
+/** Plates in the order they were placed, and whether each one was pushed off its own spot. */
+export type PlateMemory = Map<string, boolean>;
+
+/** Two plates trade places only once one is this far below the other (CSS px). */
+const SWAP_PX = 8;
+/** A pushed plate comes back only once it is this clear of what pushed it. */
+const SETTLE_PX = 6;
+
+/**
+ * Moves each plate up (down where the screen ends) until it covers neither another plate nor
+ * anything in `fixed`. The lowest champion keeps its place.
+ */
+export function stackPlates(plates: Plate[], fixed: readonly PlateRect[], memory: PlateMemory): void {
+  const rank = new Map([...memory.keys()].map((id, i) => [id, i]));
+  plates.sort((a, b) => (rank.get(a.id) ?? rank.size) - (rank.get(b.id) ?? rank.size) || b.cy - a.cy);
+  for (let i = 1; i < plates.length; i++) {
+    for (let j = i; j > 0 && plates[j]!.cy > plates[j - 1]!.cy + SWAP_PX; j--) {
+      [plates[j - 1], plates[j]] = [plates[j]!, plates[j - 1]!];
+    }
+  }
+  const pushed = new Map(memory);
+  memory.clear();
+  const placed = [...fixed];
+  for (const p of plates) {
+    const slack = pushed.get(p.id) ? SETTLE_PX : 0;
+    const hit = (y: number) =>
+      placed.find((r) => p.cx - p.w / 2 < r.x1 + slack && r.x0 < p.cx + p.w / 2 + slack && y - p.up < r.y1 + slack && r.y0 < y + p.down + 1);
+    let y = p.cy;
+    // Half a pixel past what `hit` asks: landing exactly on it, rounding could leave the two
+    // touching and the loop would never end.
+    for (let r = hit(y); r; r = hit(y)) y = r.y0 - p.down - 1.5;
+    if (y - p.up < 0) {
+      y = Math.max(p.cy, p.up);
+      for (let r = hit(y); r; r = hit(y)) y = r.y1 + slack + p.up + 0.5;
+    }
+    memory.set(p.id, y !== p.cy);
+    p.cy = y;
+    placed.push({ x0: p.cx - p.w / 2, x1: p.cx + p.w / 2, y0: y - p.up, y1: y + p.down });
+  }
 }
 
 function asString(v: unknown): string | null {
@@ -133,6 +194,7 @@ function drawStructurePlate(
   }
 }
 
+/** Returns what a champion's plate has to stay off. */
 function drawObjectivePlate(
   ctx: CanvasRenderingContext2D,
   c: MobaCampFrame,
@@ -141,9 +203,9 @@ function drawObjectivePlate(
   width: number,
   height: number,
   isCam: boolean,
-): void {
+): PlateRect {
   const isSerpent = c.archetype === "serpent";
-  const title = isSerpent ? "TIDE SERPENT" : "ABYSSAL LEVIATHAN";
+  const title = bossTitle(c.archetype);
   const accent = isSerpent ? GOLD : "#c29aff";
 
   if (!c.alive) {
@@ -167,7 +229,7 @@ function drawObjectivePlate(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(label, sx, sy + 0.5);
-    return;
+    return { x0: cx, x1: cx + chipW, y0: cy, y1: cy + chipH };
   }
 
   const w = 84;
@@ -200,6 +262,7 @@ function drawObjectivePlate(
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
   drawTextShadowed(ctx, title, sx, by - 3, accent);
+  return { x0: bx - 8, x1: bx + w + 8, y0: by - 13, y1: by + h + 1 };
 }
 
 function drawCampMicroBar(
@@ -238,8 +301,9 @@ interface ChampionPlateItem {
   cy: number;
   barW: number;
   barH: number;
-  boxW: number;
-  boxH: number;
+  w: number;
+  up: number;
+  down: number;
   alpha: number;
   labels: Array<{ text: string; color: string; age: number }>;
 }
@@ -260,6 +324,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     champPositions,
     info,
     speed = 1,
+    plateMemory = new Map(),
   } = params;
 
   if (width <= 0 || height <= 0) return;
@@ -294,6 +359,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
   }
 
   // 2. Objective Boss Plates, Respawn Chips & Damaged Jungle Camps
+  const bossPlates: PlateRect[] = [];
   for (const c of frame.camps) {
     if (c.kind === "objective") {
       if (c.alive && fogMode !== "off" && !isFramePointVisible(frame, fogMode, c.x, c.y)) {
@@ -302,7 +368,7 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
       // The respawn chip of a fallen boss marks the ground.
       const p = anchor(c.x, c.y, c.alive ? raise(c, isCam ? 40 : 24) : 0);
       if (p.sx < -100 || p.sx > width + 100 || p.sy < -80 || p.sy > height + 60) continue;
-      drawObjectivePlate(ctx, c, p.sx, p.sy, width, height, isCam);
+      bossPlates.push(drawObjectivePlate(ctx, c, p.sx, p.sy, width, height, isCam));
     } else if (c.alive && c.hp < c.maxHp - 0.5) {
       if (fogMode !== "off" && !isFramePointVisible(frame, fogMode, c.x, c.y)) continue;
       const p = anchor(c.x, c.y, raise(c, isCam ? 26 : 16));
@@ -315,7 +381,6 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
   const barW = isCam ? 72 : 42;
   const barH = isCam ? 8 : 5;
   const badgeSize = isCam ? 16 : 11;
-  const stackGap = isCam ? 4 : 2.5;
   const headLift = isCam ? 34 : 19;
   const headRaise = raise("champion", headLift);
   const labelH = isCam ? 11 : 9;
@@ -336,8 +401,6 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
     const ult = info?.ults.get(ch.id);
     if (ult) labels.push({ text: ult.name, color: "#ffd9a0", age: ult.age });
 
-    const totalW = badgeSize + barW;
-    const totalH = (isCam ? 18 : 13) + barH + labels.length * labelH;
     plates.push({
       id: ch.id,
       team: ch.team,
@@ -351,34 +414,16 @@ export function drawHudOverlay2D(params: HudOverlay2DParams): void {
       cy: clamp(p.sy - headLift, 22, height - 16),
       barW,
       barH,
-      boxW: totalW,
-      boxH: totalH,
+      w: badgeSize + barW,
+      // The name, and the marks written over it.
+      up: barH / 2 + 2 + (isCam ? 11 : 9) + labels.length * labelH,
+      down: barH / 2 + 1 + (ch.recall ? 5 : 0),
       alpha,
       labels,
     });
   }
 
-  // Sort bottom-to-top so lower plates stay anchored and upper overlapping plates nudge up
-  plates.sort((a, b) => b.cy - a.cy);
-  const placed: Array<{ cx: number; cy: number; boxW: number; boxH: number }> = [];
-  for (const plate of plates) {
-    for (let iter = 0; iter < 5; iter++) {
-      let nudged = false;
-      for (const other of placed) {
-        const dx = Math.abs(plate.cx - other.cx);
-        const minDx = (plate.boxW + other.boxW) * 0.48;
-        if (dx >= minDx) continue;
-        const dy = Math.abs(plate.cy - other.cy);
-        const minDy = (plate.boxH + other.boxH) * 0.5 + stackGap;
-        if (dy < minDy) {
-          plate.cy = Math.max(20, other.cy - minDy);
-          nudged = true;
-        }
-      }
-      if (!nudged) break;
-    }
-    placed.push({ cx: plate.cx, cy: plate.cy, boxW: plate.boxW, boxH: plate.boxH });
-  }
+  stackPlates(plates, bossPlates, plateMemory);
 
   for (const pl of plates) {
     ctx.globalAlpha = pl.alpha;
