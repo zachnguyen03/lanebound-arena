@@ -337,10 +337,10 @@ export const GLOSSARY = {
   'Comp Fit': 'A 0 to 100 score for how well your champions’ classes suit your doctrine. Above 70 helps you in a game; below 70 hurts.',
   Focus: `The budget for tactic cards. Each card costs Focus; a loadout can hold ${LOADOUT.budget} Focus in total.`,
   [ROLE_LABEL.Top]: 'A front-line role, played by Fighters and Tanks.',
-  [ROLE_LABEL.Jungle]: 'A mobile role. Decision Making matters most.',
+  [ROLE_LABEL.Jungle]: 'Played by Tanks, Mages, Fighters and Assassins. Decision Making matters most.',
   [ROLE_LABEL.Mid]: 'A damage role, played by Mages and Assassins. Aim matters most.',
   [ROLE_LABEL.Carry]: 'The ranged damage dealer (Marksman). Aim and Positioning matter most.',
-  [ROLE_LABEL.Support]: 'The support role. Decision Making and Teamwork matter most.',
+  [ROLE_LABEL.Support]: 'Mostly played by Enchanters and Tanks. Decision Making and Teamwork matter most.',
   ...Object.fromEntries(Object.values(DOCTRINES).map(d => [d.name, d.summary])),
 };
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;

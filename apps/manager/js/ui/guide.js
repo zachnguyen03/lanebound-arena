@@ -30,7 +30,7 @@ export const GUIDE_SECTIONS = [
     id: 'match-day', title: 'Match day', href: '#/tactics', cta: 'Set your game plan',
     body: ({ classic } = {}) => `<p>Each game of a match runs in this order:</p>${list([
       '<b>Arena</b>: see which arena you play on. Some change the rules.',
-      ...(classic ? [] : [`<b>Tactic cards</b>: load up to ${LOADOUT.size} cards, at most ${LOADOUT.perPlayer} from one player. Their total Focus cost can be ${LOADOUT.budget} at most.`]),
+      ...(classic ? [] : [`<b>Tactic cards</b>: load up to ${LOADOUT.size} cards, at most ${LOADOUT.perPlayer} from one player and at most one Signature card. Their total Focus cost can be ${LOADOUT.budget} at most.`]),
       '<b>Draft</b>: both teams ban and pick champions.',
       `<b>Live coaching</b>: watch the game, switch doctrine, or call a shout (a short team order). You get ${SHOUT_MAX_USES} shouts, at least ${SHOUT_COOLDOWN_S} seconds apart.`,
     ])}`,
@@ -53,7 +53,7 @@ export const GUIDE_SECTIONS = [
     id: 'keeping-job', title: 'Keeping your job', href: '#/club/board', cta: 'See what the board thinks',
     body: () => list([
       '<b>Board confidence</b>: winning raises it, losing lowers it. Under 15 at the end of a split (half a season) means dismissal. So does falling under 5 at any time.',
-      '<b>Wage cap</b>: keep your total wages under the league limit. Breaking it brings a fine, a signing ban and lost confidence, then forced sales.',
+      '<b>Wage cap</b>: keep your total wages under the league limit. Breaking it brings a fine, a signing ban and lost confidence. If you stay over, the league forces sales and takes away wins.',
       '<b>Player condition</b>: matches tire players and tired players play worse. Rest restores it.',
     ]),
   },
