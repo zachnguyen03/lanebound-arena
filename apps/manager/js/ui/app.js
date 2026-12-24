@@ -57,7 +57,8 @@ async function route() {
     return devCards(app); // dev-only card gallery, works without a save
   }
   if (name === 'guide' && !W?.userTeamId) return barePage(guide);
-  if (name === 'menu' || (!W && !['new', 'settings'].includes(name))) return mainMenu();
+  if (name === 'settings' && !W) return barePage(settings);
+  if (name === 'menu' || (!W && name !== 'new')) return mainMenu();
   if (name === 'new') return newCareer(args[0], mySeq);
   if (W && !W.userTeamId) return name === 'jobs' ? jobs() : go('#/jobs');
   if (!W?.userTeamId) return go('#/menu');
@@ -153,7 +154,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Space') {
-    if (document.querySelector('.modal-bg')) return;
+    if (document.querySelector('.scrim')) return;
     if (['#/match/', '#/report/', '#/guide'].some(h => location.hash.startsWith(h))) return; // guide: Space scrolls
     e.preventDefault();
     if (state.busy) state.stop = true;

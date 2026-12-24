@@ -171,6 +171,7 @@ function renderReveal(app) {
     if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); proceed(); }
   };
   window.addEventListener('keydown', onKey);
+  window.addEventListener('hashchange', () => window.removeEventListener('keydown', onKey), { once: true }); // left the match
   $('#arNext', app).onclick = proceed;
   $('[data-help]', app).onclick = openHelp;
 }
