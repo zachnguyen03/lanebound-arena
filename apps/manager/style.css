@@ -1833,7 +1833,9 @@ img.crest{display:inline-block;vertical-align:middle;object-fit:contain;filter:d
 .rep-cmp-body{padding:10px 14px}
 
 @media (max-width:1180px){
-  .pm-shell,.rep-shell{height:auto;overflow:visible}
+  /* These sit straight in #app, so they must scroll themselves: the page never does. */
+  .pm-shell,.rep-shell{flex:1;height:auto;min-height:0;overflow:hidden auto}
+  .pm-shell>*,.rep-shell>*{flex:none}
   .pm-hero{grid-template-columns:1fr;text-align:center}
   .pm-hside,.pm-hside.r{justify-content:center;text-align:center}
   .pm-mid,.pm-boards,.rep-body{grid-template-columns:1fr}

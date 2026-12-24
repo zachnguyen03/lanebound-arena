@@ -88,9 +88,23 @@ td .btn{min-height:32px}
 .csa-right{overflow:visible} .csa-grid{overflow:visible;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} .csa-tile{min-width:0;width:auto;padding:6px} .csa-tile .tc{zoom:.82}
 .mi-skip{height:44px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom))} .mi-skip .key{display:none}
 /* post-game and report */
-.pm-tbl-wrap,.pm-board{overflow-x:auto} .rep-hero{flex-wrap:wrap;height:auto} .rep-hero>*{min-width:0;max-width:100%;flex-wrap:wrap} .rep-sub{flex-wrap:wrap;white-space:normal} .rep-tname{white-space:normal}
+.pm-tbl-wrap,.pm-board{overflow-x:auto} .pm-board .pm-ch{flex-wrap:wrap;gap:4px 8px} .rep-hero{flex-wrap:wrap;height:auto} .rep-hero>*{min-width:0;max-width:100%;flex-wrap:wrap} .rep-sub{flex-wrap:wrap;white-space:normal} .rep-tname{white-space:normal}
 .r-watch .phone-host{height:300px} .rep-side,.rep-deck{overflow:visible}
 .aw-ghosts{overflow-x:auto;max-width:100%}
+/* main menu: one scrolling column upright, two sideways */
+.menu{min-height:0;overflow-y:auto;gap:28px;padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));align-items:start;align-content:start}
+.wm.big{font-size:min(56px,11vw,14vh)} .menu-actions{margin-top:20px}
+@media (max-width:640px){.menu{grid-template-columns:minmax(0,1fr)}}
+/* new career, job search, season review */
+.focus{padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));gap:16px} .focus-head h1{font-size:34px}
+.focus:has(#start){padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+.focus #start{position:fixed;z-index:20;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));height:52px;box-shadow:0 4px 18px #000}
+.focus tr[data-club] td:nth-child(5),.focus table:has([data-club]) th:nth-child(5){display:none} /* the club panel shows it */
+.focus .mfoot .stack{flex:1 1 100%!important;min-width:0!important} .focus .mfoot label{display:flex;flex-direction:column;gap:4px}
+.focus .mfoot .seg{display:flex} .focus .mfoot .seg span{flex:1;height:auto;white-space:normal;text-align:center}
+@media (min-width:641px){.focus .split2{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)} .focus #start{left:auto;width:280px}}
+@media (max-width:640px){.region-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+.focus tr[data-club] td:nth-child(4),.focus table:has([data-club]) th:nth-child(4){display:none} .focus table:has([data-club]) :is(th,td){padding-left:6px;padding-right:6px} .focus table:has([data-club]) th{letter-spacing:0}}
 /* live */
 .live{padding-top:env(safe-area-inset-top)}
 .l-stage{width:100%;height:46dvh}

@@ -525,6 +525,7 @@ async function newCareer(region, mySeq) {
   const tiers = [0, 1, 2].map(t => leagueTeams(W, region, t).sort((a, b) => strength(W, b) - strength(W, a)));
   let sel = tiers[0].at(-1).id, tierSel = 0, classic = false, intlFormat = 'swiss';
   const draw = () => {
+    const y = $('#start', app) ? $('.focus', app).scrollTop : 0; // keep the place in the list on a redraw
     const t = team(W, sel);
     app.innerHTML = `<main class="focus"><div class="focus-head"><span class="caps">New career · step 2 of 2 · ${esc(REGION_INFO[region].league)}</span><h1 class="disp">Choose your club</h1></div>
       <div class="split2">
@@ -547,6 +548,7 @@ async function newCareer(region, mySeq) {
             <button class="btn btn-primary btn-lg" id="start">Start career ▸</button>
           </div></section>
       </div><div class="focus-foot"><a class="btn btn-ghost" href="#/new">◂ Regions</a></div></main>`;
+    $('.focus', app).scrollTop = y;
     on(app, '[data-club]', 'click', r => { sel = r.dataset.club; draw(); });
     on(app, '[data-tier]', 'click', b => { tierSel = +b.dataset.tier; sel = tiers[tierSel].at(-1).id; draw(); });
     on(app, '[data-classic]', 'click', b => { classic = b.dataset.classic === 'true'; draw(); });
