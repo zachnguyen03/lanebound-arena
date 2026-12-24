@@ -19,7 +19,7 @@ const SCREENS = [
   "competitions/league", "competitions/bracket", "competitions/international", "competitions/schedule", "competitions/awards",
   "champions", "champions/meta",
   "stats/overview", "stats/players", "stats/champions", "stats/teams", "stats/games", "stats/replays", "stats/economy",
-  "club", "inbox", "settings",
+  "club", "inbox", "settings", "guide",
 ];
 
 test("career: tabs, a full match, the rest of the season", async ({ page }) => {

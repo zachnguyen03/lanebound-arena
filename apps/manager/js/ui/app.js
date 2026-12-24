@@ -12,6 +12,7 @@ import { state, go, run, save, autosave, applySettings, applyInboxTarget } from 
 import { listSaves, homeSlot, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
 import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody, scoreGraph } from './dom.js';
 import * as S from './screens.js';
+import { guide } from './guide.js';
 import { CHAMPS, roleLabel } from '../data.js';
 
 // Cached lazy loaders for heavy views so the initial bundle stays small.
@@ -36,7 +37,7 @@ const SUBS = {
 };
 const VIEWS = {
   home: S.home, squad: S.squad, training: S.training, tactics: S.tactics, transfers: S.transfers, soloq: S.soloqScreen, club: S.club, player: S.player, team: S.teamView, coach: S.coachView, negotiate: S.negotiate,
-  inbox, settings,
+  inbox, settings, guide,
 };
 
 // ---------- Router ----------
@@ -54,6 +55,7 @@ async function route() {
     if (mySeq !== routeSeq) return;
     return devCards(app); // dev-only card gallery, works without a save
   }
+  if (name === 'guide' && !W?.userTeamId) return barePage(guide);
   if (name === 'menu' || (!W && !['new', 'settings'].includes(name))) return mainMenu();
   if (name === 'new') return newCareer(args[0], mySeq);
   if (W && !W.userTeamId) return name === 'jobs' ? jobs() : go('#/jobs');
@@ -75,7 +77,7 @@ async function route() {
   const subMatch = !!SUBS[name] && !!args[0] && SUBS[name].some(s => s[0] === args[0]);
   const sub = SUBS[name] ? (subMatch ? args[0] : SUBS[name][0][0]) : null;
   const viewArgs = SUBS[name] ? (subMatch ? args.slice(1) : args) : args;
-  app.innerHTML = `${topBar(tab ?? (name === 'inbox' || name === 'settings' ? name : ''))}${sub ? `<nav class="subtabs" aria-label="Sections">${SUBS[name].map(([k, l]) => `<a href="#/${name}/${k}" class="${k === sub ? 'on' : ''}"><span class="${k === sub ? 'on' : ''}">${l}</span></a>`).join('')}</nav>` : ''}<main id="view" class="view"></main>`;
+  app.innerHTML = `${topBar(tab ?? (['inbox', 'settings', 'guide'].includes(name) ? name : ''))}${sub ? `<nav class="subtabs" aria-label="Sections">${SUBS[name].map(([k, l]) => `<a href="#/${name}/${k}" class="${k === sub ? 'on' : ''}"><span class="${k === sub ? 'on' : ''}">${l}</span></a>`).join('')}</nav>` : ''}<main id="view" class="view"></main>`;
   wireTop();
   const el = $('#view', app);
   try {
@@ -95,6 +97,11 @@ async function route() {
     }
     (view ?? S.home)(el, viewArgs, sub);
   } catch (e) { console.error(e); el.innerHTML = errorState(e); }
+}
+// Page without a career: no top bar, just a way back.
+function barePage(view) {
+  app.innerHTML = `<header class="top"><a class="wm" href="#/menu">LANE<i>/</i>BOUND</a><span class="sp"></span><a class="btn btn-ghost" href="#/menu">Main menu</a></header><main id="view" class="view"></main>`;
+  view($('#view', app));
 }
 state.rerender = route;
 window.addEventListener('hashchange', route);
@@ -117,6 +124,7 @@ function topBar(tab) {
     <nav class="tabs" aria-label="Main">${TABS.map(([k, l]) => `<a class="tab ${tab === k ? 'on' : ''}" href="#/${k}">${l}</a>`).join('')}</nav>
     <span class="sp"></span>
     <a class="icon-btn ${tab === 'inbox' ? 'on' : ''}" href="#/inbox" aria-label="Inbox, ${n} unread"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x=".75" y=".75" width="16.5" height="12.5"/><path d="m1 1 8 6 8-6"/></svg>${n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</a>
+    <a class="icon-btn ${tab === 'guide' ? 'on' : ''}" href="#/guide" aria-label="How to play" title="How to play"><b>?</b></a>
     <a class="icon-btn ${tab === 'settings' ? 'on' : ''}" href="#/settings" aria-label="Settings"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="9" cy="9" r="2.5"/><path d="M9 1v2.5M9 14.5V17M1 9h2.5M14.5 9H17M3.3 3.3l1.8 1.8M12.9 12.9l1.8 1.8M3.3 14.7l1.8-1.8M12.9 5.1l1.8-1.8"/></svg></a>
     <span class="date" id="date">${dateLabel(W)}</span>
     ${state.busy
@@ -143,7 +151,7 @@ window.addEventListener('keydown', e => {
   }
   if (e.code === 'Space') {
     if (document.querySelector('.modal-bg')) return;
-    if (location.hash.startsWith('#/match/') || location.hash.startsWith('#/report/')) return;
+    if (['#/match/', '#/report/', '#/guide'].some(h => location.hash.startsWith(h))) return; // guide: Space scrolls
     e.preventDefault();
     if (state.busy) state.stop = true;
     else handlePrimaryContinue();
@@ -446,6 +454,7 @@ async function mainMenu() {
       <div class="stack menu-actions">
         ${latest ? `<button class="btn btn-primary btn-lg" data-load="${latest[0]}">Continue career ▸</button><span class="dim small">${esc(latest[1].club)} · ${fmtDate(latest[1].year, latest[1].day)} ${latest[1].year} · ${SLOT_LABEL[latest[0]]}</span>` : ''}
         <a class="btn ${latest ? 'btn-secondary' : 'btn-primary btn-lg'}" href="#/new">New career</a>
+        <a class="btn btn-ghost" href="#/guide">How to play</a>
         <a class="btn btn-ghost" href="#/settings">Settings</a>
         <label class="btn btn-ghost">Import save (.json)<input type="file" id="import" accept=".json,application/json" hidden></label>
       </div>

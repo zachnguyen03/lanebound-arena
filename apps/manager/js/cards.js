@@ -1,7 +1,8 @@
 // Tactic Cards (CARD_PLAN.md, translated to points mode). Definitions, ownership from standing, loadout rules,
 // AI loadouts, rules text. The sim runs them (sim/cards.ts, MatchConfig.cards); the fast engine uses CARD_STATS.
 // Values are Common; rarity scales every numeric effect except score, and never scales Gamble cards (fixed rewards). Card text is always generated from the data.
-import { CHAMPS, ATTRS, overall, roleLabel } from './data.js';
+import { CHAMPS, ATTRS, overall, roleLabel, ROLE_LABEL } from './data.js';
+import { DOCTRINES } from './strategy.js';
 
 export const RARITY = {
   common: { label: 'Common', mult: 1, pips: 1, cost: 0, rest: 1 },
@@ -333,6 +334,14 @@ export const GLOSSARY = {
   'peel save': 'A peel action that keeps our Carry alive through imminent lethal damage.',
   'solo capture': 'Holder is the only ally on the point, and an enemy stood on it within the last 10 s.',
   credited: 'Counted on the takedown (damage or assist threshold met when the enemy dies).',
+  'Comp Fit': 'A 0 to 100 score for how well your champions’ classes suit your doctrine. Above 70 helps you in a game; below 70 hurts.',
+  Focus: `The budget for tactic cards. Each card costs Focus; a loadout can hold ${LOADOUT.budget} Focus in total.`,
+  [ROLE_LABEL.Top]: 'A front-line role, played by Fighters and Tanks.',
+  [ROLE_LABEL.Jungle]: 'A mobile role. Decision Making matters most.',
+  [ROLE_LABEL.Mid]: 'A damage role, played by Mages and Assassins. Aim matters most.',
+  [ROLE_LABEL.Carry]: 'The ranged damage dealer (Marksman). Aim and Positioning matter most.',
+  [ROLE_LABEL.Support]: 'The support role. Decision Making and Teamwork matter most.',
+  ...Object.fromEntries(Object.values(DOCTRINES).map(d => [d.name, d.summary])),
 };
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const pct = v => `${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
