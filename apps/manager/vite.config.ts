@@ -44,6 +44,8 @@ function offlineWorker(): Plugin {
       const core = ["/", ...fs.readdirSync(path.join(distDir, "assets")).map(f => `/assets/${f}`)];
       const src = fs.readFileSync(path.resolve(__dirname, "sw.js"), "utf8");
       fs.writeFileSync(path.join(distDir, "sw.js"), src.replace("self.__CORE__", JSON.stringify(core)));
+      // Without a 404 page Cloudflare Pages answers missing files with index.html and status 200, which sw.js would store as game code.
+      fs.writeFileSync(path.join(distDir, "404.html"), '<!doctype html><title>Not found</title><p>Page not found. <a href="/">Open Lanebound</a></p>');
     },
   };
 }
