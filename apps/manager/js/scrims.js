@@ -298,6 +298,118 @@ function pruneHistory(W) {
   W.scrims.history = [...keepOther, ...keepUser].sort((a, b) => a.absDay - b.absDay || a.id - b.id);
 }
 
+// ---------- User Auto-Book Scrims ----------
+export function getAutoScrimConfig(t) {
+  const raw = t?.training?.autoScrim ?? {};
+  return {
+    enabled: !!raw.enabled,
+    blocksPerWeek: raw.blocksPerWeek === 1 ? 1 : 2,
+    games: raw.games === 5 ? 5 : 3,
+    lineup: raw.lineup === 'mixed' ? 'mixed' : 'starters',
+    preferUnscouted: raw.preferUnscouted !== false,
+  };
+}
+
+export function setAutoScrimConfig(t, patch = {}) {
+  if (!t) return null;
+  t.training ??= {};
+  const cur = getAutoScrimConfig(t);
+  const next = {
+    enabled: patch.enabled !== undefined ? !!patch.enabled : cur.enabled,
+    blocksPerWeek: patch.blocksPerWeek != null ? (Number(patch.blocksPerWeek) === 1 ? 1 : 2) : cur.blocksPerWeek,
+    games: patch.games != null ? (Number(patch.games) === 5 ? 5 : 3) : cur.games,
+    lineup: patch.lineup != null ? (patch.lineup === 'mixed' ? 'mixed' : 'starters') : cur.lineup,
+    preferUnscouted: patch.preferUnscouted !== undefined ? !!patch.preferUnscouted : cur.preferUnscouted,
+  };
+  t.training.autoScrim = next;
+  return next;
+}
+
+/**
+ * Automatically book scrim blocks for the user's club for the upcoming 7 days.
+ * Respects blocksPerWeek, avoids official match days / already-booked days,
+ * skips if starters' average condition is dangerously low (< 62), and prioritizes
+ * unscouted / upcoming opponents.
+ */
+export function autoBookUserScrims(W, rng = Math.random, { force = false } = {}) {
+  ensureScrims(W);
+  const u = W.teams.find(t => t.id === W.userTeamId);
+  if (!u) return { booked: 0, bookings: [], skippedReason: 'no_team' };
+  const cfg = getAutoScrimConfig(u);
+  if (!force && !cfg.enabled) return { booked: 0, bookings: [], skippedReason: 'disabled' };
+
+  const curAbs = scrimAbsDay(W.year, W.day);
+  const weekBookings = W.scrims.bookings.filter(
+    b => (b.teamA === u.id || b.teamB === u.id) && scrimAbsDay(b.year, b.day) >= curAbs && scrimAbsDay(b.year, b.day) < curAbs + 7,
+  );
+  const need = Math.min(SCRIM_MAX_PER_WEEK, cfg.blocksPerWeek) - weekBookings.length;
+  if (need <= 0) return { booked: 0, bookings: [], skippedReason: 'already_full' };
+
+  const starters = (u.starters ?? []).map(id => W.players[id]).filter(Boolean);
+  const avgCond = starters.length ? starters.reduce((s, p) => s + (p.condition ?? 100), 0) / starters.length : 100;
+  if (!force && avgCond < 62) return { booked: 0, bookings: [], skippedReason: 'low_condition' };
+
+  const partners = scrimPartners(W, u);
+  if (!partners.length) return { booked: 0, bookings: [], skippedReason: 'no_partners' };
+
+  // Collect opponents scheduled against user in the next 14 days for scouting priority
+  const upcomingOpps = new Set();
+  for (let d = 0; d < 14; d++) {
+    const dt = addDays(W.year, W.day, d);
+    if (dt.year !== W.year) continue;
+    for (const sid of W.fixtures?.[dt.day] ?? []) {
+      const s = W.series?.[sid];
+      if (!s || s.winner) continue;
+      if (s.a === u.id) upcomingOpps.add(s.b);
+      else if (s.b === u.id) upcomingOpps.add(s.a);
+    }
+  }
+
+  const usedOpps = new Set(weekBookings.map(b => (b.teamA === u.id ? b.teamB : b.teamA)));
+  const usedDays = new Set(weekBookings.map(b => scrimAbsDay(b.year, b.day)));
+
+  const ranked = partners
+    .filter(o => !usedOpps.has(o.id))
+    .map(o => {
+      const scouted = (W.intel?.[o.id] ?? 0) >= curAbs;
+      let score = 0;
+      if (cfg.preferUnscouted && !scouted) score += upcomingOpps.has(o.id) ? 35 : 20;
+      score += Math.max(0, 20 - Math.abs((o.rep ?? 50) - (u.rep ?? 50)) * 0.4);
+      score += (o.rep ?? 50) * 0.15;
+      score += rng() * 4;
+      return { opp: o, score };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const created = [];
+  for (const { opp } of ranked) {
+    if (created.length >= need) break;
+    // Prefer weekdays (Mon-Fri) on days without an existing scrim; fall back to any open slot
+    const allSlots = availableScrimSlots(W, u.id, opp.id, 7).filter(s => !usedDays.has(scrimAbsDay(s.year, s.day)));
+    const weekdaySlots = allSlots.filter(s => s.dow >= 1 && s.dow <= 5);
+    const pool = weekdaySlots.length ? weekdaySlots : allSlots;
+    if (!pool.length) continue;
+    // Prefer PM slots slightly or earliest clean weekday
+    const chosen = pool.find(s => s.slot === 'PM') ?? pool[0];
+    const res = bookScrim(W, {
+      teamA: u.id,
+      teamB: opp.id,
+      year: chosen.year,
+      day: chosen.day,
+      slot: chosen.slot,
+      games: cfg.games,
+      lineupA: cfg.lineup,
+      doctrineA: doctrineOfPlan(u.plan),
+    });
+    if (res.ok) {
+      created.push(res.booking);
+      usedOpps.add(opp.id);
+      usedDays.add(scrimAbsDay(chosen.year, chosen.day));
+    }
+  }
+  return { booked: created.length, bookings: created };
+}
+
 // ---------- AI weekly booking ----------
 export function aiBookScrimsWeekly(W, rng = Math.random) {
   ensureScrims(W);

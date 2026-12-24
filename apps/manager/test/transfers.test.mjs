@@ -144,6 +144,7 @@ let preContractArrivalId = null;
   W.day = 200; // second half of season
   const bosTarget = W.players[other.players[1]];
   bosTarget.contractEnd = W.year;
+  bosTarget.wantsOut = true; // willing to enter Bosman pre-contract talks even if clubs are rivals
   assert.ok(canPreContract(W, bosTarget, u), 'Expiring player at day 200 should be Bosman-eligible');
   const ask = playerAsk(bosTarget, u);
   const rPre = offerPreContract(W, bosTarget.id, { wage: Math.round(ask * 1.15), years: 2, bonus: 0, promises: [] });

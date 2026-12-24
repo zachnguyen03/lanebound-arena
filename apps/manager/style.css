@@ -1966,6 +1966,11 @@ img.crest{display:inline-block;vertical-align:middle;object-fit:contain;filter:d
 
 .tr-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column}
 .tr-up-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 14px;border-top:1px solid var(--c-line)}
+.tr-auto-bar{padding:6px 12px;border-bottom:1px solid var(--c-line);background:rgba(15,21,34,.55);flex-shrink:0}
+.tr-auto-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tr-auto-tog{font-size:10.5px;padding:3px 7px}
+.tr-auto-opts{display:flex;align-items:center;gap:3px;flex:1;min-width:0}
+.tr-auto-opt{font-size:10px;padding:2px 6px}
 .tr-up-row:first-child{border-top:0}
 .tr-hist-row.is-open td{background:var(--c-panel-2)}
 .tr-exp-row td{background:var(--c-field);border-top:0;padding:6px 12px}

@@ -10,6 +10,9 @@ import {
   cancelScrim,
   upcomingScrims,
   aiBookScrimsWeekly,
+  getAutoScrimConfig,
+  setAutoScrimConfig,
+  autoBookUserScrims,
   scrimDaily,
   scrimAnalytics,
   SCRIM_MAX_PER_WEEK,
@@ -175,7 +178,7 @@ assert.ok(projBooked.projected.dmg > projBooked.current.dmg, 'projected sharpnes
 W.day = testDay;
 for (const p of U.starters.map(id => W.players[id])) {
   p.condition = 90;
-  p.prof = { ...(p.prof ?? {}) };
+  p.prof = Object.fromEntries(Object.entries(p.prof ?? {}).map(([k, v]) => [k, Math.min(v, 0.9)]));
 }
 const chemBefore = teamChem(U);
 const profBefore = Object.fromEntries(U.starters.map(id => [id, JSON.stringify(W.players[id].prof ?? {})]));
@@ -233,4 +236,31 @@ assert.ok(analytics.players.every(p => p.gp > 0 && p.personality && p.avgRating 
 
 // Restore day cleanly
 W.day = savedDay;
-console.log('scrims-redesign.test.mjs ok');
+
+// Auto-Book Scrims tests
+for (const b of upcomingScrims(W, U.id)) cancelScrim(W, b.id, U.id);
+assert.equal(getAutoScrimConfig(U).enabled, false, 'auto-book off by default');
+assert.equal(autoBookUserScrims(W, rng).booked, 0, 'skips when disabled');
+
+// Low condition guard skips auto-booking
+setAutoScrimConfig(U, { enabled: true, blocksPerWeek: 2, games: 5, lineup: 'mixed' });
+for (const id of U.starters) W.players[id].condition = 50;
+const lowCondRes = autoBookUserScrims(W, rng);
+assert.equal(lowCondRes.booked, 0, 'skips auto-booking when starters fatigued');
+assert.equal(lowCondRes.skippedReason, 'low_condition');
+
+// Healthy starters auto-book up to blocksPerWeek with configured format/lineup and distinct days/opponents
+for (const id of U.starters) W.players[id].condition = 92;
+const autoRes = autoBookUserScrims(W, rng);
+assert.equal(autoRes.booked, 2, `expected 2 auto-booked scrims, got ${autoRes.booked}`);
+assert.equal(autoRes.bookings[0].games, 5);
+assert.equal(autoRes.bookings[0].lineupA, 'mixed');
+assert.notEqual(autoRes.bookings[0].day, autoRes.bookings[1].day, 'auto-book spreads across distinct days');
+assert.notEqual(autoRes.bookings[0].teamB, autoRes.bookings[1].teamB, 'auto-book picks distinct opponents');
+
+// Second call same week does not overbook
+const secondRes = autoBookUserScrims(W, rng);
+assert.equal(secondRes.booked, 0);
+assert.equal(secondRes.skippedReason, 'already_full');
+
+console.log('scrims-redesign.test.mjs ok (including auto-book scrims)');

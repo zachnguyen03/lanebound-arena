@@ -9,10 +9,11 @@ import {
   userTeam, team, teamPlayers, academyPlayers, allPlayers, overall, strength, payroll, wageCap, capRoom, valueOf, wageFor, MASTERY, potentialStars, fmtDate, weekday, dayOfDate, nationalityOf,
   nextUserSeries, involvesUser, userLeague, sortedTable, currentSplit, autoStarters, setStarter, promote, demote, transferList, releaseCompensation, releasePlayer,
   setProtected, protectedIdsOf, PROTECTED_LIMIT,
-  termsLikelihood, playerAsk, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
+  termsLikelihood, playerAsk, playerInterest, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
   staffMarket, employedCoaches, hireStaff, poachCoach, poachWillingness, renewCoach, fireStaff, buyoutOf, upgradeFacility, FACILITIES, STAFF_ROLES, COACH_ATTRS, COACH_ATTR_LABEL, COACH_TRAITS, COACH_ROLE_WEIGHTS, coachAttr, roleRating, ensureCoach, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
   conditionForecast, squadWorkloadSummary, projectedSharpness, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, metaValue, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, personalityProfile, ensurePeople, pairChem, teamChem,
   hasOfficialMatchOn, availableScrimSlots, bookScrim, cancelScrim, upcomingScrims, scrimAnalytics, SCRIM_MAX_PER_WEEK, SCRIM_COND_PER_GAME,
+  getAutoScrimConfig, setAutoScrimConfig, autoBookUserScrims,
   financeSummary, capStatus, CAP_SANCTIONS, shiftBudget, transferRoom, effectiveWageBudget, takeLoan, repayLoan, maxLoanAmount, executeForcedSale, LOAN_APR, LOAN_WEEKS,
   moraleFormNudge, moraleLabel, moraleColor, moraleRules,
   transferWindow, marketValue, counterIncomingOffer, loanTargets, loanOutPlayer, recallLoan, loanedOutPlayers, loanRecallInfo, canPreContract, offerPreContract, interestedClubs, isRivalry, dynamicsData,
@@ -871,6 +872,21 @@ function renderScrimsTab(W, u) {
     }).join('')
     : '<p class="dim small">Player scrim ratings &amp; personality notes appear after your first block.</p>';
 
+  const autoCfg = getAutoScrimConfig(u);
+  const autoBarHtml = `<div class="tr-auto-bar">
+    <div class="tr-auto-top">
+      <button type="button" class="chip tr-auto-tog ${autoCfg.enabled ? 'on' : ''}" id="auto-scrim-toggle" title="Automatically book scrims every Monday when starters are rested">Auto-Book: <b>${autoCfg.enabled ? 'ON' : 'OFF'}</b></button>
+      <div class="tr-auto-opts">
+        <button type="button" class="chip tr-auto-opt ${autoCfg.blocksPerWeek === 1 ? 'on' : ''}" data-auto-blocks="1">1/wk</button>
+        <button type="button" class="chip tr-auto-opt ${autoCfg.blocksPerWeek === 2 ? 'on' : ''}" data-auto-blocks="2">2/wk</button>
+        <button type="button" class="chip tr-auto-opt ${autoCfg.games === 3 ? 'on' : ''}" data-auto-games="3">3G</button>
+        <button type="button" class="chip tr-auto-opt ${autoCfg.games === 5 ? 'on' : ''}" data-auto-games="5">5G</button>
+        <button type="button" class="chip tr-auto-opt ${autoCfg.lineup === 'mixed' ? 'on' : ''}" data-auto-lineup="${autoCfg.lineup === 'mixed' ? 'starters' : 'mixed'}" title="Toggle Starters vs Mixed + Academy">${autoCfg.lineup === 'mixed' ? 'Mixed' : 'Starters'}</button>
+      </div>
+      <button type="button" class="btn btn-secondary btn-xs" id="auto-scrim-now" ${upcoming.length >= SCRIM_MAX_PER_WEEK ? 'disabled' : ''}>Fill Week</button>
+    </div>
+  </div>`;
+
   return `${kpiHtml}
   <div class="tr-grid-3862">
     <div class="tr-col">
@@ -914,6 +930,7 @@ function renderScrimsTab(W, u) {
           <h3>Upcoming Scheduled Scrims</h3>
           <span class="meta">${upcoming.length} booked</span>
         </div>
+        ${autoBarHtml}
         ${upcomingHtml}
       </section>
     </div>
@@ -1246,6 +1263,32 @@ export function training(el) {
   on(el, '[data-scrim-cancel]', 'click', b => {
     const res = cancelScrim(W, +b.dataset.scrimCancel, u.id);
     toast(res.msg, !res.ok);
+    rr();
+  });
+
+  // Tab 2: Auto-Book Scrims controls
+  $('#auto-scrim-toggle', el)?.addEventListener('click', () => {
+    const cur = getAutoScrimConfig(u);
+    const next = setAutoScrimConfig(u, { enabled: !cur.enabled });
+    if (next.enabled) {
+      const res = autoBookUserScrims(W);
+      toast(res.booked ? `Auto-Book ON — scheduled ${res.booked} scrim block${res.booked > 1 ? 's' : ''} this week.` : 'Auto-Book ON — staff will schedule scrims weekly.');
+    } else {
+      toast('Auto-Book Scrims turned OFF.');
+    }
+    rr();
+  });
+  on(el, '[data-auto-blocks]', 'click', b => { setAutoScrimConfig(u, { blocksPerWeek: +b.dataset.autoBlocks }); rr(); });
+  on(el, '[data-auto-games]', 'click', b => { setAutoScrimConfig(u, { games: +b.dataset.autoGames }); rr(); });
+  on(el, '[data-auto-lineup]', 'click', b => { setAutoScrimConfig(u, { lineup: b.dataset.autoLineup }); rr(); });
+  $('#auto-scrim-now', el)?.addEventListener('click', () => {
+    const res = autoBookUserScrims(W, Math.random, { force: true });
+    if (res.booked) {
+      const names = res.bookings.map(b => team(W, b.teamA === u.id ? b.teamB : b.teamA)?.tag ?? '?').join(', ');
+      toast(`Auto-booked ${res.booked} scrim block${res.booked > 1 ? 's' : ''} (vs ${names}).`);
+    } else {
+      toast(res.skippedReason === 'already_full' ? 'Weekly scrim target already filled.' : 'No open scrim slots available this week.', true);
+    }
     rr();
   });
 
@@ -1645,7 +1688,11 @@ export function tactics(el) {
 }
 
 // ================= Transfers (10, 10b) — Executive Transfer Dashboard =================
-const mf = { role: '', region: '', maxAge: 40, free: false, listed: false, bosman: false, q: '' };
+const mf = { role: '', region: '', maxAge: 40, free: false, listed: false, bosman: false, realistic: false, q: '' };
+const interestPill = intr => {
+  const cls = intr.tier === 'eager' ? 'good' : intr.tier === 'interested' ? 'hi' : intr.tier === 'unsure' ? '' : intr.tier === 'reluctant' ? 'warn' : 'bad';
+  return `<span class="tag ${cls}" title="${esc(intr.primaryReason)}">${esc(intr.label)}</span>`;
+};
 
 function recruitRow(W, x, kind) {
   const k = knowledge(W, x.p), seller = team(W, x.p.teamId);
@@ -1741,18 +1788,21 @@ export function transfers(el, args, sub) {
     .sort((a, b) => a.ov - b.ov)[0];
   const pool = sub === 'shortlist' ? W.shortlist.map(id => W.players[id]).filter(Boolean)
     : Object.values(W.players).filter(p => !p.retired && p.teamId !== u.id && (!mf.role || p.role === mf.role) && (!mf.region || p.region === mf.region) && p.age <= mf.maxAge && (!mf.free || !p.teamId) && (!mf.listed || p.listed) && (!mf.bosman || canPreContract(W, p, u)) && (!mf.q || p.name.toLowerCase().includes(mf.q.toLowerCase())));
-  const rows = pool.map(p => {
-    const k = knowledge(W, p), seller = team(W, p.teamId);
+  const allRows = pool.map(p => {
+    const k = knowledge(W, p), seller = team(W, p.teamId), intr = playerInterest(W, p, u);
     return {
       p, id: p.id, name: p.name, team: seller?.tag ?? 'FA', seller, role: p.role, age: p.age,
       ab: k.exact ? k.ability[0] : -1, abTxt: k.exact ? `${k.ability[0]}` : '<span class="dim" title="Scout to reveal ability">?</span>',
+      intrScore: intr.score, intr,
       end: p.teamId ? p.contractEnd : 0, price: p.teamId ? askingPrice(W, p) : 0, wage: p.wage, k,
     };
   });
+  const rows = sub === 'market' && mf.realistic ? allRows.filter(r => r.intr.willing) : allRows;
   el.innerHTML = `<div class="pad">
     ${transferHeader(W, u)}
     ${sub === 'market' ? recruitmentPanel(W, u) : ''}
     ${sub === 'market' ? `<div class="filters mt"><input type="search" id="q" placeholder="Search players" value="${esc(mf.q)}" aria-label="Search players">${select('frole', [['', 'All roles'], ...ROLES.map(r => [r, roleLabel(r)])], mf.role)}${select('fregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], mf.region)}${select('fage', [[40, 'Any age'], [19, 'Age ≤ 19'], [22, 'Age ≤ 22'], [25, 'Age ≤ 25']], mf.maxAge)}
+      <button class="chip ${mf.realistic ? 'on' : ''}" id="freal" title="Show only players willing to discuss a move">Realistic targets</button>
       <button class="chip ${mf.free ? 'on' : ''}" id="ffree">Free agents</button>
       <button class="chip ${mf.listed ? 'on' : ''}" id="flisted">Listed</button>
       <button class="chip ${mf.bosman ? 'on' : ''}" id="fbosman">Bosman ($0)</button>
@@ -1761,6 +1811,7 @@ export function transfers(el, args, sub) {
       { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, r.seller?.color ?? '#556', 24)} ${flagIcon(nationalityOf(r.p), 18)} ${pLink(r.p)} ${r.p.listed ? '<span class="pill">Listed</span>' : ''}${r.p.sig ? `<span class="pill hi">Sig${sigLevel(r.p) > 1 ? ` ${['', 'I', 'II', 'III'][sigLevel(r.p)]}` : ''}</span>` : ''}${canPreContract(W, r.p, u) ? '<span class="pill">Bosman</span>' : ''}${r.seller && r.seller.cash < 0 ? '<span class="tag good">Sale</span>' : ''}${r.seller && isRivalry(W, u.id, r.seller.id) ? '<span class="tag bad">Rival</span>' : ''}</span>` },
       { key: 'team', label: 'Club' }, { key: 'role', label: 'Role', fmt: r => roleLabel(r.role) }, { key: 'age', label: 'Age', n: 1 },
       { key: 'ab', label: 'Ability', n: 1, fmt: r => `${r.abTxt}${r.k.scouting ? ' <span class="dim small">scouting</span>' : ''}` },
+      { key: 'intrScore', label: 'Interest', fmt: r => interestPill(r.intr) },
       { key: 'end', label: 'Ends', n: 1, fmt: r => (r.end ? `<span class="${r.end <= W.year ? 'warn' : 'dim'}">${r.end}</span>` : '<span class="good">FA</span>') },
       { key: 'price', label: 'Asking', n: 1, fmt: r => (r.p.teamId ? money(r.price) : '<span class="good">Free</span>') },
       { key: 'wage', label: 'Wage', n: 1, fmt: r => money(r.wage) },
@@ -1773,6 +1824,7 @@ export function transfers(el, args, sub) {
     $('select[data-frole]', el).onchange = e => { mf.role = e.target.value; rr(); };
     $('select[data-fregion]', el).onchange = e => { mf.region = e.target.value; rr(); };
     $('select[data-fage]', el).onchange = e => { mf.maxAge = +e.target.value; rr(); };
+    $('#freal', el).onclick = () => { mf.realistic = !mf.realistic; rr(); };
     $('#ffree', el).onclick = () => { mf.free = !mf.free; rr(); };
     $('#flisted', el).onclick = () => { mf.listed = !mf.listed; rr(); };
     $('#fbosman', el).onclick = () => { mf.bosman = !mf.bosman; rr(); };
@@ -1926,20 +1978,25 @@ export function negotiate(el, [pid]) {
   const W = state.W, u = userTeam(W), p = W.players[pid];
   if (!p) return go('#/transfers/market');
   const seller = team(W, p.teamId), neg = W.negotiations[pid], k = knowledge(W, p);
+  const intr = playerInterest(W, p, u);
   const stage = !seller || neg?.stage === 'terms' ? 'terms' : 'fee';
   const st = negState[pid] ??= { fee: seller ? Math.round(askingPrice(W, p) * 0.85 / 1000) * 1000 : 0, swap: '', wage: playerAsk(p, u), years: 2, bonus: 0, promises: [], msg: '' };
   const l = termsLikelihood(W, p, u, st);
   el.innerHTML = `<div class="pad split-wide">
     <section class="card"><div class="pp-head">${sprite(p.id, seller?.color ?? '#556', 72)}<div><span class="caps">${roleLabel(p.role)} · age ${p.age} · ${esc(p.region)}</span><h2 class="disp xl">${esc(p.name)}</h2>${tLink(seller)}</div></div>
       <div class="pad-s"><div class="kv"><span>Ability</span><b>${k.exact ? k.ability[0] : '<span class="dim">Unscouted (?)</span>'}</b></div>
+      <div class="kv"><span>Transfer interest</span><span>${interestPill(intr)}</span></div>
+      <p class="small ${intr.willing ? 'dim' : 'bad'}" style="margin:2px 0 8px">${esc(intr.primaryReason)}</p>
       <div class="kv"><span>Value</span><b>${money(valueOf(p))}</b></div>${seller ? `<div class="kv"><span>Asking price</span><b>${money(askingPrice(W, p))}</b></div>` : ''}<div class="kv"><span>Current wage</span><b>${money(p.wage)}</b></div><div class="kv"><span>Contract to</span><b>${p.contractEnd}</b></div>
-      <div class="kv"><span>Traits</span><b>${p.traits.map(esc).join(', ') || '—'}</b></div>
+      <div class="kv"><span>Traits</span><b>${k.exact ? (p.traits.map(esc).join(', ') || '—') : '<span class="dim">Scout to reveal</span>'}</b></div>
       ${agentLine(W, p)}${k.exact ? '' : `<p class="dim small">Estimates narrow as your scouts watch the player. ${W.scouting[pid] ? 'Scouting in progress.' : `<button class="btn btn-ghost" id="sc">Scout (${money(SCOUT_COST)})</button>`}</p>`}</div></section>
     <section class="card"><div class="ch"><h3>${stage === 'fee' ? 'Step 1 · Fee' : 'Step 2 · Player terms'}</h3><span class="meta">${seller ? `Attempts left ${neg?.attempts ?? 3}` : 'Free agent: no fee'}</span></div>
       <div class="pad-s form">${stage === 'fee' ? `
+        ${!intr.willing ? `<div class="notice bad"><b>Agent warning:</b> ${esc(intr.primaryReason)} You can still submit a bid to ${esc(seller?.name ?? 'their club')}, but ${esc(p.name)} will refuse contract talks even if a fee is agreed.</div>` : ''}
         <label>Fee <b class="num">${money(st.fee)}</b><input type="range" id="fee" min="0" max="${Math.max(askingPrice(W, p) * 2, 10000)}" step="1000" value="${st.fee}"></label>
         <label>Part-exchange (trade) ${select('swap', [['', 'None'], ...teamPlayers(W, u).filter(q => !u.starters.includes(q.id)).map(q => [q.id, `${q.name} · ${roleLabel(q.role)} · ${money(valueOf(q))}`])], st.swap)}</label>
-        <div class="row wrap"><button class="btn btn-primary" id="bid">Submit bid</button>${canPreContract(W, p, u) ? '<button class="btn btn-secondary" id="bosman">Pre-contract ($0 · joins next year)</button>' : ''}<span class="dim small">Budget ${money(transferRoom(u))}${seller && isRivalry(W, u.id, seller.id) ? ' · <b class="bad">Rival (+25%)</b>' : ''}${seller && seller.cash < 0 ? ' · <b class="good">Cash-strapped seller</b>' : ''}</span></div>`
+        <div class="row wrap"><button class="btn btn-primary" id="bid">Submit bid</button>${canPreContract(W, p, u) ? `<button class="btn btn-secondary" id="bosman" ${!intr.willing ? 'disabled title="Player refuses to enter talks"' : ''}>Pre-contract ($0 · joins next year)</button>` : ''}<span class="dim small">Budget ${money(transferRoom(u))}${seller && isRivalry(W, u.id, seller.id) ? ' · <b class="bad">Rival (+25%)</b>' : ''}${seller && seller.cash < 0 ? ' · <b class="good">Cash-strapped seller</b>' : ''}</span></div>`
+        : !intr.willing ? `<div class="notice bad"><b>Talks Refused</b><p style="margin:6px 0 0">${esc(intr.primaryReason)}</p><p class="dim small" style="margin:6px 0 0">Raise your club reputation, climb to a higher division, or revisit if ${esc(p.name)} becomes unsettled or transfer-listed.</p></div>`
         : `<label>Length ${seg('years', [[1, '1 year'], [2, '2 years'], [3, '3 years']], st.years)}</label>
         <label>Wage per year <b class="num">${money(st.wage)}</b><input type="range" id="wage" min="5000" max="${playerAsk(p, u) * 2}" step="500" value="${st.wage}"></label>
         <label>Signing bonus <b class="num">${money(st.bonus)}</b><input type="range" id="bonus" min="0" max="${Math.max(0, Math.min(u.cash, playerAsk(p, u) * 2))}" step="1000" value="${st.bonus}"></label>
@@ -2469,6 +2526,7 @@ export function player(el, [pid]) {
     p.loan ? `<span class="pill">On loan from ${esc(team(W, p.loan.from)?.tag ?? '?')}</span>` : '',
     p.preContract ? `<span class="pill hi">Pre-contract → ${esc(team(W, p.preContract.to)?.tag ?? '?')} (${p.preContract.year})</span>` : '',
     ...(p.retiredJerseys ?? []).map(rj => `<span class="pill hi">#${rj.number} retired (${esc(rj.teamName)})</span>`),
+    !own && !p.retired && u ? interestPill(playerInterest(W, p, u)) : '',
     !own && canPreContract(W, p, u) ? '<span class="pill hi">Bosman eligible</span>' : '',
   ].filter(Boolean).join(' ');
 

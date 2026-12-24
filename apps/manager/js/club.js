@@ -3,7 +3,7 @@
 import { ROLE_WEIGHTS, ROLES, CHAMP_IDS, ATTRS, REGIONS, REGION_INFO, roleLabel, isV2 } from './data.js';
 import { AI_WEEKS, moraleRules, planKeyOf, devFactor, recordCoachSpell, replaceCoach } from './coach.js';
 import { metaFit } from './meta.js';
-import { aiBookScrimsWeekly, hasOfficialMatchOn, upcomingScrims, SCRIM_COND_PER_GAME } from './scrims.js';
+import { aiBookScrimsWeekly, autoBookUserScrims, hasOfficialMatchOn, upcomingScrims, SCRIM_COND_PER_GAME } from './scrims.js';
 import { absDay, weeklyMastery } from './mastery.js';
 import { weeklyDigest } from './highlights.js';
 import { newsTransfer, newsWeekly } from './news.js';
@@ -18,14 +18,14 @@ import { ensureTransferState, renewDecision, clubPlan, runTransferAI, protectedI
 import { devLabWeekly, aiMentorshipWeekly } from './devlab.js';
 import { buildSponsorPackage, sponsorEventsWeekly, resolveSponsorEvent } from './sponsors.js';
 import { fansWeekly } from './fans.js';
-import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly, personalityProfile, evolvePersonalitiesWeekly } from './people.js';
-import { agentLikelihoodBonus, agentFeeFactor, recordAgentDeal, agentHeadsUpWeekly, removeAgentClient } from './agents.js';
+import { has, chemJoin, addPromises, ensurePeople, PERSONAS, peopleWeekly, personalityProfile, evolvePersonalitiesWeekly, getMental, isRivalry } from './people.js';
+import { agentLikelihoodBonus, agentFeeFactor, recordAgentDeal, agentHeadsUpWeekly, removeAgentClient, agentRel, agentClosed } from './agents.js';
 import { maybeReturnAsCoach } from './history.js';
 import { snapshotOnRetire } from './records.js';
 import { isUnavailable, healthWeekly } from './health.js';
 import { migrateSoloqPlayer, getSoloqPlan, SOLOQ_LIMITS } from './soloq.js';
 import {
-  rand, randInt, pick, shuffle, overall, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
+  rand, randInt, pick, shuffle, overall, strength, clamp, wageFor, valueOf, makePlayer, makeStaff, team, userTeam, teamPlayers, academyPlayers,
   allPlayers, autoStarters, mail, payroll, wageCap, FIRST_TEAM_MAX, ACADEMY_MAX, ROSTER_MIN, FACILITIES, STAFF_ROLES, sponsorName, sponsorBase, TRAITS, fmtDate,
   coachAttr, roleRating, ensureCoach, moveLockKey, isMoveLocked, dayOfDate, weekday,
 } from './world.js';
@@ -350,6 +350,165 @@ export function fillAndStart(W, t) {
   autoStarters(W, t);
 }
 
+// ---------------- Player Transfer Interest (FM-style) ----------------
+// Evaluates whether player `p` is willing to enter contract talks with `buyer`.
+// Uses club reputation/tier gap, squad strength, happiness & starter status, hidden FM Loyalty/Ambition,
+// direct rivalry, cross-region adaptability, and agent trust — returning qualitative reasons only (no raw mental numbers).
+export function playerInterest(W, p, buyer = userTeam(W)) {
+  if (!p || !buyer) return { score: 0, tier: 'refuse', label: 'No Interest', willing: false, reasons: ['Unavailable'], primaryReason: 'Player is unavailable.' };
+  if (p.retired) return { score: 0, tier: 'refuse', label: 'Retired', willing: false, reasons: ['Retired'], primaryReason: `${p.name} has retired.` };
+  if (p.teamId === buyer.id) return { score: 100, tier: 'eager', label: 'At Club', willing: true, reasons: [], primaryReason: `${p.name} is already at your club.` };
+
+  // Burned agent refuses all negotiations
+  if (p.agentId) {
+    const rel = agentRel(W, buyer, p.agentId);
+    if (agentClosed(W, rel)) {
+      return {
+        score: 0, tier: 'refuse', label: 'No Interest', willing: false,
+        reasons: ['Agent refuses talks with your club'],
+        primaryReason: `${p.name}'s agent refuses to negotiate with ${buyer.name} right now.`,
+      };
+    }
+  }
+
+  const seller = p.teamId ? team(W, p.teamId) : null;
+  const ov = overall(p);
+  const loyalty = getMental(p, 'loyalty');
+  const ambition = getMental(p, 'ambition');
+  const morale = p.morale ?? 65;
+  const reasons = [];
+
+  // Free agents are generally open unless a star is approached by a far lower-tier/rep club
+  if (!seller) {
+    let score = 72;
+    const minRep = ov >= 82 ? 42 : ov >= 75 ? 28 : 0;
+    if ((buyer.rep ?? 50) < minRep && (buyer.tier ?? 0) >= 2) {
+      const gap = minRep - (buyer.rep ?? 50);
+      score -= 35 + gap * 1.2;
+      reasons.push(`Looking for a higher-reputation club than ${buyer.name}`);
+    } else if (buyer.rep >= 70) {
+      score += 12;
+      reasons.push(`Attracted by ${buyer.name}'s reputation`);
+    }
+    if (p.region && buyer.region && p.region !== buyer.region) {
+      const adapt = p.adaptability ?? 10;
+      const pen = Math.max(0, Math.round((14 - adapt) * 1.1));
+      if (pen > 0) { score -= pen; reasons.push('Hesitant about relocating abroad'); }
+    }
+    score = clamp(Math.round(score), 0, 100);
+    const willing = score >= 25;
+    const tier = !willing ? 'refuse' : score >= 72 ? 'eager' : score >= 52 ? 'interested' : score >= 38 ? 'unsure' : 'reluctant';
+    const label = { eager: 'Very Interested', interested: 'Interested', unsure: 'Unsure', reluctant: 'Dubious', refuse: 'No Interest' }[tier];
+    const primaryReason = !willing
+      ? `${p.name} has no interest in joining ${buyer.name} — holding out for a higher-reputation club.`
+      : reasons[0] ? `${p.name}: ${reasons[0]}.` : `${p.name} is open to discussing a free-agent move.`;
+    return { score, tier, label, willing, reasons, primaryReason };
+  }
+
+  const isStarter = (seller.starters ?? []).includes(p.id);
+  const unsettled = !!p.wantsOut;
+  const listed = !!p.listed;
+  const expiring = (p.contractEnd ?? W.year + 1) <= W.year;
+  const repDiff = (buyer.rep ?? 50) - (seller.rep ?? 50);
+  const tierDiff = (seller.tier ?? 0) - (buyer.tier ?? 0); // >0 = moving UP a tier, <0 = dropping DOWN
+  const strDiff = strength(W, buyer) - strength(W, seller);
+  const rival = isRivalry(W, buyer.id, seller.id);
+
+  let score = 54;
+  let hardBlock = null;
+  const posReasons = [];
+  const negReasons = [];
+
+  // 1. League tier & club reputation gap
+  const ambMult = ambition >= 15 ? 1.35 : ambition >= 12 ? 1.15 : 0.9;
+  if (tierDiff > 0) {
+    score += tierDiff * 16;
+    posReasons.push(`Excited to step up to a higher division`);
+  } else if (tierDiff < 0) {
+    score += tierDiff * Math.round(24 * ambMult);
+    negReasons.push(`Reluctant to drop down to a lower division`);
+  }
+
+  if (repDiff >= 10) {
+    score += Math.min(22, Math.round(repDiff * 0.7 * ambMult));
+    posReasons.push(`Drawn to ${buyer.name}'s higher club reputation`);
+  } else if (repDiff <= -8) {
+    score += Math.max(-38, Math.round(repDiff * 1.15 * ambMult));
+    negReasons.push(`Feels ${buyer.name}'s reputation is below their ambitions`);
+  }
+
+  // 2. Squad strength gap
+  if (strDiff >= 5) {
+    score += Math.min(14, Math.round(strDiff * 1.1 * ambMult));
+    posReasons.push(`Impressed by ${buyer.name}'s roster strength`);
+  } else if (strDiff <= -6) {
+    score += Math.max(-18, Math.round(strDiff * 1.1 * ambMult));
+    negReasons.push(`Doubts ${buyer.name}'s squad can compete at their level`);
+  }
+
+  // 3. Happiness, starter status, loyalty & unsettled overrides
+  if (unsettled) {
+    score += 34;
+    posReasons.unshift(`Wants to leave ${seller.name}`);
+  } else if (listed) {
+    score += 24;
+    posReasons.unshift(`Transfer-listed by ${seller.name}`);
+  } else if (isStarter && morale >= 70) {
+    const happyPen = Math.round(12 + Math.max(0, morale - 70) * 0.4 + Math.max(0, loyalty - 10) * 1.3);
+    score -= happyPen;
+    negReasons.push(`Happy starting at ${seller.name}`);
+  } else if (!isStarter && (p.age <= 24 || ov >= 65)) {
+    score += 18;
+    posReasons.unshift(`Looking for regular starting minutes`);
+  }
+
+  if (expiring && !unsettled) {
+    score += 10;
+    posReasons.push('Contract expiring soon — open to offers');
+  }
+
+  // 4. Direct rivalry
+  if (rival) {
+    score -= 22;
+    negReasons.push(`Reluctant to join ${seller.name}'s direct rival`);
+  }
+
+  // 5. Cross-region relocation
+  if (p.region && buyer.region && p.region !== buyer.region) {
+    const adapt = p.adaptability ?? 10;
+    const pen = Math.max(0, Math.round((13 - adapt) * 1.2));
+    if (pen >= 4) { score -= pen; negReasons.push('Hesitant to move to another region'); }
+  }
+
+  // Hard FM-style refusal rules (bypassed if player wantsOut or is listed)
+  if (!unsettled && !listed) {
+    if (tierDiff < 0 && isStarter && morale >= 55) {
+      hardBlock = `${p.name} has no interest in dropping down a division from ${seller.name} to ${buyer.name}.`;
+    } else if (repDiff <= -22 && isStarter && morale >= 55) {
+      hardBlock = `${p.name} has no interest in joining ${buyer.name} — club reputation is too low compared to ${seller.name}.`;
+    } else if (rival && loyalty >= 13 && morale >= 60) {
+      hardBlock = `${p.name} refuses to discuss a move to direct rival ${buyer.name}.`;
+    } else if (isStarter && loyalty >= 16 && morale >= 75 && repDiff <= 5 && strDiff <= 4) {
+      hardBlock = `${p.name} is very happy and loyal at ${seller.name} and has no interest in leaving.`;
+    }
+  }
+
+  score = clamp(Math.round(score), 0, 100);
+  if (hardBlock) score = Math.min(score, 18);
+  const willing = !hardBlock && score >= 25;
+  const tier = !willing ? 'refuse' : score >= 72 ? 'eager' : score >= 52 ? 'interested' : score >= 38 ? 'unsure' : 'reluctant';
+  const label = { eager: 'Very Interested', interested: 'Interested', unsure: 'Unsure', reluctant: 'Dubious', refuse: 'No Interest' }[tier];
+  const allReasons = willing ? [...posReasons, ...negReasons] : [...negReasons, ...posReasons];
+  const primaryReason = hardBlock
+    ?? (!willing
+      ? `${p.name} has no interest in entering talks with ${buyer.name}${negReasons[0] ? ` — ${negReasons[0].toLowerCase()}` : ''}.`
+      : posReasons[0] ? `${posReasons[0]}.`
+      : negReasons[0] ? `Open to talks, though ${negReasons[0].toLowerCase()}.`
+      : `Open to discussing a move to ${buyer.name}.`);
+
+  return { score, tier, label, willing, reasons: allReasons, primaryReason };
+}
+
 // ---------------- Contracts ----------------
 // Likelihood (0-1) that the player accepts these terms. Used by renewals, free agents and transfers.
 export function termsLikelihood(W, p, t, { wage, years, bonus = 0, promises }) {
@@ -363,6 +522,13 @@ export function termsLikelihood(W, p, t, { wage, years, bonus = 0, promises }) {
   if (p.teamId === t.id) l += has(p, 'loyal') ? 0.1 : 0;
   if (has(p, 'ambitious')) l -= t.rep < 55 ? 0.1 : 0.03;
   if (p.wantsOut && p.teamId === t.id) l -= 0.3;
+  if (p.teamId !== t.id) {
+    const intr = playerInterest(W, p, t);
+    if (!intr.willing) return 0;
+    if (intr.tier === 'reluctant') l -= 0.18;
+    else if (intr.tier === 'unsure') l -= 0.08;
+    else if (intr.tier === 'eager') l += 0.06;
+  }
   l += (promises ?? []).length * (has(p, 'ambitious') ? 0.1 : 0.06); // promises sweeten a deal, and must be kept
   l += agentLikelihoodBonus(W, p, t);
   return clamp(l, 0, 1);
@@ -421,8 +587,10 @@ export function askingPrice(W, p) {
   return Math.max(5000, Math.round(base * agentFeeFactor(W, p, userTeam(W)) * (1 + clamp(metaFit(W, p), -0.1, 0.25)) / 1000) * 1000);
 }
 export function offerPreContract(W, pid, terms) {
-  const u = userTeam(W);
+  const u = userTeam(W), p = W.players[pid];
   if (isCapEmbargoed(u)) return { ok: false, msg: 'Wage cap embargo: the club cannot sign pre-contracts until payroll is compliant.' };
+  const intr = playerInterest(W, p, u);
+  if (!intr.willing) return { ok: false, refused: true, msg: intr.primaryReason };
   return signPreContract(W, pid, terms, termsLikelihood);
 }
 // Step 1: the selling club's answer to a fee (optionally with one of your players as part-exchange).
@@ -458,6 +626,8 @@ export function offerTerms(W, pid, terms) {
   const p = W.players[pid], u = userTeam(W), neg = W.negotiations[pid], free = !p.teamId;
   if (isCapEmbargoed(u)) return { ok: false, msg: 'Wage cap embargo: the club cannot sign players until payroll is compliant.' };
   if (isMoveLocked(W, p)) return { ok: false, msg: `${p.name} must stay at least one split at their current club before another move.` };
+  const intr = playerInterest(W, p, u);
+  if (!intr.willing) return { ok: false, likelihood: 0, refused: true, msg: intr.primaryReason };
   if (!free && neg?.stage !== 'terms') return { ok: false, msg: 'Agree a fee with the club first.' };
   if (u.players.length + u.academy.length >= FIRST_TEAM_MAX + ACADEMY_MAX) return { ok: false, msg: 'Your squad is full (20).' };
   const out = !free && neg.swapPid ? W.players[neg.swapPid].wage : 0;
@@ -806,6 +976,7 @@ export function weekly(W) {
   sponsorEventsWeekly(W);
   fansWeekly(W);
   aiBookScrimsWeekly(W);
+  autoBookUserScrims(W);
   healthWeekly(W);
   weeklyDigest(W);
   newsWeekly(W);
