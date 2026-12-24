@@ -86,6 +86,7 @@ function openHelp() {
     $('[data-help]')?.focus();
   };
   const close = modal(`<div class="mbody">${guideHTML({ classic: state.W.classic, links: false, only: 'match-day' })}</div><div class="mfoot"><button class="btn btn-secondary" data-close>Close</button></div>`, m => {
+    m.setAttribute('aria-label', 'Match day help');
     const btn = $('[data-close]', m);
     trap = e => { if (e.key === 'Tab') { e.preventDefault(); btn.focus(); } }; // Close is the only control
     document.addEventListener('keydown', trap);
@@ -709,6 +710,7 @@ async function startLive(app) {
     lastShoutT: -Infinity,
     shoutsUsed: 0,
   };
+  help?.(); // opened while "Simulating…"
   md.phase = 'live'; md.speed = state.settings.speed; md.paused = false;
   renderLive(app);
 }

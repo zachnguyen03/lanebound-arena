@@ -11,7 +11,7 @@ import { TASKS, startFirstWeek, restartFirstWeek, markTask, dismissFirstWeek, fi
 import { DEFAULT_SETTINGS } from '../js/ui/store.js';
 import { state } from '../js/ui/state.js';
 import { kw } from '../js/ui/dom.js';
-import { roleKw } from '../js/ui/cards.js';
+import { roleKw, roleTip } from '../js/ui/cards.js';
 
 assert.deepEqual(GUIDE_SECTIONS.map(s => s.id), ['job', 'first-week', 'match-day', 'scoring', 'doctrines', 'keeping-job', 'words']);
 
@@ -84,5 +84,7 @@ state.W = null;
 assert.equal(kw('A & B', 'say "hi"'), '<u class="kw" title="say &#34;hi&#34;">A &#38; B</u>');
 for (const [role, name] of Object.entries(ROLE_LABEL)) assert.ok(roleKw(role).startsWith(`<u class="kw" title="${name}: `), name);
 assert.match(roleKw('Jungle'), />ROV<\/u>$/);
+
+assert.equal(roleTip('Jungle'), `Rover: ${GLOSSARY.Rover}`);
 
 console.log('guide.test.mjs ok');

@@ -33,7 +33,7 @@ import { state, go, sponsorOfferReviewTarget } from './state.js';
 import { saveSettings } from './store.js';
 import { firstWeekStatus, dismissFirstWeek } from './first-week.js';
 import { playerCards, cardView, sigLevel, GLOSSARY } from '../cards.js';
-import { cardMini, cardHTML, roleKw } from './cards.js';
+import { cardMini, cardHTML, roleKw, roleTip } from './cards.js';
 import { renderTacticsBoard } from './tactics_board.js';
 import { esc, $, on, money, pct, num, crest, sprite, rankCrest, flagIcon, bar, condColor, ratingColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT, newsMeta, fmtNewsBody, kw } from './dom.js';
 
@@ -1478,7 +1478,7 @@ export function tactics(el) {
     return `<div class="tact-slot ${isSel ? 'is-selected' : ''}" data-slot-row="${slot}">
       <div class="tact-slot-head">
         <div class="tact-slot-id">
-          ${select(`lane="${i}"`, ROLES.map((r, j) => [j, SLOT_BADGE[SLOTS_EN[j]]]), i, 'class="tact-role-sel" aria-label="Swap role"')}
+          ${select(`lane="${i}"`, ROLES.map((r, j) => [j, SLOT_BADGE[SLOTS_EN[j]]]), i, `class="tact-role-sel" aria-label="Swap role" title="${esc(roleTip(ROLES[i]))}"`)}
           <span class="tact-pname">${pLink(p)}</span>
           <span class="tact-champs">${topChamps.map(c => `<span class="tact-champ" title="${esc(CHAMPS[c].name)} (${MASTERY(p.prof[c])})">${champSprite(c, 20)}<b class="${MASTERY(p.prof[c]) === 'S' ? 'gold' : ''}">${MASTERY(p.prof[c])}</b></span>`).join('')}</span>
         </div>

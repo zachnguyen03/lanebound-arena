@@ -65,7 +65,8 @@ const TAG_ICON = {
 const TAG_LABEL = { team: 'Team', enemy: 'Enemy', holder: 'Holder' };
 const rules = s => esc(s).replace(/\[\[(.+?)\]\]/g, (_, k) => kw(k, GLOSSARY[k] ?? ''));
 // Short role code that explains itself on hover.
-export const roleKw = role => kw(ROLE_SHORT[role], `${ROLE_LABEL[role]}: ${GLOSSARY[ROLE_LABEL[role]]}`);
+export const roleTip = role => `${ROLE_LABEL[role]}: ${GLOSSARY[ROLE_LABEL[role]]}`;
+export const roleKw = role => kw(ROLE_SHORT[role], roleTip(role));
 const pips = (n, of = 3, on = '■', off = '□') => on.repeat(n) + off.repeat(of - n);
 
 // size: 'full' | 'hand'. opts.foil forces the sheen (gallery); otherwise Epic and Signature show it on hover or focus.
