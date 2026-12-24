@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS = {
   pauseInjuries: true,
   pauseEvents: false,
   autosave: 'weekly',
+  firstWeek: null, // first-week tasks, see first-week.js
 };
 export function loadSettings() { try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)) }; } catch { return { ...DEFAULT_SETTINGS }; } }
 export function saveSettings(s) { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* settings stay in memory */ } }

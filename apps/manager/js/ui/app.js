@@ -9,7 +9,8 @@ import {
   primaryContinueState, nextMilestones, calendarStripDays, simBaseline, simStopCheck, collectDayTicker,
 } from '../career.js';
 import { state, go, run, save, autosave, applySettings, applyInboxTarget } from './state.js';
-import { listSaves, homeSlot, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
+import { startFirstWeek, markTask } from './first-week.js';
+import { listSaves, saveSettings, homeSlot, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
 import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody, scoreGraph } from './dom.js';
 import * as S from './screens.js';
 import { guide } from './guide.js';
@@ -72,6 +73,8 @@ async function route() {
   }
   if (name === 'rollover') return rollover();
   if (name === 'competitions' && args[0] === 'meta') return go('#/champions/meta');
+
+  if (['squad', 'training', 'tactics'].includes(name) && markTask(state.settings, name)) saveSettings(state.settings);
 
   const tab = TABS.find(t => t[0] === name) ? name : null;
   const subMatch = !!SUBS[name] && !!args[0] && SUBS[name].some(s => s[0] === args[0]);
@@ -533,6 +536,7 @@ async function newCareer(region, mySeq) {
       W.intlFormat = intlFormat; // fixed for the career
       setUserTeam(W, sel);
       state.W = W; pending = null;
+      startFirstWeek(state.settings); saveSettings(state.settings);
       const saves = await listSaves();
       state.slot = SLOTS.slice(0, 3).find(s => !saves[s]) ?? null;
       await save();

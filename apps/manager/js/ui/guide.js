@@ -2,7 +2,9 @@
 import { ROLE_LABEL } from '../data.js';
 import { GLOSSARY, LOADOUT } from '../cards.js';
 import { DOCTRINES, SHOUT_COOLDOWN_S, SHOUT_MAX_USES } from '../strategy.js';
-import { state } from './state.js';
+import { state, go } from './state.js';
+import { saveSettings } from './store.js';
+import { restartFirstWeek } from './first-week.js';
 import { esc } from './dom.js';
 
 // Mirrors sim/cadence.ts SANDBOX_CONSTANTS (test/guide.test.mjs keeps them equal).
@@ -19,12 +21,12 @@ export const GUIDE_SECTIONS = [
   },
   {
     id: 'first-week', title: 'Your first week',
-    body: ({ links = true } = {}) => list([
+    body: ({ links = true } = {}) => `${list([
       step(links, '#/squad', 'Squad', 'meet your five starters and check their condition.'),
       step(links, '#/training', 'Training', 'set what the team practises this week.'),
       step(links, '#/tactics', 'Tactics', 'choose a doctrine, your team’s style of play.'),
       step(links, '#/home', 'Home', 'press Continue at the top (or Space) until match day, then play your first match.'),
-    ]),
+    ])}${links && state.W?.userTeamId ? '<p><button class="btn btn-secondary" id="fw-restart">Show first-week tasks again</button></p>' : ''}`,
   },
   {
     id: 'match-day', title: 'Match day', href: '#/tactics', cta: 'Set your game plan',
@@ -75,5 +77,6 @@ export function guide(el) {
   const links = !!state.W?.userTeamId;
   el.innerHTML = `<div class="guide" tabindex="0" aria-label="How to play"><div class="guide-body">
     <h1 class="disp">How to play</h1>${guideHTML({ classic: !!state.W?.classic, links })}</div></div>`;
+  el.querySelector('#fw-restart')?.addEventListener('click', () => { restartFirstWeek(state.settings); saveSettings(state.settings); go('#/home'); });
   el.firstElementChild.focus({ preventScroll: true }); // so Space and arrows scroll it
 }
