@@ -11,8 +11,6 @@ import { cardArt, cardHTML, roleKw } from './cards.js';
 import { guideHTML } from './guide.js';
 import { mountMatchdayTip, unmountMatchdayTip } from './tutorial-ui.js';
 import { state, go, save, run, runReplay, runResummarize } from './state.js';
-import { saveSettings } from './store.js';
-import { markTask } from './first-week.js';
 import { esc, $, on, crest, kfmt, empty, toast, card, ROLE_SHORT, scoreGraph, kw, modal } from './dom.js';
 import { champSprite } from './screens.js';
 import { playIntro, preloadHeroes } from './intro.js';
@@ -984,7 +982,6 @@ const postTelemetryRibbon = (W, sum, teams) => {
 
 function renderPost(app) {
   unmountMatchdayTip();
-  if (markTask(state.settings, 'match')) saveSettings(state.settings);
   const W = state.W, s = W.series[md.sid], sum = md.sum, teams = [team(W, md.blue), team(W, md.red)];
   const win = teams[sum.winner], mvp = sum.players.find(p => p.pid === sum.mvp) ?? sum.players[0];
   const seriesMvp = s.mvp != null && W.players?.[s.mvp] ? W.players[s.mvp] : null;

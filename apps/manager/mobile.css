@@ -19,13 +19,13 @@ input,select,textarea,input[type=search],input[type=date],input[type=number]{fon
 .top .icon-btn,.top .icon-btn+.icon-btn{width:44px;height:44px;margin:0}
 .top:has(.tabs)~.view{margin-bottom:var(--dock)}
 .tabs{position:fixed;z-index:95;left:0;bottom:0;width:100%;height:var(--dock);padding:0 0 env(safe-area-inset-bottom) env(safe-area-inset-left);gap:0;background:#0E121B;border-top:1px solid var(--c-line-2)}
-.tabs .tab{display:none;flex:none;width:56px;justify-content:center;padding:0;font-size:12px!important;background:none}
+.tabs .tab{display:none;flex:none;width:52px;justify-content:center;padding:0;font-size:12px!important;background:none}
 .tabs .tab:is([data-tab=home],[data-tab=squad],[data-tab=tactics],.tab-more){display:flex}
 .tab.on:after{left:8px;right:8px;top:-1px;bottom:auto}
 .tabs.open{height:auto;flex-wrap:wrap;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 12px calc(var(--dock) + 12px)}
 .tabs.open .tab{display:flex;width:auto;height:48px;font-size:14px!important;border:1px solid var(--c-line-2)}
 .top>.cont,.top>#stop{position:fixed;z-index:96;right:calc(8px + env(safe-area-inset-right));bottom:calc(6px + env(safe-area-inset-bottom));height:44px}
-.top>.cont .btn{height:44px} #continue{max-width:calc(100vw - 280px);overflow:hidden;text-overflow:ellipsis;padding:0 14px;display:block} #stepday{display:none} #simmenu{width:40px;justify-content:center}
+.top>.cont .btn{height:44px} #continue{max-width:calc(100vw - 260px);overflow:hidden;text-overflow:ellipsis;padding:0 12px;font-size:13px;letter-spacing:.02em;display:block} #stepday{display:none} #simmenu{width:40px;justify-content:center}
 
 /* Tap targets */
 .btn,.chip{min-height:40px;display:inline-flex;align-items:center;justify-content:center} .btn-xs{min-height:36px}
@@ -61,6 +61,8 @@ td .btn{min-height:32px}
 .home-dash .hero{flex-wrap:wrap;display:flex;justify-content:space-between;padding:14px 12px;gap:10px}
 .home-dash .hero-side{flex:1 1 40%;min-width:0;padding:0;flex-direction:column;text-align:center;gap:6px} .home-dash .hero-side h2{font-size:20px;white-space:normal}
 .home-dash .hero-mid{order:3;flex:1 1 100%;min-width:0;padding:0}
+
+.home-dash .hero-stats>*{min-width:0;padding-left:10px;padding-right:10px}
 
 /* ---- Match day ---- */
 .md-bar{padding:calc(6px + env(safe-area-inset-top)) 10px 6px;flex-wrap:wrap;gap:6px}

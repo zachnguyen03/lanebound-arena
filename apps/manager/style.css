@@ -2196,6 +2196,8 @@ a.gd-step:hover,a.gd-step:focus-visible{border-color:var(--c-action)}
 
 /* Match Day Head Coach Tip bar */
 .tut-md-tip{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:95;width:min(560px,calc(100vw - 32px));padding:10px 14px;background:rgba(19,24,36,.96);border:1px solid rgba(245,158,11,.55);border-left:3px solid #f59e0b;backdrop-filter:blur(12px);box-shadow:0 12px 32px rgba(0,0,0,.5);color:var(--c-text,#f1f5f9);pointer-events:auto;display:flex;flex-direction:column;gap:5px}
+/* Live: sit over the feed, not the arena. */
+.tut-md-live{top:auto;left:auto;right:16px;bottom:16px;transform:none;width:min(420px,calc(100vw - 32px))}
 .tut-md-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .tut-md-badge{font:700 10px/1 var(--f-mono,'JetBrains Mono',monospace);letter-spacing:.08em;padding:3px 6px;background:#f59e0b;color:#0b0e14}
 .tut-md-phase{font:600 10px/1 var(--f-mono,'JetBrains Mono',monospace);letter-spacing:.06em;text-transform:uppercase;padding:3px 6px;border:1px solid rgba(245,158,11,.4);color:#fde68a}
