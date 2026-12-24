@@ -1,7 +1,7 @@
 // Run: npx tsx apps/manager/test/guide.test.mjs
 // The How to play guide: real link targets, sim scoring figures, classic and link-free variants.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { GUIDE_SECTIONS, SCORING, guideHTML } from '../js/ui/guide.js';
 import { GLOSSARY } from '../js/cards.js';
 import { ROLE_LABEL } from '../js/data.js';
@@ -10,8 +10,12 @@ import { SANDBOX_CONSTANTS } from '../../../sim/cadence.ts';
 import { TASKS, startFirstWeek, restartFirstWeek, markTask, dismissFirstWeek, firstWeekStatus } from '../js/ui/first-week.js';
 import { DEFAULT_SETTINGS } from '../js/ui/store.js';
 import { state } from '../js/ui/state.js';
-import { kw } from '../js/ui/dom.js';
+import { esc, kw } from '../js/ui/dom.js';
 import { roleKw, roleTip } from '../js/ui/cards.js';
+
+// Card pictures are drawn on a canvas; node has none.
+const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+globalThis.document = { createElement: () => ({ getContext: () => ctx, toDataURL: () => 'data:,' }) };
 
 assert.deepEqual(GUIDE_SECTIONS.map(s => s.id), ['job', 'first-week', 'match-day', 'scoring', 'doctrines', 'keeping-job', 'words']);
 
@@ -25,6 +29,12 @@ for (const href of hrefs) {
   const [tab, sub] = href.replace(/^#\//, '').split('/');
   assert.ok(TABS.some(t => t[0] === tab), `${href} is a real tab`);
   if (sub) assert.ok(SUBS[tab]?.some(s => s[0] === sub), `${href} is a real subtab`);
+}
+
+for (const [, src] of full.matchAll(/<img src="(\/[^"]+)"/g)) assert.ok(existsSync(new URL(`../../watch/public${src}`, import.meta.url)), `${src} exists`);
+for (const d of Object.values(DOCTRINES)) {
+  assert.ok(full.includes(esc(d.name)), `guide shows ${d.name}`);
+  if (d.beats) assert.ok(full.includes(`${d.name} beats ${DOCTRINES[d.beats].name}`), `${d.name} counter`);
 }
 
 assert.equal(SCORING.toWin, SANDBOX_CONSTANTS.SCORE_TO_WIN);
