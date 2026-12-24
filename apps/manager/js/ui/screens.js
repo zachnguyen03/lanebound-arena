@@ -94,7 +94,7 @@ export function home(el) {
   if (u.cash < 0) calls.push(['Cash is negative', `${money(u.cash)}. Sell or release players.`, 'Club', '#/club']);
   // First-week tasks sit above the calls and do not count as one.
   const fw = firstWeekStatus(state.settings);
-  const fwHtml = fw ? `<div class="call"><div><b>First week: ${fw.done} of ${fw.total} done</b><div class="dim small">${fw.next.label}</div>${fw.next.id === 'match' ? '<div class="small">Press Continue until match day</div>' : ''}</div><div class="row">${fw.next.id === 'match' ? '' : `<a class="btn btn-primary" href="${fw.next.href}">Go</a>`}<button class="btn btn-ghost" data-fw-dismiss aria-label="Dismiss first-week tasks">Dismiss</button></div></div>` : '';
+  const fwHtml = fw ? `<div class="call"><div><b>First week: ${fw.done} of ${fw.total} done</b><div class="dim small">${fw.next.label}</div>${fw.next.id === 'match' ? '<div class="small">Press Continue until match day</div>' : ''}</div><div class="row">${fw.next.id === 'match' ? '' : `<a class="btn btn-primary" href="${fw.next.href}" aria-label="Go: ${fw.next.label}">Go</a>`}<button class="btn btn-ghost" data-fw-dismiss aria-label="Dismiss first-week tasks">Dismiss</button></div></div>` : '';
   const callsHtml = calls.length ? calls.slice(0, 5).map(([t, d, b, href, attrs = '']) => `<div class="call"><div><b>${t}</b><div class="dim small">${d}</div></div><a class="btn btn-secondary" href="${href}"${attrs}>${b}</a></div>`).join('') : fw ? '' : `<div class="pad-s">${empty('All clear', 'Nothing needs a decision right now.')}</div>`;
 
   // This week

@@ -68,7 +68,7 @@ assert.equal(firstWeekStatus(s), null, 'all done');
 assert.deepEqual(DEFAULT_SETTINGS.firstWeek, null, 'defaults untouched');
 
 // The match tick happens on the post-game screen (matchday.js needs a DOM, so read the source).
-assert.match(readFileSync(new URL('../js/ui/matchday.js', import.meta.url), 'utf8'), /function renderPost\(app\) \{\n[^\n]*markTask\(state\.settings, 'match'\)/);
+assert.match(readFileSync(new URL('../js/ui/matchday.js', import.meta.url), 'utf8'), /function renderPost\(app\) \{(?:(?!\n\}).)*markTask\(state\.settings, 'match'\)/s);
 
 // Restart button: only with a career, never in a link-free (modal) render.
 assert.doesNotMatch(guideHTML(), /first-week tasks again/, 'no career');
