@@ -190,7 +190,7 @@ export function mountMatchdayTip(W, phase) {
 
   const el = document.createElement('aside');
   el.id = 'tut-md-tip';
-  el.className = 'tut-md-tip';
+  el.className = `tut-md-tip tut-md-${phase}`;
   el.setAttribute('role', 'status');
   el.setAttribute('aria-live', 'polite');
 

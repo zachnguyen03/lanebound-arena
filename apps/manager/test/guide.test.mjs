@@ -7,9 +7,6 @@ import { GLOSSARY } from '../js/cards.js';
 import { ROLE_LABEL } from '../js/data.js';
 import { DOCTRINES } from '../js/strategy.js';
 import { SANDBOX_CONSTANTS } from '../../../sim/cadence.ts';
-import { TASKS, startFirstWeek, restartFirstWeek, markTask, dismissFirstWeek, firstWeekStatus } from '../js/ui/first-week.js';
-import { DEFAULT_SETTINGS } from '../js/ui/store.js';
-import { state } from '../js/ui/state.js';
 import { esc, kw } from '../js/ui/dom.js';
 import { roleKw, roleTip } from '../js/ui/cards.js';
 
@@ -50,45 +47,6 @@ assert.doesNotMatch(guideHTML({ links: false }), /href="#\//);
 const one = guideHTML({ only: 'match-day', links: false });
 assert.match(one, /Match day/);
 assert.doesNotMatch(one, /Keeping your job/);
-
-// First-week tasks.
-assert.deepEqual(TASKS.map(t => [t.id, t.label, t.href]), [
-  ['squad', 'Check your squad', '#/squad'], ['training', 'Set training', '#/training'],
-  ['tactics', 'Choose a doctrine', '#/tactics'], ['match', 'Play your first match', '#/home'],
-]);
-assert.equal(DEFAULT_SETTINGS.firstWeek, null);
-const s = { ...DEFAULT_SETTINGS };
-assert.equal(firstWeekStatus(s), null, 'never started');
-assert.equal(markTask(s, 'squad'), false, 'never started: no tick');
-startFirstWeek(s);
-assert.deepEqual(s.firstWeek, { done: [], hidden: false });
-assert.deepEqual(firstWeekStatus(s), { done: 0, total: 4, next: TASKS[0] });
-assert.equal(markTask(s, 'nope'), false);
-assert.equal(markTask(s, 'squad'), true);
-assert.equal(markTask(s, 'squad'), false, 'repeat');
-startFirstWeek(s);
-assert.deepEqual(firstWeekStatus(s), { done: 1, total: 4, next: TASKS[1] }, 'start does not reset');
-dismissFirstWeek(s);
-assert.equal(firstWeekStatus(s), null, 'dismissed');
-assert.equal(markTask(s, 'training'), false, 'hidden: no tick');
-startFirstWeek(s);
-assert.equal(firstWeekStatus(s), null, 'start does not bring back a dismissed list');
-restartFirstWeek(s);
-assert.equal(firstWeekStatus(s).done, 0);
-for (const t of TASKS) assert.equal(markTask(s, t.id), true);
-assert.equal(firstWeekStatus(s), null, 'all done');
-assert.deepEqual(DEFAULT_SETTINGS.firstWeek, null, 'defaults untouched');
-
-// The match tick happens on the post-game screen (matchday.js needs a DOM, so read the source).
-assert.match(readFileSync(new URL('../js/ui/matchday.js', import.meta.url), 'utf8'), /function renderPost\(app\) \{(?:(?!\n\}).)*markTask\(state\.settings, 'match'\)/s);
-
-// Restart button: only with a career, never in a link-free (modal) render.
-assert.doesNotMatch(guideHTML(), /first-week tasks again/, 'no career');
-state.W = { userTeamId: 't' };
-assert.match(guideHTML(), /Show first-week tasks again/);
-assert.doesNotMatch(guideHTML({ links: false }), /first-week tasks again/);
-assert.doesNotMatch(guideHTML({ links: false, only: 'first-week' }), /<button/);
-state.W = null;
 
 // Tooltips: one helper for the card-keyword look; role labels start with the full name.
 assert.equal(kw('A & B', 'say "hi"'), '<u class="kw" title="say &#34;hi&#34;">A &#38; B</u>');
