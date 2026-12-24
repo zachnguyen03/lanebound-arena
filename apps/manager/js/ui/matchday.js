@@ -9,6 +9,7 @@ import { CARDS, LOADOUT, GLOSSARY, bestLoadout, loadoutError, costOf, cardView, 
 import { DOCTRINES, DOCTRINE_IDS, SHOUTS, SHOUT_IDS, SHOUT_COOLDOWN_S, SHOUT_MAX_USES, compFit, counterState, doctrineOfPlan } from '../strategy.js';
 import { cardArt, cardHTML, roleKw } from './cards.js';
 import { guideHTML } from './guide.js';
+import { mountMatchdayTip, unmountMatchdayTip } from './tutorial-ui.js';
 import { state, go, save, run, runReplay, runResummarize } from './state.js';
 import { saveSettings } from './store.js';
 import { markTask } from './first-week.js';
@@ -175,6 +176,7 @@ function renderReveal(app) {
   window.addEventListener('hashchange', () => window.removeEventListener('keydown', onKey), { once: true }); // left the match
   $('#arNext', app).onclick = proceed;
   $('[data-help]', app).onclick = openHelp;
+  mountMatchdayTip(W, 'reveal');
 }
 
 // ================= Phase 2: Card Select (Broadcast Tactical Deckbuilder) =================
@@ -293,6 +295,7 @@ function renderCards(app) {
   $('#cardsauto', app).onclick = () => { md.mine = bestLoadout(md.pool, md.used, userTeam(W).plan); renderCards(app); };
   $('#cardsclear', app).onclick = () => { md.mine = []; renderCards(app); };
   $('#lockcards', app).onclick = () => { md.phase = 'draft'; md.load = md.userSide ? [md.theirs, md.mine] : [md.mine, md.theirs]; renderDraft(app); };
+  mountMatchdayTip(W, 'cards');
 }
 
 // ================= Phase 3: Draft v2 (100% Flat TFM2 / LEC Analytics Draft) =================
@@ -617,6 +620,7 @@ function renderDraft(app) {
       if (md.clock <= 0) { clearInterval(md.timer); toast('Time! The analyst locked in their pick.'); lockIn(app, suggestion?.id ?? selId, suggestion?.slot ?? md.slot); }
     }, 1000);
   }
+  mountMatchdayTip(W, 'draft');
 }
 function lockIn(app, id, slot = md.slot) {
   clearInterval(md.timer);
@@ -847,6 +851,7 @@ function renderLive(app) {
   on(app, '[data-speed]', 'click', b => { const v = +b.dataset.speed; md.paused = v === 0; if (v) md.speed = v; ctl?.setSpeed(v); app.querySelectorAll('[data-speed]').forEach(x => x.classList.toggle('on', x === b)); });
   $('#skip', app).onclick = () => ctl?.toEnd();
   $('#feed', app).addEventListener('click', e => { const row = e.target.closest('[data-jump]'); if (row && ctl) { ctl.seek(Math.max(0, +row.dataset.jump - 4)); shown = -1; } });
+  mountMatchdayTip(W, 'live');
 }
 function finishGame(app) {
   if (!md || md.phase !== 'live') return;
@@ -978,6 +983,7 @@ const postTelemetryRibbon = (W, sum, teams) => {
 };
 
 function renderPost(app) {
+  unmountMatchdayTip();
   if (markTask(state.settings, 'match')) saveSettings(state.settings);
   const W = state.W, s = W.series[md.sid], sum = md.sum, teams = [team(W, md.blue), team(W, md.red)];
   const win = teams[sum.winner], mvp = sum.players.find(p => p.pid === sum.mvp) ?? sum.players[0];

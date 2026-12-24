@@ -14,6 +14,7 @@ import { listSaves, saveSettings, homeSlot, readSave, deleteSave, SLOTS, SLOT_LA
 import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody, scoreGraph } from './dom.js';
 import * as S from './screens.js';
 import { guide } from './guide.js';
+import { mountTutorialWidget, unmountTutorialWidget, unmountMatchdayTip, replayTutorial } from './tutorial-ui.js';
 import { CHAMPS, roleLabel } from '../data.js';
 
 // Cached lazy loaders for heavy views so the initial bundle stays small.
@@ -52,9 +53,15 @@ async function route() {
   const [name = 'menu', ...args] = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const W = state.W;
   if (name === 'dev' && args[0] === 'cards') {
+    unmountTutorialWidget();
+    unmountMatchdayTip();
     const { devCards } = await loadCards();
     if (mySeq !== routeSeq) return;
     return devCards(app); // dev-only card gallery, works without a save
+  }
+  if (!W?.userTeamId || name === 'menu') {
+    unmountTutorialWidget();
+    unmountMatchdayTip();
   }
   if (name === 'guide' && !W?.userTeamId) return barePage(guide);
   if (name === 'settings' && !W) return barePage(settings);
@@ -63,16 +70,22 @@ async function route() {
   if (W && !W.userTeamId) return name === 'jobs' ? jobs() : go('#/jobs');
   if (!W?.userTeamId) return go('#/menu');
   if (name === 'match') {
+    unmountTutorialWidget();
     const M = await loadMatchday();
     if (mySeq !== routeSeq) return;
     return M.match(app, args[0]);
   }
   if (name === 'report') {
+    unmountMatchdayTip();
     const M = await loadMatchday();
     if (mySeq !== routeSeq) return;
     return M.report(app, args[0], +args[1] || null);
   }
-  if (name === 'rollover') return rollover();
+  if (name === 'rollover') {
+    unmountTutorialWidget();
+    unmountMatchdayTip();
+    return rollover();
+  }
   if (name === 'competitions' && args[0] === 'meta') return go('#/champions/meta');
 
   if (['squad', 'training', 'tactics'].includes(name) && markTask(state.settings, name)) saveSettings(state.settings);
@@ -100,6 +113,8 @@ async function route() {
       view = championsView;
     }
     (view ?? S.home)(el, viewArgs, sub);
+    if (name !== 'match') unmountMatchdayTip();
+    mountTutorialWidget(W, `${name}${sub ? '/' + sub : ''}`);
   } catch (e) { console.error(e); el.innerHTML = errorState(e); }
 }
 // Page without a career: no top bar, just a way back.
@@ -561,6 +576,7 @@ function settings(el) {
       <label>Pause when a scouting report arrives ${seg('pauseScouting', [[true, 'On'], [false, 'Off']], s.pauseScouting)}</label>
       <label>Confirm before Continue ${seg('confirmContinue', [[true, 'On'], [false, 'Off']], s.confirmContinue)}</label>
       <label>Autosave ${seg('autosave', [['weekly', 'Weekly'], ['daily', 'Daily']], s.autosave)}</label>
+      ${state.W?.userTeamId ? `<div class="kv"><span>Beginner Tutorial</span><button class="btn btn-secondary btn-xs" id="replay-tut">Replay Tutorial</button></div>` : ''}
       ${state.W ? `<div class="kv"><span>Tactic Cards</span><b>${state.W.classic ? 'Off (Classic mode); coach and training bonuses stay' : 'On'}</b></div>` : ''}
       ${state.W ? `<div class="kv"><span>Intl Format</span><b>${intlFormatOf(state.W) === 'swiss' ? 'Swiss + Double Elim (Vernal 16 / Convergence 32)' : 'Classic Groups (Vernal 10 / Convergence 15)'}</b></div>` : ''}
       ${state.W ? `<div class="row">Save to ${SLOTS.slice(0, 3).map(sl => `<button class="btn btn-secondary" data-save="${sl}">${SLOT_LABEL[sl]}${sl === state.slot ? ' (current)' : ''}</button>`).join('')}</div>
@@ -570,6 +586,7 @@ function settings(el) {
     on(el, `[data-${k}]`, 'click', b => { const v = b.dataset[k]; s[k] = v === 'true' ? true : v === 'false' ? false : isNaN(+v) ? v : +v; applySettings(); settings(el); });
   }
   on(el, '[data-save]', 'click', async b => { state.slot = b.dataset.save; await save(state.slot, { quiet: false }); settings(el); });
+  $('#replay-tut', el)?.addEventListener('click', () => { replayTutorial(state.W); save(); toast('Beginner tutorial restarted.'); go('#/home'); });
   $('#quit', el)?.addEventListener('click', () => save());
   $('#export', el)?.addEventListener('click', () => download(`lanebreak-${state.W.year}-${state.W.day}.json`, JSON.stringify(state.W), 'application/json'));
 }

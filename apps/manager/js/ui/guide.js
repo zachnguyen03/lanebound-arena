@@ -2,9 +2,10 @@
 import { ROLE_LABEL } from '../data.js';
 import { GLOSSARY, LOADOUT } from '../cards.js';
 import { DOCTRINES, SHOUT_COOLDOWN_S, SHOUT_MAX_USES } from '../strategy.js';
-import { state, go } from './state.js';
+import { state, go, save } from './state.js';
 import { saveSettings } from './store.js';
 import { restartFirstWeek } from './first-week.js';
+import { replayTutorial } from './tutorial-ui.js';
 import { cardHTML } from './cards.js';
 import { esc, ROLE_SHORT } from './dom.js';
 
@@ -124,7 +125,8 @@ export function guide(el) {
   // Without a career there is no screen to link to.
   const links = !!state.W?.userTeamId;
   el.innerHTML = `<div class="guide" tabindex="0" aria-label="How to play"><div class="guide-body">
-    <h1 class="disp sr">How to play</h1>${guideHTML({ classic: !!state.W?.classic, links })}</div></div>`;
+    ${links ? `<div class="row between" style="align-items:center;margin-bottom:14px"><h1 class="disp" style="margin:0">How to play</h1><button class="btn btn-primary btn-xs" id="guide-replay-tut">✦ Replay Beginner Tutorial</button></div>` : '<h1 class="disp sr">How to play</h1>'}${guideHTML({ classic: !!state.W?.classic, links })}</div></div>`;
+  el.querySelector('#guide-replay-tut')?.addEventListener('click', () => { replayTutorial(state.W); save(); go('#/home'); });
   el.querySelector('#fw-restart')?.addEventListener('click', () => { restartFirstWeek(state.settings); saveSettings(state.settings); go('#/home'); });
   el.firstElementChild.focus({ preventScroll: true }); // so Space and arrows scroll it
 }
