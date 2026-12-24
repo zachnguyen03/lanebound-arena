@@ -5,13 +5,14 @@ import { CHAMPIONS } from '@data/champions/defs';
 import { KITS } from '@data/champions/kits';
 import { DRAFT_ORDER, newDraft, turn, draftDone, applyDraft, aiChoice, effProf } from '../draft.js';
 import { team, userTeam, starterPlayers, engineTeam, matchPlan, nextGameSides, recordGame, stakesOf, draftPrefs, MASTERY, TALKS, teamTalk, isRivalry, scoutReport, highlights, gameSummary, cardPool, usedCards, restOf, aiLoadout, loadCards, sharpness, coachFit, strategyHint, bonusPct, fmtViewers, pocketPicksOf, patchStats, metaValue, formatModSummary, ARENAS, arenaOf, rollArena, cardArenaFit, champArenaStats } from '../career.js';
-import { CARDS, LOADOUT, bestLoadout, loadoutError, costOf, cardView, triggerStatus } from '../cards.js';
+import { CARDS, LOADOUT, GLOSSARY, bestLoadout, loadoutError, costOf, cardView, triggerStatus } from '../cards.js';
 import { DOCTRINES, DOCTRINE_IDS, SHOUTS, SHOUT_IDS, SHOUT_COOLDOWN_S, SHOUT_MAX_USES, compFit, counterState, doctrineOfPlan } from '../strategy.js';
-import { cardArt, cardHTML } from './cards.js';
+import { cardArt, cardHTML, roleKw } from './cards.js';
+import { guideHTML } from './guide.js';
 import { state, go, save, run, runReplay, runResummarize } from './state.js';
 import { saveSettings } from './store.js';
 import { markTask } from './first-week.js';
-import { esc, $, on, crest, kfmt, empty, toast, card, ROLE_SHORT, scoreGraph } from './dom.js';
+import { esc, $, on, crest, kfmt, empty, toast, card, ROLE_SHORT, scoreGraph, kw, modal } from './dom.js';
 import { champSprite } from './screens.js';
 
 export { scoreGraph };
@@ -73,6 +74,26 @@ function arenaPill(arenaId) {
   const a = arenaOf(arenaId);
   return `<span class="ar-pill" style="--ar-c:${a.accent}" title="${esc(`${a.name}: ${a.rule} ${a.hint}`)}"><i class="ar-dot"></i><b>${esc(a.name)}</b><span class="dim">· ${esc(a.shortRule)}</span></span>`;
 }
+// ---------- Match-day help ----------
+let help = null; // closes the open help; while set, nothing advances underneath
+const helpButton = '<button class="btn btn-secondary btn-xs md-help" data-help aria-label="Match day help">?</button>';
+function openHelp() {
+  let trap;
+  const onClose = () => {
+    help = null;
+    document.removeEventListener('keydown', trap);
+    window.removeEventListener('hashchange', close);
+    $('[data-help]')?.focus();
+  };
+  const close = modal(`<div class="mbody">${guideHTML({ classic: state.W.classic, links: false, only: 'match-day' })}</div><div class="mfoot"><button class="btn btn-secondary" data-close>Close</button></div>`, m => {
+    const btn = $('[data-close]', m);
+    trap = e => { if (e.key === 'Tab') { e.preventDefault(); btn.focus(); } }; // Close is the only control
+    document.addEventListener('keydown', trap);
+    btn.focus();
+  }, { onClose });
+  window.addEventListener('hashchange', close); // browser Back
+  help = close;
+}
 function matchTopBar(W, s, teams, phase) {
   const steps = W.classic
     ? [['reveal', '1. Arena'], ['draft', '2. Draft']]
@@ -80,7 +101,7 @@ function matchTopBar(W, s, teams, phase) {
   return `<header class="md-bar">
     <div class="md-bar-l"><span class="blue"><b>${esc(teams[0].tag)}</b></span><span class="dim">vs</span><span class="red"><b>${esc(teams[1].tag)}</b></span><span class="dim small">· ${seriesHeader(W, s)}</span></div>
     <nav class="md-steps" aria-label="Matchday steps">${steps.map(([k, l], i) => `${i ? '<span class="dim">›</span>' : ''}<span class="md-step ${phase === k ? 'on' : ''}">${l}</span>`).join('')}</nav>
-    <div class="md-bar-r">${arenaPill(md.arena)}</div>
+    <div class="md-bar-r">${arenaPill(md.arena)}${helpButton}</div>
   </header>`;
 }
 
@@ -115,6 +136,7 @@ function renderReveal(app) {
     <div class="ar-top">
       <div class="ar-kicker-top"><span class="ar-live-dot"></span><span class="caps">Game ${s.games.length + 1} of ${s.bestOf}</span><span class="dim">·</span><span class="small">${esc(W.comps[s.comp]?.name ?? '')}</span></div>
       <div class="ar-match-pill">${crest(teams[0], 22)}<b class="blue">${esc(teams[0].tag)}</b><span class="dim small">vs</span><b class="red">${esc(teams[1].tag)}</b>${crest(teams[1], 22)}</div>
+      ${helpButton}
     </div>
     <div class="ar-hero">
       <span class="ar-eyebrow"><i class="ar-eyebrow-bar"></i>MAP ${s.games.length + 1} // ARENA LOCKED</span>
@@ -144,10 +166,12 @@ function renderReveal(app) {
   };
   const onKey = e => {
     if (md?.phase !== 'reveal') return window.removeEventListener('keydown', onKey);
+    if (help || e.target.closest?.('[data-help]')) return;
     if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); proceed(); }
   };
   window.addEventListener('keydown', onKey);
   $('#arNext', app).onclick = proceed;
+  $('[data-help]', app).onclick = openHelp;
 }
 
 // ================= Phase 2: Card Select (Broadcast Tactical Deckbuilder) =================
@@ -250,6 +274,7 @@ function renderCards(app) {
     </div>
   </div>`;
 
+  $('[data-help]', app).onclick = openHelp;
   on(app, '[data-key]', 'click', el => {
     const c = md.pool.find(x => x.key === el.dataset.key);
     if (!c || md.used.includes(c.key)) return;
@@ -289,7 +314,7 @@ function compProfileHtml(W, picks, side) {
   const fit = compFit(picked, docId);
   const cls = fit >= 80 ? 'good' : fit < 60 ? 'bad' : 'warn';
   return `<div class="dv2-prof">
-    <div class="dv2-prof-row"><span class="dim">Doctrine</span><b>${esc(DOCTRINES[docId].short)} <span class="dv2-fit-pill ${cls}">${fit}%</span></b></div>
+    <div class="dv2-prof-row"><span class="dim">Doctrine</span><b>${kw(DOCTRINES[docId].short, `${DOCTRINES[docId].name}: ${DOCTRINES[docId].summary}`)} <span class="dv2-fit-pill ${cls}">${kw(`${fit}%`, GLOSSARY['Comp Fit'])}</span></b></div>
     <div class="dv2-prof-row"><span class="dim">Damage Mix</span><span class="num"><b>${phys}</b>P · <b>${mag}</b>M · <b>${front}</b> FRT</span></div>
     <div class="dv2-dmgbar"><i class="ph" style="width:${physPct}%"></i><i class="mg" style="width:${100 - physPct}%"></i></div>
   </div>`;
@@ -357,7 +382,7 @@ function renderDraft(app) {
       return `<div class="dv2-slot ${active ? 'active' : ''} ${isTurnSlot ? 'turn' : ''} ${id ? 'filled' : ''} ${side ? 'r' : 'b'}" ${isMe ? `data-slot="${i}" role="button" tabindex="0"` : ''}>
         <div class="dv2-port">${id ? champSprite(id, 40) : `<span class="dv2-empty">${ROLE_SHORT[role]}</span>`}</div>
         <div class="dv2-smeta">
-          <div class="dv2-stop"><span class="dv2-role-tag">${ROLE_SHORT[role]}</span>${mast ? `<span class="dv2-mast m-${mast.toLowerCase()}">${mast}</span>` : isMe && done ? '<span class="dv2-swap-hint">SWAP</span>' : ''}</div>
+          <div class="dv2-stop"><span class="dv2-role-tag">${roleKw(role)}</span>${mast ? `<span class="dv2-mast m-${mast.toLowerCase()}">${mast}</span>` : isMe && done ? '<span class="dv2-swap-hint">SWAP</span>' : ''}</div>
           <b class="dv2-sname">${id ? esc(CHAMPS[id].name) : esc(p.name)}</b>
           ${id ? `<span class="dv2-splay dim">${esc(p.name)}</span>` : `<span class="dv2-splay ${active ? 'gold' : 'dim'}">${active ? 'Picking…' : 'Open'}</span>`}
         </div>
@@ -554,6 +579,7 @@ function renderDraft(app) {
     </div>
   </div>`;
 
+  $('[data-help]', app).onclick = openHelp;
   on(app, '[data-role]', 'click', b => { md.role = b.dataset.role; renderDraft(app); });
   $('#dsort', app).onchange = e => { md.sort = e.target.value; renderDraft(app); };
   $('#hide', app).onclick = () => { md.hide = !md.hide; renderDraft(app); };
@@ -573,6 +599,7 @@ function renderDraft(app) {
   if (myTurn) {
     md.timer = setInterval(() => {
       if (!$('#clock', app)) return clearInterval(md.timer);
+      if (help) return;
       md.clock--;
       $('#clock', app).textContent = `0:${String(Math.max(0, md.clock)).padStart(2, '0')}`;
       const bar = app.querySelector('.dv2-tbar i');
@@ -588,6 +615,7 @@ function lockIn(app, id, slot = md.slot) {
 }
 function aiStep(app) {
   if (!md || md.phase !== 'draft' || !location.hash.startsWith('#/match')) return;
+  if (help) return setTimeout(() => aiStep(app), 500);
   const d = md.draft, cur = turn(d);
   if (!cur || cur[0] === md.userSide) return;
   const W = state.W, t = team(W, cur[0] ? md.red : md.blue);

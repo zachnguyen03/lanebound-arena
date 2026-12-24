@@ -15,6 +15,8 @@ export const num = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '–');
 export const kfmt = v => `${(v / 1000).toFixed(1)}k`;
 export const ROLE_SHORT = { Top: 'VAN', Jungle: 'ROV', Mid: 'STR', Carry: 'CAR', Support: 'WAR' };
 export { ROLES };
+// Underlined term with a hover explanation (the card-keyword look).
+export const kw = (label, tip) => `<u class="kw" title="${esc(tip)}">${esc(label)}</u>`;
 
 // ---------- Crest: procedural esports shield & emblem ----------
 export const crest = (t, size = 24) => crestMarkup(t, size);

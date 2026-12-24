@@ -10,6 +10,8 @@ import { SANDBOX_CONSTANTS } from '../../../sim/cadence.ts';
 import { TASKS, startFirstWeek, restartFirstWeek, markTask, dismissFirstWeek, firstWeekStatus } from '../js/ui/first-week.js';
 import { DEFAULT_SETTINGS } from '../js/ui/store.js';
 import { state } from '../js/ui/state.js';
+import { kw } from '../js/ui/dom.js';
+import { roleKw } from '../js/ui/cards.js';
 
 assert.deepEqual(GUIDE_SECTIONS.map(s => s.id), ['job', 'first-week', 'match-day', 'scoring', 'doctrines', 'keeping-job', 'words']);
 
@@ -77,5 +79,10 @@ assert.match(guideHTML(), /Show first-week tasks again/);
 assert.doesNotMatch(guideHTML({ links: false }), /first-week tasks again/);
 assert.doesNotMatch(guideHTML({ links: false, only: 'first-week' }), /<button/);
 state.W = null;
+
+// Tooltips: one helper for the card-keyword look; role labels start with the full name.
+assert.equal(kw('A & B', 'say "hi"'), '<u class="kw" title="say &#34;hi&#34;">A &#38; B</u>');
+for (const [role, name] of Object.entries(ROLE_LABEL)) assert.ok(roleKw(role).startsWith(`<u class="kw" title="${name}: `), name);
+assert.match(roleKw('Jungle'), />ROV<\/u>$/);
 
 console.log('guide.test.mjs ok');

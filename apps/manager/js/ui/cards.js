@@ -1,6 +1,7 @@
 // Tactic Card rendering: pixel art drawn on a canvas, frame and text in HTML/CSS. Dev gallery at #/dev/cards.
 import { cardView, GLOSSARY, CARD_IDS, CARDS } from '../cards.js';
-import { esc } from './dom.js';
+import { esc, kw, ROLE_SHORT } from './dom.js';
+import { ROLE_LABEL } from '../data.js';
 
 // ---------- Pixel art: a night scene per card plus a hand-drawn icon ----------
 const SKY = {
@@ -62,7 +63,9 @@ const TAG_ICON = {
   holder: '<svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><circle cx="5" cy="3" r="2.2"/><path d="M1 10c0-2.6 1.8-4.2 4-4.2s4 1.6 4 4.2z"/></svg>',
 };
 const TAG_LABEL = { team: 'Team', enemy: 'Enemy', holder: 'Holder' };
-const rules = s => esc(s).replace(/\[\[(.+?)\]\]/g, (_, k) => `<u class="kw" title="${esc(GLOSSARY[k] ?? '')}">${k}</u>`);
+const rules = s => esc(s).replace(/\[\[(.+?)\]\]/g, (_, k) => kw(k, GLOSSARY[k] ?? ''));
+// Short role code that explains itself on hover.
+export const roleKw = role => kw(ROLE_SHORT[role], `${ROLE_LABEL[role]}: ${GLOSSARY[ROLE_LABEL[role]]}`);
 const pips = (n, of = 3, on = '■', off = '□') => on.repeat(n) + off.repeat(of - n);
 
 // size: 'full' | 'hand'. opts.foil forces the sheen (gallery); otherwise Epic and Signature show it on hover or focus.

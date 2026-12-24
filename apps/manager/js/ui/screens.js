@@ -32,10 +32,10 @@ import { shrinkRating } from '../engine-math.ts';
 import { state, go, sponsorOfferReviewTarget } from './state.js';
 import { saveSettings } from './store.js';
 import { firstWeekStatus, dismissFirstWeek } from './first-week.js';
-import { playerCards, cardView, sigLevel } from '../cards.js';
-import { cardMini, cardHTML } from './cards.js';
+import { playerCards, cardView, sigLevel, GLOSSARY } from '../cards.js';
+import { cardMini, cardHTML, roleKw } from './cards.js';
 import { renderTacticsBoard } from './tactics_board.js';
-import { esc, $, on, money, pct, num, crest, sprite, rankCrest, flagIcon, bar, condColor, ratingColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT, newsMeta, fmtNewsBody } from './dom.js';
+import { esc, $, on, money, pct, num, crest, sprite, rankCrest, flagIcon, bar, condColor, ratingColor, spark, wl, seg, select, empty, card, table, wireTables, toast, modal, ROLE_SHORT, newsMeta, fmtNewsBody, kw } from './dom.js';
 
 const rr = () => state.rerender();
 // Champion portrait: the Watch app's painted 64 px art (apps/watch/public).
@@ -111,7 +111,7 @@ export function home(el) {
     <div class="g3 home-cards">
       <section class="card home-card"><div class="ch"><h3>Needs your call</h3><span class="meta">${calls.length} open</span></div><div class="calls home-scroll">${fwHtml}${callsHtml}</div>
         <div class="ch mt-auto"><h3>This week</h3><span class="meta">Rest restores condition</span></div><div class="week">${week}</div></section>
-      <section class="card home-card"><div class="ch"><h3>Squad readiness</h3><span class="meta">${s ? `${fmtDate(W.year, s.day, { weekday: 'short' })} lineup` : 'Starting five'}</span></div><div class="home-scroll"><table class="home-tbl"><thead><tr><th>Role</th><th>Player</th><th>Condition</th><th>Form</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id]; return `<tr><td class="dim">${ROLE_SHORT[ROLES[i]]}</td><td><span class="tm">${sprite(p.id, u.color, 26)} ${pLink(p)}</span></td><td><span class="tm">${bar(p.condition, condColor(p.condition), '70px')} <span class="num">${Math.round(p.condition)}</span></span></td><td><span class="tm">${spark(p.form)} <span class="num">${p.form.length ? p.form.at(-1).toFixed(1) : ''}</span></span></td></tr>`; }).join('')}</tbody></table></div></section>
+      <section class="card home-card"><div class="ch"><h3>Squad readiness</h3><span class="meta">${s ? `${fmtDate(W.year, s.day, { weekday: 'short' })} lineup` : 'Starting five'}</span></div><div class="home-scroll"><table class="home-tbl"><thead><tr><th>Role</th><th>Player</th><th>Condition</th><th>Form</th></tr></thead><tbody>${u.starters.map((id, i) => { const p = W.players[id]; return `<tr><td class="dim">${roleKw(ROLES[i])}</td><td><span class="tm">${sprite(p.id, u.color, 26)} ${pLink(p)}</span></td><td><span class="tm">${bar(p.condition, condColor(p.condition), '70px')} <span class="num">${Math.round(p.condition)}</span></span></td><td><span class="tm">${spark(p.form)} <span class="num">${p.form.length ? p.form.at(-1).toFixed(1) : ''}</span></span></td></tr>`; }).join('')}</tbody></table></div></section>
       <section class="card home-card"><div class="ch"><h3>${esc(lg?.name ?? 'League')}</h3><span class="meta">${isV2(W) ? (u.tier === 0 ? 'Top 8 to playoffs' : 'Top 8 to playoffs · champion promoted') : u.tier === 0 ? 'Top 6 to playoffs' : 'Top 2 promotion'}</span></div><div class="home-scroll">${rows.length ? `<table class="home-tbl home-tbl-tight"><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Diff</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.id === u.id ? 'me' : ''} ${(isV2(W) ? i === 7 : u.tier === 0 && i === 5) ? 'cut' : ''}"><td>${i + 1}</td><td>${tLink(team(W, r.id))}</td><td class="n">${r.w}-${r.l}</td><td class="n">${r.k - r.d >= 0 ? '+' : ''}${r.k - r.d}</td></tr>`).join('')}</tbody></table>` : `<div class="pad-s">${empty('No table yet')}</div>`}</div></section>
     </div>${newsFeed(W, u)}</div>`;
   on(el, '[data-inbox-target]', 'click', (a, e) => {
@@ -1498,7 +1498,7 @@ export function tactics(el) {
       <div class="tact-docs" role="tablist" aria-label="Team Doctrine">${doctrineTabsHtml}</div>
       <div class="tact-meta-strip">
         <div class="tact-pills">
-          <span class="tact-pill ${fitClass}">Comfort fit ${cFit}%</span>
+          <span class="tact-pill ${fitClass}">${kw(`Comfort fit ${cFit}%`, `${GLOSSARY['Comp Fit']} This number uses each starter’s best champion.`)}</span>
           ${coachPill}
           <span class="tact-pill dim">Staff ${coachRating(u)}/20</span>
         </div>
