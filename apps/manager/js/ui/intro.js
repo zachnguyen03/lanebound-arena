@@ -48,15 +48,17 @@ export function playIntro({ teams, arena, short = false }) {
   el.innerHTML = `<div class="mi-box cover">${door('b')}${door('r')}<i class="mi-seam"></i></div>
     <div class="mi-box">${teams.map(teamHTML).join('')}<div class="mi-vs">VS</div>
       <div class="mi-foot"><b>${esc(arena.name)} · ${esc(arena.shortRule)}</b><div class="bar"><i></i></div></div></div>
-    <i class="mi-flash"></i><button class="mi-skip">Skip · Space</button>`;
+    <i class="mi-flash"></i><button class="mi-skip">Skip<span class="key"> · Space</span></button>`;
   document.body.append(el);
   const app = document.getElementById('app');
   if (app) app.inert = true;
   const [cover, box] = el.querySelectorAll('.mi-box');
   const fit = () => {
+    const tall = innerWidth < innerHeight; // upright phone: teams stacked in a 640x1400 box, see mobile.css
+    el.classList.toggle('tall', tall);
     const w = innerWidth / 1280, h = innerHeight / 720;
     cover.style.transform = `translate(-50%,-50%) scale(${Math.max(w, h)})`;
-    box.style.transform = `translate(-50%,-50%) scale(${Math.min(w, h)})`;
+    box.style.transform = `translate(-50%,-50%) scale(${tall ? Math.min(innerWidth / 640, innerHeight / 1400) : Math.min(w, h)})`;
   };
   fit();
 

@@ -11,7 +11,7 @@ import {
 import { state, go, run, save, autosave, applySettings, applyInboxTarget } from './state.js';
 import { startFirstWeek, markTask } from './first-week.js';
 import { listSaves, saveSettings, homeSlot, readSave, deleteSave, SLOTS, SLOT_LABEL, hasLegacySave, clearLegacySave, importSave } from './store.js';
-import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody, scoreGraph } from './dom.js';
+import { esc, $, on, money, crest, sprite, flagIcon, modal, toast, empty, card, seg, select, download, newsMeta, fmtNewsBody, scoreGraph, isPhone } from './dom.js';
 import * as S from './screens.js';
 import { guide } from './guide.js';
 import { mountTutorialWidget, unmountTutorialWidget, unmountMatchdayTip, replayTutorial } from './tutorial-ui.js';
@@ -140,7 +140,7 @@ function topBar(tab) {
   const btnCls = cst.kind === 'match' ? 'btn-blue' : cst.kind === 'respond' ? 'btn-warn' : 'btn-primary';
   return `<header class="top">
     <a class="wm" href="#/home">LANE<i>/</i>BOUND</a>
-    <nav class="tabs" aria-label="Main">${TABS.map(([k, l]) => `<a class="tab ${tab === k ? 'on' : ''}" href="#/${k}">${l}</a>`).join('')}</nav>
+    <nav class="tabs" aria-label="Main">${TABS.map(([k, l]) => `<a class="tab ${tab === k ? 'on' : ''}" data-tab="${k}" href="#/${k}">${l}</a>`).join('')}<button class="tab tab-more" id="more" aria-expanded="false">More</button></nav>
     <span class="sp"></span>
     <a class="icon-btn ${tab === 'inbox' ? 'on' : ''}" href="#/inbox" aria-label="Inbox, ${n} unread"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x=".75" y=".75" width="16.5" height="12.5"/><path d="m1 1 8 6 8-6"/></svg>${n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</a>
     <a class="icon-btn ${tab === 'guide' ? 'on' : ''}" href="#/guide" aria-label="How to play" title="How to play"><b>?</b></a>
@@ -156,7 +156,14 @@ function wireTop() {
   $('#stepday', app)?.addEventListener('click', () => advance('day'));
   $('#stop', app)?.addEventListener('click', () => { state.stop = true; });
   $('#simmenu', app)?.addEventListener('click', simMenu);
+  $('#more', app)?.addEventListener('click', e => e.currentTarget.setAttribute('aria-expanded', e.currentTarget.closest('.tabs').classList.toggle('open')));
 }
+// Phones keep a copy of the game, so it opens and plays with no signal (sw.js, built files only).
+if (import.meta.env?.PROD && isPhone()) navigator.serviceWorker?.register('/sw.js').catch(() => {});
+// Phones drop background tabs without warning, so save when the game is hidden. Not mid-match: a game only counts once it is recorded.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state.W?.userTeamId && !state.busy && !location.hash.startsWith('#/match')) autosave();
+});
 
 // Global FM hotkeys: Space triggers Continue (or pauses while simming); Esc pauses simulation.
 window.addEventListener('keydown', e => {

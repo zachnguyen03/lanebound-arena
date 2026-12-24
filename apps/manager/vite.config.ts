@@ -34,12 +34,26 @@ function trimManagerPublicAssets(): Plugin {
   };
 }
 
+/** Write dist/sw.js: the service worker with the list of built files it stores for offline play. */
+function offlineWorker(): Plugin {
+  const distDir = path.resolve(__dirname, "dist");
+  return {
+    name: "offline-worker",
+    apply: "build",
+    closeBundle() {
+      const core = ["/", ...fs.readdirSync(path.join(distDir, "assets")).map(f => `/assets/${f}`)];
+      const src = fs.readFileSync(path.resolve(__dirname, "sw.js"), "utf8");
+      fs.writeFileSync(path.join(distDir, "sw.js"), src.replace("self.__CORE__", JSON.stringify(core)));
+    },
+  };
+}
+
 // Lanebreak Manager: plain-JS UI plus the Watch match view (React) on the Lanebound sim.
 // Watch's public dir supplies the arena art, champion portraits and HUD fonts.
 export default defineConfig({
   root: path.resolve(__dirname),
   publicDir: path.resolve(__dirname, "../watch/public"),
-  plugins: [react(), tailwindcss(), trimManagerPublicAssets()],
+  plugins: [react(), tailwindcss(), trimManagerPublicAssets(), offlineWorker()],
   resolve: {
     alias: {
       "@sim": path.resolve(__dirname, "../../sim"),

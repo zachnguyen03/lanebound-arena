@@ -85,3 +85,17 @@
 .watch-strat b { font: 700 13px/1.15 var(--font-condensed); text-transform: uppercase; letter-spacing: .04em; }
 .watch-strat span { font-size: 10.5px; color: var(--color-dim); }
 @media (prefers-reduced-motion: reduce) { .watch-card, .watch-strat { animation: none; } }
+
+/* Phone view (PhoneStage) */
+.phone-host { width: 100%; }
+.phone-fill, .watch-stage.phone { width: 100%; height: 100%; }
+.watch-stage.phone { display: flex; flex-direction: column; position: relative; background: var(--color-field); overflow: hidden; }
+.phone-hud { position: relative; flex: none; height: 78px; }
+.phone-score { position: absolute; left: 50%; top: 4px; width: 510px; transform: translateX(-50%) scale(.74); transform-origin: top center; }
+.phone .watch-cards { top: 44px; } .phone .watch-cards.blue { left: 8px; right: auto; } .phone .watch-cards.red { right: 8px; left: auto; }
+.phone .watch-card-tip { width: min(268px, 80vw); }
+.phone-map { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.phone-cam { transform-origin: 0 0; transition: transform .35s linear; }
+.phone-zoom { position: absolute; right: 8px; bottom: 8px; z-index: 30; min-height: 36px; padding: 0 12px; background: rgba(11, 14, 20, .86); border: 1px solid var(--color-line-2); color: var(--color-paper); font-size: 12px; }
+.phone .watch-card { top: 8px; left: 8px; } .phone .watch-strat { left: 8px; bottom: 8px; max-width: 62%; }
+@media (max-height: 500px) { .phone-hud { height: 44px; } .phone .watch-cards { top: 7px; } .phone-score { transform: translateX(-50%) scale(.7); } }

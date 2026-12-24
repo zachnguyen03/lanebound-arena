@@ -1,0 +1,106 @@
+/* Phone layout: same screens as desktop, restyled. Upright phones match the width, sideways phones the height. Loaded last. */
+.tab-more{display:none}
+.mi.tall .mi-box:not(.cover){width:640px;height:1400px} .mi.tall .mi-side{width:1280px;height:720px;inset:0 auto auto 0} .mi.tall .mi-side.r{left:-640px;top:720px}
+.mi.tall .mi-vs{left:220px;top:612px;z-index:2} .mi.tall .mi-foot{left:189px;bottom:-14px}
+@media (max-width:900px),(max-height:500px){
+:root{--gutter:12px;--topbar:calc(44px + env(safe-area-inset-top));--dock:calc(56px + env(safe-area-inset-bottom))}
+html,body{height:100dvh;min-height:0}
+html{-webkit-text-size-adjust:100%}
+body{padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+#app{height:100dvh}
+button,a,[role=button],select,summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+input,select,textarea,input[type=search],input[type=date],input[type=number]{font-size:16px!important;min-height:40px;max-width:100%} /* under 16px, Safari zooms the page on focus */
+.view{-webkit-overflow-scrolling:touch;overscroll-behavior:contain;overflow-x:hidden}
+
+/* Top bar keeps the date and icons; tabs and Continue move to a dock under the thumb */
+.top{padding:env(safe-area-inset-top) 4px 0 var(--gutter);flex:none}
+.top .wm{margin:0;font-size:16px;letter-spacing:.12em}
+.top .date{order:-1;margin:0;font-size:12px;overflow:hidden;text-overflow:ellipsis} .top:has(.date) .wm{display:none}
+.top .icon-btn,.top .icon-btn+.icon-btn{width:44px;height:44px;margin:0}
+.top:has(.tabs)~.view{margin-bottom:var(--dock)}
+.tabs{position:fixed;z-index:95;left:0;bottom:0;width:100%;height:var(--dock);padding:0 0 env(safe-area-inset-bottom) env(safe-area-inset-left);gap:0;background:#0E121B;border-top:1px solid var(--c-line-2)}
+.tabs .tab{display:none;flex:none;width:56px;justify-content:center;padding:0;font-size:12px!important;background:none}
+.tabs .tab:is([data-tab=home],[data-tab=squad],[data-tab=tactics],.tab-more){display:flex}
+.tab.on:after{left:8px;right:8px;top:-1px;bottom:auto}
+.tabs.open{height:auto;flex-wrap:wrap;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 12px calc(var(--dock) + 12px)}
+.tabs.open .tab{display:flex;width:auto;height:48px;font-size:14px!important;border:1px solid var(--c-line-2)}
+.top>.cont,.top>#stop{position:fixed;z-index:96;right:calc(8px + env(safe-area-inset-right));bottom:calc(6px + env(safe-area-inset-bottom));height:44px}
+.top>.cont .btn{height:44px} #continue{max-width:calc(100vw - 280px);overflow:hidden;text-overflow:ellipsis;padding:0 14px;display:block} #stepday{display:none} #simmenu{width:40px;justify-content:center}
+
+/* Tap targets */
+.btn,.chip{min-height:40px;display:inline-flex;align-items:center;justify-content:center} .btn-xs{min-height:36px}
+.seg span,.seg a{min-height:38px;display:inline-flex;align-items:center;justify-content:center}
+.seg{max-width:100%;overflow-x:auto}
+.subtabs{overflow-x:auto;gap:20px;scrollbar-width:none;flex:none} .subtabs>*{flex:none}
+
+/* Single column, tables scroll inside their card */
+.pad{padding:12px var(--gutter)}
+.g2,.g3,.split-wide,.split-wide-r,.split2,.r-body,.lineup{grid-template-columns:minmax(0,1fr)}
+.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+.row{flex-wrap:wrap}
+.ch{flex-wrap:wrap;padding:12px 12px 8px} .ch h3,.ch .meta{white-space:normal}
+.scroll{max-height:none}
+.card:has(>table){overflow-x:auto}
+.modal,.modal.wide{width:calc(100vw - 16px);max-height:calc(100dvh - 24px)}
+.toast{left:12px;right:12px;bottom:auto;top:calc(var(--topbar) + 6px);z-index:500;pointer-events:none} .toast *{pointer-events:auto}
+.tut-widget{right:8px;bottom:calc(var(--dock) + 8px)} .tut-card{width:calc(100vw - 16px);max-width:420px} .tut-item:not(.next),.tut-item-why,.tut-foot{display:none} /* just the next task */ .tut-icon-btn{width:40px;height:32px}
+
+/* Grid columns may shrink below their content */
+.sq-left,.sq-right,.tact-left,.tact-right,.lg-col,.wc-col,.cm-left,.cm-right,.cb-col,.aw-pending,.view section.card{min-width:0;max-width:100%}
+.sq-grid,.lg-grid,.cm-grid,.cb-grid-board,.cb-grid-fin,.cb-grid-hist,.tact-main,.aw-empty{grid-template-columns:minmax(0,1fr)!important}
+.sq-left .card,.sq-right .card,.lg-col .card{overflow-x:auto}
+.aw-empty{height:auto}
+.card.aw-hero{flex-wrap:wrap}
+.cm-tools{overflow-x:auto;max-width:100%;flex-wrap:nowrap!important}
+.cs-nerf,.cs-buff{white-space:normal!important}
+[class*=-kpis]>:last-child:nth-child(odd){grid-column:1/-1}
+td .btn{min-height:32px}
+.cb-grid,.cb-col,.cb-hist-top{height:auto;grid-template-columns:minmax(0,1fr)} .cb-body{overflow:visible;overflow-x:auto}
+.tr-cal-wrap{overflow-x:auto} .tr-cal-grid{width:640px} .tr-cal-rowlbl{position:sticky;left:0;z-index:2}
+/* Home: next match */
+.home-dash .hero{flex-wrap:wrap;display:flex;justify-content:space-between;padding:14px 12px;gap:10px}
+.home-dash .hero-side{flex:1 1 40%;min-width:0;padding:0;flex-direction:column;text-align:center;gap:6px} .home-dash .hero-side h2{font-size:20px;white-space:normal}
+.home-dash .hero-mid{order:3;flex:1 1 100%;min-width:0;padding:0}
+
+/* ---- Match day ---- */
+.md-bar{padding:calc(6px + env(safe-area-inset-top)) 10px 6px;flex-wrap:wrap;gap:6px}
+.ar-stage{height:auto;flex:1;min-height:0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));gap:14px;overflow:auto}
+.ar-top,.ar-foot{flex-wrap:wrap} .ar-title{font-size:44px;margin-bottom:12px} .ar-cta{width:100%}
+/* the button that moves the match on is always at the bottom of the screen */
+:is(.ar-stage #arNext,.csa-wrap #lockcards,.dv2-wrap #lock,.dv2-wrap #start,.post #next,.post #done){position:fixed;z-index:70;left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));width:auto;height:50px;margin:0;justify-content:center;box-shadow:0 0 0 12px rgba(12,16,24,.94)}
+.ar-stage,.post{padding-bottom:calc(80px + env(safe-area-inset-bottom))!important} .ar-frame{display:none}
+.md-steps{display:none}
+/* cards */
+.csa-wrap,.dv2-wrap{flex:1;height:auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.csa-wrap{height:100dvh;flex:none} .md-bar{position:sticky;top:0;z-index:60}
+.csa-main{display:block;flex:none;overflow:visible} .csa-left{overflow:visible;border-right:0} .csa-slots{flex:none;overflow:visible}
+/* draft: both teams as rows of five, then champions, then the details */
+.dv2-head{grid-template-columns:1fr 1fr;padding:8px 12px} .dv2-mid{order:-1;grid-column:1/-1;min-width:0}
+.dv2-team{flex-wrap:wrap;gap:6px} .dv2-team .lg{font-size:14px} .dv2-tinfo .caps,.dv2-ban-lbl{display:none} .dv2-ban-grp,.dv2-team.r .dv2-ban-grp{margin:0} .dv2-ban.empty{padding:0}
+.dv2-body{display:flex;flex-direction:column;flex:none;overflow:visible} .dv2-rail{display:contents}
+.dv2-slots{flex-direction:row;order:1;padding:6px 12px 0} .rside .dv2-slots{order:2;padding-bottom:6px} .dv2-center{order:3;overflow:visible} .dv2-cards-sec{order:4;padding:8px 12px} .dv2-rbox{order:5;flex:none}
+.dv2-slot{flex:1;min-width:0;flex-direction:column;gap:3px;padding:4px 2px;text-align:center} .dv2-smeta{width:100%} .dv2-stop{justify-content:center;gap:3px} .dv2-sname{font-size:11px} .dv2-splay{display:none}
+.dv2-grid{flex:none;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible} .dv2-filters input[type=search]{width:100%;margin:0}
+.dv2-role-chips{flex-wrap:wrap} .dv2-analytics{height:auto;grid-template-columns:minmax(0,1fr)} .dv2-apanel{overflow:visible}
+.dv2-cpop,.bside .dv2-cpop,.rside .dv2-cpop{left:50%;right:auto;bottom:calc(100% + 4px);transform:translateX(-50%)}
+.csa-right{overflow:visible} .csa-grid{overflow:visible;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} .csa-tile{min-width:0;width:auto;padding:6px} .csa-tile .tc{zoom:.82}
+.mi-skip{height:44px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom))} .mi-skip .key{display:none}
+/* post-game and report */
+.pm-tbl-wrap,.pm-board{overflow-x:auto} .rep-hero{flex-wrap:wrap;height:auto} .rep-hero>*{min-width:0;max-width:100%;flex-wrap:wrap} .rep-sub{flex-wrap:wrap;white-space:normal} .rep-tname{white-space:normal}
+.r-watch .phone-host{height:300px} .rep-side,.rep-deck{overflow:visible}
+.aw-ghosts{overflow-x:auto;max-width:100%}
+/* live */
+.live{padding-top:env(safe-area-inset-top)}
+.l-stage{width:100%;height:46dvh}
+.l-low{display:flex;flex-direction:column;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom)}
+.l-ctl,.l-gold,.l-feed{flex:none;overflow:visible;border-left:0;padding:10px 12px}
+.l-gold,.l-feed{border-top:1px solid var(--c-line)}
+.l-strat{display:flex;flex-direction:column;gap:8px} .l-strat>.row:last-child{order:-1}
+.l-strat [data-lshout]{flex:1 1 30%;border:1px solid var(--c-line-2);color:var(--c-text)}
+}
+/* Sideways phone: match on the left, coaching on the right */
+@media (max-height:500px) and (orientation:landscape){
+.live{flex-direction:row} .l-stage{flex:1;width:auto;height:100%;min-width:0} .l-low{flex:none;width:270px;border-top:0;border-left:1px solid var(--c-line)}
+.l-ctl>.row:first-child{display:none}
+:is(.ar-stage #arNext,.csa-wrap #lockcards,.dv2-wrap #lock,.dv2-wrap #start,.post #next,.post #done){left:auto;width:280px;height:46px;box-shadow:0 4px 18px #000}
+}

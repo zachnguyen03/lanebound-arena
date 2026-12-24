@@ -192,3 +192,6 @@ export const scoreGraph = (tl, w = 340, h = 110, marker = null, upto = Infinity)
     ${[0, 1, 2, 3, 4].filter(t => t * 60 <= T).map(t => `<text x="${Math.min(w - 14, Math.max(2, X(t * 60)))}" y="${h + 11}" fill="var(--c-faint)" font-size="9" font-family="var(--f-mono)">${t}m</text>`).join('')}
   </svg>`;
 };
+
+/** Phone layout is on. Same rule as mobile.css. */
+export const isPhone = () => matchMedia('(max-width:900px),(max-height:500px)').matches;

@@ -1,7 +1,7 @@
 // Watch match view inside the manager: plays a summary's MatchConfig using pre-computed debug_pos events
 // (falling back to a lazy @sim/simulate import only if events are not provided) with Watch's ReplayEngine,
 // arena renderer, top HUD, kill banner and player rails (720 layout, top 572 px of the stage).
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { loadWatchAssets } from '@watch/lib/assets';
 import { HUD_720 } from '@watch/lib/hud-layout';
@@ -11,10 +11,12 @@ import { ArenaCanvas } from '@watch/components/ArenaCanvas';
 import { TopHud } from '@watch/components/TopHud';
 import { TeamRail } from '@watch/components/TeamRail';
 import { KillBanner } from '@watch/components/KillBanner';
+import { fightCentroidTerrain } from '@watch/lib/phone-camera';
 import { cardView } from '../cards.js';
 import { ROLE_LABEL } from '../data.js';
 import { cardArt } from './cards.js';
 import { DOCTRINES, SHOUTS } from '../strategy.js';
+import { isPhone } from './dom.js';
 import './watch.css';
 
 export const STAGE = { w: 1280, h: 572 };
@@ -189,6 +191,40 @@ function Stage({ assets, engine, state, tick, next, subTick, names, tags, player
   );
 }
 
+// Phone view: the arena fills the host element and the camera slides sideways with the fight. No side rails; units carry their own health bars.
+function PhoneStage({ assets, engine, state, tick, next, subTick, names, tags, players, playerNames, fires, firesIdx, failsIdx, stratEvents, config }) {
+  const ref = useRef(null);
+  const [size, setSize] = useState({ w: 390, h: 280 });
+  const [whole, setWhole] = useState(false);
+  useEffect(() => {
+    const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, []);
+  const fit = Math.min(size.w / mw, size.h / mh);
+  const s = whole ? fit : Math.max(fit, size.h / mh);
+  const free = size.w - mw * s; // negative when the map is wider than the screen
+  const x = free >= 0 ? free / 2 : Math.max(free, Math.min(0, size.w / 2 - fightCentroidTerrain(state).x * s));
+  return (
+    <div className="watch-stage phone">
+      <div className="phone-hud">
+        <div className="phone-score"><TopHud state={state} compact tags={tags} /></div>
+        <TeamCardsHud side="blue" specs={config.cards?.blue} firesIdx={firesIdx} failsIdx={failsIdx} tick={tick} players={players.blue} />
+        <TeamCardsHud side="red" specs={config.cards?.red} firesIdx={firesIdx} failsIdx={failsIdx} tick={tick} players={players.red} />
+      </div>
+      <div className="phone-map" ref={ref}>
+        <div className="phone-cam" style={{ width: mw, height: mh, transform: `translate(${x}px, ${Math.max(0, (size.h - mh * s) / 2)}px) scale(${s})` }}>
+          {assets ? <ArenaCanvas assets={assets} state={state} mode="720" vfx subTick={subTick} next={next} playerNames={playerNames} showNames /> : null}
+        </div>
+        {size.w < mw * (size.h / mh) ? <button type="button" className="phone-zoom" onClick={() => setWhole(v => !v)}>{whole ? 'Follow fight' : 'Whole map'}</button> : null}
+        <KillBanner events={engine.events} currentTick={tick} state={state} portraits={assets?.portraits} />
+        <CardBanner fires={fires} tick={tick} config={config} names={names} />
+        <StrategyBanner stratEvents={stratEvents} tick={tick} names={names} />
+      </div>
+    </div>
+  );
+}
+
 // Downloads the shared arena art plus the given champions' ahead of the match; loadWatchAssets caches it for mountMatch.
 // onProgress(0..1) runs after the shared art and after each champion.
 export function preloadArt(slugs, onProgress) {
@@ -224,6 +260,8 @@ export function mountMatch(el, config, opts = {}) {
     if (players.red?.[i]) playerNames[`red:${slot}`] = players.red[i];
   });
   let assets = null, loading = true, tick = Math.min(sim.engine.maxTick, Math.round((opts.startT ?? 0) * 10)), speed = opts.paused ? 0 : (opts.speed ?? 1), acc = 0, last = null, raf = 0, ended = false, destroyed = false;
+  const phone = isPhone(), View = phone ? PhoneStage : Stage;
+  if (phone) { opts.scale = 0; el.classList.add('phone-host'); }
   if (opts.scale && opts.scale !== 1) Object.assign(el.style, { width: `${STAGE.w * opts.scale}px`, height: `${STAGE.h * opts.scale}px`, overflow: 'hidden' });
   const subTick = () => (acc * speed) / 100;
   const draw = () => {
@@ -231,8 +269,8 @@ export function mountMatch(el, config, opts = {}) {
     const playing = speed > 0 && tick < sim.engine.maxTick;
     const curState = sim.engine.stateAt(tick);
     const nextState = playing ? sim.engine.stateAt(tick + 1) : null;
-    root.render(<div style={opts.scale ? { transform: `scale(${opts.scale})`, transformOrigin: 'top left' } : undefined}>
-      <Stage
+    root.render(<div className={phone ? 'phone-fill' : undefined} style={opts.scale ? { transform: `scale(${opts.scale})`, transformOrigin: 'top left' } : undefined}>
+      <View
         assets={assets}
         engine={sim.engine}
         state={curState}
