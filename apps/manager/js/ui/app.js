@@ -59,7 +59,7 @@ async function route() {
     if (mySeq !== routeSeq) return;
     return devCards(app); // dev-only card gallery, works without a save
   }
-  if (!W?.userTeamId || name === 'menu') {
+  if (!W?.userTeamId || name === 'menu' || name === 'new') {
     unmountTutorialWidget();
     unmountMatchdayTip();
   }
