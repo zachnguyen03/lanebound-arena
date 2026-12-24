@@ -190,9 +190,15 @@ function Stage({ assets, engine, state, tick, next, subTick, names, tags, player
 }
 
 // Downloads the shared arena art plus the given champions' ahead of the match; loadWatchAssets caches it for mountMatch.
-export const preloadArt = slugs => loadWatchAssets({ slugs });
+// onProgress(0..1) runs after the shared art and after each champion.
+export function preloadArt(slugs, onProgress) {
+  const parts = [[], ...slugs.map(s => [s])];
+  let n = 0;
+  return Promise.all(parts.map(p => loadWatchAssets({ slugs: p }).then(() => onProgress?.(++n / parts.length))));
+}
 
-// Mounts the view in el. The clock holds at startT until the arena art has loaded (or failed). opts: { names: [blue, red], tags: [blue, red], speed, paused, startT, scale, events, onTick(t), onEnd() }.
+// Mounts the view in el. The clock holds at startT until the arena art has loaded (or failed), then until opts.hold
+// (a promise, e.g. the intro) resolves; onReady() runs in between. opts: { names: [blue, red], tags: [blue, red], speed, paused, startT, scale, events, hold, onReady(), onTick(t), onEnd() }.
 // Returns a controller: setSpeed(n) (0 pauses), seek(t), toEnd(), currentTick(), updateConfig(cfg, events), destroy(). t is in seconds.
 export function mountMatch(el, config, opts = {}) {
   let curConfig = config;
@@ -295,7 +301,8 @@ export function mountMatch(el, config, opts = {}) {
   loadWatchAssets({ slugs: [...curConfig.blue.picks, ...curConfig.red.picks] })
     .then(a => { assets = a; if (!destroyed && el.isConnected) draw(); })
     .catch(e => console.warn('Arena art failed to load', e))
-    .finally(() => { loading = false; });
+    .then(() => { opts.onReady?.(); return opts.hold; })
+    .then(() => { loading = false; });
   draw();
   raf = requestAnimationFrame(loop);
   return api;

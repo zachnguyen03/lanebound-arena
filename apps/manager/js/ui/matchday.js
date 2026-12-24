@@ -14,6 +14,7 @@ import { saveSettings } from './store.js';
 import { markTask } from './first-week.js';
 import { esc, $, on, crest, kfmt, empty, toast, card, ROLE_SHORT, scoreGraph, kw, modal } from './dom.js';
 import { champSprite } from './screens.js';
+import { playIntro, preloadHeroes } from './intro.js';
 
 export { scoreGraph };
 
@@ -601,6 +602,7 @@ function renderDraft(app) {
   const picked = d.picks.flat().filter(Boolean);
   if (md.artFor !== picked.length) {
     md.artFor = picked.length;
+    preloadHeroes(picked);
     loadWatch().then(w => w.preloadArt(picked)).catch(e => console.warn('Match art preload failed', e));
   }
   clearInterval(md.timer);
@@ -701,10 +703,19 @@ async function startLive(app) {
   if (startBtn) { startBtn.disabled = true; startBtn.textContent = 'Simulating…'; }
   const W = state.W, s = W.series[md.sid];
   const [b, r] = [md.blue, md.red].map(id => team(W, id));
+  help?.();
+  const intro = md.intro = playIntro({
+    teams: [b, r].map((t, side) => ({
+      team: t, players: md.players[side], picks: md.draft.picks[side], cards: md.load[side],
+      sub: `${sideName(side)} side${s.bestOf > 1 ? ` · series ${s.wins[t.id]}–${s.wins[side ? b.id : r.id]}` : ''}`,
+    })),
+    arena: arenaOf(md.arena), short: s.games.length > 0,
+  });
+  loadWatch().then(w => w.preloadArt(md.draft.picks.flat(), intro.progress)).catch(() => {}); // mountMatch reports a failed load
   md.load.forEach((cs, side) => loadCards(s, team(W, side ? md.red : md.blue), cs));
   md.teamA = engineTeam(W, b, md.draft.picks[0], matchPlan(W, s, b, md.draft.picks[0]), md.load[0]);
   md.teamB = engineTeam(W, r, md.draft.picks[1], matchPlan(W, s, r, md.draft.picks[1]), md.load[1]);
-  const [sum] = await run([{ teamA: md.teamA, teamB: md.teamB, seed: Math.floor(Math.random() * 2 ** 31), fast: false, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods, arena: md.arena } }]);
+  const [sum] = await run([{ teamA: md.teamA, teamB: md.teamB, seed: Math.floor(Math.random() * 2 ** 31), fast: false, opts: { stakes: stakesOf(W, s), patch: W.patch?.mods, arena: md.arena } }]).catch(e => { intro.destroy(); throw e; });
   if (!md || !location.hash.startsWith('#/match')) return;
   md.sum = sum;
   const myCfg = md.sum.config?.strategy?.[md.userSide ? 'red' : 'blue'];
@@ -717,7 +728,6 @@ async function startLive(app) {
     lastShoutT: -Infinity,
     shoutsUsed: 0,
   };
-  help?.(); // opened while "Simulating…"
   md.phase = 'live'; md.speed = state.settings.speed; md.paused = false;
   renderLive(app);
 }
@@ -763,6 +773,7 @@ function renderLive(app) {
     stageEl.innerHTML = '';
     ctl = mountMatch(stageEl, md.sum.config, {
       names, tags: teams.map(x => x?.tag), speed: md.speed, paused: md.paused, events,
+      hold: md.intro?.finished, onReady: md.intro?.ready,
       onTick: t => {
         curT = t;
         const sec = Math.floor(t); if (sec === shown) return; shown = sec;
@@ -777,6 +788,7 @@ function renderLive(app) {
     });
     setActiveCtl(ctl);
   }).catch(err => {
+    myMd.intro?.destroy();
     console.error('Failed to mount live replay', err);
     if (stageEl.isConnected) stageEl.innerHTML = `<div class="p-4 bad small">Replay failed to load: ${esc(err.message)}</div>`;
   });

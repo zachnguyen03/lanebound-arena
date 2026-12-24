@@ -97,10 +97,12 @@ test("career: tabs, a full match, the rest of the season", async ({ page }) => {
   // Rest of the season (auto-plays the user's matches) to the season review.
   const t0 = Date.now();
   const review = page.getByRole("heading", { name: /in review/ });
+  const job = page.getByRole("button", { name: "Take the job" }).first(); // a losing season can get the manager sacked
   while (!(await review.count())) { // the sim pauses on new offers: resume until the review
     await page.locator("#simmenu").click();
     await page.locator('[data-mode="season"]').click();
-    await expect(review.or(ready)).toBeVisible({ timeout: 540_000 });
+    await expect(review.or(ready).or(job)).toBeVisible({ timeout: 540_000 });
+    if (await job.count()) { await job.click(); await expect(review.or(ready)).toBeVisible(); }
   }
   console.log(`rest of season: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   await fits(page, "season review");
