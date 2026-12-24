@@ -11,17 +11,17 @@ import { newsTransfer, newsBiddingWar } from './news.js';
 
 // One place for every AI-market knob. Balance passes change these, not the algorithms.
 export const TRANSFER_TUNING = {
-  activity: 1,          // global deal volume
-  aggression: 1,        // how often AI pays above value
+  activity: 1.2,        // global deal volume
+  aggression: 1.15,     // how often AI pays above value
   youthBias: 0.5,       // prospect vs ready-now
   competition: 1,       // how many clubs join talks for one player
   protection: 1,        // core-player resistance
-  loanRate: 0.5,
-  tradeRate: 0.3,
-  openerSpread: [0.8, 1.2],
+  loanRate: 0.65,
+  tradeRate: 0.35,
+  openerSpread: [0.85, 1.22],
   maxDealsPerClubPerWindow: 3,
-  paidTalkCap: 4,        // paid-transfer talks opened per weekly tick
-  freeAgentCap: 120,     // free agents evaluated per weekly tick
+  paidTalkCap: 18,       // paid-transfer talks opened per weekly tick across all regions
+  freeAgentCap: 180,     // free agents evaluated per weekly tick
   willingnessFloor: 0.35,
 };
 
@@ -119,11 +119,17 @@ export function clubNeeds(W, t) {
   if (plan.needsKey === needsKey) return plan.needs;
   const squad = teamPlayers(W, t);
   const academy = academyPlayers(W, t);
-  const room = Math.max(0, effectiveWageBudget(t) - payroll(W, t));
+  const starterPlayersList = (t.starters ?? []).map(id => W.players[id]).filter(Boolean);
+  const starterQ = starterPlayersList.length
+    ? starterPlayersList.reduce((n, p, idx) => n + overall(p, ROLES[idx] ?? p.role), 0) / starterPlayersList.length
+    : Q;
+  const weakestSubWage = squad.filter(x => !t.starters.includes(x.id) && !isMoveLocked(W, x)).sort((a, b) => overall(a) - overall(b))[0]?.wage ?? 0;
+  const room = Math.max(0, effectiveWageBudget(t) - payroll(W, t) + weakestSubWage);
   const feeRoom = transferRoom(t);
   const slots = [];
-  const add = (role, level, urgency) => {
-    const minQuality = Q * SLOT_LEVELS[level];
+  const add = (role, level, urgency, curStarterOv = 0) => {
+    const baseQ = level === 'star' || level === 'starter' ? Math.max(Q, starterQ) : Q;
+    const minQuality = Math.max(curStarterOv + (level === 'star' ? 3 : 2), baseQ * SLOT_LEVELS[level]);
     slots.push({
       role, level, minQuality,
       maxAge: level === 'prospect' ? 20 : plan.direction === 'develop' ? 25 : 33,
@@ -145,13 +151,15 @@ export function clubNeeds(W, t) {
     const bestQ = best ? overall(best, role) : 0;
 
     // Empty or clearly below-par role -> urgent starter slot.
-    if (!starter || bestQ < Q * 0.8) add(role, 'starter', 0.95);
+    if (!starter || bestQ < starterQ * 0.86) add(role, 'starter', 0.95, bestQ);
     // Starter leaving for free soon and no protected renewal -> starter slot.
-    else if (starter.contractEnd <= W.year && !plan.protectedIds.includes(starter.id)) add(role, 'starter', 0.8);
-    // Below the club's own standard -> an upgrade slot (a star slot for win-now clubs).
-    else if (bestQ < Q && feeRoom > 100000) add(role, plan.direction === 'win-now' ? 'star' : 'starter', plan.direction === 'win-now' ? 0.55 : 0.4);
+    else if (starter.contractEnd <= W.year && !plan.protectedIds.includes(starter.id)) add(role, 'starter', 0.82, bestQ);
+    // Clear weakest link compared to the club's starter average -> aggressive upgrade slot.
+    else if (bestQ < starterQ - 2.5 && feeRoom > 40000) add(role, plan.direction === 'win-now' ? 'star' : 'starter', plan.direction === 'win-now' ? 0.78 : 0.62, bestQ);
+    // Win-now / Tier-0 clubs still look to upgrade any sub-star starter if they have budget.
+    else if (plan.direction === 'win-now' && bestQ < starterQ + 1 && feeRoom > 150000) add(role, 'star', 0.52, bestQ);
     // Thin role depth.
-    if (inRole.filter(p => p.squad === 'first').length < 2 && t.players.length < FIRST_TEAM_MAX) add(role, 'rotation', 0.45);
+    if (inRole.filter(p => p.squad === 'first').length < 2 && t.players.length < FIRST_TEAM_MAX) add(role, 'rotation', 0.45, 0);
   }
   // Prospect pipeline for develop/rebuild clubs.
   if ((plan.direction === 'develop' || plan.direction === 'rebuild') && academy.length < ACADEMY_MAX && plan.identity.youthBias > 0.35) {
@@ -192,8 +200,9 @@ export function shortlistSlot(W, t, slot, index) {
     if (!seller || seller.players.length <= ROSTER_MIN) continue;
     const ov = overall(p, slot.role);
     const eff = slot.level === 'prospect' ? ov * 0.6 + p.potential * 0.4 : ov;
-    if (eff < slot.minQuality * 0.8) continue;
-    if (eff > slot.minQuality * 1.2) continue; // too good for this slot
+    if (eff < slot.minQuality * 0.85) continue;
+    // Only cap upside for depth/rotation/prospect roles; starter/star slots welcome any affordable upgrade!
+    if ((slot.level === 'rotation' || slot.level === 'depth' || slot.level === 'prospect') && eff > slot.minQuality * 1.2) continue;
     if (p.age > slot.maxAge) continue;
     const price = smartAskingPrice(W, p, t);
     if (slot.maxFee && price > slot.maxFee) continue;
@@ -202,9 +211,10 @@ export function shortlistSlot(W, t, slot, index) {
     const gap = eff - slot.minQuality;
     const youth = p.age <= 20 ? (p.potential - ov) * 0.8 + (slot.level === 'prospect' ? 10 : 0) : 0;
     const region = seller.region === t.region ? 12 : -8;
-    const availability = (p.listed ? 10 : 0) + (p.wantsOut ? 8 : 0) + (p.contractEnd <= W.year ? 8 : 0);
+    const poach = (seller.tier > t.tier ? 10 : 0) + ((t.rep ?? 50) - (seller.rep ?? 50) >= 12 ? 8 : 0);
+    const availability = (p.listed ? 12 : 0) + (p.wantsOut ? 10 : 0) + (p.contractEnd <= W.year ? 8 : 0);
     const priceFit = slot.maxFee ? clamp(1 - price / slot.maxFee, 0, 1) * 8 : 0;
-    out.push({ pid, score: Math.max(0, gap * 3 + youth + region + availability + priceFit), price, wage });
+    out.push({ pid, score: Math.max(0, gap * 3.2 + youth + region + poach + availability + priceFit), price, wage });
     if (out.length >= 40) break;
   }
   return out.sort((a, b) => b.score - a.score);
@@ -348,9 +358,19 @@ export function resolveTalks(W, hooks) {
     for (const offer of ranked) {
       const buyer = team(W, offer.clubId);
       if (!buyer || offer.bid <= 0 || buyer.id === seller.id) continue;
-      if (buyer.players.length >= FIRST_TEAM_MAX || buyer.cash < offer.bid || transferRoom(buyer) < offer.bid) { reopenSlot(W, offer); continue; }
+      if (buyer.cash < offer.bid || transferRoom(buyer) < offer.bid) { reopenSlot(W, offer); continue; }
       if (isCapEmbargoed(buyer)) continue;
-      const room = Math.max(0, effectiveWageBudget(buyer) - payroll(W, buyer));
+      // If roster is full or wage room is tight, cut a clearly weaker unlocked non-starter to make room for an upgrade.
+      let cut = null;
+      const baseRoom = Math.max(0, effectiveWageBudget(buyer) - payroll(W, buyer));
+      if (buyer.players.length >= FIRST_TEAM_MAX || baseRoom < wageFor(p)) {
+        const weak = teamPlayers(W, buyer)
+          .filter(x => !buyer.starters.includes(x.id) && !isMoveLocked(W, x))
+          .sort((a, b) => overall(a) - overall(b))[0];
+        if (weak && overall(p) >= overall(weak) + 3 && buyer.players.length > ROSTER_MIN) cut = weak;
+        else if (buyer.players.length >= FIRST_TEAM_MAX) { reopenSlot(W, offer); continue; }
+      }
+      const room = Math.max(0, effectiveWageBudget(buyer) - payroll(W, buyer) + (cut?.wage ?? 0));
       if (room < 5000) { reopenSlot(W, offer); continue; }
       // Try the standard package, then stretch (still inside the wage budget) before giving up.
       const wages = [...new Set([
@@ -363,6 +383,11 @@ export function resolveTalks(W, hooks) {
         if (r.ok) { terms = r; break; }
       }
       if (!terms) { reopenSlot(W, offer); continue; }
+      if (cut) {
+        hooks.removeFromClub(W, cut);
+        if (!W.freeAgents.includes(cut.id)) W.freeAgents.push(cut.id);
+        recordTransfer(W, cut, buyer.id, null, 0, 'release', 0);
+      }
       hooks.money(W, buyer, -offer.bid, 'transfers');
       hooks.money(W, seller, offer.bid, 'transfers');
       hooks.removeFromClub(W, p);
@@ -596,7 +621,12 @@ export function runFreeAgency(W, hooks) {
     const suitors = [];
     for (const t of W.teams) {
       if (t.id === W.userTeamId || isCapEmbargoed(t)) continue;
-      if (!offSeason && t.players.length >= ROSTER_MIN) continue; // emergency-only in-season
+      if (!offSeason && t.players.length >= ROSTER_MIN) {
+        // Mid-season free-agency upgrades: allow signing a clear starter upgrade (+3 OVR over current starter)
+        const roleIdx = ROLES.indexOf(p.role);
+        const curStarter = roleIdx >= 0 && t.starters?.[roleIdx] ? W.players[t.starters[roleIdx]] : null;
+        if (curStarter && overall(p, p.role) < overall(curStarter, p.role) + 3) continue;
+      }
       const squad = p.age <= 20 && t.academy.length < ACADEMY_MAX && overall(p) < 66 ? 'academy' : 'first';
       // A full club may still upgrade: it must drop a clearly weaker non-starter.
       let replace = null;
@@ -734,8 +764,30 @@ export function runTransferAI(W, hooks = {}) {
   const aiTeams = W.teams.filter(t => t.id !== W.userTeamId && !isCapEmbargoed(t));
   stats.clubs = aiTeams.length;
 
-  // 1. Plans, protection and shop lists.
-  for (const t of aiTeams) { clubPlan(W, t); chooseShopList(W, t); }
+  // 1. Plans, protection, shop lists and deadwood trimming.
+  for (const t of aiTeams) {
+    clubPlan(W, t);
+    chooseShopList(W, t);
+    // Reset stale shortlisting/paused slots from prior weeks so clubs keep hunting.
+    for (const s of t.marketPlan?.needs ?? []) {
+      if (s.status === 'shortlisting' || s.status === 'paused') s.status = 'open';
+    }
+    // Trim deadwood: list clearly below-par non-starters and release excess deadweight near cap.
+    const starters = (t.starters ?? []).map(id => W.players[id]).filter(Boolean);
+    const sQ = starters.length ? starters.reduce((n, p) => n + overall(p), 0) / starters.length : squadQuality(W, t);
+    const bench = teamPlayers(W, t)
+      .filter(p => p && !t.starters.includes(p.id) && !p.loan && !isMoveLocked(W, p))
+      .sort((a, b) => overall(a) - overall(b));
+    for (const b of bench) {
+      if (overall(b) < sQ - 8 && b.age >= 22) b.listed = true;
+    }
+    if (t.players.length >= FIRST_TEAM_MAX - 1 && bench.length && overall(bench[0]) < sQ - 11 && bench[0].age >= 23 && t.players.length > ROSTER_MIN + 1) {
+      const cut = bench[0];
+      hooks.removeFromClub?.(W, cut);
+      if (!W.freeAgents.includes(cut.id)) W.freeAgents.push(cut.id);
+      recordTransfer(W, cut, t.id, null, 0, 'release', 0);
+    }
+  }
 
   // 2. Needs and shortlists.
   const index = buildMarketIndex(W);
@@ -763,7 +815,16 @@ export function runTransferAI(W, hooks = {}) {
     }
   }
   const nearDeadline = (transferWindow(W).daysLeft ?? 99) <= 10;
-  for (const [pid, suitors] of byPlayer) {
+  // Prioritize highest-urgency / highest-OVR targets across all regions (seeded tie-break so one region never hogs talks).
+  const rankedTargets = [...byPlayer.entries()]
+    .map(([pid, suitors]) => {
+      const p = W.players[pid];
+      const maxUrg = Math.max(...suitors.map(s => s.slot.urgency ?? 0));
+      const multBonus = Math.min(0.4, (suitors.length - 1) * 0.15);
+      return { pid, suitors, score: maxUrg + multBonus + (p ? overall(p) / 200 : 0) + rng() * 0.25 };
+    })
+    .sort((a, b) => b.score - a.score);
+  for (const { pid, suitors } of rankedTargets) {
     if (stats.talks >= TRANSFER_TUNING.paidTalkCap) break;
     const p = W.players[pid];
     if (!p || !p.teamId || p.teamId === W.userTeamId) continue;
@@ -781,7 +842,7 @@ export function runTransferAI(W, hooks = {}) {
     .filter(p => p && !p.retired && p.listed && p.teamId && p.teamId !== W.userTeamId && !isMoveLocked(W, p))
     .sort((a, b) => overall(b) - overall(a));
   for (const p of listedPlayers) {
-    if (stats.talks >= TRANSFER_TUNING.paidTalkCap * 2) break;
+    if (stats.talks >= TRANSFER_TUNING.paidTalkCap) break;
     if (['bidding', 'terms'].includes(W.transferTalks[p.id]?.stage)) continue;
     const seller = team(W, p.teamId);
     if (!seller) continue;

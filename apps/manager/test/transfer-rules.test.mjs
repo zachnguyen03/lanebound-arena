@@ -25,10 +25,11 @@ import {
   // restore the pre-signing timeline
   W.year--; W.day = 350;
 
-  const seller = W.teams.find(t => t.tier === 0 && t.id !== u.id);
+  const seller = W.teams.find(t => t.tier === u.tier && t.id !== u.id) ?? W.teams.find(t => t.id !== u.id);
   const p = teamPlayers(W, seller).sort((a, b) => wageFor(a) - wageFor(b))[0];
   p.contractEnd = W.year + 2;
   p.listed = false;
+  p.wantsOut = true; // willing to sign so this test isolates the move-lock rule
   u.cash = 20_000_000;
   u.budgets = { ...(u.budgets ?? {}), transfer: 20_000_000, wage: wageCap(u) };
   const fee = Math.max(100_000, Math.round(marketValue(W, p) * 2 / 1000) * 1000);
