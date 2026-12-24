@@ -189,7 +189,10 @@ function Stage({ assets, engine, state, tick, next, subTick, names, tags, player
   );
 }
 
-// Mounts the view in el. opts: { names: [blue, red], tags: [blue, red], speed, paused, startT, scale, events, onTick(t), onEnd() }.
+// Downloads the shared arena art plus the given champions' ahead of the match; loadWatchAssets caches it for mountMatch.
+export const preloadArt = slugs => loadWatchAssets({ slugs });
+
+// Mounts the view in el. The clock holds at startT until the arena art has loaded (or failed). opts: { names: [blue, red], tags: [blue, red], speed, paused, startT, scale, events, onTick(t), onEnd() }.
 // Returns a controller: setSpeed(n) (0 pauses), seek(t), toEnd(), currentTick(), updateConfig(cfg, events), destroy(). t is in seconds.
 export function mountMatch(el, config, opts = {}) {
   let curConfig = config;
@@ -214,7 +217,7 @@ export function mountMatch(el, config, opts = {}) {
     if (players.blue?.[i]) playerNames[`blue:${slot}`] = players.blue[i];
     if (players.red?.[i]) playerNames[`red:${slot}`] = players.red[i];
   });
-  let assets = null, tick = Math.min(sim.engine.maxTick, Math.round((opts.startT ?? 0) * 10)), speed = opts.paused ? 0 : (opts.speed ?? 1), acc = 0, last = null, raf = 0, ended = false, destroyed = false;
+  let assets = null, loading = true, tick = Math.min(sim.engine.maxTick, Math.round((opts.startT ?? 0) * 10)), speed = opts.paused ? 0 : (opts.speed ?? 1), acc = 0, last = null, raf = 0, ended = false, destroyed = false;
   if (opts.scale && opts.scale !== 1) Object.assign(el.style, { width: `${STAGE.w * opts.scale}px`, height: `${STAGE.h * opts.scale}px`, overflow: 'hidden' });
   const subTick = () => (acc * speed) / 100;
   const draw = () => {
@@ -256,7 +259,7 @@ export function mountMatch(el, config, opts = {}) {
   if (!opts.events) fallbackSimulate(curConfig);
   const loop = ts => {
     if (destroyed || !el.isConnected) return api.destroy();
-    if (speed > 0 && tick < sim.engine.maxTick) {
+    if (!loading && speed > 0 && tick < sim.engine.maxTick) {
       acc += ts - (last ?? ts);
       const ms = 100 / speed; let n = 0;
       while (acc >= ms) { acc -= ms; n++; }
@@ -291,7 +294,8 @@ export function mountMatch(el, config, opts = {}) {
   };
   loadWatchAssets({ slugs: [...curConfig.blue.picks, ...curConfig.red.picks] })
     .then(a => { assets = a; if (!destroyed && el.isConnected) draw(); })
-    .catch(e => console.warn('Arena art failed to load', e));
+    .catch(e => console.warn('Arena art failed to load', e))
+    .finally(() => { loading = false; });
   draw();
   raf = requestAnimationFrame(loop);
   return api;

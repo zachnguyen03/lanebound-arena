@@ -18,7 +18,7 @@ import { champSprite } from './screens.js';
 export { scoreGraph };
 
 let watchP = null;
-const loadWatch = () => (watchP ??= import('./watch.jsx'));
+const loadWatch = () => (watchP ??= import('./watch.jsx').catch(e => { watchP = null; throw e; }));
 let activeCtl = null;
 function setActiveCtl(ctl) {
   if (activeCtl && activeCtl !== ctl) {
@@ -597,6 +597,12 @@ function renderDraft(app) {
   $('#lock', app)?.addEventListener('click', () => lockIn(app, selId));
   $('#start', app)?.addEventListener('click', () => startLive(app));
   on(app, '[data-talk]', 'click', b => { md.talk = teamTalk(W, userTeam(W), b.dataset.talk, diff); renderDraft(app); });
+  // Fetch the match view and the picked champions' art now, so the match can start without a wait.
+  const picked = d.picks.flat().filter(Boolean);
+  if (md.artFor !== picked.length) {
+    md.artFor = picked.length;
+    loadWatch().then(w => w.preloadArt(picked)).catch(e => console.warn('Match art preload failed', e));
+  }
   clearInterval(md.timer);
   if (myTurn) {
     md.timer = setInterval(() => {
