@@ -1,6 +1,6 @@
 // Scrims: dated one-off scrim blocks (Bo3/Bo5), fast-engine simulation, analytics,
 // AI weekly booking, and opponent scouting reports.
-import { CHAMPS, CHAMP_IDS, ROLES, ATTRS } from './data.js';
+import { CHAMPS, CHAMP_IDS, ROLES, ATTRS, REGIONS } from './data.js';
 import {
   team, userTeam, mail, clamp, overall, coachAttr, TRAITS, weekday, fmtDate, dayOfDate,
 } from './world.js';
@@ -67,14 +67,19 @@ const bookingsNear = (W, teamId, year, day, span = 6) => {
 };
 
 // Partners: willing regional peers within rep - 25 to rep + 15 (or same bootcamp region if applicable).
-export const scrimPartners = (W, u) => W.teams.filter(t => {
-  if (t.id === u.id) return false;
-  if (t.rep > u.rep + 15 || t.rep < u.rep - 25) return false;
-  if (u.region && t.region) {
-    return t.region === u.region || (u.bootcamp && t.region === u.bootcamp);
-  }
-  return true;
-}).sort((a, b) => b.rep - a.rep);
+// Pass an explicit regionPool (used by Auto-Book) to draw opponents from those regions instead.
+export const scrimPartners = (W, u, regionPool = null) => {
+  const pool = Array.isArray(regionPool) && regionPool.length ? new Set(regionPool) : null;
+  return W.teams.filter(t => {
+    if (t.id === u.id) return false;
+    if (t.rep > u.rep + 15 || t.rep < u.rep - 25) return false;
+    if (pool) return pool.has(t.region);
+    if (u.region && t.region) {
+      return t.region === u.region || (u.bootcamp && t.region === u.bootcamp);
+    }
+    return true;
+  }).sort((a, b) => b.rep - a.rep);
+};
 
 export function availableScrimSlots(W, teamId, oppId = null, daysAhead = 10) {
   ensureScrims(W);
@@ -112,12 +117,13 @@ export function bookScrim(W, {
   lineupA = 'starters',
   lineupB = 'starters',
   doctrineA = null,
+  regionPool = null,
 }) {
   const S = ensureScrims(W);
   if (!teamA || !teamB || teamA === teamB) return { ok: false, msg: 'Choose two distinct clubs.' };
   const a = team(W, teamA), b = team(W, teamB);
   if (!a || !b) return { ok: false, msg: 'Club not found.' };
-  if (!scrimPartners(W, a).some(x => x.id === b.id)) {
+  if (!scrimPartners(W, a, regionPool).some(x => x.id === b.id)) {
     return { ok: false, msg: `${b.name} are not willing to scrim right now.` };
   }
   if (!SCRIM_FORMATS.includes(games)) return { ok: false, msg: 'Scrim format must be 3 or 5 games.' };
@@ -299,14 +305,23 @@ function pruneHistory(W) {
 }
 
 // ---------- User Auto-Book Scrims ----------
+const cleanRegionPool = (t, raw) => {
+  const valid = Array.isArray(raw) ? [...new Set(raw.filter(r => REGIONS.includes(r)))] : [];
+  if (valid.length) return valid;
+  return t?.region && REGIONS.includes(t.region) ? [t.region] : [REGIONS[0]];
+};
+
 export function getAutoScrimConfig(t) {
   const raw = t?.training?.autoScrim ?? {};
+  const blocks = Math.round(Number(raw.blocksPerWeek));
   return {
     enabled: !!raw.enabled,
-    blocksPerWeek: raw.blocksPerWeek === 1 ? 1 : 2,
+    blocksPerWeek: Number.isFinite(blocks) ? Math.min(SCRIM_MAX_PER_WEEK, Math.max(1, blocks)) : 2,
     games: raw.games === 5 ? 5 : 3,
     lineup: raw.lineup === 'mixed' ? 'mixed' : 'starters',
     preferUnscouted: raw.preferUnscouted !== false,
+    // Regions Auto-Book may draw scrim opponents from (defaults to the club's home region).
+    regionPool: cleanRegionPool(t, raw.regionPool),
   };
 }
 
@@ -314,12 +329,16 @@ export function setAutoScrimConfig(t, patch = {}) {
   if (!t) return null;
   t.training ??= {};
   const cur = getAutoScrimConfig(t);
+  const blocksRaw = patch.blocksPerWeek != null ? Math.round(Number(patch.blocksPerWeek)) : cur.blocksPerWeek;
+  const blocksPerWeek = Number.isFinite(blocksRaw) ? Math.min(SCRIM_MAX_PER_WEEK, Math.max(1, blocksRaw)) : cur.blocksPerWeek;
+  const poolPatch = patch.regionPool !== undefined ? patch.regionPool : patch.regions;
   const next = {
     enabled: patch.enabled !== undefined ? !!patch.enabled : cur.enabled,
-    blocksPerWeek: patch.blocksPerWeek != null ? (Number(patch.blocksPerWeek) === 1 ? 1 : 2) : cur.blocksPerWeek,
+    blocksPerWeek,
     games: patch.games != null ? (Number(patch.games) === 5 ? 5 : 3) : cur.games,
     lineup: patch.lineup != null ? (patch.lineup === 'mixed' ? 'mixed' : 'starters') : cur.lineup,
     preferUnscouted: patch.preferUnscouted !== undefined ? !!patch.preferUnscouted : cur.preferUnscouted,
+    regionPool: poolPatch !== undefined ? cleanRegionPool(t, poolPatch) : cur.regionPool,
   };
   t.training.autoScrim = next;
   return next;
@@ -349,7 +368,7 @@ export function autoBookUserScrims(W, rng = Math.random, { force = false } = {})
   const avgCond = starters.length ? starters.reduce((s, p) => s + (p.condition ?? 100), 0) / starters.length : 100;
   if (!force && avgCond < 62) return { booked: 0, bookings: [], skippedReason: 'low_condition' };
 
-  const partners = scrimPartners(W, u);
+  const partners = scrimPartners(W, u, cfg.regionPool);
   if (!partners.length) return { booked: 0, bookings: [], skippedReason: 'no_partners' };
 
   // Collect opponents scheduled against user in the next 14 days for scouting priority
@@ -400,6 +419,7 @@ export function autoBookUserScrims(W, rng = Math.random, { force = false } = {})
       games: cfg.games,
       lineupA: cfg.lineup,
       doctrineA: doctrineOfPlan(u.plan),
+      regionPool: cfg.regionPool,
     });
     if (res.ok) {
       created.push(res.booking);

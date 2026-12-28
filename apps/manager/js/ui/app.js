@@ -135,9 +135,10 @@ function topBar(tab) {
   const W = state.W, n = unread(W);
   const cst = primaryContinueState(W);
   const btnCls = cst.kind === 'match' ? 'btn-blue' : cst.kind === 'respond' ? 'btn-warn' : 'btn-primary';
+  const moreOn = !!tab && TABS.some(t => t[0] === tab) && !['home', 'squad', 'tactics'].includes(tab);
   return `<header class="top">
     <a class="wm" href="#/home">LANE<i>/</i>BOUND</a>
-    <nav class="tabs" aria-label="Main">${TABS.map(([k, l]) => `<a class="tab ${tab === k ? 'on' : ''}" data-tab="${k}" href="#/${k}">${l}</a>`).join('')}<button class="tab tab-more" id="more" aria-expanded="false">More</button></nav>
+    <nav class="tabs" aria-label="Main">${TABS.map(([k, l]) => `<a class="tab ${tab === k ? 'on' : ''}" data-tab="${k}" href="#/${k}">${l}</a>`).join('')}<button class="tab tab-more ${moreOn ? 'on' : ''}" id="more" aria-expanded="false">More</button></nav>
     <span class="sp"></span>
     <a class="icon-btn ${tab === 'inbox' ? 'on' : ''}" href="#/inbox" aria-label="Inbox, ${n} unread"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x=".75" y=".75" width="16.5" height="12.5"/><path d="m1 1 8 6 8-6"/></svg>${n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</a>
     <a class="icon-btn ${tab === 'guide' ? 'on' : ''}" href="#/guide" aria-label="How to play" title="How to play"><b>?</b></a>
@@ -153,8 +154,24 @@ function wireTop() {
   $('#stepday', app)?.addEventListener('click', () => advance('day'));
   $('#stop', app)?.addEventListener('click', () => { state.stop = true; });
   $('#simmenu', app)?.addEventListener('click', simMenu);
-  $('#more', app)?.addEventListener('click', e => e.currentTarget.setAttribute('aria-expanded', e.currentTarget.closest('.tabs').classList.toggle('open')));
+  $('#more', app)?.addEventListener('click', e => { e.stopPropagation(); const tabs = e.currentTarget.closest('.tabs'); const open = tabs.classList.toggle('open'); e.currentTarget.classList.toggle('open-on', open); e.currentTarget.setAttribute('aria-expanded', open); });
+  $('.tabs', app)?.addEventListener('click', e => {
+    if (!e.target.closest('a.tab')) return;
+    e.currentTarget.classList.remove('open');
+    const more = e.currentTarget.querySelector('#more');
+    more?.setAttribute('aria-expanded', 'false');
+    more?.classList.remove('open-on');
+  });
 }
+document.addEventListener('click', e => {
+  const tabs = document.querySelector('.tabs.open');
+  if (tabs && !tabs.contains(e.target)) {
+    tabs.classList.remove('open');
+    const more = tabs.querySelector('#more');
+    more?.setAttribute('aria-expanded', 'false');
+    more?.classList.remove('open-on');
+  }
+});
 // Phones keep a copy of the game, so it opens and plays with no signal (sw.js, built files only).
 if (import.meta.env?.PROD && isPhone()) navigator.serviceWorker?.register('/sw.js').catch(() => {});
 // Phones drop background tabs without warning, so save when the game is hidden. Not mid-match: a game only counts once it is recorded.
@@ -200,6 +217,9 @@ function simMenu() {
   const milestones = nextMilestones(W, 4);
   const s = state.settings;
   const targetDateVal = new Date(Date.UTC(W.year, 0, W.day + 15)).toISOString().slice(0, 10);
+  const tipHtml = isPhone()
+    ? 'Tip: The sim pauses when something needs your call.'
+    : 'Tip: Press <b>Space</b> to Continue or Pause anytime.';
 
   modal(`<div class="ch"><h3>Sim &amp; Go on Holiday</h3><span class="meta">FM-style processing controls</span></div>
     <div class="mbody sim-modal-grid">
@@ -229,7 +249,7 @@ function simMenu() {
         <div class="row between mt small"><span class="dim">Processing speed</span>${seg('simspd', [['normal', 'Normal'], ['fast', 'Fast']], s.simSpeed ?? 'normal')}</div>
       </div>
     </div>
-    <div class="mfoot"><span class="dim small">Tip: Press <b>Space</b> to Continue or Pause anytime.</span><span class="sp"></span><button class="btn btn-ghost" data-close>Cancel</button></div>`, (m, close) => {
+    <div class="mfoot"><span class="dim small">${tipHtml}</span><span class="sp"></span><button class="btn btn-ghost" data-close>Cancel</button></div>`, (m, close) => {
     const syncDirs = () => {
       s.pauseMustRespond = m.querySelector('#dirMust').checked;
       s.pauseOffers = m.querySelector('#dirOffers').checked;
@@ -368,7 +388,7 @@ function renderSimOverlay(W, ctx) {
   r.ev.innerHTML = ctx.events.length
     ? ctx.events.slice(0, 10).map(ev => `<div class="sim-erow"><span class="tag">${esc(ev.cat)}</span><span class="small">${esc(ev.title)}</span></div>`).join('')
     : '<span class="dim small">Listening for headlines, transfers, and reports…</span>';
-  r.hint.textContent = state.stop ? 'Stopping after today…' : 'Press Space or Esc to pause';
+  r.hint.textContent = state.stop ? 'Stopping after today…' : (isPhone() ? 'Tap Pause / Stop to pause' : 'Press Space or Esc to pause');
   r.stop.textContent = state.stop ? 'Stopping…' : 'Pause / Stop';
 }
 
