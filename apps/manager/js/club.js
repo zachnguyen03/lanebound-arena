@@ -557,6 +557,9 @@ export function scout(W, pid) {
   if (u.cash < SCOUT_COST) return 'Not enough cash.';
   money(W, u, -SCOUT_COST, 'scouting');
   W.scouting[pid] = { start: W.day, year: W.year, days: scoutDays(u), done: false };
+  // Scouting a player always adds them to the shortlist so the report is easy to follow up.
+  W.shortlist ??= [];
+  if (!W.shortlist.includes(pid)) W.shortlist.push(pid);
   return null;
 }
 // What the user knows: exact for own players; otherwise a range that narrows while scouting.

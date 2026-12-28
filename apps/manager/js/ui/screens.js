@@ -518,8 +518,9 @@ const trFmtDelta = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixe
 const trDocName = id => DOCTRINES[id]?.short ?? DOCTRINES[id]?.name ?? id ?? '—';
 
 const autoBookToggle = u => {
-  const on = getAutoScrimConfig(u).enabled;
-  return `<button type="button" class="chip tr-auto-tog ${on ? 'on' : ''}" id="auto-scrim-toggle" aria-pressed="${on}" title="Automatically book scrims every Monday when starters are rested">Auto-Book Scrims: <b>${on ? 'ON' : 'OFF'}</b></button>`;
+  const cfg = getAutoScrimConfig(u);
+  const pool = cfg.regionPool.map(r => REGION_INFO[r]?.tag ?? r).join(', ');
+  return `<button type="button" class="chip tr-auto-tog ${cfg.enabled ? 'on' : ''}" id="auto-scrim-toggle" aria-pressed="${cfg.enabled}" title="Automatically book ${cfg.blocksPerWeek} scrim${cfg.blocksPerWeek === 1 ? '' : 's'} per week when starters are rested · Regions: ${esc(pool)}">Auto-Book Scrims: <b>${cfg.enabled ? 'ON' : 'OFF'}</b></button>`;
 };
 function renderScheduleTab(W, u) {
   const upcoming = upcomingScrims(W, u.id);
@@ -645,6 +646,7 @@ function renderScheduleTab(W, u) {
             <button type="button" class="btn btn-primary btn-xs" data-tr-tab="scrims">+ Book Scrim</button>
           </div>
         </div>
+        <div class="tr-cal-swipe dim small">Swipe sideways to see all 7 days →</div>
         <div class="tr-cal-wrap">
           <div class="tr-cal-grid">
             <div class="tr-cal-corner"></div>
@@ -656,7 +658,7 @@ function renderScheduleTab(W, u) {
           </div>
         </div>
         <div class="tr-cal-legend">
-          <span class="dim small">Click any open tile to book a scrim block · Hover booked blocks to cancel</span>
+          <span class="dim small">Tap or click any open tile to book a scrim block · Use × on a booked block to cancel</span>
           <div class="row" style="gap:12px">
             <span class="tr-leg"><i class="blue"></i> Scrim</span>
             <span class="tr-leg"><i class="gold"></i> Stage Match</span>
@@ -880,17 +882,25 @@ function renderScrimsTab(W, u) {
     : '<p class="dim small">Player scrim ratings &amp; personality notes appear after your first block.</p>';
 
   const autoCfg = getAutoScrimConfig(u);
+  const autoPoolTip = 'Auto-Book draws scrim opponents only from the selected regions.';
   const autoBarHtml = `<div class="tr-auto-bar">
     <div class="tr-auto-top">
       ${autoBookToggle(u)}
-      <div class="tr-auto-opts">
-        <button type="button" class="chip tr-auto-opt ${autoCfg.blocksPerWeek === 1 ? 'on' : ''}" data-auto-blocks="1">1/wk</button>
-        <button type="button" class="chip tr-auto-opt ${autoCfg.blocksPerWeek === 2 ? 'on' : ''}" data-auto-blocks="2">2/wk</button>
-        <button type="button" class="chip tr-auto-opt ${autoCfg.games === 3 ? 'on' : ''}" data-auto-games="3">3G</button>
-        <button type="button" class="chip tr-auto-opt ${autoCfg.games === 5 ? 'on' : ''}" data-auto-games="5">5G</button>
+      <div class="tr-auto-opts" role="group" aria-label="Scrims per week, games per scrim and lineup">
+        ${[1, 2, 3].map(n => `<button type="button" class="chip tr-auto-opt ${autoCfg.blocksPerWeek === n ? 'on' : ''}" data-auto-blocks="${n}" aria-pressed="${autoCfg.blocksPerWeek === n}" title="${n} scrim${n === 1 ? '' : 's'} per week">${n}/wk</button>`).join('')}
+        <button type="button" class="chip tr-auto-opt ${autoCfg.games === 3 ? 'on' : ''}" data-auto-games="3" aria-pressed="${autoCfg.games === 3}" title="3 games per scrim">3G</button>
+        <button type="button" class="chip tr-auto-opt ${autoCfg.games === 5 ? 'on' : ''}" data-auto-games="5" aria-pressed="${autoCfg.games === 5}" title="5 games per scrim">5G</button>
         <button type="button" class="chip tr-auto-opt ${autoCfg.lineup === 'mixed' ? 'on' : ''}" data-auto-lineup="${autoCfg.lineup === 'mixed' ? 'starters' : 'mixed'}" title="Toggle Starters vs Mixed + Academy">${autoCfg.lineup === 'mixed' ? 'Mixed' : 'Starters'}</button>
       </div>
-      <button type="button" class="btn btn-secondary btn-xs" id="auto-scrim-now" ${upcoming.length >= SCRIM_MAX_PER_WEEK ? 'disabled' : ''}>Fill Week</button>
+      <button type="button" class="btn btn-secondary btn-xs" id="auto-scrim-now" title="Book this week's auto-book scrims now" ${upcoming.length >= SCRIM_MAX_PER_WEEK ? 'disabled' : ''}>Fill Week</button>
+    </div>
+    <div class="tr-auto-pool" role="group" aria-label="Region pool for Auto-Book" title="${esc(autoPoolTip)}">
+      <span class="tr-auto-lbl caps dim" title="${esc(autoPoolTip)}">Region pool</span>
+      ${REGIONS.map(r => {
+        const on = autoCfg.regionPool.includes(r);
+        const tag = REGION_INFO[r]?.tag ?? r;
+        return `<button type="button" class="chip tr-auto-opt tr-auto-region ${on ? 'on' : ''}" data-auto-region="${esc(r)}" aria-pressed="${on}" aria-label="${esc(r)} (${esc(tag)})" title="${esc(r)} · ${esc(REGION_INFO[r]?.league ?? '')}">${esc(tag)}</button>`;
+      }).join('')}
     </div>
   </div>`;
 
@@ -1026,18 +1036,18 @@ function renderIndividualTab(W, u) {
     const matHigh = plan.matchDay > SOLOQ_LIMITS.safeMatchDay;
 
     return `<tr>
-      <td><span class="tm">${sprite(p.id, u.color, 24)} ${pLink(p)} <span class="pill tr-mini-pill">${p.squad === 'academy' ? 'ACA' : ROLE_SHORT[p.role]}</span> <span class="dim small num">${p.age}y</span></span></td>
-      <td>${renderPersBadge(W, p, { showEff: true })}</td>
-      <td><div class="tr-ovr-cell"><b class="num">${ovr}</b></div><div>${trendHtml}</div></td>
-      <td class="tr-sel-cell">${select(`focus="${p.id}"`, attrFocusOpts, curFocus, 'class="tr-sel"')}</td>
-      <td class="tr-sel-cell">${select(`sqchamp="${p.id}"`, sqChampOpts, plan.champ ?? '', 'class="tr-sel"')}${champGrade}</td>
-      <td>
+      <td data-label="Player"><span class="tm">${sprite(p.id, u.color, 24)} ${pLink(p)} <span class="pill tr-mini-pill">${p.squad === 'academy' ? 'ACA' : ROLE_SHORT[p.role]}</span> <span class="dim small num">${p.age}y</span></span></td>
+      <td data-label="Personality">${renderPersBadge(W, p, { showEff: true })}</td>
+      <td data-label="OVR"><div class="tr-ovr-cell"><b class="num">${ovr}</b></div><div>${trendHtml}</div></td>
+      <td class="tr-sel-cell" data-label="Attribute focus">${select(`focus="${p.id}"`, attrFocusOpts, curFocus, 'class="tr-sel"')}</td>
+      <td class="tr-sel-cell" data-label="SoloQ champ focus">${select(`sqchamp="${p.id}"`, sqChampOpts, plan.champ ?? '', 'class="tr-sel"')}${champGrade}</td>
+      <td data-label="SoloQ volume">
         <div class="tr-steppers">
           <div class="tr-stepper"><span class="dim small">Off</span><button type="button" data-sqstep="${p.id}" data-kind="offDay" data-delta="-1" aria-label="Decrease off-day SoloQ">−</button><b class="num ${offHigh ? 'warn' : ''}">${plan.offDay}</b><button type="button" data-sqstep="${p.id}" data-kind="offDay" data-delta="1" aria-label="Increase off-day SoloQ">+</button></div>
           <div class="tr-stepper"><span class="dim small">Match</span><button type="button" data-sqstep="${p.id}" data-kind="matchDay" data-delta="-1" aria-label="Decrease match-day SoloQ">−</button><b class="num ${matHigh ? 'warn' : ''}">${plan.matchDay}</b><button type="button" data-sqstep="${p.id}" data-kind="matchDay" data-delta="1" aria-label="Increase match-day SoloQ">+</button></div>
         </div>
       </td>
-      <td><div class="tr-fc-cell"><span class="fc">${fc.map(c => `<i style="height:${Math.max(3, Math.round(c / 4.5))}px;background:${condColor(c)}" title="${c}"></i>`).join('')}</span> <span class="num small">${Math.round(p.condition)}→${fc.at(-1)}</span>${fcWarn}</div></td>
+      <td data-label="7-day forecast"><div class="tr-fc-cell"><span class="fc">${fc.map(c => `<i style="height:${Math.max(3, Math.round(c / 4.5))}px;background:${condColor(c)}" title="${c}"></i>`).join('')}</span> <span class="num small">${Math.round(p.condition)}→${fc.at(-1)}</span>${fcWarn}</div></td>
     </tr>`;
   }).join('');
 
@@ -1285,6 +1295,17 @@ export function training(el, [tab] = []) {
   on(el, '[data-auto-blocks]', 'click', b => { setAutoScrimConfig(u, { blocksPerWeek: +b.dataset.autoBlocks }); rr(); });
   on(el, '[data-auto-games]', 'click', b => { setAutoScrimConfig(u, { games: +b.dataset.autoGames }); rr(); });
   on(el, '[data-auto-lineup]', 'click', b => { setAutoScrimConfig(u, { lineup: b.dataset.autoLineup }); rr(); });
+  on(el, '[data-auto-region]', 'click', b => {
+    const cur = getAutoScrimConfig(u);
+    const region = b.dataset.autoRegion;
+    const has = cur.regionPool.includes(region);
+    if (has && cur.regionPool.length <= 1) {
+      toast('Keep at least one region in the Auto-Book pool.', true);
+      return;
+    }
+    setAutoScrimConfig(u, { regionPool: has ? cur.regionPool.filter(r => r !== region) : [...cur.regionPool, region] });
+    rr();
+  });
   $('#auto-scrim-now', el)?.addEventListener('click', () => {
     const res = autoBookUserScrims(W, Math.random, { force: true });
     if (res.booked) {
@@ -1692,7 +1713,7 @@ export function tactics(el) {
 }
 
 // ================= Transfers (10, 10b) — Executive Transfer Dashboard =================
-const mf = { role: '', region: '', maxAge: 40, free: false, listed: false, bosman: false, realistic: false, q: '' };
+const mf = { role: '', region: '', nation: '', maxAge: 40, free: false, listed: false, bosman: false, realistic: false, q: '' };
 const interestPill = intr => {
   const cls = intr.tier === 'eager' ? 'good' : intr.tier === 'interested' ? 'hi' : intr.tier === 'unsure' ? '' : intr.tier === 'reluctant' ? 'warn' : 'bad';
   return `<span class="tag ${cls}" title="${esc(intr.primaryReason)}">${esc(intr.label)}</span>`;
@@ -1791,7 +1812,8 @@ export function transfers(el, args, sub) {
     .map((id, i) => ({ role: ROLES[i], ov: overall(W.players[id], ROLES[i]) }))
     .sort((a, b) => a.ov - b.ov)[0];
   const pool = sub === 'shortlist' ? W.shortlist.map(id => W.players[id]).filter(Boolean)
-    : Object.values(W.players).filter(p => !p.retired && p.teamId !== u.id && (!mf.role || p.role === mf.role) && (!mf.region || p.region === mf.region) && p.age <= mf.maxAge && (!mf.free || !p.teamId) && (!mf.listed || p.listed) && (!mf.bosman || canPreContract(W, p, u)) && (!mf.q || p.name.toLowerCase().includes(mf.q.toLowerCase())));
+    : Object.values(W.players).filter(p => !p.retired && p.teamId !== u.id && (!mf.role || p.role === mf.role) && (!mf.region || p.region === mf.region) && (!mf.nation || nationalityOf(p) === mf.nation) && p.age <= mf.maxAge && (!mf.free || !p.teamId) && (!mf.listed || p.listed) && (!mf.bosman || canPreContract(W, p, u)) && (!mf.q || p.name.toLowerCase().includes(mf.q.toLowerCase())));
+  const nations = [...new Set(Object.values(W.players).filter(p => p && !p.retired && p.teamId !== u.id).map(nationalityOf))].sort((a, b) => a.localeCompare(b));
   const allRows = pool.map(p => {
     const k = knowledge(W, p), seller = team(W, p.teamId), intr = playerInterest(W, p, u);
     return {
@@ -1805,7 +1827,7 @@ export function transfers(el, args, sub) {
   el.innerHTML = `<div class="pad">
     ${transferHeader(W, u)}
     ${sub === 'market' ? recruitmentPanel(W, u) : ''}
-    ${sub === 'market' ? `<div class="filters mt"><input type="search" id="q" placeholder="Search players" value="${esc(mf.q)}" aria-label="Search players">${select('frole', [['', 'All roles'], ...ROLES.map(r => [r, roleLabel(r)])], mf.role)}${select('fregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], mf.region)}${select('fage', [[40, 'Any age'], [19, 'Age ≤ 19'], [22, 'Age ≤ 22'], [25, 'Age ≤ 25']], mf.maxAge)}
+    ${sub === 'market' ? `<div class="filters mt"><input type="search" id="q" placeholder="Search players" value="${esc(mf.q)}" aria-label="Search players">${select('frole', [['', 'All roles'], ...ROLES.map(r => [r, roleLabel(r)])], mf.role)}${select('fregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], mf.region)}${select('fnation', [['', 'All nationalities'], ...nations.map(n => [n, n])], mf.nation, 'aria-label="Filter by nationality"')}${select('fage', [[40, 'Any age'], [19, 'Age ≤ 19'], [22, 'Age ≤ 22'], [25, 'Age ≤ 25']], mf.maxAge)}
       <button class="chip ${mf.realistic ? 'on' : ''}" id="freal" title="Show only players willing to discuss a move">Realistic targets</button>
       <button class="chip ${mf.free ? 'on' : ''}" id="ffree">Free agents</button>
       <button class="chip ${mf.listed ? 'on' : ''}" id="flisted">Listed</button>
@@ -1827,6 +1849,7 @@ export function transfers(el, args, sub) {
     $('#q', el).onchange = e => { mf.q = e.target.value; rr(); };
     $('select[data-frole]', el).onchange = e => { mf.role = e.target.value; rr(); };
     $('select[data-fregion]', el).onchange = e => { mf.region = e.target.value; rr(); };
+    $('select[data-fnation]', el).onchange = e => { mf.nation = e.target.value; rr(); };
     $('select[data-fage]', el).onchange = e => { mf.maxAge = +e.target.value; rr(); };
     $('#freal', el).onclick = () => { mf.realistic = !mf.realistic; rr(); };
     $('#ffree', el).onclick = () => { mf.free = !mf.free; rr(); };
@@ -1835,7 +1858,7 @@ export function transfers(el, args, sub) {
     $('#fneed', el)?.addEventListener('click', () => { mf.role = mf.role === weakest.role ? '' : weakest.role; rr(); });
   }
   on(el, '[data-star]', 'click', b => { toggleShortlist(W, b.dataset.star); rr(); });
-  on(el, '[data-scout]', 'click', b => { const e = scout(W, b.dataset.scout); toast(e ?? `Scouting started. Report in ${scoutDays(u)} days.`, !!e); rr(); });
+  on(el, '[data-scout]', 'click', b => { const e = scout(W, b.dataset.scout); toast(e ?? `Scouting started — added to shortlist. Report in ${scoutDays(u)} days.`, !!e); rr(); });
 }
 function offersView(el, W, u) {
   const open = W.offers.filter(o => o.status === 'open' && !o.kind), recentClosed = W.offers.filter(o => o.status !== 'open' && !o.kind).slice(-8).reverse();
@@ -2009,7 +2032,7 @@ export function negotiate(el, [pid]) {
         <div class="row"><button class="btn btn-primary" id="terms">Offer terms</button></div>`}
         ${st.msg ? `<div class="notice ${st.bad ? 'bad' : ''}">${esc(st.msg)}</div>` : ''}</div>
       <div class="mfoot"><a class="btn btn-ghost" href="#/transfers/market">◂ Market</a></div></section></div>`;
-  $('#sc', el)?.addEventListener('click', () => { const e = scout(W, pid); toast(e ?? 'Scouting started.', !!e); rr(); });
+  $('#sc', el)?.addEventListener('click', () => { const e = scout(W, pid); toast(e ?? 'Scouting started — added to shortlist.', !!e); rr(); });
   $('#fee', el)?.addEventListener('input', e => { st.fee = +e.target.value; e.target.previousElementSibling.textContent = money(st.fee); });
   $('select[data-swap]', el)?.addEventListener('change', e => { st.swap = e.target.value; });
   $('#bid', el)?.addEventListener('click', () => {
@@ -2798,7 +2821,7 @@ export function player(el, [pid]) {
     </div>
   </div>`;
 
-  const doScout = () => { const e = scout(W, pid); toast(e ?? `Scouting started (${scoutDays(u)}d).`, !!e); rr(); };
+  const doScout = () => { const e = scout(W, pid); toast(e ?? `Scouting started — added to shortlist (${scoutDays(u)}d).`, !!e); rr(); };
   $('#sc', el)?.addEventListener('click', doScout);
   $('#sc2', el)?.addEventListener('click', doScout);
   $('#sc3', el)?.addEventListener('click', doScout);
@@ -3245,7 +3268,7 @@ export function teamView(el, [tid]) {
   on(el, '[data-tpstar]', 'click', b => { toggleShortlist(W, b.dataset.tpstar); rr(); });
   on(el, '[data-tpscout]', 'click', b => {
     const err = scout(W, b.dataset.tpscout);
-    toast(err ?? `Scouting started. Report in ${scoutDays(u)} days.`, !!err);
+    toast(err ?? `Scouting started — added to shortlist. Report in ${scoutDays(u)} days.`, !!err);
     rr();
   });
   if (own) wireRetireJersey(el, W, t);
@@ -3497,7 +3520,7 @@ export function soloqScreen(el, args = []) {
   on(el, '[data-sqmatch]', 'click', b => { sqState.selMatch = +b.dataset.sqmatch; rr(); });
   on(el, '[data-sqscout]', 'click', b => {
     const err = scout(W, b.dataset.sqscout);
-    toast(err ?? `Scouting started (${scoutDays(u)}d).`, !!err);
+    toast(err ?? `Scouting started — added to shortlist (${scoutDays(u)}d).`, !!err);
     rr();
   });
   on(el, '[data-sqstar]', 'click', b => { toggleShortlist(W, b.dataset.sqstar); rr(); });

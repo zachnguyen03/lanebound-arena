@@ -1,6 +1,7 @@
 // Run: npx tsx apps/manager/test/scrims-redesign.test.mjs — dated one-off scrim booking, validation, AI booking, fastMatch execution, sharpness, analytics.
 import assert from 'node:assert/strict';
-import { createWorld, newSeason, setUserTeam, userTeam, overall } from '../js/career.js';
+import { createWorld, newSeason, setUserTeam, userTeam, team, overall } from '../js/career.js';
+import { REGIONS } from '../js/data.js';
 import { projectedSharpness, sharpness } from '../js/coach.js';
 import {
   ensureScrims,
@@ -262,5 +263,27 @@ assert.notEqual(autoRes.bookings[0].teamB, autoRes.bookings[1].teamB, 'auto-book
 const secondRes = autoBookUserScrims(W, rng);
 assert.equal(secondRes.booked, 0);
 assert.equal(secondRes.skippedReason, 'already_full');
+
+// Auto-Book supports up to 3 scrims per week and an explicit region pool.
+for (const b of upcomingScrims(W, U.id)) cancelScrim(W, b.id, U.id);
+for (const id of U.starters) W.players[id].condition = 95;
+setAutoScrimConfig(U, { enabled: true, blocksPerWeek: 3, games: 3, lineup: 'starters' });
+assert.equal(getAutoScrimConfig(U).blocksPerWeek, 3, 'auto-book can target 3 blocks per week');
+assert.deepEqual(getAutoScrimConfig(U).regionPool, [U.region], 'region pool defaults to the home region');
+const res3 = autoBookUserScrims(W, rng);
+assert.equal(res3.booked, 3, `expected 3 auto-booked scrims, got ${res3.booked}`);
+assert.ok(res3.bookings.every(b => team(W, b.teamA === U.id ? b.teamB : b.teamA).region === U.region), 'home region pool only draws home-region opponents');
+
+for (const b of upcomingScrims(W, U.id)) cancelScrim(W, b.id, U.id);
+const otherRegion = REGIONS.find(r => r !== U.region);
+assert.ok(scrimPartners(W, U, [otherRegion]).length > 0, 'a different region pool should have willing partners');
+setAutoScrimConfig(U, { blocksPerWeek: 1, regionPool: [otherRegion] });
+assert.deepEqual(getAutoScrimConfig(U).regionPool, [otherRegion]);
+const resOther = autoBookUserScrims(W, rng);
+assert.equal(resOther.booked, 1);
+const autoOpp = team(W, resOther.bookings[0].teamA === U.id ? resOther.bookings[0].teamB : resOther.bookings[0].teamA);
+assert.equal(autoOpp.region, otherRegion, 'region pool restricts auto-booked opponents to selected regions');
+assert.equal(setAutoScrimConfig(U, { blocksPerWeek: 99 }).blocksPerWeek, SCRIM_MAX_PER_WEEK, 'blocksPerWeek is capped at the weekly max');
+assert.deepEqual(setAutoScrimConfig(U, { regionPool: ['Not a region'] }).regionPool, [U.region], 'invalid region pool falls back to the home region');
 
 console.log('scrims-redesign.test.mjs ok (including auto-book scrims)');

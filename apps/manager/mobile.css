@@ -11,6 +11,7 @@ body{padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 button,a,[role=button],select,summary{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 input,select,textarea,input[type=search],input[type=date],input[type=number]{font-size:16px!important;min-height:40px;max-width:100%} /* under 16px, Safari zooms the page on focus */
 .view{-webkit-overflow-scrolling:touch;overscroll-behavior:contain;overflow-x:hidden}
+.scroll,.sq-scroll,.tr-tbl-scroll,.tr-cal-wrap,.sqq-scroll,.cb-body,.wc-body,.lg-body,.pp-scroll,.inb-list,.inb-rbody,.hd-wire,.home-scroll,.cm-tools,.pm-tbl-wrap,.pm-board,.rep-feed,.rep-diag-wrap{-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:var(--c-line-2) transparent}
 
 /* Top bar keeps the date and icons; tabs and Continue move to a dock under the thumb */
 .top{padding:env(safe-area-inset-top) 4px 0 var(--gutter);flex:none}
@@ -22,16 +23,20 @@ input,select,textarea,input[type=search],input[type=date],input[type=number]{fon
 .tabs .tab{display:none;flex:none;width:52px;justify-content:center;padding:0;font-size:12px!important;background:none}
 .tabs .tab:is([data-tab=home],[data-tab=squad],[data-tab=tactics],.tab-more){display:flex}
 .tab.on:after{left:8px;right:8px;top:-1px;bottom:auto}
-.tabs.open{height:auto;flex-wrap:wrap;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 12px calc(var(--dock) + 12px)}
+.tabs.open{height:auto;flex-wrap:wrap;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:12px 12px calc(var(--dock) + 12px);z-index:97;box-shadow:0 -18px 40px rgba(0,0,0,.55)}
 .tabs.open .tab{display:flex;width:auto;height:48px;font-size:14px!important;border:1px solid var(--c-line-2)}
+.tabs.open .tab-more{color:var(--c-text);border-color:var(--c-action)}
 .top>.cont,.top>#stop{position:fixed;z-index:96;right:calc(8px + env(safe-area-inset-right));bottom:calc(6px + env(safe-area-inset-bottom));height:44px}
 .top>.cont .btn{height:44px} #continue{max-width:calc(100vw - 260px);overflow:hidden;text-overflow:ellipsis;padding:0 12px;font-size:13px;letter-spacing:.02em;display:block} #stepday{display:none} #simmenu{width:40px;justify-content:center}
 
 /* Tap targets */
 .btn,.chip{min-height:40px;display:inline-flex;align-items:center;justify-content:center} .btn-xs{min-height:36px}
 .seg span,.seg a{min-height:38px;display:inline-flex;align-items:center;justify-content:center}
-.seg{max-width:100%;overflow-x:auto}
-.subtabs{overflow-x:auto;gap:20px;scrollbar-width:none;flex:none} .subtabs>*{flex:none}
+.seg{max-width:100%;overflow:visible;flex-wrap:wrap;height:auto}
+.seg>span,.seg>a{flex:1 1 auto;justify-content:center}
+.subtabs{height:auto;min-height:40px;padding:0 12px;gap:0 16px;flex-wrap:wrap;overflow:visible;flex:none}
+.subtabs a{flex:none}
+.subtabs span{padding:9px 0;font-size:13px}
 
 /* Single column, tables scroll inside their card */
 .pad{padding:12px var(--gutter)}
@@ -41,14 +46,53 @@ input,select,textarea,input[type=search],input[type=date],input[type=number]{fon
 .ch{flex-wrap:wrap;padding:12px 12px 8px} .ch h3,.ch .meta{white-space:normal}
 .scroll{max-height:none}
 .card:has(>table){overflow-x:auto}
-.modal,.modal.wide{width:calc(100vw - 16px);max-height:calc(100dvh - 24px)}
+.scrim{padding:calc(8px + env(safe-area-inset-top)) 0 calc(8px + env(safe-area-inset-bottom))}
+.modal,.modal.wide{width:calc(100vw - 16px);max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.modal>.mbody{padding:6px 12px 14px}
+.modal>.ch{padding:12px 12px 8px}
+/* Keep the action row reachable at the bottom of every modal, above the phone dock. */
+.modal>.mfoot{position:sticky;bottom:0;z-index:3;background:var(--c-panel);padding:10px 12px max(10px,env(safe-area-inset-bottom));box-shadow:0 -6px 16px rgba(0,0,0,.28)}
+.modal>.mfoot .btn{min-height:42px}
+/* Sim & Go on Holiday */
+.sim-modal-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+.sim-presets{gap:6px}
+.sim-presets .btn{white-space:normal;line-height:1.2;min-height:44px;padding:8px 10px;justify-content:center;text-align:center;font-size:12.5px}
+.sim-ms{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;text-align:left}
+.sim-ms .dim{white-space:normal;font-size:11px}
+.sim-dirs{border-left:0;padding-left:0;border-top:1px solid var(--c-line);padding-top:12px}
+.sim-chk{align-items:center;gap:10px;font-size:13px;min-height:40px}
+.sim-chk input{width:22px;height:22px;min-height:0;margin:0;flex:none;accent-color:var(--c-action)}
+.row:has(#until) input{flex:1;min-width:140px}
+.row:has(#until) .btn{min-height:44px}
+/* Processing overlay */
+.sim-ov-bg{padding:8px}
+.sim-ov-card{width:100%;max-height:calc(100dvh - 16px);padding:14px 12px;gap:10px;overflow-y:auto}
+.sim-ov-head{align-items:flex-start}
+.sim-strip{grid-template-columns:repeat(4,minmax(0,1fr))}
+.sim-day{min-height:58px;padding:6px 4px}
+.sim-ticker{grid-template-columns:1fr;height:auto;gap:10px}
+.sim-tcol{max-height:150px}
+.sim-ov-foot{flex-wrap:wrap;gap:8px}
+.sim-ov-foot .btn{flex:1 1 100%;justify-content:center;min-height:44px}
 .toast{left:12px;right:12px;bottom:auto;top:calc(var(--topbar) + 6px);z-index:500;pointer-events:none} .toast *{pointer-events:auto}
-.tut-widget{right:8px;bottom:calc(var(--dock) + 8px)} .tut-card{width:calc(100vw - 16px);max-width:420px} .tut-item:not(.next),.tut-item-why,.tut-foot{display:none} /* just the next task */ .tut-icon-btn{width:40px;height:32px}
+.tut-widget{right:8px;bottom:calc(var(--dock) + 8px + env(safe-area-inset-bottom));z-index:88}
+.tut-pill{min-height:40px;padding:8px 12px}
+.tut-card{width:calc(100vw - 16px);max-width:420px;max-height:calc(100dvh - var(--topbar) - var(--dock) - 28px)}
+.tut-widget.tut-compact-open{left:8px;right:8px}
+.tut-widget.tut-compact-open .tut-card{width:100%;max-width:none}
+.tut-list{max-height:none;flex:1;min-height:0}
+.tut-item{min-height:44px}
+.tut-icon-btn{width:40px;height:34px;font-size:16px}
+.tut-md-tip{top:calc(var(--topbar) + 6px);width:calc(100vw - 16px);max-width:520px}
+body:has(.toast) .tut-md-tip:not(.tut-md-live){top:calc(var(--topbar) + 82px)}
+.tut-md-tip{transition:top .18s ease}
+.tut-md-live{top:auto;left:8px;right:8px;bottom:calc(var(--dock) + 8px + env(safe-area-inset-bottom));width:auto;transform:none}
 
 /* Grid columns may shrink below their content */
 .sq-left,.sq-right,.tact-left,.tact-right,.lg-col,.wc-col,.cm-left,.cm-right,.cb-col,.aw-pending,.view section.card{min-width:0;max-width:100%}
 .sq-grid,.lg-grid,.cm-grid,.cb-grid-board,.cb-grid-fin,.cb-grid-hist,.tact-main,.aw-empty{grid-template-columns:minmax(0,1fr)!important}
 .sq-left .card,.sq-right .card,.lg-col .card{overflow-x:auto}
+.pp-scroll .row,.sq-scroll .row,.sqq-scroll .row,.cb-body .row,.wc-body .row{flex-wrap:nowrap}
 .aw-empty{height:auto}
 .card.aw-hero{flex-wrap:wrap}
 .cm-tools{overflow-x:auto;max-width:100%;flex-wrap:nowrap!important}
@@ -56,7 +100,58 @@ input,select,textarea,input[type=search],input[type=date],input[type=number]{fon
 [class*=-kpis]>:last-child:nth-child(odd){grid-column:1/-1}
 td .btn{min-height:32px}
 .cb-grid,.cb-col,.cb-hist-top{height:auto;grid-template-columns:minmax(0,1fr)} .cb-body{overflow:visible;overflow-x:auto}
-.tr-cal-wrap{overflow-x:auto} .tr-cal-grid{width:640px} .tr-cal-rowlbl{position:sticky;left:0;z-index:2}
+.tr-wrap{padding:10px 12px;gap:8px}
+.tr-subtabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:0 12px;height:auto}
+.tr-subtab{height:auto;min-height:40px;padding:8px 4px;justify-content:center;text-align:center;white-space:normal;line-height:1.15;font-size:12.5px;gap:6px}
+.tr-subtab.on::after{left:8px;right:8px}
+.tr-cal-swipe{display:flex;padding:7px 10px 0;font-size:11px}
+.tr-cal-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;padding:6px 10px 10px}
+.tr-cal-grid{width:640px}
+.tr-cal-rowlbl{position:sticky;left:0;z-index:2}
+.tr-cal-legend{flex-wrap:wrap;gap:6px 10px;padding:8px 10px}
+.tr-slot-tile{min-height:64px}
+.tr-auto-bar{padding:8px 10px}
+.tr-auto-top{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px}
+.tr-auto-top>.tr-auto-tog{grid-column:1;grid-row:1}
+.tr-auto-top>#auto-scrim-now{grid-column:2;grid-row:1}
+.tr-auto-top>.tr-auto-opts{grid-column:1/-1;grid-row:2;flex-wrap:wrap;gap:4px}
+.tr-auto-opt{font-size:11px;padding:3px 8px}
+.tr-auto-pool{gap:4px;margin-top:6px;padding-top:6px}
+.tr-auto-pool-note{display:none}
+.tr-partner-list{max-height:170px}
+.tr-book-row2{gap:8px}
+.tr-kpi-strip{gap:8px}
+.tr-kpi{padding:9px 10px}
+.tr-card .ch{padding:10px 12px 8px}
+/* Individual focus table becomes player cards so every control stays visible without sideways scrolling */
+.tr-indiv-tbl{display:block;width:100%;font-size:12.5px}
+.tr-indiv-tbl thead{display:none}
+.tr-indiv-tbl tbody{display:flex;flex-direction:column;gap:8px;padding:8px 10px 4px}
+.tr-indiv-tbl tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px;padding:9px 10px;border:1px solid var(--c-line);background:var(--c-panel-2);min-width:0}
+.tr-indiv-tbl td{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;max-width:100%;border:0;padding:0!important;white-space:normal;width:auto!important}
+.tr-indiv-tbl td::before{content:attr(data-label);font:600 9.5px/1 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--c-faint)}
+.tr-indiv-tbl td:first-child{grid-column:1/-1;padding-bottom:7px!important;border-bottom:1px solid var(--c-line)}
+.tr-indiv-tbl td:first-child::before{display:none}
+.tr-indiv-tbl td[colspan]{grid-column:1/-1}
+.tr-indiv-tbl td[colspan]::before{display:none}
+.tr-indiv-tbl td:nth-child(2),.tr-indiv-tbl td:nth-child(3){grid-column:auto}
+.tr-indiv-tbl td:nth-child(4),.tr-indiv-tbl td:nth-child(5){grid-column:1/-1}
+.tr-indiv-tbl td:nth-child(6){grid-column:1}
+.tr-indiv-tbl td:nth-child(7){grid-column:2}
+.tr-indiv-tbl .tr-sel-cell{width:auto}
+.tr-indiv-tbl .tr-sel{width:100%;max-width:100%;min-width:0;padding:6px 8px}
+.tr-indiv-tbl .tr-fc-cell{flex-wrap:wrap}
+.tr-indiv-tbl .tr-stepper button{width:28px;height:28px;font-size:15px}
+.tr-indiv-tbl .tr-stepper b{min-width:20px}
+.tr-indiv-tbl .tr-stepper .dim{width:40px}
+.tr-pair-bodies{gap:6px}
+.tr-ana-split{padding:6px 12px 12px}
+/* Market & list filters: search on its own row, selects two-up */
+.filters{gap:6px}
+.filters input[type=search]{flex:1 1 100%;min-width:0}
+.filters select{flex:1 1 calc(50% - 4px);min-width:0}
+.filters .chip{flex:0 1 auto}
+.pad-s{max-width:100%;overflow-x:auto}
 /* Home: next match */
 .home-dash .hero{flex-wrap:wrap;display:flex;justify-content:space-between;padding:14px 12px;gap:10px}
 .home-dash .hero-side{flex:1 1 40%;min-width:0;padding:0;flex-direction:column;text-align:center;gap:6px} .home-dash .hero-side h2{font-size:20px;white-space:normal}
@@ -113,6 +208,11 @@ td .btn{min-height:32px}
 .l-gold,.l-feed{border-top:1px solid var(--c-line)}
 .l-strat{display:flex;flex-direction:column;gap:8px} .l-strat>.row:last-child{order:-1}
 .l-strat [data-lshout]{flex:1 1 30%;border:1px solid var(--c-line-2);color:var(--c-text)}
+}
+/* Narrow phones: keep the Continue label readable next to the four dock tabs */
+@media (max-width:370px){
+  .tabs .tab{width:42px;font-size:11px!important}
+  #continue{max-width:calc(100vw - 222px);font-size:12px;padding:0 8px}
 }
 /* Sideways phone: match on the left, coaching on the right */
 @media (max-height:500px) and (orientation:landscape){

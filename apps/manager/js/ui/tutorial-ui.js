@@ -51,9 +51,18 @@ export function unmountTutorialWidget() {
   document.getElementById('tut-widget')?.remove();
 }
 
+// On phones the full guide card covers too much of the screen, so it starts as a small
+// pill and only opens while the player asks for it. Expansion is kept for the current screen only.
+let compactExpandedRoute = null;
+let lastTutorialRoute = null;
+
 /** Mount or refresh the floating First-Week GM Guide widget for the current route. */
 export function mountTutorialWidget(W, route = '') {
   unmountTutorialWidget();
+  if (lastTutorialRoute !== route) {
+    compactExpandedRoute = null;
+    lastTutorialRoute = route;
+  }
   if (!W || !W.userTeamId || isHiddenRoute(route)) return;
 
   const pre = ensureTutorial(W);
@@ -63,6 +72,10 @@ export function mountTutorialWidget(W, route = '') {
   const st = ensureTutorial(W);
   if (!st || !st.active || st.dismissed) return;
 
+  const compact = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia('(max-width:900px),(max-height:500px)').matches;
+  const compactOpen = compact && compactExpandedRoute === route;
+  const collapsed = compact ? !compactOpen : st.collapsed;
   const total = TUTORIAL_TASKS.length;
   const doneFlags = TUTORIAL_TASKS.map(t => isTaskDone(st, t.id));
   const doneCount = doneFlags.filter(Boolean).length;
@@ -72,11 +85,11 @@ export function mountTutorialWidget(W, route = '') {
 
   const root = document.createElement('div');
   root.id = 'tut-widget';
-  root.className = `tut-widget${st.collapsed ? ' tut-collapsed' : ''}`;
+  root.className = `tut-widget${collapsed ? ' tut-collapsed' : ''}${compact ? ' tut-compact' : ''}${compactOpen ? ' tut-compact-open' : ''}`;
   root.setAttribute('role', 'region');
   root.setAttribute('aria-label', 'First-Week GM Guide');
 
-  if (st.collapsed) {
+  if (collapsed) {
     root.innerHTML = `
       <button type="button" class="tut-pill" data-tut-toggle aria-expanded="false">
         <span class="tut-spark">✦</span>
@@ -88,6 +101,7 @@ export function mountTutorialWidget(W, route = '') {
     `;
     document.body.appendChild(root);
     root.querySelector('[data-tut-toggle]')?.addEventListener('click', () => {
+      if (compact) { compactExpandedRoute = route; mountTutorialWidget(W, route); return; }
       toggleTutorialCollapsed(W);
       save();
       mountTutorialWidget(W, route);
@@ -151,6 +165,7 @@ export function mountTutorialWidget(W, route = '') {
   document.body.appendChild(root);
 
   root.querySelector('[data-tut-toggle]')?.addEventListener('click', () => {
+    if (compact) { compactExpandedRoute = null; mountTutorialWidget(W, route); return; }
     toggleTutorialCollapsed(W);
     save();
     mountTutorialWidget(W, route);

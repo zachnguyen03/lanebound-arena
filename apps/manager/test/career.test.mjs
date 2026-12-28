@@ -28,6 +28,7 @@ const target = W.teams.filter(t => t.id !== u.id && t.tier === 0).flatMap(t => t
 function t0Starter(p) { return team(W, p.teamId).starters.includes(p.id); }
 assert.ok(target, 'Some Tier-0 bench player should be affordable within the user transfer budget');
 assert.equal(scout(W, target.id), null);
+assert.ok(W.shortlist.includes(target.id), 'scouting a player automatically adds them to the shortlist');
 assert.ok(knowledge(W, target).ability[1] - knowledge(W, target).ability[0] > 5, 'unscouted range is wide');
 const overBudget = clubResponse(W, target.id, { fee: transferRoom(u) + 1000 });
 assert.equal(overBudget.result, 'reject');
