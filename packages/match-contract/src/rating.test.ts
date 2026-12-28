@@ -69,22 +69,22 @@ function rate(overrides: Partial<typeof baseInput> & { role?: string; champion_c
 }
 
 describe("shared match rating", () => {
-  it("centres a baseline performance at 6.0 and returns damage share", () => {
-    expect(rate()).toEqual({ rating: 6, share: 0.5 });
+  it("centres a baseline performance at RATING_CENTER and returns damage share", () => {
+    expect(rate()).toEqual({ rating: RATING_CENTER, share: 0.5 });
   });
 
   it("removes the win/loss bonus from individual ratings", () => {
     const won = rate({ won: true });
     const lost = rate({ won: false });
     expect(lost).toEqual(won);
-    expect(lost.rating).toBe(6);
+    expect(lost.rating).toBe(RATING_CENTER);
   });
 
   it("rewards stronger performance and penalizes deaths", () => {
     const strong = rate({ k: 3, d: 0, a: 3, obj: 30, dmg: 800 });
     const weak = rate({ k: 0, d: 3, a: 0, dmg: 200 });
-    expect(strong.rating).toBeGreaterThan(6);
-    expect(weak.rating).toBeLessThan(6);
+    expect(strong.rating).toBeGreaterThan(RATING_CENTER);
+    expect(weak.rating).toBeLessThan(RATING_CENTER);
     expect(strong.rating).toBeGreaterThan(weak.rating);
   });
 
@@ -104,10 +104,10 @@ describe("shared match rating", () => {
   });
 
   it("ignores healing for non-heal classes and includes it for sustain classes", () => {
-    expect(rate({ role: "Top", champion_class: "Fighter", heal: 5000 }).rating).toBe(6);
+    expect(rate({ role: "Top", champion_class: "Fighter", heal: 5000 }).rating).toBe(RATING_CENTER);
     const sustainBase = rate({ role: "Support", champion_class: "Enchanter", k: 0, a: 1, dmg: 250, heal: 200, obj: 1 });
     const sustainBoost = rate({ role: "Support", champion_class: "Enchanter", k: 0, a: 1, dmg: 250, heal: 2000, obj: 1 });
-    expect(sustainBase.rating).toBe(6);
+    expect(sustainBase.rating).toBe(RATING_CENTER);
     expect(sustainBoost.rating).toBeGreaterThan(sustainBase.rating);
   });
 
@@ -131,6 +131,24 @@ describe("shared match rating", () => {
       { profiles: { Top: baseProfile({ output_scale: 100 }) } },
     );
     expect(extreme.rating).toBe(10);
+  });
+
+  it("supports per-profile facet weights and kill/assist combat weights", () => {
+    const weighted = baseProfile({
+      output_scale: 2,
+      weights: { combat: 1.25, survival: 1, damage_share: 1.25, objective: 0.45 },
+      kill_weight: 1.2,
+      assist_weight: 0.8,
+    });
+    const killer = rateMatchPlayer(
+      { ...baseInput, role: "Carry", k: 5, a: 0 },
+      { profiles: { Carry: weighted } },
+    );
+    const assister = rateMatchPlayer(
+      { ...baseInput, role: "Carry", k: 0, a: 5 },
+      { profiles: { Carry: weighted } },
+    );
+    expect(killer.rating).toBeGreaterThan(assister.rating);
   });
 
   it("accepts caller-supplied range and legacy role means", () => {
@@ -162,21 +180,21 @@ describe("shared match rating", () => {
       { ...baseInput, role: "Mid" },
       { profiles: { Mid: baseProfile() }, role_adjustments: { Mid: 0.2 } },
     );
-    expect(boosted.rating).toBe(6.2);
+    expect(boosted.rating).toBe(+(RATING_CENTER + 0.2).toFixed(1));
   });
 });
 
 describe("empirical-Bayes rating shrinkage", () => {
-  it("shrinks aggregate ratings toward 6 by n/(n+k)", () => {
-    expect(shrinkRating(8, 6, 6)).toBe(7);
-    expect(shrinkRating(4, 2, 2)).toBe(5);
-    expect(shrinkRatingSum(48, 6, 6)).toBe(7);
+  it("shrinks aggregate ratings toward RATING_CENTER by n/(n+k)", () => {
+    expect(shrinkRating(RATING_CENTER + 2, 6, 6)).toBeCloseTo(RATING_CENTER + 1);
+    expect(shrinkRating(RATING_CENTER - 2, 2, 2)).toBeCloseTo(RATING_CENTER - 1);
+    expect(shrinkRatingSum((RATING_CENTER + 2) * 6, 6, 6)).toBeCloseTo(RATING_CENTER + 1);
   });
 
   it("returns the prior for empty samples and supports configured k", () => {
     expect(shrinkRating(9, 0)).toBe(RATING_CENTER);
     expect(shrinkRatingSum(0, 0)).toBe(RATING_CENTER);
     expect(shrinkRating(8, 6, 0)).toBe(8);
-    expect(shrinkRating(8, 6, 12)).toBeCloseTo(6 + 2 * (6 / 18));
+    expect(shrinkRating(RATING_CENTER + 2, 6, 12)).toBeCloseTo(RATING_CENTER + 2 * (6 / 18));
   });
 });

@@ -1,32 +1,65 @@
 // Rating calibration corpus for the role/class-relative rating system. Not a test (not *.test.mjs).
 //   npx tsx apps/manager/test/rating-fit.mjs all [games per gap = 150]
-//     plays full-engine career-config games at gaps 0/4/8/16 with autoDraft, then prints paste-ready
-//     CLASS_MEANS and CLASS_RATING_PROFILES blocks plus per-class calibration checks (mean ~6, sd ~1).
+//     plays full-engine career-config games at gaps 0/4/8/16 across all 4 doctrines with autoDraft,
+//     then prints paste-ready CLASS_MEANS and CLASS_RATING_PROFILES blocks plus per-class calibration checks (mean ~6, sd ~1).
 //   npx tsx apps/manager/test/rating-fit.mjs fast [games per gap = 150]
 //     samples the fast engine against the current engine profiles and prints the FAST_RATING_OUTPUT
-//     block (paste into js/fastsim.js) plus class balance checks.
+//     block (paste into js/fastsim-core.js) plus class balance checks.
 //   npx tsx apps/manager/test/rating-fit.mjs collect <gap> <n> <offset>   -> one JSON line of raw player samples
 //   npx tsx apps/manager/test/rating-fit.mjs summarize <samples.json>     -> recompute the constants without re-simulating
 // The constants printed by `all` are deterministic for the fixed gap/seed corpus. Re-run after sim/balance
-// changes, paste them into js/engine.ts, then run `fast` and paste FAST_RATING_OUTPUT into js/fastsim.js.
+// changes, paste them into js/engine-math.ts, then run `fast` and paste FAST_RATING_OUTPUT into js/fastsim-core.js.
 import { execFile } from 'node:child_process';
 import { cpus, tmpdir } from 'node:os';
 import { writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { game } from './fit.mjs';
-import { runFull, CLASS_RATING_PROFILES } from '../js/engine.ts';
+import { runFull, CLASS_RATING_PROFILES, RATING_CENTER } from '../js/engine.ts';
 import { fastMatch } from '../js/fastsim.js';
 import { CHAMPS } from '../js/data.js';
 
 export const CALIBRATION_GAPS = [0, 4, 8, 16];
+export const CALIBRATION_DOCTRINES = ['hold_the_pit', 'hunt', 'starve', 'siege'];
 /** Healing is a facet only when the class baseline averages at least this much heal per minute. */
 export const HEAL_ACTIVE_MIN_PER_MIN = 100;
+
+/** Role/class-appropriate facet weights and kill/assist emphasis. */
+export const PROFILE_TUNING = {
+  Carry: { weights: { combat: 1.25, survival: 1.0, damage_share: 1.25, objective: 0.45 }, kill_weight: 1.2, assist_weight: 0.8 },
+  'Carry/Marksman': { weights: { combat: 1.25, survival: 1.0, damage_share: 1.25, objective: 0.45 }, kill_weight: 1.2, assist_weight: 0.8 },
+  'Mid/Assassin': { weights: { combat: 1.2, survival: 1.0, damage_share: 1.15, objective: 0.65 }, kill_weight: 1.2, assist_weight: 0.8 },
+  'Jungle/Assassin': { weights: { combat: 1.2, survival: 1.0, damage_share: 1.15, objective: 0.65 }, kill_weight: 1.2, assist_weight: 0.8 },
+  'Support/Enchanter': { weights: { combat: 1.0, survival: 1.0, damage_share: 0.6, objective: 0.9, healing: 1.35 } },
+  'Support/Tank': { weights: { combat: 1.0, survival: 1.15, damage_share: 0.65, objective: 1.2 } },
+  'Top/Tank': { weights: { combat: 1.0, survival: 1.15, damage_share: 0.75, objective: 1.1 } },
+  'Jungle/Tank': { weights: { combat: 1.0, survival: 1.15, damage_share: 0.75, objective: 1.1, healing: 0.8 } },
+};
+
+function assignDoctrines(a, b, idx) {
+  const n = CALIBRATION_DOCTRINES.length;
+  a.plan = { doctrine: CALIBRATION_DOCTRINES[idx % n] };
+  b.plan = { doctrine: CALIBRATION_DOCTRINES[(idx + 1 + Math.floor(idx / n)) % n] };
+}
+
+function weightedMeanZ(facets, scores, weights) {
+  let zSum = 0;
+  let wSum = 0;
+  for (const [f, fp] of Object.entries(facets)) {
+    const w = weights?.[f] ?? 1;
+    if (!(w > 0)) continue;
+    const z = Math.max(-2.5, Math.min(2.5, (scores[f] - fp.center) / Math.max(1e-6, fp.spread)));
+    zSum += w * z;
+    wSum += w;
+  }
+  return wSum > 0 ? zSum / wSum : 0;
+}
 
 if (process.argv[2] === 'collect') {
   const [gap, n, off] = process.argv.slice(3, 6).map(Number);
   const out = [];
   for (let i = off; i < off + n; i++) {
     const [a, b] = game(gap, i);
+    assignDoctrines(a, b, i);
     const s = runFull(a, b, i + 1);
     const mins = Math.max(1, s.duration / 60);
     for (const side of [0, 1]) {
@@ -74,38 +107,41 @@ function fastCalibrate(n) {
   const logit = p => { const q = clamp(p, 0.005, 0.995); return Math.log(q / (1 - q)); };
   const by = new Map();
   for (const gap of CALIBRATION_GAPS) for (let i = 0; i < n; i++) {
-    const [a, b] = game(gap, i), s = fastMatch(a, b, i + 1), mins = Math.max(1, s.duration / 60);
+    const [a, b] = game(gap, i);
+    assignDoctrines(a, b, i);
+    const s = fastMatch(a, b, i + 1), mins = Math.max(1, s.duration / 60);
     for (const side of [0, 1]) {
       const team = s.players.filter(p => p.side === side);
       const teamDmg = team.reduce((t, p) => t + p.dmg, 0) || 1;
       for (const p of team) {
         const cls = CHAMPS[p.champ]?.cls;
         const keys = cls ? [`${p.role}/${cls}`, p.role] : [p.role];
-        const scores = {
-          combat: Math.log1p((p.k + p.a) / mins),
-          survival: -Math.log1p(p.d / mins),
-          damage_share: logit(p.dmg / teamDmg),
-          objective: Math.log1p(p.obj / mins),
-          healing: Math.log1p(p.heal / mins),
-        };
         for (const key of keys) {
           const prof = CLASS_RATING_PROFILES[key];
           if (!prof) continue;
-          const zs = Object.entries(prof.facets).map(([f, x]) => clamp((scores[f] - x.center) / x.spread, -2.5, 2.5));
-          const mz = zs.reduce((x, y) => x + y, 0) / zs.length;
+          const kw = prof.kill_weight ?? 1;
+          const aw = prof.assist_weight ?? 1;
+          const scores = {
+            combat: Math.log1p((kw * p.k + aw * p.a) / mins),
+            survival: -Math.log1p(p.d / mins),
+            damage_share: logit(p.dmg / teamDmg),
+            objective: Math.log1p(p.obj / mins),
+            healing: Math.log1p(p.heal / mins),
+          };
+          const mz = weightedMeanZ(prof.facets, scores, prof.weights);
           if (!by.has(key)) by.set(key, []);
           by.get(key).push(mz);
         }
       }
     }
   }
-  console.log(`// fast-engine output calibration: ${n * CALIBRATION_GAPS.length} games across gaps ${CALIBRATION_GAPS.join('/')}`);
+  console.log(`// fast-engine output calibration: ${n * CALIBRATION_GAPS.length} games across gaps ${CALIBRATION_GAPS.join('/')} and doctrines ${CALIBRATION_DOCTRINES.join('/')}`);
   console.log('const FAST_RATING_OUTPUT = {');
   for (const [key, arr] of [...by.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     if (arr.length < 100) continue;
     const output_scale = 1 / (sd(arr) || 1), offset = -output_scale * mean(arr);
     const scaleR = +output_scale.toFixed(3), offsetR = +offset.toFixed(3);
-    const vals = arr.map(z => 6 + offsetR + scaleR * z);
+    const vals = arr.map(z => RATING_CENTER + offsetR + scaleR * z);
     console.log(`  ${/^[A-Za-z]+$/.test(key) ? key : `"${key}"`}: { output_scale: ${scaleR}, offset: ${offsetR} }, // n=${arr.length} mean=${mean(vals).toFixed(2)} sd=${sd(vals).toFixed(2)}`);
   }
   console.log('};');
@@ -119,10 +155,13 @@ function summarize(text) {
   const logit = p => { const q = clamp(p, 0.005, 0.995); return Math.log(q / (1 - q)); };
   const r = (v, d = 3) => +v.toFixed(d);
 
-  const buildProfile = arr => {
+  const buildProfile = (key, arr) => {
+    const tuning = PROFILE_TUNING[key] ?? {};
+    const kw = tuning.kill_weight ?? 1;
+    const aw = tuning.assist_weight ?? 1;
     const mins = arr.map(s => s.mins);
     const raw = {
-      combat: arr.map((s, i) => (s.k + s.a) / mins[i]),
+      combat: arr.map((s, i) => (kw * s.k + aw * s.a) / mins[i]),
       deaths: arr.map((s, i) => s.d / mins[i]),
       share: arr.map(s => s.dmg / s.teamDmg),
       obj: arr.map((s, i) => s.obj / mins[i]),
@@ -137,23 +176,37 @@ function summarize(text) {
     const activeHeal = mean(raw.heal) >= HEAL_ACTIVE_MIN_PER_MIN;
     if (activeHeal) scores.healing = raw.heal.map(v => Math.log1p(v));
     const facets = {};
-    const zs = {};
     for (const [f, vals] of Object.entries(scores)) {
-      const center = r(mean(vals), 4), spread = r(sd(vals) || 1, 4);
-      facets[f] = { center, spread };
-      zs[f] = vals.map(v => clamp((v - center) / spread, -2.5, 2.5));
+      facets[f] = { center: r(mean(vals), 4), spread: r(sd(vals) || 1, 4) };
     }
-    const keys = Object.keys(zs);
-    const meanZ = arr.map((_, i) => keys.reduce((n, f) => n + zs[f][i], 0) / keys.length);
+    const activeWeights = tuning.weights
+      ? Object.fromEntries(Object.entries(tuning.weights).filter(([f]) => f in facets))
+      : undefined;
+    const meanZ = arr.map((_, i) => weightedMeanZ(facets, {
+      combat: scores.combat[i],
+      survival: scores.survival[i],
+      damage_share: scores.damage_share[i],
+      objective: scores.objective[i],
+      ...(activeHeal ? { healing: scores.healing[i] } : {}),
+    }, activeWeights));
     const output_scale = 1 / (sd(meanZ) || 1);
-    // Subtract the exact post-clamp sample mean shift so calibrated class means sit at 6.0.
     const offset = -output_scale * mean(meanZ);
-    return { facets, output_scale: r(output_scale, 3), offset: r(offset, 3), activeHeal, raw };
+    return {
+      facets,
+      output_scale: r(output_scale, 3),
+      offset: r(offset, 3),
+      ...(activeWeights ? { weights: activeWeights } : {}),
+      ...(tuning.kill_weight ? { kill_weight: tuning.kill_weight, assist_weight: tuning.assist_weight } : {}),
+      activeHeal,
+      raw,
+    };
   };
 
   const profileLine = (key, p) => {
     const f = Object.entries(p.facets).map(([name, x]) => `${name}: { center: ${x.center}, spread: ${x.spread} }`).join(', ');
-    return `  "${key}": { facets: { ${f} }, output_scale: ${p.output_scale}, offset: ${p.offset} },`;
+    const w = p.weights ? `, weights: { ${Object.entries(p.weights).map(([k, v]) => `${k}: ${v}`).join(', ')} }` : '';
+    const kw = p.kill_weight ? `, kill_weight: ${p.kill_weight}, assist_weight: ${p.assist_weight}` : '';
+    return `  "${key}": { facets: { ${f} }, output_scale: ${p.output_scale}, offset: ${p.offset}${w}${kw} },`;
   };
   const classMeanLine = (key, arr, p) => {
     const avg = fn => mean(arr.map((s, i) => fn(s) / Math.max(1, s.mins)));
@@ -175,33 +228,33 @@ function summarize(text) {
   const classes = [...byClass.entries()].filter(([, arr]) => arr.length >= 100).sort(([a], [b]) => a.localeCompare(b));
   const roles = [...byRole.entries()].filter(([, arr]) => arr.length >= 100).sort(([a], [b]) => a.localeCompare(b));
 
-  console.log(`// calibration corpus: ${samples.length} player samples (${samples.length / 10} games), heal active >= ${HEAL_ACTIVE_MIN_PER_MIN}/min`);
-  console.log('// ---- CLASS_RATING_PROFILES (js/engine.ts) ----');
+  console.log(`// calibration corpus: ${samples.length} player samples (${samples.length / 10} games), doctrines=${CALIBRATION_DOCTRINES.join('/')}, heal active >= ${HEAL_ACTIVE_MIN_PER_MIN}/min`);
+  console.log('// ---- CLASS_RATING_PROFILES (js/engine-math.ts) ----');
   console.log('export const CLASS_RATING_PROFILES: Record<string, RatingProfile> = {');
-  for (const [key, arr] of classes) console.log(profileLine(key, buildProfile(arr)));
-  for (const [key, arr] of roles) console.log(profileLine(key, buildProfile(arr)));
+  for (const [key, arr] of classes) console.log(profileLine(key, buildProfile(key, arr)));
+  for (const [key, arr] of roles) console.log(profileLine(key, buildProfile(key, arr)));
   console.log('};');
-  console.log('// ---- CLASS_MEANS (js/engine.ts) ----');
+  console.log('// ---- CLASS_MEANS (js/engine-math.ts) ----');
   console.log('export const CLASS_MEANS: Record<string, ClassMean> = {');
-  for (const [key, arr] of classes) console.log(classMeanLine(key, arr, buildProfile(arr)));
+  for (const [key, arr] of classes) console.log(classMeanLine(key, arr, buildProfile(key, arr)));
   console.log('};');
 
   console.log('// calibration checks (full-engine corpus):');
   for (const [key, arr] of classes) {
-    const p = buildProfile(arr);
-    // Re-rate with the rounded constants above.
+    const p = buildProfile(key, arr);
+    const kw = p.kill_weight ?? 1;
+    const aw = p.assist_weight ?? 1;
     const vals = [];
     for (const s of arr) {
       const scores = {
-        combat: Math.log1p((s.k + s.a) / s.mins),
+        combat: Math.log1p((kw * s.k + aw * s.a) / s.mins),
         survival: -Math.log1p(s.d / s.mins),
         damage_share: logit(s.dmg / s.teamDmg),
         objective: Math.log1p(s.obj / s.mins),
         ...(p.activeHeal ? { healing: Math.log1p(s.heal / s.mins) } : {}),
       };
-      const zs = Object.entries(p.facets).map(([f, x]) => clamp((scores[f] - x.center) / x.spread, -2.5, 2.5));
-      const mz = zs.reduce((a, b) => a + b, 0) / zs.length;
-      vals.push(6 + p.offset + p.output_scale * mz);
+      const mz = weightedMeanZ(p.facets, scores, p.weights);
+      vals.push(RATING_CENTER + p.offset + p.output_scale * mz);
     }
     console.log(`// ${key.padEnd(18)} n=${String(arr.length).padStart(4)} mean=${mean(vals).toFixed(3)} sd=${sd(vals).toFixed(3)} min=${Math.min(...vals).toFixed(2)} max=${Math.max(...vals).toFixed(2)} heal=${p.activeHeal ? 'on' : 'off'}`);
   }

@@ -1,7 +1,7 @@
 /** Shared, role + champion-class relative performance rating used by every match source. */
 
-/** The 1-10 rating scale is centred here. */
-export const RATING_CENTER = 6;
+/** The 1-10 rating scale is centred here (FM-style ~6.6 average, 7.5+ good, 8.5+ elite). */
+export const RATING_CENTER = 6.6;
 /** Default empirical-Bayes pseudocount toward RATING_CENTER for aggregate/series/award ratings. */
 export const DEFAULT_RATING_SHRINK_K = 6;
 /** Component z-scores are clamped so one noisy facet cannot dominate a rating. */
@@ -51,6 +51,9 @@ export interface RatingProfile {
   offset?: number;
   /** Optional per-profile facet weights (equal weight by default). */
   weights?: Partial<RatingWeights>;
+  /** Optional kill/assist weighting inside combat = log1p((kw*k + aw*a) / min). Defaults to 1 / 1. */
+  kill_weight?: number;
+  assist_weight?: number;
 }
 
 export interface RatingWeights {
@@ -164,7 +167,7 @@ function facetZ(profile: RatingFacetProfile, score: number, zClamp: number): num
  * Combat participation, deaths, damage share, objective time, and (for
  * sustain-capable classes only) healing are transformed separately, z-scored
  * against the baseline, clamped, and equally weighted. The result is
- * outcome-independent and centred on 6.0; a 1-10 output scale is enforced.
+ * outcome-independent and centred on RATING_CENTER (6.6); a 1-10 output scale is enforced.
  */
 export function rateMatchPlayer<Role extends string>(
   input: RatingInput<Role>,
@@ -188,7 +191,9 @@ export function rateMatchPlayer<Role extends string>(
   };
 
   const facets = profile.facets;
-  add("combat", facetZ(facets.combat, log1p((input.k + input.a) / minutes), zClamp));
+  const kw = profile.kill_weight ?? 1;
+  const aw = profile.assist_weight ?? 1;
+  add("combat", facetZ(facets.combat, log1p((kw * input.k + aw * input.a) / minutes), zClamp));
   add("survival", facetZ(facets.survival, -log1p(input.d / minutes), zClamp));
   add("damage_share", facetZ(facets.damage_share, logitShare(rawShare), zClamp));
   add("objective", facetZ(facets.objective, log1p(input.obj / minutes), zClamp));
@@ -215,7 +220,7 @@ export function rateMatchPlayer<Role extends string>(
 
 /**
  * Empirical-Bayes shrinkage for an aggregate rating (mean over n games/maps):
- * n/(n+k) weight on the observed mean, the rest on the 6.0 prior. Single-game
+ * n/(n+k) weight on the observed mean, the rest on the RATING_CENTER prior. Single-game
  * ratings are already on the 1-10 scale and do not call this helper.
  */
 export function shrinkRating(
