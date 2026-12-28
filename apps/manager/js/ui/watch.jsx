@@ -191,11 +191,96 @@ function Stage({ assets, engine, state, tick, next, subTick, names, tags, player
   );
 }
 
-// Phone view: the arena fills the host element and the camera slides sideways with the fight. No side rails; units carry their own health bars.
+// Compact always-visible 2x5 KDA strip for portrait phones + expandable full scoreboard overlay.
+function PhoneKdaStrip({ state, players, focusedId, onFocus }) {
+  const renderRow = side => (
+    <div className={`phone-kda-row ${side}`}>
+      {SLOTS.map((slot, i) => {
+        const id = `${side}:${slot}`;
+        const u = state.units[id];
+        if (!u) return null;
+        const name = players?.[side]?.[i] ?? (u.champ !== 'unknown' ? u.champ : slot);
+        const dead = !u.alive;
+        const respawnRem = dead && u.respawnAt != null && u.respawnAt > state.t ? Math.ceil(u.respawnAt - state.t) : 0;
+        const focused = focusedId === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            className={`phone-kda-cell${dead ? ' dead' : ''}${focused ? ' focused' : ''}`}
+            onClick={() => onFocus?.(id)}
+            title={`${name} (${u.champ}) · ${u.kda.k}/${u.kda.d}/${u.kda.a}`}
+          >
+            <span className="phone-kda-name">{name}</span>
+            <span className="phone-kda-nums">
+              <b>{u.kda.k}</b><i>/</i>{u.kda.d}<i>/</i>{u.kda.a}
+              {dead && respawnRem > 0 ? <em className="phone-kda-dead"> {respawnRem}s</em> : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+  return (
+    <div className="phone-kda-strip" aria-label="Live player KDA">
+      {renderRow('blue')}
+      {renderRow('red')}
+    </div>
+  );
+}
+
+function PhoneKdaOverlay({ state, players, tags, focusedId, onFocus, onClose }) {
+  const renderTeam = side => (
+    <div className={`phone-kda-col ${side}`}>
+      <div className="phone-kda-col-head">{side === 'blue' ? (tags?.blue ?? 'BLU') : (tags?.red ?? 'RED')}</div>
+      {SLOTS.map((slot, i) => {
+        const id = `${side}:${slot}`;
+        const u = state.units[id];
+        if (!u) return null;
+        const name = players?.[side]?.[i] ?? u.champ;
+        const champ = u.champ !== 'unknown' ? u.champ[0].toUpperCase() + u.champ.slice(1) : slot;
+        const dead = !u.alive;
+        const respawnRem = dead && u.respawnAt != null && u.respawnAt > state.t ? Math.ceil(u.respawnAt - state.t) : 0;
+        const rUnlocked = u.level >= 5;
+        const rCdRem = rUnlocked && u.rReadyAt != null && u.rReadyAt > state.t ? Math.ceil(u.rReadyAt - state.t) : 0;
+        return (
+          <button
+            key={id}
+            type="button"
+            className={`phone-kda-ov-row${dead ? ' dead' : ''}${focusedId === id ? ' focused' : ''}`}
+            onClick={() => onFocus?.(id)}
+          >
+            <div className="phone-kda-ov-id">
+              <b>{name}</b>
+              <span>{champ} · L{u.level}{dead ? (respawnRem ? ` · ${respawnRem}s` : ' · DEAD') : rUnlocked && rCdRem === 0 ? ' · R' : ''}</span>
+            </div>
+            <span className="phone-kda-ov-num">
+              <b>{u.kda.k}</b><i>/</i>{u.kda.d}<i>/</i>{u.kda.a}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+  return (
+    <div className="phone-kda-overlay" role="dialog" aria-label="Live KDA scoreboard">
+      <div className="phone-kda-ov-grid">
+        {renderTeam('blue')}
+        {renderTeam('red')}
+      </div>
+      <button type="button" className="phone-kda-close" onClick={onClose}>Close KDA</button>
+    </div>
+  );
+}
+
+// Phone view: the arena fills the host element and the camera slides sideways with the fight, with a compact live KDA strip below.
 function PhoneStage({ assets, engine, state, tick, next, subTick, names, tags, players, playerNames, fires, firesIdx, failsIdx, stratEvents, config }) {
   const ref = useRef(null);
   const [size, setSize] = useState({ w: 390, h: 280 });
   const [whole, setWhole] = useState(false);
+  const [showKdaOverlay, setShowKdaOverlay] = useState(false);
+  const [focusedId, setFocusedId] = useState(null);
+  const toggleFocus = id => setFocusedId(prev => (prev === id ? null : id));
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }));
     ro.observe(ref.current);
@@ -214,13 +299,18 @@ function PhoneStage({ assets, engine, state, tick, next, subTick, names, tags, p
       </div>
       <div className="phone-map" ref={ref}>
         <div className="phone-cam" style={{ width: mw, height: mh, transform: `translate(${x}px, ${Math.max(0, (size.h - mh * s) / 2)}px) scale(${s})` }}>
-          {assets ? <ArenaCanvas assets={assets} state={state} mode="720" vfx subTick={subTick} next={next} playerNames={playerNames} showNames /> : null}
+          {assets ? <ArenaCanvas assets={assets} state={state} mode="720" vfx subTick={subTick} next={next} playerNames={playerNames} showNames focusedId={focusedId} /> : null}
         </div>
-        {size.w < mw * (size.h / mh) ? <button type="button" className="phone-zoom" onClick={() => setWhole(v => !v)}>{whole ? 'Follow fight' : 'Whole map'}</button> : null}
+        <div className="phone-map-btns">
+          <button type="button" className={`phone-zoom${showKdaOverlay ? ' on' : ''}`} onClick={() => setShowKdaOverlay(v => !v)}>KDA</button>
+          {size.w < mw * (size.h / mh) ? <button type="button" className="phone-zoom" onClick={() => setWhole(v => !v)}>{whole ? 'Follow fight' : 'Whole map'}</button> : null}
+        </div>
         <KillBanner events={engine.events} currentTick={tick} state={state} portraits={assets?.portraits} />
         <CardBanner fires={fires} tick={tick} config={config} names={names} />
         <StrategyBanner stratEvents={stratEvents} tick={tick} names={names} />
+        {showKdaOverlay ? <PhoneKdaOverlay state={state} players={players} tags={tags} focusedId={focusedId} onFocus={toggleFocus} onClose={() => setShowKdaOverlay(false)} /> : null}
       </div>
+      <PhoneKdaStrip state={state} players={players} focusedId={focusedId} onFocus={toggleFocus} />
     </div>
   );
 }

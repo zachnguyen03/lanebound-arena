@@ -182,9 +182,54 @@ td .btn{min-height:32px}
 .dv2-cpop,.bside .dv2-cpop,.rside .dv2-cpop{left:50%;right:auto;bottom:calc(100% + 4px);transform:translateX(-50%)}
 .csa-right{overflow:visible} .csa-grid{overflow:visible;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} .csa-tile{min-width:0;width:auto;padding:6px} .csa-tile .tc{zoom:.82}
 .mi-skip{height:44px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom))} .mi-skip .key{display:none}
-/* post-game and report */
-.pm-tbl-wrap,.pm-board{overflow-x:auto} .pm-board .pm-ch{flex-wrap:wrap;gap:4px 8px} .rep-hero{flex-wrap:wrap;height:auto} .rep-hero>*{min-width:0;max-width:100%;flex-wrap:wrap} .rep-sub{flex-wrap:wrap;white-space:normal} .rep-tname{white-space:normal}
-.r-watch .phone-host{height:300px} .rep-side,.rep-deck{overflow:visible}
+/* post-game and report: generous breathing room on mobile */
+.pm-shell,.rep-shell{padding:12px var(--gutter);gap:12px}
+.pm-hero{padding:14px 12px;gap:12px}
+.pm-hside{gap:10px}
+.pm-hname-row{justify-content:center;flex-wrap:wrap;gap:6px}
+.pm-hsub{justify-content:center;flex-wrap:wrap}
+.pm-hcenter{border-left:0;border-right:0;border-top:1px solid rgba(255,255,255,.07);border-bottom:1px solid rgba(255,255,255,.07);padding:10px 0;gap:6px}
+.pm-heyebrow{flex-wrap:wrap;justify-content:center;gap:6px}
+.pm-hfoot{flex-wrap:wrap;justify-content:center;white-space:normal;gap:4px 6px}
+.pm-mid,.pm-boards,.rep-body,.rep-side,.rep-boards{gap:12px}
+.pm-ch{padding:10px 12px;gap:8px;flex-wrap:wrap}
+.pm-ch .meta{white-space:normal}
+.pm-mvp-body{padding:12px;gap:10px}
+.pm-mvp-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pm-mstat{padding:8px 10px;gap:4px}
+.pm-mstat b{font-size:14.5px}
+.pm-cmp-body,.rep-cmp-body{grid-template-columns:minmax(0,1fr);gap:11px;padding:12px 14px}
+.pm-intel-body{padding:12px;gap:12px}
+.pm-diag{gap:6px;padding-top:10px}
+.pm-diag-grid{gap:6px}
+.pm-diag-row{grid-template-columns:76px minmax(0,1fr) minmax(0,1fr);padding:7px 9px;gap:8px;font-size:12px}
+.pm-ribbon{padding:10px 12px;gap:8px 10px;font-size:11.5px;line-height:1.35}
+.pm-rib-seg{white-space:normal;gap:5px}
+.pm-rib-seg+.pm-rib-seg{padding-left:0;border-left:0}
+.pm-tbl-wrap,.pm-board{overflow-x:auto}
+.pm-board .pm-ch{padding:10px 12px;flex-wrap:wrap;gap:4px 8px}
+.pm-tbl{font-size:12.5px}
+.pm-tbl th,.rep-boards .pm-tbl th{padding:8px 8px;font-size:10px}
+.pm-tbl td,.rep-boards .pm-tbl td{padding:8px 8px;font-size:12.5px}
+.pm-pcell{gap:6px}
+.pm-pcell a{max-width:130px}
+.pm-rtg{min-width:36px;padding:3px 6px;font-size:12px}
+.pm-foot{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:12px}
+.pm-foot .pm-rep-link{width:100%;justify-content:center}
+.rep-hero{flex-wrap:wrap;height:auto;padding:12px;gap:10px}
+.rep-hero>*{min-width:0;max-width:100%;flex-wrap:wrap}
+.rep-matchup{flex-wrap:wrap;gap:8px}
+.rep-sub{flex-wrap:wrap;white-space:normal;gap:4px 6px;line-height:1.35}
+.rep-tname{white-space:normal}
+.rep-ctl{flex-wrap:wrap;gap:8px;padding:10px 12px}
+.rep-ctl input[type=range]{flex:1 1 100%;order:3;min-height:32px}
+.rep-hl{max-height:none;padding:8px 10px;gap:6px}
+.rep-hl-chip{padding:6px 10px;font-size:11.5px}
+.rep-deck-ch{padding:8px 10px}
+.rep-tab{min-height:38px;padding:6px 12px;font-size:11.5px}
+.rep-feed,.rep-diag-wrap{padding:10px 12px;gap:8px}
+.r-watch .phone-host{height:340px}
+.rep-side,.rep-deck{overflow:visible}
 .aw-ghosts{overflow-x:auto;max-width:100%}
 /* main menu: one scrolling column upright, two sideways */
 .menu{min-height:0;overflow-y:auto;gap:28px;padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));align-items:start;align-content:start}
@@ -202,7 +247,7 @@ td .btn{min-height:32px}
 .focus tr[data-club] td:nth-child(4),.focus table:has([data-club]) th:nth-child(4){display:none} .focus table:has([data-club]) :is(th,td){padding-left:6px;padding-right:6px} .focus table:has([data-club]) th{letter-spacing:0}}
 /* live */
 .live{padding-top:env(safe-area-inset-top)}
-.l-stage{width:100%;height:46dvh}
+.l-stage{width:100%;height:52dvh}
 .l-low{display:flex;flex-direction:column;overflow-y:auto;padding-bottom:env(safe-area-inset-bottom)}
 .l-ctl,.l-gold,.l-feed{flex:none;overflow:visible;border-left:0;padding:10px 12px}
 .l-gold,.l-feed{border-top:1px solid var(--c-line)}
