@@ -5,6 +5,7 @@
 import { clamp } from './data.js';
 import { teamPlayers } from './world.js';
 import { moraleRules } from './coach.js';
+import { RATING_CENTER } from './engine-math.ts';
 
 export const MORALE_NEUTRAL = 60;
 export const MORALE_FORM_MAX = 0.012; // ±1.2% formRoll at morale 20 vs 100 (~<=1 win-prob point)
@@ -24,7 +25,7 @@ export function moraleAfterGame(W, sum, blue, red) {
     if (!p) continue;
     const won = pl.side === sum.winner;
     (p.weekGames ??= []).push({
-      rating: pl.rating ?? 6,
+      rating: pl.rating ?? RATING_CENTER,
       win: won,
       blowout: !won && isBlowout,
       mvp: pl.pid === sum.mvp,
@@ -46,7 +47,7 @@ export function moraleWeekly(W) {
 
       if (games.length > 0) {
         const weekMean = games.reduce((n, g) => n + g.rating, 0) / games.length;
-        const baseMean = hist.length > 0 ? hist.reduce((n, x) => n + x, 0) / hist.length : 6.0;
+        const baseMean = hist.length > 0 ? hist.reduce((n, x) => n + x, 0) / hist.length : RATING_CENTER;
         const formD = clamp((weekMean - baseMean) * 2.5, -4, 4);
         if (Math.abs(formD) >= 0.3) {
           delta += formD;

@@ -4,7 +4,7 @@
   "games_per_case": 600,
   "source": "npm run manager:refit",
   "rating_calibration": {
-    "calibrated_at": "2026-12-22",
+    "calibrated_at": "2026-12-28",
     "source": "npx tsx apps/manager/test/rating-fit.mjs all 150",
     "games": 600,
     "gaps": [
@@ -13,9 +13,15 @@
       8,
       16
     ],
+    "doctrines": [
+      "hold_the_pit",
+      "hunt",
+      "starve",
+      "siege"
+    ],
     "classes_checked": 12,
     "heal_active_min": 100,
-    "target_mean": 6,
+    "target_mean": 6.6,
     "target_sd": 1,
     "max_abs_mean_error": 0.001,
     "sd_range": [

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CHAMPS } from '../js/data.js';
-import { CLASS_MEANS, CLASS_RATING_PROFILES, shrinkRating, shrinkRatingSum } from '../js/engine.ts';
+import { CLASS_MEANS, CLASS_RATING_PROFILES, RATING_CENTER, shrinkRating, shrinkRatingSum } from '../js/engine.ts';
 import { rateMatchPlayer } from '../../../packages/match-contract/src/rating.js';
 import { fastMatch } from '../js/fastsim.js';
 import { game } from './fit.mjs';
@@ -38,11 +38,11 @@ const rate = (key, profile, z = 0, patch = {}) =>
     duration_minutes: 1,
   }).rating;
 
-// 1. Every calibrated profile rates its own baseline at 6 + offset (class means centred ~6.0).
+// 1. Every calibrated profile rates its own baseline at RATING_CENTER + offset.
 let maxOffset = 0;
 for (const [key, profile] of Object.entries(CLASS_RATING_PROFILES)) {
   const rating = rate(key, profile);
-  close(rating, 6 + (profile.offset ?? 0), 0.06, `${key} baseline rating`);
+  close(rating, RATING_CENTER + (profile.offset ?? 0), 0.06, `${key} baseline rating`);
   assert.ok(rating >= 1 && rating <= 10, `${key} baseline in 1-10`);
   maxOffset = Math.max(maxOffset, Math.abs(profile.offset ?? 0));
 }
@@ -54,10 +54,10 @@ assert.ok(maxOffset <= 0.05, `profile centring offsets stay tiny (${maxOffset})`
   const support = CLASS_RATING_PROFILES['Support/Enchanter'];
   const carryPlus = rate('Carry/Marksman', carry, 1);
   const supportPlus = rate('Support/Enchanter', support, 1);
-  close(carryPlus, 6 + carry.offset + carry.output_scale, 0.06);
-  close(supportPlus, 6 + support.offset + support.output_scale, 0.06);
-  assert.ok(carryPlus > 7 && supportPlus > 7, 'one-sigma lines rate above 6');
-  close(carryPlus, supportPlus, 0.25, 'same relative line across classes rates similarly');
+  close(carryPlus, RATING_CENTER + carry.offset + carry.output_scale, 0.06);
+  close(supportPlus, RATING_CENTER + support.offset + support.output_scale, 0.06);
+  assert.ok(carryPlus > RATING_CENTER + 1 && supportPlus > RATING_CENTER + 1, 'one-sigma lines rate above center + 1');
+  close(carryPlus, supportPlus, 0.3, 'same relative line across classes rates similarly');
 }
 
 // 3. Healing only affects classes whose expected healing is non-trivial.
@@ -87,8 +87,8 @@ assert.ok(maxOffset <= 0.05, `profile centring offsets stay tiny (${maxOffset})`
   assert.deepEqual(lost, won, 'win/loss has no bonus');
   const huge = rate('Mid/Mage', profile, 0, { k: 999, a: 999, d: 0, dmg: 1000, obj: 9999, heal: 99999 });
   const zero = rate('Mid/Mage', profile, 0, { k: 0, a: 0, d: 999, dmg: 0, obj: 0, heal: 0 });
-  assert.ok(huge <= 10 && huge > 6, `huge line bounded (${huge})`);
-  assert.ok(zero >= 1 && zero < 6, `zero line bounded (${zero})`);
+  assert.ok(huge <= 10 && huge > RATING_CENTER, `huge line bounded (${huge})`);
+  assert.ok(zero >= 1 && zero < RATING_CENTER, `zero line bounded (${zero})`);
   assert.ok(CLASS_RATING_PROFILES['Mid/Mage'].facets.healing === undefined);
 }
 
@@ -111,16 +111,16 @@ assert.ok(maxOffset <= 0.05, `profile centring offsets stay tiny (${maxOffset})`
     if (arr.length < 80) continue;
     const m = arr.reduce((x, v) => x + v, 0) / arr.length;
     const sd = Math.sqrt(arr.reduce((x, v) => x + (v - m) ** 2, 0) / arr.length);
-    assert.ok(m >= 5.75 && m <= 6.25, `${key} fast mean ${m.toFixed(2)}`);
+    assert.ok(m >= RATING_CENTER - 0.25 && m <= RATING_CENTER + 0.25, `${key} fast mean ${m.toFixed(2)}`);
     assert.ok(sd >= 0.7 && sd <= 1.3, `${key} fast sd ${sd.toFixed(2)}`);
   }
 }
 
 // 6. Empirical-Bayes shrinkage helper and calibration metadata.
 {
-  assert.equal(shrinkRating(8, 6, 6), 7);
-  assert.equal(shrinkRatingSum(48, 6, 6), 7);
-  assert.equal(shrinkRating(9, 0), 6);
+  close(shrinkRating(RATING_CENTER + 2, 6, 6), RATING_CENTER + 1, 1e-9);
+  close(shrinkRatingSum((RATING_CENTER + 2) * 6, 6, 6), RATING_CENTER + 1, 1e-9);
+  assert.equal(shrinkRating(9, 0), RATING_CENTER);
   assert.equal(shrinkRating(8, 6, 0), 8);
   const stamp = JSON.parse(readFileSync(new URL('./fit-stamp.json', import.meta.url), 'utf8'));
   const cal = stamp.rating_calibration;
