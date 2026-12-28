@@ -67,6 +67,23 @@ export function valueOf(p) { // transfer value in $
   return Math.max(5000, Math.round((ov / 10) ** 3 * 1500 * ageMult * (1 + Math.max(0, p.potential - ov) / 60) / 1000) * 1000);
 }
 export const potentialStars = p => Math.round(clamp((p.potential - 40) / 12, 1, 5) * 2) / 2;
+export function potentialGrade(pOrVal) {
+  const v = typeof pOrVal === 'number' ? pOrVal : (pOrVal?.potential ?? 60);
+  if (v >= 95) return 'SS';
+  if (v >= 91) return 'S+';
+  if (v >= 87) return 'S';
+  if (v >= 83) return 'S-';
+  if (v >= 79) return 'A+';
+  if (v >= 75) return 'A';
+  if (v >= 71) return 'A-';
+  if (v >= 67) return 'B+';
+  if (v >= 63) return 'B';
+  if (v >= 59) return 'B-';
+  if (v >= 55) return 'C+';
+  if (v >= 51) return 'C';
+  if (v >= 47) return 'C-';
+  return 'D';
+}
 export const MASTERY = v => (v >= 1.08 ? 'S' : v >= 0.98 ? 'A' : v >= 0.85 ? 'B' : 'C');
 
 // ---------------- Traits ----------------
@@ -186,6 +203,13 @@ function newNameEntry(W, region = null) {
     }
     const order = [chosen, ...NAME_POOLS.filter(p => p !== chosen)];
     if (region) {
+      if (region === 'Sunward' && Math.random() < 0.28) {
+        for (const p of order) {
+          const vn = p.byRegion[region]?.filter(e => e.nat === 'Vietnam');
+          const hit = pickFromEntryList(W, vn);
+          if (hit) return hit;
+        }
+      }
       for (const p of order) {
         const hit = pickFromEntryList(W, p.byRegion[region]);
         if (hit) return hit;
@@ -233,7 +257,7 @@ export const REGION_NATIONALITIES = {
   'Jade Delta': ['China', 'China', 'China', 'China', 'China', 'Taiwan', 'Hong Kong'],
   'Westmark': ['France', 'Germany', 'Spain', 'Poland', 'Denmark', 'Sweden', 'Turkey', 'Czech Republic', 'Netherlands', 'United Kingdom', 'Belgium', 'Italy', 'Greece', 'Croatia', 'Portugal', 'Norway'],
   'Frontier': ['United States', 'United States', 'United States', 'Canada', 'Canada', 'Mexico', 'Brazil', 'Argentina'],
-  'Sunward': ['Vietnam', 'Vietnam', 'Taiwan', 'Taiwan', 'Japan', 'Australia', 'Hong Kong', 'Thailand', 'Philippines', 'Malaysia', 'Singapore'],
+  'Sunward': ['Vietnam', 'Vietnam', 'Vietnam', 'Vietnam', 'Taiwan', 'Taiwan', 'Japan', 'Australia', 'Hong Kong', 'Thailand', 'Philippines', 'Malaysia', 'Singapore'],
 };
 export const COUNTRY_CODE = {
   'South Korea': 'KR', 'China': 'CN', 'Vietnam': 'VN', 'United States': 'US', 'Taiwan': 'TW',
@@ -263,7 +287,7 @@ export function nationalityOf(p) {
 
 export function makePlayer(W, level, role, age = randInt(17, 27), region = pick(REGIONS)) {
   const picked = newNameEntry(W, region);
-  const nationality = picked.nat ?? pick(REGION_NATIONALITIES[region] ?? REGION_NATIONALITIES['Eastern Crown']);
+  const nationality = picked.nat ?? (region !== 'Sunward' && Math.random() < 0.03 ? 'Vietnam' : pick(REGION_NATIONALITIES[region] ?? REGION_NATIONALITIES['Eastern Crown']));
   const p = {
     id: `p${W.nextPid++}`, name: picked.name, region, nationality, age, role,
     teamId: null, squad: null, morale: 70, condition: 90, form: [], focus: null, prof: {}, traits: [],

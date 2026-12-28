@@ -1039,17 +1039,17 @@ export function offseasonPlayers(W) {
       }
     }
   }
-  // Newgens: 3 per role per region, aged 15-19.
+  // Newgens: 8 per role per region (200/yr), aged 15-19.
   const newgens = [];
-  for (const region of REGIONS) for (const role of ROLES) for (let i = 0; i < 3; i++) {
+  for (const region of REGIONS) for (const role of ROLES) for (let i = 0; i < 8; i++) {
     const p = makePlayer(W, rand(24, 44) * REGION_INFO[region].talent, role, randInt(15, 19), region);
     p.potential = Math.round(clamp(p.potential + rand(0, 10), overall(p), 97)); p.rookieYear = W.year + 1;
     W.freeAgents.push(p.id); newgens.push(p.id);
   }
   // Free-agent pool stays bounded.
   W.freeAgents = W.freeAgents.filter(id => W.players[id] && !W.players[id].retired);
-  if (W.freeAgents.length > 260) {
-    const drop = W.freeAgents.map(id => W.players[id]).sort((a, b) => (overall(a) + a.potential / 2) - (overall(b) + b.potential / 2)).slice(0, W.freeAgents.length - 260);
+  if (W.freeAgents.length > 520) {
+    const drop = W.freeAgents.map(id => W.players[id]).sort((a, b) => (overall(a) + a.potential / 2) - (overall(b) + b.potential / 2)).slice(0, W.freeAgents.length - 520);
     for (const p of drop) { retirePlayer(W, p); }
   }
   for (const t of W.teams) for (const p of allPlayers(W, t)) p.focus = null;

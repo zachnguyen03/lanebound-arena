@@ -63,7 +63,13 @@ export function rankCrest(tier, size = 20) {
 }
 
 // ---------- Small visual parts ----------
+import { potentialGrade } from '../world.js';
 export const bar = (v, color = 'var(--c-good)', w = '100%') => `<span class="bar" style="max-width:${w}"><i style="width:${Math.max(0, Math.min(100, v))}%;background:${color}"></i></span>`;
+export const potGrade = pOrVal => {
+  const g = potentialGrade(pOrVal);
+  const cls = g === 'SS' ? 'pot-ss' : g.startsWith('S') ? 'pot-s' : g.startsWith('A') ? 'pot-a' : g.startsWith('B') ? 'pot-b' : 'pot-c';
+  return `<span class="pot-g ${cls}" title="Potential grade ${g}">${g}</span>`;
+};
 export const condColor = c => (c >= 75 ? 'var(--c-good)' : c >= 55 ? 'var(--c-warn)' : 'var(--c-bad)');
 export const ratingColor = r => (r >= 7 ? 'var(--c-good)' : r >= 6 ? 'var(--c-text)' : 'var(--c-bad)');
 export function spark(vals, w = 48, h = 16) {

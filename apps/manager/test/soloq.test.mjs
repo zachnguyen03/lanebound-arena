@@ -126,7 +126,7 @@ for (const r of REGIONS) {
   assert.ok(sq.ladders[r], `ladder exists for ${r}`);
   assert.ok(Array.isArray(sq.matches[r]), `matches ring exists for ${r}`);
   const regAmateurs = sq.amateurs.map(id => W.players[id]).filter(p => p.region === r);
-  assert.equal(regAmateurs.length, 45, `45 amateurs seeded in ${r} (got ${regAmateurs.length})`);
+  assert.equal(regAmateurs.length, 70, `70 amateurs seeded in ${r} (got ${regAmateurs.length})`);
   for (const p of regAmateurs) {
     assert.equal(p.amateur, true);
     assert.equal(p.teamId, null);
@@ -288,7 +288,7 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
     assert.ok(np.age >= 14 && np.age <= 17, `fresh prospect age 14..17 (got ${np.age})`);
   }
   const ecAfter = W.soloq.amateurs.map(id => W.players[id]).filter(p => p.region === 'Eastern Crown');
-  assert.equal(ecAfter.length, 45, 'Eastern Crown maintains 45 amateurs after offseason');
+  assert.equal(ecAfter.length, 70, 'Eastern Crown maintains 70 amateurs after offseason');
 }
 
 // 8. Integration checks: endDay, scoutReport pocketPicks, grind wrist RSI risk, amateur signing

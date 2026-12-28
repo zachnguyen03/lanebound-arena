@@ -2223,3 +2223,11 @@ a.gd-step:hover,a.gd-step:focus-visible{border-color:var(--c-action)}
   100%{box-shadow:0 0 0 0 rgba(245,158,11,0);outline:2px solid transparent;outline-offset:2px}
 }
 .tut-pulse{animation:tutPulse 1.1s ease-out 1;border-radius:2px}
+
+/* Visible player potential grade badges */
+.pot-g{display:inline-flex;align-items:center;justify-content:center;min-width:26px;padding:1.5px 5px;font:700 11px/1.1 var(--f-mono);letter-spacing:.03em;border:1px solid var(--c-line-2);background:var(--c-panel-2);color:var(--c-dim)}
+.pot-ss{color:#0b0e14;background:linear-gradient(135deg,#fde68a,#f2c14e);border-color:#fde68a;box-shadow:0 0 8px rgba(242,193,78,.45)}
+.pot-s{color:var(--c-action);background:rgba(242,193,78,.14);border-color:rgba(242,193,78,.55)}
+.pot-a{color:var(--c-good);background:rgba(61,220,151,.12);border-color:rgba(61,220,151,.45)}
+.pot-b{color:var(--c-blue);background:rgba(77,163,255,.11);border-color:rgba(77,163,255,.4)}
+.pot-c{color:var(--c-dim);background:rgba(255,255,255,.04);border-color:var(--c-line)}

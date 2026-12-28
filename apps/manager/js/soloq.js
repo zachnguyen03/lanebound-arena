@@ -17,7 +17,7 @@ export const SOLOQ_POLICIES = {
   grind:    { id: 'grind',    label: 'Grind',    desc: 'High-volume SoloQ grind (6 off-day, 2 match-day) for faster mastery & LP climb.', offDay: 6, matchDay: 2, gameMult: 1.0, extraGames: 2, extraCond: -2 },
 };
 
-const AMATEURS_PER_REGION = 45;
+const AMATEURS_PER_REGION = 70;
 const MATCH_RING_LIMIT = 40;
 const CHAMPS_BY_ROLE = Object.fromEntries(
   ROLES.map(r => [r, CHAMP_IDS.filter(id => CHAMPS[id].roles.includes(r))])
