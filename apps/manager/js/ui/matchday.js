@@ -157,7 +157,7 @@ function renderReveal(app) {
         <div class="ar-pool" aria-label="Arena pool">${poolHtml}</div>
       </div>
       <div class="ar-prog"><i></i></div>
-      <button class="btn btn-lg ar-cta" id="arNext">${nextLabel}</button>
+      <div class="m-dock-bar"><button class="btn btn-lg ar-cta" id="arNext">${nextLabel}</button></div>
     </footer>
   </div>`;
   const proceed = () => {
@@ -200,7 +200,7 @@ function renderCards(app) {
       </div>`;
     }
     const v = cardView(c), owner = starters[c.slot], fit = cardArenaFit(CARDS[c.id], md.arena);
-    return `<div class="csa-slot filled rar-${v.rarity}" data-rm="${c.key}" title="Click to remove">
+    return `<div class="csa-slot filled rar-${v.rarity}" data-rm="${c.key}" title="Select to remove">
       <div class="csa-slot-mini">${cardHTML(c, 'mini', { inert: true })}</div>
       <div class="csa-slot-meta">
         <div class="csa-slot-top">
@@ -261,7 +261,7 @@ function renderCards(app) {
             <button class="btn btn-secondary csa-act-btn" id="cardsauto">✦ Analyst Pick</button>
             <button class="btn btn-ghost csa-act-btn" id="cardsclear">Clear</button>
           </div>
-          <button class="btn btn-primary btn-lg csa-lock" id="lockcards" ${err ? 'disabled' : ''}>Lock Cards &amp; Draft ▸</button>
+          <div class="m-dock-bar"><button class="btn btn-primary btn-lg csa-lock" id="lockcards" ${err ? 'disabled' : ''}>Lock Cards &amp; Draft ▸</button></div>
         </div>
       </aside>
       <section class="csa-right">
@@ -461,7 +461,7 @@ function renderDraft(app) {
         </div>`;
     }
     return `<div class="dv2-imp-hd"><span class="caps dim">${done ? 'Draft Locked' : 'Champion Profile'}</span><span class="small dim">Patch ${esc(W.patch?.id ?? '1.0')}</span></div>
-      <div class="dv2-imp-chips">${done ? '<span class="dv2-ichip good">Click any two allies to swap lanes</span>' : selC ? `<span class="dv2-ichip">${esc(selC.cls)}</span><span class="dv2-ichip">${(selKit?.Q?.school ?? 'physical') === 'magic' ? 'Magic' : 'Physical'}</span><span class="dv2-ichip">${selC.roles.map(x => ROLE_SHORT[x]).join(' / ')}</span>` : '<span class="dv2-ichip dim">No balance changes</span>'}</div>`;
+      <div class="dv2-imp-chips">${done ? '<span class="dv2-ichip good">Select any two allies to swap lanes</span>' : selC ? `<span class="dv2-ichip">${esc(selC.cls)}</span><span class="dv2-ichip">${(selKit?.Q?.school ?? 'physical') === 'magic' ? 'Magic' : 'Physical'}</span><span class="dv2-ichip">${selC.roles.map(x => ROLE_SHORT[x]).join(' / ')}</span>` : '<span class="dv2-ichip dim">No balance changes</span>'}</div>`;
   })();
 
   const clockPct = Math.max(0, Math.min(100, (md.clock / CLOCK) * 100));
@@ -573,7 +573,7 @@ function renderDraft(app) {
 
           <div class="dv2-apanel dv2-act-panel">
             <div class="dv2-imp-wrap">${impactHtml}</div>
-            <div class="dv2-cta">
+            <div class="dv2-cta${done || myTurn ? ' m-dock-cta' : ''}">
               ${done ? `<button class="btn btn-lg ${ctaCls}" id="start">Start Game ▸</button>` : myTurn ? `<button class="btn btn-lg ${ctaCls}" id="lock" ${selId ? '' : 'disabled'}>${cur[1] === 'ban' ? `Ban ${selC ? esc(selC.name) : ''}` : `Lock In ${selC ? esc(selC.name) : ''}`} ▸</button>` : '<div class="dv2-wait">Waiting for opponent…</div>'}
             </div>
           </div>
@@ -1099,6 +1099,7 @@ function renderPost(app) {
           <div class="pm-ch-l">${crest(teams[side], 18)}<h3 class="${side ? 'red' : 'blue'}">${esc(teams[side].name)}</h3>${sum.winner === side ? '<span class="pm-win-dot">WIN</span>' : ''}</div>
           <span class="meta num">${sum.score[side]} pts · ${sum.kills[side]} K · ${sum.caps[side]} cap${milestoneText(sum, side)}</span>
         </div>
+        <div class="m-swipe-hint">Swipe scoreboard for damage &amp; rating →</div>
         <div class="pm-tbl-wrap">${statTable(sum, side)}</div>
       </article>`).join('')}
     </section>
@@ -1110,9 +1111,9 @@ function renderPost(app) {
           ? `<span class="pm-series-win"><b class="gold">★</b> <b>${esc(team(W, s.winner).name)}</b> take the series <b class="num">${s.wins[s.winner]}–${s.wins[s.winner === s.a ? s.b : s.a]}</b>${seriesMvp ? ` · Series MVP: <a href="#/player/${seriesMvp.id}">${esc(seriesMvp.name)}</a>` : ''}</span>`
           : `<span class="dim small">${esc(win.name)} win Game ${s.games.length} · Series <b class="num">${s.wins[md.blue]}–${s.wins[md.red]}</b> (Bo${s.bestOf})</span>`}
       </div>
-      ${done
+      <div class="m-dock-bar">${done
         ? '<button class="btn btn-primary pm-cta" id="done">Finish ▸</button>'
-        : '<button class="btn btn-primary pm-cta" id="next">Next game ▸</button>'}
+        : '<button class="btn btn-primary pm-cta" id="next">Next game ▸</button>'}</div>
     </footer>
   </div>`;
   $('#done', app)?.addEventListener('click', () => { md = null; go('#/home'); });
@@ -1242,7 +1243,7 @@ export function report(app, gid, startT = null) {
               <button class="rep-tab" data-rtab="diag" role="tab" aria-selected="false">Diagnostics</button>
               <button class="rep-tab" data-rtab="cmp" role="tab" aria-selected="false">Comparison</button>
             </div>
-            <span class="dim rep-hint">${replay ? 'Click event to seek' : 'Telemetry'}</span>
+            <span class="dim rep-hint">${replay ? 'Select event to seek' : 'Telemetry'}</span>
           </div>
           <div class="rep-tab-pane on" data-rpane="events"><div class="feed r-feed rep-feed">${eventsHtml}</div></div>
           <div class="rep-tab-pane" data-rpane="diag">

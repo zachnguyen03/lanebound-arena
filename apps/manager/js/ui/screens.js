@@ -54,7 +54,7 @@ const COACH_MENTAL_LABEL = { motivator: 'Motivator', disciplinarian: 'Disciplina
 const recent = (W, tid, n = 5) => W.games.filter(g => g.blue === tid || g.red === tid).slice(-n).map(g => g.winner === tid);
 export function winChance(W, a, b) { const d = strength(W, a) - strength(W, b); return 1 / (1 + Math.exp(-(d * 0.05 + d ** 3 * 0.00044))); }
 const seasonAgg = (W, t) => { const a = { gp: 0, fb: 0, mins: 0, score: 0, sa: 0 }; for (const [k, s] of Object.entries(t.season)) if (k.startsWith(String(W.year))) { a.gp += s.gp; a.fb += s.fb; a.mins += s.mins; a.score += s.score; a.sa += s.scoreAgainst; } return a; };
-const compare = (label, a, b, fmt) => { const tot = Math.abs(a) + Math.abs(b) || 1; return `<div class="cmp"><span class="caps">${label}</span><div class="cmp-row"><b class="num">${fmt(a)}</b><span class="cmpbar"><i class="bl" style="flex:${Math.max(0.05, Math.abs(a) / tot)}"></i><i class="rd" style="flex:${Math.max(0.05, Math.abs(b) / tot)}"></i></span><b class="num">${fmt(b)}</b></div></div>`; };
+const compare = (label, a, b, fmt) => { const tot = Math.abs(a) + Math.abs(b) || 1; return `<div class="cmp"><span class="caps cmp-lbl">${label}</span><div class="cmp-row"><b class="num cmp-val cmp-a">${fmt(a)}</b><span class="cmpbar"><i class="bl" style="flex:${Math.max(0.05, Math.abs(a) / tot)}"></i><i class="rd" style="flex:${Math.max(0.05, Math.abs(b) / tot)}"></i></span><b class="num cmp-val cmp-b">${fmt(b)}</b></div></div>`; };
 
 // ================= Home (03) =================
 export function home(el) {
@@ -63,11 +63,11 @@ export function home(el) {
   let hero;
   if (s) {
     const blue = (s.games.length % 2 === 0 ? s.a : s.b) === u.id, wc = winChance(W, u, opp), au = seasonAgg(W, u), ao = seasonAgg(W, opp);
-    hero = `<div class="home-hero-wrap"><section class="hero"><div class="hero-side">${crest(u, 54)}<div><h2 class="disp xxl">${esc(u.name)}</h2><div>${wl(recent(W, u.id))}</div></div></div>
+    hero = `<div class="home-hero-wrap"><section class="hero"><div class="hero-side left">${crest(u, 54)}<div class="hero-side-info"><h2 class="disp xxl">${esc(u.name)}</h2><div>${wl(recent(W, u.id))}</div></div></div>
       <div class="hero-mid"><span class="caps">${fmtDate(W.year, s.day, { weekday: 'long', day: 'numeric', month: 'short' })} · Best of ${s.bestOf} · ${blue ? 'Blue' : 'Red'} side</span><div class="disp vs">VS</div>
-        <div class="wc"><i class="bl" style="flex:${wc}"></i><i class="rd" style="flex:${1 - wc}"></i></div><div class="row between small"><span><b>${pct(wc)}</b> win chance</span><b>${pct(1 - wc)}</b></div>
+        <div class="wc"><i class="bl" style="flex:${wc}"></i><i class="rd" style="flex:${1 - wc}"></i></div><div class="row between small hero-wc-row"><span><b>${pct(wc)}</b> win chance</span><b>${pct(1 - wc)}</b></div>
         <span class="dim small">${esc(W.comps[s.comp].name)} · ${esc(s.label)}</span></div>
-      <div class="hero-side right"><div><h2 class="disp xxl">${esc(opp.name)}</h2><div>${wl(recent(W, opp.id))}</div></div>${crest(opp, 54)}</div></section>
+      <div class="hero-side right"><div class="hero-side-info"><h2 class="disp xxl">${esc(opp.name)}</h2><div>${wl(recent(W, opp.id))}</div></div>${crest(opp, 54)}</div></section>
       <div class="hero-stats">${compare('Score diff per game', au.gp ? (au.score - au.sa) / au.gp : 0, ao.gp ? (ao.score - ao.sa) / ao.gp : 0, v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}`)}
         ${compare('First blood rate', au.gp ? au.fb / au.gp : 0, ao.gp ? ao.fb / ao.gp : 0, v => pct(v))}
         ${compare('Avg. game length', au.gp ? au.mins / au.gp : 0, ao.gp ? ao.mins / ao.gp : 0, v => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')}`)}</div></div>`;
@@ -298,7 +298,8 @@ function squadPlayers(el) {
     <div class="sq-grid">
       <div class="sq-left">
         <section class="card sq-roster">
-          <div class="ch"><h3>Roster &amp; Morale</h3><span class="meta">${first.length}/${FIRST_TEAM_MAX} · Payroll ${money(pay)} / ${money(cap)} · Starter morale <b>${avgMorale}</b> (${mr.lo}–${mr.hi})</span></div>
+          <div class="ch"><h3>Roster &amp; Morale</h3><span class="meta m-dup-meta">${first.length}/${FIRST_TEAM_MAX} · Payroll ${money(pay)} / ${money(cap)} · Starter morale <b>${avgMorale}</b> (${mr.lo}–${mr.hi})</span></div>
+          <div class="m-swipe-hint">Swipe table for rating, morale &amp; actions →</div>
           <div class="sq-scroll"><table class="sq-tbl"><thead><tr><th>Role</th><th>Player</th><th class="n">Age</th><th class="n">OVR</th><th class="n">POT</th><th>Condition</th><th>Form</th><th class="n" title="Average match rating in ${W.year}">Avg Rtg</th><th>Morale / Wk</th><th>End</th><th class="n">Wage / yr</th></tr></thead>
             <tbody><tr class="group"><td colspan="11">Starting five</td></tr>${starters.map((q, i) => row(q, ROLE_SHORT[ROLES[i]])).join('')}<tr class="group"><td colspan="11">Substitutes</td></tr>${subs.map(q => row(q, ROLE_SHORT[q.role] ?? q.role)).join('') || '<tr><td colspan="11" class="dim">No substitutes. Sign players or promote from the academy.</td></tr>'}</tbody></table></div>
         </section>
@@ -531,7 +532,7 @@ const trDocName = id => DOCTRINES[id]?.short ?? DOCTRINES[id]?.name ?? id ?? '�
 const autoBookToggle = u => {
   const cfg = getAutoScrimConfig(u);
   const pool = cfg.regionPool.map(r => REGION_INFO[r]?.tag ?? r).join(', ');
-  return `<button type="button" class="chip tr-auto-tog ${cfg.enabled ? 'on' : ''}" id="auto-scrim-toggle" aria-pressed="${cfg.enabled}" title="Automatically book ${cfg.blocksPerWeek} scrim${cfg.blocksPerWeek === 1 ? '' : 's'} per week when starters are rested · Regions: ${esc(pool)}">Auto-Book Scrims: <b>${cfg.enabled ? 'ON' : 'OFF'}</b></button>`;
+  return `<button type="button" class="chip tr-auto-tog ${cfg.enabled ? 'on' : ''}" id="auto-scrim-toggle" aria-pressed="${cfg.enabled}" title="Automatically book ${cfg.blocksPerWeek} scrim${cfg.blocksPerWeek === 1 ? '' : 's'} per week when starters are rested · Regions: ${esc(pool)}"><span>Auto-Book Scrims: <b>${cfg.enabled ? 'ON' : 'OFF'}</b></span></button>`;
 };
 function renderScheduleTab(W, u) {
   const upcoming = upcomingScrims(W, u.id);
@@ -629,7 +630,7 @@ function renderScheduleTab(W, u) {
         <span class="dim small num">${esc(fmtDate(b.year, b.day, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${b.slot} · ${b.games}G</span>
       </div>`;
     }).join('')
-    : '<div class="tr-snap-empty dim small">No scrim blocks booked yet. Click any open slot above or open Scrims &amp; Analytics.</div>';
+    : '<div class="tr-snap-empty dim small">No scrim blocks booked yet. Tap or click any open slot above or open Scrims &amp; Analytics.</div>';
 
   const snapLab = activeLab.length
     ? activeLab.map(p => {
@@ -818,7 +819,7 @@ function renderScrimsTab(W, u) {
         <button type="button" class="btn btn-ghost btn-xs" data-scrim-cancel="${b.id}">Cancel</button>
       </div>`;
     }).join('')}</div>`
-    : `<div class="tr-empty-compact"><span class="dim small">No upcoming scrims booked. Pick a partner and click any open slot above.</span></div>`;
+    : `<div class="tr-empty-compact"><span class="dim small">No upcoming scrims booked. Pick a partner and tap or click any open slot above.</span></div>`;
 
   const recentRows = analytics.recentBlocks.map(h => {
     const isA = h.teamA === u.id;
@@ -1593,7 +1594,7 @@ export function tactics(el) {
         <section class="card tact-panel tact-roster-card">
           <div class="tact-ch">
             <h3>5-Slot Combat Orders</h3>
-            <span class="dim small">${selectedTactSlot ? `Inspecting ${SLOT_BADGE[selectedTactSlot]}` : 'Click token or slot to focus'}</span>
+            <span class="dim small">${selectedTactSlot ? `Inspecting ${SLOT_BADGE[selectedTactSlot]}` : 'Select token or slot to focus'}</span>
           </div>
           <div class="tact-roster">${rosterHtml}</div>
         </section>
@@ -1730,6 +1731,7 @@ export function tactics(el) {
 
 // ================= Transfers (10, 10b) — Executive Transfer Dashboard =================
 const mf = { role: '', region: '', nation: '', maxAge: 40, free: false, listed: false, bosman: false, realistic: false, q: '' };
+let trFiltersOpen = false;
 const interestPill = intr => {
   const cls = intr.tier === 'eager' ? 'good' : intr.tier === 'interested' ? 'hi' : intr.tier === 'unsure' ? '' : intr.tier === 'reluctant' ? 'warn' : 'bad';
   return `<span class="tag ${cls}" title="${esc(intr.primaryReason)}">${esc(intr.label)}</span>`;
@@ -1841,16 +1843,17 @@ export function transfers(el, args, sub) {
     };
   });
   const rows = sub === 'market' && mf.realistic ? allRows.filter(r => r.intr.willing) : allRows;
+  const trActiveCount = (mf.role ? 1 : 0) + (mf.region ? 1 : 0) + (mf.nation ? 1 : 0) + (mf.maxAge < 40 ? 1 : 0) + (mf.realistic ? 1 : 0) + (mf.free ? 1 : 0) + (mf.listed ? 1 : 0) + (mf.bosman ? 1 : 0);
   el.innerHTML = `<div class="pad">
     ${transferHeader(W, u)}
     ${sub === 'market' ? recruitmentPanel(W, u) : ''}
-    ${sub === 'market' ? `<div class="filters mt"><input type="search" id="q" placeholder="Search players" value="${esc(mf.q)}" aria-label="Search players">${select('frole', [['', 'All roles'], ...ROLES.map(r => [r, roleLabel(r)])], mf.role)}${select('fregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], mf.region)}${select('fnation', [['', 'All nationalities'], ...nations.map(n => [n, n])], mf.nation, 'aria-label="Filter by nationality"')}${select('fage', [[40, 'Any age'], [19, 'Age ≤ 19'], [22, 'Age ≤ 22'], [25, 'Age ≤ 25']], mf.maxAge)}
+    ${sub === 'market' ? `<div class="filters mt"><input type="search" id="q" placeholder="Search players" value="${esc(mf.q)}" aria-label="Search players"><button type="button" class="btn btn-secondary m-filt-btn${trFiltersOpen ? ' open' : ''}" id="tr-filt-tog" aria-expanded="${trFiltersOpen}">Filters <span class="m-filt-count">${trActiveCount || ''}</span> ▾</button><div class="m-filt-body${trFiltersOpen ? ' open' : ''}" id="tr-filt-body">${select('frole', [['', 'All roles'], ...ROLES.map(r => [r, roleLabel(r)])], mf.role)}${select('fregion', [['', 'All leagues'], ...REGIONS.map(r => [r, REGION_INFO[r].tag])], mf.region)}${select('fnation', [['', 'All nationalities'], ...nations.map(n => [n, n])], mf.nation, 'aria-label="Filter by nationality"')}${select('fage', [[40, 'Any age'], [19, 'Age ≤ 19'], [22, 'Age ≤ 22'], [25, 'Age ≤ 25']], mf.maxAge)}
       <button class="chip ${mf.realistic ? 'on' : ''}" id="freal" title="Show only players willing to discuss a move">Realistic targets</button>
       <button class="chip ${mf.free ? 'on' : ''}" id="ffree">Free agents</button>
       <button class="chip ${mf.listed ? 'on' : ''}" id="flisted">Listed</button>
       <button class="chip ${mf.bosman ? 'on' : ''}" id="fbosman">Bosman ($0)</button>
-      ${weakest ? `<button class="chip ${mf.role === weakest.role ? 'on' : ''}" id="fneed">Need: ${ROLE_SHORT[weakest.role]}</button>` : ''}</div>` : '<div class="mt"></div>'}
-    ${card(sub === 'shortlist' ? 'Shortlist' : 'Transfer market', `${rows.length} players · scouting ${money(SCOUT_COST)} (${scoutDays(u)}d)`, rows.length ? `<div class="scroll">${table(`mkt-${sub}`, [
+      ${weakest ? `<button class="chip ${mf.role === weakest.role ? 'on' : ''}" id="fneed">Need: ${ROLE_SHORT[weakest.role]}</button>` : ''}</div></div>` : '<div class="mt"></div>'}
+    ${card(sub === 'shortlist' ? 'Shortlist' : 'Transfer market', `${rows.length} players · scouting ${money(SCOUT_COST)} (${scoutDays(u)}d)`, rows.length ? `<div class="m-swipe-hint">Swipe table for stats, value &amp; actions →</div><div class="scroll">${table(`mkt-${sub}`, [
       { key: 'name', label: 'Player', fmt: r => `<span class="tm">${sprite(r.id, r.seller?.color ?? '#556', 24)} ${flagIcon(nationalityOf(r.p), 18)} ${pLink(r.p)} ${r.p.listed ? '<span class="pill">Listed</span>' : ''}${r.p.sig ? `<span class="pill hi">Sig${sigLevel(r.p) > 1 ? ` ${['', 'I', 'II', 'III'][sigLevel(r.p)]}` : ''}</span>` : ''}${canPreContract(W, r.p, u) ? '<span class="pill">Bosman</span>' : ''}${r.seller && r.seller.cash < 0 ? '<span class="tag good">Sale</span>' : ''}${r.seller && isRivalry(W, u.id, r.seller.id) ? '<span class="tag bad">Rival</span>' : ''}</span>` },
       { key: 'team', label: 'Club' }, { key: 'role', label: 'Role', fmt: r => roleLabel(r.role) }, { key: 'age', label: 'Age', n: 1 },
       { key: 'ab', label: 'Ability', n: 1, fmt: r => `${r.abTxt}${r.k.scouting ? ' <span class="dim small">scouting</span>' : ''}` },
@@ -1864,6 +1867,14 @@ export function transfers(el, args, sub) {
   wireTables(el, rr);
   if (sub === 'market') wireRecruitment(el, W, u);
   if (sub === 'market') {
+    $('#tr-filt-tog', el)?.addEventListener('click', () => {
+      trFiltersOpen = !trFiltersOpen;
+      const tog = $('#tr-filt-tog', el);
+      const body = $('#tr-filt-body', el);
+      tog?.classList.toggle('open', trFiltersOpen);
+      tog?.setAttribute('aria-expanded', String(trFiltersOpen));
+      body?.classList.toggle('open', trFiltersOpen);
+    });
     $('#q', el).onchange = e => { mf.q = e.target.value; rr(); };
     $('select[data-frole]', el).onchange = e => { mf.role = e.target.value; rr(); };
     $('select[data-fregion]', el).onchange = e => { mf.region = e.target.value; rr(); };
@@ -3301,9 +3312,10 @@ const SOLOQ_SERVERS = {
   'Sunward': 'APAC',
 };
 const SOLOQ_ROLE_LABELS = [['', 'All'], ['Top', 'Van'], ['Jungle', 'Rov'], ['Mid', 'Str'], ['Carry', 'Car'], ['Support', 'War']];
+const SOLOQ_POOL_LABELS = [['all', 'All'], ['pros', 'Pros'], ['amateurs', 'Amateurs'], ['squad', 'My Squad'], ['prodigies', 'Prodigies']];
 const sqTierCls = tier => (tier === 'Challenger' ? 'sqq-tier-chall' : tier === 'Grandmaster' ? 'sqq-tier-gm' : tier === 'Master' ? 'sqq-tier-master' : 'sqq-tier-dia');
 const fmtSqDur = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const sqState = { region: null, pool: 'all', role: '', q: '', selMatch: null, rightTab: 'matches', selPlayer: null };
+const sqState = { region: null, pool: 'all', role: '', q: '', selMatch: null, rightTab: 'matches', selPlayer: null, filtersOpen: false };
 
 export function soloqScreen(el, args = []) {
   const W = state.W, u = userTeam(W);
@@ -3341,13 +3353,7 @@ export function soloqScreen(el, args = []) {
     return `<button class="chip ${r === region ? 'on' : ''}" data-sqreg="${esc(r)}">${esc(REGION_INFO[r].league)} · ${srv}${isBoot ? ' <span class="gold" title="Explicit Super Server bootcamp active for your squad">⚡</span>' : ''}</button>`;
   }).join('');
 
-  const poolChips = [
-    ['all', 'All'],
-    ['pros', 'Pros'],
-    ['amateurs', 'Amateurs'],
-    ['squad', 'My Squad'],
-    ['prodigies', 'Prodigies'],
-  ].map(([k, l]) => `<button class="chip ${sqState.pool === k ? 'on' : ''}" data-sqpool="${k}">${l}</button>`).join('');
+  const poolChips = SOLOQ_POOL_LABELS.map(([k, l]) => `<button class="chip ${sqState.pool === k ? 'on' : ''}" data-sqpool="${k}">${l}</button>`).join('');
 
   const roleChips = SOLOQ_ROLE_LABELS.map(([k, l]) => `<button class="chip ${sqState.role === k ? 'on' : ''}" data-sqrole="${k}">${l}</button>`).join('');
 
@@ -3382,10 +3388,12 @@ export function soloqScreen(el, args = []) {
       actHtml = `<div class="row sqq-acts">${scoutOrOffer}<button class="btn btn-ghost btn-xs sqq-star ${starred ? 'gold' : ''}" data-sqstar="${p.id}" title="${starred ? 'Remove from shortlist' : 'Add to shortlist'}">${starred ? '★' : '☆'}</button></div>`;
     }
     const isSelP = sqState.rightTab === 'history' && sqState.selPlayer === p.id;
+    const roleTag = ROLE_SHORT[r.role] ?? r.role;
+    const mobileSub = `<span class="m-sqq-sub"><span class="${sqTierCls(r.tier)}">${esc(r.tier)}</span> <b class="num">${r.lp.toLocaleString()}</b> LP · ${esc(roleTag)} · ${r.gp ? `<span class="${wrCls}">${wrPct}%</span>` : '<span class="dim">0%</span>'}</span>`;
     return `<tr class="link ${isMine ? 'me' : ''}${isSelP ? ' sqq-row-sel' : ''}" data-sqplayer="${p.id}" title="Click row to view last 10 SoloQ games">
       <td class="n num ${r.rank === 1 ? 'gold' : r.rank <= 3 ? 'good' : 'dim'}"><b>${r.rank}</b></td>
-      <td><div class="tm">${sprite(p.id, t?.color ?? '#556', 22)} ${flagIcon(nationalityOf(p), 18)} ${pLink(p)} ${t ? `<span class="tag">${esc(t.tag)}</span>` : isUnsignAm ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'}${r.academy ? ` <span class="pill">Academy · ${esc(r.academy)}</span>` : ''}${r.prodigy ? ' <span class="tag sqq-prodigy">🔥 Prodigy</span>' : ''}</div></td>
-      <td class="dim small">${ROLE_SHORT[r.role] ?? r.role}</td>
+      <td class="sqq-pcell"><div class="tm">${sprite(p.id, t?.color ?? '#556', 22)} ${flagIcon(nationalityOf(p), 18)} ${pLink(p)} ${t ? `<span class="tag">${esc(t.tag)}</span>` : isUnsignAm ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'}${r.academy ? ` <span class="pill">Academy · ${esc(r.academy)}</span>` : ''}${r.prodigy ? ' <span class="tag sqq-prodigy">🔥 Prodigy</span>' : ''}</div>${mobileSub}</td>
+      <td class="dim small">${roleTag}</td>
       <td class="n">${potGrade(p)}</td>
       <td><span class="sqq-tier-wrap">${rankCrest(r.tier, 22)}<span class="sqq-tier ${sqTierCls(r.tier)}">${esc(r.tier)}</span> <b class="num">${r.lp.toLocaleString()}</b> <span class="dim small">LP</span></span></td>
       <td class="n num">${r.gp ? `${r.w}-${r.l} <span class="${wrCls}">(${wrPct}%)</span>` : '<span class="dim">0-0</span>'}</td>
@@ -3474,33 +3482,45 @@ export function soloqScreen(el, args = []) {
     }).join('')}
   </div>` : '';
 
+  const sqqPoolLabel = SOLOQ_POOL_LABELS.find(([k]) => k === sqState.pool)?.[1] ?? 'All';
+  const sqqRoleLabel = SOLOQ_ROLE_LABELS.find(([k]) => k === sqState.role)?.[1] ?? 'All';
+  const sqqActiveCount = (sqState.pool !== 'all' ? 1 : 0) + (sqState.role ? 1 : 0);
+
   el.innerHTML = `<div class="sqq-dash">
     <section class="card sqq-head">
-      <div class="sqq-top row between wrap">
-        <div class="row wrap" style="gap:6px">
-          <span class="caps dim">Server</span>
-          ${regionPills}
-          ${sq.bootcampRegion ? `<span class="pill hi" title="Explicit bootcamp active — your squad is queuing on this server">⚡ Super Server · ${esc(REGION_INFO[sq.bootcampRegion]?.league ?? sq.bootcampRegion)}</span>` : ''}
-        </div>
-        <div class="row wrap sqq-pol" title="${esc(polTooltip)}">
-          <span class="caps dim">Squad SoloQ Policy</span>
-          ${seg('sqpol', Object.values(SOLOQ_POLICIES).map(x => [x.id, x.label]), sq.policy)}
-          <span class="dim small sqq-pol-meta">${esc(pol.desc)}</span>
-          <a href="#/training/individual" class="dim small" style="margin-left:6px;text-decoration:underline">Per-player controls →</a>
+      <div class="m-sqq-bar">
+        <span class="m-sqq-summary"><b>${esc(REGION_INFO[region].league)} · ${esc(server)}</b>${sq.bootcampRegion === region ? ' ⚡' : ''} · ${sqState.pool === 'all' ? 'All pools' : esc(sqqPoolLabel)} · ${sqState.role ? esc(sqqRoleLabel) : 'All roles'}</span>
+        <button type="button" class="btn btn-secondary m-filt-btn${sqState.filtersOpen ? ' open' : ''}" id="sqq-filt-tog" aria-expanded="${sqState.filtersOpen}">Filters <span class="m-filt-count">${sqqActiveCount || ''}</span> ▾</button>
+      </div>
+      <div class="m-filt-body${sqState.filtersOpen ? ' open' : ''}">
+        <div class="sqq-top row between wrap">
+          <div class="row wrap" style="gap:6px">
+            <span class="caps dim">Server</span>
+            ${regionPills}
+            ${sq.bootcampRegion ? `<span class="pill hi" title="Explicit bootcamp active — your squad is queuing on this server">⚡ Super Server · ${esc(REGION_INFO[sq.bootcampRegion]?.league ?? sq.bootcampRegion)}</span>` : ''}
+          </div>
+          <div class="row wrap sqq-pol" title="${esc(polTooltip)}">
+            <span class="caps dim">Squad SoloQ Policy</span>
+            ${seg('sqpol', Object.values(SOLOQ_POLICIES).map(x => [x.id, x.label]), sq.policy)}
+            <span class="dim small sqq-pol-meta">${esc(pol.desc)}</span>
+            <a href="#/training/individual" class="dim small" style="margin-left:6px;text-decoration:underline">Per-player controls →</a>
+          </div>
         </div>
       </div>
       <div class="sqq-filters row between wrap">
-        <div class="row wrap" style="gap:6px">
-          ${poolChips}
-          <span class="sqq-sep"></span>
-          ${roleChips}
+        <div class="m-filt-body${sqState.filtersOpen ? ' open' : ''}">
+          <div class="row wrap sqq-chip-groups" style="gap:6px">
+            ${poolChips}
+            <span class="sqq-sep"></span>
+            ${roleChips}
+          </div>
         </div>
-        <div class="row" style="gap:10px">
+        <div class="row sqq-search-row" style="gap:10px">
           <input type="search" id="sqSearch" placeholder="Search player or club…" value="${esc(sqState.q)}" aria-label="Search Solo Queue ladder">
-          <span class="dim small num">${filtered.length} shown · ${challCount} Chall · ${prodigyCount} Prodigies</span>
+          <span class="dim small num sqq-count">${filtered.length} shown · ${challCount} Chall · ${prodigyCount} Prodigies</span>
         </div>
       </div>
-      ${pastRank1Html}
+      ${pastRank1Html ? `<div class="m-filt-body${sqState.filtersOpen ? ' open' : ''}">${pastRank1Html}</div>` : ''}
     </section>
 
     <div class="sqq-grid">
@@ -3509,6 +3529,7 @@ export function soloqScreen(el, args = []) {
           <h3>${esc(REGION_INFO[region].league)} · ${server} Ladder</h3>
           <span class="meta">${filtered.length > 200 ? `Top 200 of ${filtered.length}` : `${filtered.length} players`} · Ranked by LP</span>
         </div>
+        ${filtered.length ? '<div class="m-swipe-hint">Swipe table for full stats, Last 10 &amp; Scout →</div>' : ''}
         <div class="sqq-scroll">
           ${filtered.length ? `<table class="sqq-tbl">
             <thead><tr><th class="n">#</th><th>Player</th><th>Role</th><th class="n">Pot</th><th>Tier &amp; LP</th><th class="n">W-L (WR%)</th><th class="n">Streak</th><th>Top Champs</th><th class="n">Action</th></tr></thead>
@@ -3600,6 +3621,13 @@ export function soloqScreen(el, args = []) {
     rr();
   });
   on(el, '[data-sqstar]', 'click', b => { toggleShortlist(W, b.dataset.sqstar); rr(); });
+  $('#sqq-filt-tog', el)?.addEventListener('click', e => {
+    sqState.filtersOpen = !sqState.filtersOpen;
+    const btn = e.currentTarget;
+    btn.classList.toggle('open', sqState.filtersOpen);
+    btn.setAttribute('aria-expanded', String(sqState.filtersOpen));
+    el.querySelectorAll('.sqq-head .m-filt-body').forEach(b => b.classList.toggle('open', sqState.filtersOpen));
+  });
   const searchEl = $('#sqSearch', el);
   if (searchEl) {
     searchEl.oninput = e => {

@@ -91,7 +91,11 @@ async function route() {
   const subMatch = !!SUBS[name] && !!args[0] && SUBS[name].some(s => s[0] === args[0]);
   const sub = SUBS[name] ? (subMatch ? args[0] : SUBS[name][0][0]) : null;
   const viewArgs = SUBS[name] ? (subMatch ? args.slice(1) : args) : args;
-  app.innerHTML = `${topBar(tab ?? (['inbox', 'settings', 'guide'].includes(name) ? name : ''))}${sub ? `<nav class="subtabs" aria-label="Sections">${SUBS[name].map(([k, l]) => `<a href="#/${name}/${k}" class="${k === sub ? 'on' : ''}"><span class="${k === sub ? 'on' : ''}">${l}</span></a>`).join('')}</nav>` : ''}<main id="view" class="view"></main>`;
+  const topTab = tab ?? (['inbox', 'settings', 'guide'].includes(name) ? name : '');
+  app.innerHTML = `${topBar(topTab, name)}${sub ? `<nav class="subtabs" aria-label="Sections">${SUBS[name].map(([k, l]) => `<a href="#/${name}/${k}" class="${k === sub ? 'on' : ''}"><span class="${k === sub ? 'on' : ''}">${l}</span></a>`).join('')}</nav>` : ''}<main id="view" class="view"></main>`;
+  try {
+    app.querySelector('.subtabs a.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' });
+  } catch { /* ignore unsupported scrollIntoView options */ }
   wireTop();
   const el = $('#view', app);
   try {
@@ -124,6 +128,46 @@ window.addEventListener('hashchange', route);
 const errorState = e => `<div class="pad">${empty('Something went wrong drawing this screen', esc(e.message), '<a class="btn btn-secondary" href="#/home">Back to Home</a>')}</div>`;
 
 // ---------- Top bar ----------
+const ROUTE_TITLES = {
+  inbox: 'Inbox',
+  settings: 'Settings',
+  guide: 'How to Play',
+  player: 'Player',
+  team: 'Team',
+  coach: 'Coach',
+  negotiate: 'Negotiate',
+};
+const BACK_ROUTES = new Set(['player', 'team', 'coach', 'negotiate', 'inbox', 'settings', 'guide']);
+const DOCK_TABS = new Set(['home', 'squad', 'tactics']);
+const MORE_TABS = [
+  ['training', 'Training'],
+  ['transfers', 'Transfers'],
+  ['soloq', 'Solo Queue'],
+  ['competitions', 'Competitions'],
+  ['champions', 'Champions'],
+  ['stats', 'Stats'],
+  ['club', 'Club'],
+  ['inbox', 'Inbox'],
+  ['settings', 'Settings'],
+];
+const TAB_ICONS = {
+  home: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8.2 9 2.6l6.5 5.6"/><path d="M4.5 7v8.2h3.2v-4.2h2.6v4.2h3.2V7"/></svg>',
+  squad: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.8" cy="5.8" r="2.5"/><path d="M2.3 15.2c0-2.5 2-4.2 4.5-4.2s4.5 1.7 4.5 4.2"/><circle cx="12.8" cy="6.6" r="2"/><path d="M12.5 11.3c1.9.2 3.2 1.6 3.2 3.9"/></svg>',
+  tactics: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.8" width="13" height="12.4" rx="1.5"/><circle cx="5.8" cy="11.5" r="1.2"/><circle cx="12.2" cy="6.5" r="1.2"/><path d="M6.8 10.6 11.2 7.4"/></svg>',
+  more: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.8" y="2.8" width="5" height="5" rx="1"/><rect x="10.2" y="2.8" width="5" height="5" rx="1"/><rect x="2.8" y="10.2" width="5" height="5" rx="1"/><rect x="10.2" y="10.2" width="5" height="5" rx="1"/></svg>',
+};
+const MORE_ICONS = {
+  training: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6"/><circle cx="9" cy="9" r="2.2"/><path d="M9 3v2M9 13v2M3 9h2M13 9h2"/></svg>',
+  transfers: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.2h11.5l-2.8-2.8"/><path d="M15 11.8H3.5l2.8 2.8"/></svg>',
+  soloq: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.2 14.5 9 9 15.8 3.5 9Z"/><path d="M9 6.2v5.6M6.2 9h5.6"/></svg>',
+  competitions: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.2h7v4.5a3.5 3.5 0 0 1-7 0Z"/><path d="M5.5 4.8H3.2v1.6a2.2 2.2 0 0 0 2.3 2.2M12.5 4.8h2.3v1.6a2.2 2.2 0 0 1-2.3 2.2"/><path d="M9 11.2v3.3M6 14.8h6"/></svg>',
+  champions: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2.4 14.2 4.6v4.3c0 3.3-2.2 5.6-5.2 6.7-3-1.1-5.2-3.4-5.2-6.7V4.6Z"/></svg>',
+  stats: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 14.8V9.5M7.2 14.8V6.2M10.8 14.8V8M14.5 14.8V3.8"/></svg>',
+  club: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15.2h12"/><path d="M4.5 15.2V6.8L9 3.2l4.5 3.6v8.4"/><path d="M7.6 15.2v-3.5h2.8v3.5"/></svg>',
+  inbox: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="4" width="13.6" height="10" rx="1.2"/><path d="m2.6 4.8 6.4 4.8 6.4-4.8"/></svg>',
+  settings: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="2.4"/><path d="M9 2v2M9 14v2M2 9h2M14 9h2M4.1 4.1l1.4 1.4M12.5 12.5l1.4 1.4M4.1 13.9l1.4-1.4M12.5 5.5l1.4-1.4"/></svg>',
+};
+
 export function dateLabel(W) {
   const d = W.day, y = W.year;
   const phase = d < D(W, 0, 5) ? 'Pre-season' : d < D(W, 3, 31) ? 'Spring Split' : d < D(W, 4, 6) ? 'Spring break' : d < D(W, 5, 1) ? 'Vernal Invitational'
@@ -131,14 +175,26 @@ export function dateLabel(W) {
     : d >= D(W, 10, 22) && d <= D(W, 11, 20) ? 'World Cup' : 'Off-season';
   return `${fmtDate(y, d)} ${y} · <b>${phase}</b>`;
 }
-function topBar(tab) {
+function topBar(tab, routeName = tab) {
   const W = state.W, n = unread(W);
   const cst = primaryContinueState(W);
   const btnCls = cst.kind === 'match' ? 'btn-blue' : cst.kind === 'respond' ? 'btn-warn' : 'btn-primary';
-  const moreOn = !!tab && TABS.some(t => t[0] === tab) && !['home', 'squad', 'tactics'].includes(tab);
+  const moreOn = !!tab && MORE_TABS.some(([k]) => k === tab);
+  const activeRoute = routeName || tab || 'home';
+  const title = TABS.find(t => t[0] === activeRoute)?.[1] ?? ROUTE_TITLES[activeRoute] ?? 'Home';
+  const showBack = BACK_ROUTES.has(activeRoute);
   return `<header class="top">
     <a class="wm" href="#/home">LANE<i>/</i>BOUND</a>
-    <nav class="tabs" aria-label="Main">${TABS.map(([k, l]) => `<a class="tab ${tab === k ? 'on' : ''}" data-tab="${k}" href="#/${k}">${l}</a>`).join('')}<button class="tab tab-more ${moreOn ? 'on' : ''}" id="more" aria-expanded="false">More</button></nav>
+    ${showBack ? '<button type="button" class="m-back" id="m-back" aria-label="Go back">←</button>' : ''}
+    <span class="m-top-title">${esc(title)}</span>
+    <nav class="tabs" aria-label="Main">${TABS.map(([k, l]) => DOCK_TABS.has(k)
+      ? `<a class="tab ${tab === k ? 'on' : ''}" data-tab="${k}" href="#/${k}"><span class="tab-ic" aria-hidden="true">${TAB_ICONS[k]}</span><span class="tab-lbl">${l}</span></a>`
+      : `<a class="tab ${tab === k ? 'on' : ''}" data-tab="${k}" href="#/${k}">${l}</a>`).join('')}<button type="button" class="tab tab-more ${moreOn ? 'on' : ''}" id="more" aria-expanded="false" aria-controls="more-sheet"><span class="tab-ic" aria-hidden="true">${TAB_ICONS.more}</span><span class="tab-lbl">More</span></button></nav>
+    <div class="more-scrim" id="more-scrim" aria-hidden="true"></div>
+    <div class="more-sheet" id="more-sheet" role="dialog" aria-label="Navigation menu">
+      <div class="more-head"><span>Navigation</span><button type="button" class="more-close" id="more-close" aria-label="Close menu">×</button></div>
+      <div class="more-grid">${MORE_TABS.map(([k, l]) => `<a class="more-item ${tab === k ? 'on' : ''}" data-more-tab="${k}" href="#/${k}"><span class="more-ic" aria-hidden="true">${MORE_ICONS[k]}</span><span class="more-lbl">${l}</span>${k === 'inbox' && n ? `<span class="more-badge">${n > 99 ? '99+' : n}</span>` : ''}</a>`).join('')}</div>
+    </div>
     <span class="sp"></span>
     <a class="icon-btn ${tab === 'inbox' ? 'on' : ''}" href="#/inbox" aria-label="Inbox, ${n} unread"><svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.5"><rect x=".75" y=".75" width="16.5" height="12.5"/><path d="m1 1 8 6 8-6"/></svg>${n ? `<span class="badge">${n > 99 ? '99+' : n}</span>` : ''}</a>
     <a class="icon-btn ${tab === 'guide' ? 'on' : ''}" href="#/guide" aria-label="How to play" title="How to play"><b>?</b></a>
@@ -149,27 +205,51 @@ function topBar(tab) {
       : `<span class="cont"><button class="btn ${btnCls}" id="continue" title="Spacebar">${esc(cst.label)}</button><button class="btn btn-ghost btn-xs" id="stepday" title="Advance 1 day">+1d</button><button class="btn btn-ghost" id="simmenu" aria-label="Sim & Holiday controls" aria-haspopup="menu" title="Sim / Go on Holiday">▾</button></span>`}
   </header>`;
 }
+function setMoreOpen(open) {
+  const sheet = $('#more-sheet', app);
+  const scrim = $('#more-scrim', app);
+  const more = $('#more', app);
+  sheet?.classList.toggle('open', open);
+  scrim?.classList.toggle('open', open);
+  scrim?.setAttribute('aria-hidden', String(!open));
+  more?.classList.toggle('open-on', open);
+  more?.setAttribute('aria-expanded', String(open));
+}
 function wireTop() {
   $('#continue', app)?.addEventListener('click', () => handlePrimaryContinue());
   $('#stepday', app)?.addEventListener('click', () => advance('day'));
   $('#stop', app)?.addEventListener('click', () => { state.stop = true; });
   $('#simmenu', app)?.addEventListener('click', simMenu);
-  $('#more', app)?.addEventListener('click', e => { e.stopPropagation(); const tabs = e.currentTarget.closest('.tabs'); const open = tabs.classList.toggle('open'); e.currentTarget.classList.toggle('open-on', open); e.currentTarget.setAttribute('aria-expanded', open); });
+  $('#m-back', app)?.addEventListener('click', () => {
+    const before = location.hash;
+    if (history.length > 1) {
+      history.back();
+      setTimeout(() => {
+        if (location.hash === before) go('#/home');
+      }, 120);
+    } else {
+      go('#/home');
+    }
+  });
+  $('#more', app)?.addEventListener('click', e => {
+    e.stopPropagation();
+    const isOpen = $('#more-sheet', app)?.classList.contains('open');
+    setMoreOpen(!isOpen);
+  });
+  $('#more-scrim', app)?.addEventListener('click', () => setMoreOpen(false));
+  $('#more-close', app)?.addEventListener('click', () => setMoreOpen(false));
+  $('#more-sheet', app)?.addEventListener('click', e => {
+    if (e.target.closest('a')) setMoreOpen(false);
+  });
   $('.tabs', app)?.addEventListener('click', e => {
     if (!e.target.closest('a.tab')) return;
-    e.currentTarget.classList.remove('open');
-    const more = e.currentTarget.querySelector('#more');
-    more?.setAttribute('aria-expanded', 'false');
-    more?.classList.remove('open-on');
+    setMoreOpen(false);
   });
 }
 document.addEventListener('click', e => {
-  const tabs = document.querySelector('.tabs.open');
-  if (tabs && !tabs.contains(e.target)) {
-    tabs.classList.remove('open');
-    const more = tabs.querySelector('#more');
-    more?.setAttribute('aria-expanded', 'false');
-    more?.classList.remove('open-on');
+  const sheet = document.querySelector('#more-sheet.open');
+  if (sheet && !sheet.contains(e.target) && !e.target.closest('#more')) {
+    setMoreOpen(false);
   }
 });
 // Phones keep a copy of the game, so it opens and plays with no signal (sw.js, built files only).
@@ -181,6 +261,11 @@ document.addEventListener('visibilitychange', () => {
 
 // Global FM hotkeys: Space triggers Continue (or pauses while simming); Esc pauses simulation.
 window.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.querySelector('#more-sheet.open')) {
+    e.preventDefault();
+    setMoreOpen(false);
+    return;
+  }
   if (!state.W || !state.W.userTeamId) return;
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;

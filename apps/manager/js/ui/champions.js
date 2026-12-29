@@ -24,6 +24,7 @@ const ui = {
   champ: 'maelis',
   level: 5,
   slot: 'R', // 'P' | 'Q' | 'W' | 'R' | 'AA'
+  pickerOpen: false,
 };
 
 // Track active animation loop so navigating away cleanly cancels RAF
@@ -1875,7 +1876,7 @@ export function championsView(el, args, sub) {
   };
 
   const kitStrip = `<div class="cs-kit-strip">
-    <div class="cs-ssec-h" style="margin-bottom:5px"><span>Full Kit Overview</span><span>Click to preview</span></div>
+    <div class="cs-ssec-h" style="margin-bottom:5px"><span>Full Kit Overview</span><span>Select to preview</span></div>
     <div class="cs-kit-grid">
       ${[
         ['P', kit?.passive?.name === 'none' ? 'No Passive' : (kit?.passive?.name ?? 'Passive'), 'Innate'],
@@ -1890,7 +1891,11 @@ export function championsView(el, args, sub) {
   </div>`;
 
   el.innerHTML = `<div class="pad cs-wrap">
-    <aside class="card cs-roster">
+    <button type="button" class="btn btn-secondary m-champ-pick ${ui.pickerOpen ? 'on' : ''}" id="cs-pick-tog" aria-expanded="${ui.pickerOpen ? 'true' : 'false'}">
+      <span class="m-champ-pick-lbl">Switch Champion · <b>${esc(c.name)}</b> <span class="dim">(${filtered.length}/${CHAMP_IDS.length})</span></span>
+      <span class="m-champ-pick-arrow" aria-hidden="true">${ui.pickerOpen ? '▴' : '▾'}</span>
+    </button>
+    <aside class="card cs-roster ${ui.pickerOpen ? 'm-open' : ''}">
       <div class="ch">
         <h3>Champions</h3>
         <span class="meta">${filtered.length} / ${CHAMP_IDS.length}</span>
@@ -1957,7 +1962,7 @@ export function championsView(el, args, sub) {
               ['R', kit?.R?.name ?? 'R'],
               ['AA', 'Auto'],
             ].map(([k, lbl]) => `
-              <button type="button" class="cs-ab-tab ${ui.slot === k ? 'on' : ''} ${k === 'R' ? 'ult' : ''}" data-slot="${k}">
+              <button type="button" class="cs-ab-tab ${ui.slot === k ? 'on' : ''} ${k === 'R' ? 'ult' : ''}" data-slot="${k}" title="${esc(lbl)}" aria-label="${esc(`${k}: ${lbl}`)}">
                 <span class="cs-tkey">${k}</span>
                 <span class="cs-tlbl">${esc(lbl)}</span>
               </button>`).join('')}
@@ -2040,6 +2045,17 @@ export function championsView(el, args, sub) {
   </div>`;
 
   // Wire interactions
+  const pickBtn = $('#cs-pick-tog', el);
+  const rosterEl = $('.cs-roster', el);
+  pickBtn?.addEventListener('click', () => {
+    ui.pickerOpen = !ui.pickerOpen;
+    rosterEl?.classList.toggle('m-open', ui.pickerOpen);
+    pickBtn.classList.toggle('on', ui.pickerOpen);
+    pickBtn.setAttribute('aria-expanded', String(ui.pickerOpen));
+    const arrow = $('.m-champ-pick-arrow', pickBtn);
+    if (arrow) arrow.textContent = ui.pickerOpen ? '▴' : '▾';
+  });
+
   const search = $('#cs-search', el);
   search?.addEventListener('input', e => {
     ui.q = e.target.value;
@@ -2056,6 +2072,7 @@ export function championsView(el, args, sub) {
 
   on(el, '.cs-item', 'click', btn => {
     ui.champ = btn.dataset.champ;
+    ui.pickerOpen = false;
     history.replaceState(null, '', `#/champions/${ui.champ}`);
     championsView(el, [ui.champ]);
   });
@@ -2080,5 +2097,8 @@ export function championsView(el, args, sub) {
 
 // Clean up animation loop on route changes
 window.addEventListener('hashchange', () => {
-  if (!location.hash.startsWith('#/champions')) stopPreview();
+  if (!location.hash.startsWith('#/champions')) {
+    stopPreview();
+    ui.pickerOpen = false;
+  }
 });

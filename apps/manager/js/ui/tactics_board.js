@@ -364,6 +364,7 @@ export function renderTacticsBoard({ bp, plan, starters = [], players = {}, sele
         <rect x="0" y="0" width="12" height="11" rx="2" fill="#1A2130" stroke="#4DA3FF" stroke-width="0.8"/>
         <text x="6" y="8" text-anchor="middle" fill="#EEF2F8" font-family="var(--f-mono)" font-size="7" font-weight="700">${dutyText}</text>
       </g>` : ''}
+      <circle class="tact-hit" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="22" fill="transparent"/>
     </g>`;
   }).join('');
 
@@ -438,7 +439,7 @@ export function renderTacticsBoard({ bp, plan, starters = [], players = {}, sele
     ${blueSvg}
 
     <!-- Bottom side labels -->
-    <text x="${AX + 4}" y="290" fill="#4DA3FF" fill-opacity="0.7" font-family="var(--f-mono)" font-size="7.5" letter-spacing="0.08em">BLUE FORMATION · CLICK TOKEN TO INSPECT</text>
+    <text x="${AX + 4}" y="290" fill="#4DA3FF" fill-opacity="0.7" font-family="var(--f-mono)" font-size="7.5" letter-spacing="0.08em">BLUE FORMATION · SELECT TOKEN TO INSPECT</text>
     <text x="${AX + AW - 4}" y="290" text-anchor="end" fill="#FF5C6C" fill-opacity="0.65" font-family="var(--f-mono)" font-size="7.5" letter-spacing="0.08em">RED PROJECTION</text>
   </svg>`;
 }

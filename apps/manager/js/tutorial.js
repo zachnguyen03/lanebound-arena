@@ -71,7 +71,7 @@ export const MATCHDAY_TIPS = {
     id: 'draft',
     badge: 'Step 3 · Draft',
     title: 'Pick & Ban Draft',
-    body: 'Hover either team’s Tactic Cards to see the holder and effect. Watch the gold ◆ Staff hints and Comp Fit indicator to build a cohesive five into the rolled Arena.',
+    body: 'Tap or hover either team’s Tactic Cards to see the holder and effect. Watch the gold ◆ Staff hints and Comp Fit indicator to build a cohesive five into the rolled Arena.',
   },
   live: {
     id: 'live',

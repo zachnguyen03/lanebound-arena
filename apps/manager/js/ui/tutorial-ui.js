@@ -46,17 +46,39 @@ function pulseTarget(selector) {
   }, 180);
 }
 
-/** Remove the floating First-Week GM Guide widget from document.body if present. */
+/** Remove the floating First-Week GM Guide widget and mobile top-bar trigger if present. */
 export function unmountTutorialWidget() {
   document.getElementById('tut-widget')?.remove();
+  document.getElementById('tut-top-btn')?.remove();
 }
 
-// On phones the full guide card covers too much of the screen, so it starts as a small
-// pill and only opens while the player asks for it. Expansion is kept for the current screen only.
+// On phones the full guide card covers too much of the screen, so it triggers from a compact
+// top-bar button (#tut-top-btn) and only opens while the player asks for it.
 let compactExpandedRoute = null;
 let lastTutorialRoute = null;
 
-/** Mount or refresh the floating First-Week GM Guide widget for the current route. */
+function mountTopTutorialButton(W, route, doneCount, total, allDone, compactOpen) {
+  const header = document.querySelector('header.top');
+  if (!header) return false;
+  const guideLink = header.querySelector('a[href="#/guide"]');
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.id = 'tut-top-btn';
+  btn.className = `icon-btn tut-top-btn${compactOpen ? ' on' : ''}${allDone ? ' done' : ''}`;
+  btn.setAttribute('aria-label', `GM Guide (${doneCount} of ${total} complete)`);
+  btn.setAttribute('aria-expanded', String(Boolean(compactOpen)));
+  btn.setAttribute('title', 'GM Guide');
+  btn.innerHTML = `<span class="tut-spark" aria-hidden="true">✦</span><span class="badge tut-badge">${doneCount}/${total}</span>`;
+  if (guideLink) header.insertBefore(btn, guideLink);
+  else header.appendChild(btn);
+  btn.addEventListener('click', () => {
+    compactExpandedRoute = compactOpen ? null : route;
+    mountTutorialWidget(W, route);
+  });
+  return true;
+}
+
+/** Mount or refresh the First-Week GM Guide widget for the current route. */
 export function mountTutorialWidget(W, route = '') {
   unmountTutorialWidget();
   if (lastTutorialRoute !== route) {
@@ -82,6 +104,11 @@ export function mountTutorialWidget(W, route = '') {
   const allDone = total > 0 && doneCount === total;
   const nextIndex = doneFlags.findIndex(done => !done);
   const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
+
+  if (compact) {
+    const mountedTopBtn = mountTopTutorialButton(W, route, doneCount, total, allDone, compactOpen);
+    if (collapsed && mountedTopBtn) return;
+  }
 
   const root = document.createElement('div');
   root.id = 'tut-widget';
@@ -184,7 +211,14 @@ export function mountTutorialWidget(W, route = '') {
       const id = btn.getAttribute('data-tut-task');
       const task = TUTORIAL_TASKS.find(t => t.id === id);
       if (!task || isTaskDone(st, task.id)) return;
-      if (task.route) go(task.route);
+      if (compact) {
+        const before = location.hash;
+        compactExpandedRoute = null;
+        if (task.route) go(task.route);
+        if (location.hash === before) mountTutorialWidget(W, route);
+      } else if (task.route) {
+        go(task.route);
+      }
       pulseTarget(task.selector);
     });
   });
