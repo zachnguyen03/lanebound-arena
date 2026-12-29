@@ -258,12 +258,21 @@ function squadPlayers(el) {
   const pay = payroll(W, u), cap = effectiveWageBudget(u), capPct = Math.min(100, Math.round((pay / Math.max(1, cap)) * 100));
   const expiring = first.filter(q => q.contractEnd <= W.year).length;
   const healthCount = activeHealthIssues(W, u).length;
+  const yearAvgRating = q => {
+    let gp = 0, rSum = 0;
+    for (const [key, a] of Object.entries(q.stats ?? {})) {
+      if (!a || !(a.gp > 0)) continue;
+      if (describePlayerComp(W, key).year === W.year) { gp += a.gp; rSum += a.rating ?? 0; }
+    }
+    return gp > 0 ? { avg: rSum / gp, gp } : null;
+  };
   const row = (q, role) => {
     const m = Math.round(q.morale ?? 60), d = q.moraleDelta ?? 0, fn = moraleFormNudge(m) * 100;
     const dCls = d > 0 ? 'good' : d < 0 ? 'bad' : 'dim';
     const why = q.moraleWhy ?? 'Steady';
     const mTip = `${moraleLabel(m)} (${m}) · ${d > 0 ? '+' : ''}${d.toFixed(1)} last wk · Form ${fn >= 0 ? '+' : ''}${fn.toFixed(1)}% · ${why}`;
     const hb = healthBadge(q);
+    const yr = yearAvgRating(q);
     return `<tr class="link ${q === p ? 'me' : ''}" data-sel="${q.id}">
       <td class="dim">${role}</td>
       <td><span class="tm">${sprite(q.id, u.color, 24)} ${flagIcon(nationalityOf(q), 18)} <b>${esc(q.name)}</b>${hb ? ` <span class="tag ${hb.unavailable ? 'bad' : 'warn'}" title="${esc(hb.note)}">${esc(hb.text)}</span>` : ''}</span></td>
@@ -272,6 +281,7 @@ function squadPlayers(el) {
       <td class="n">${potGrade(q)}</td>
       <td><span class="tm">${bar(q.condition, condColor(q.condition), '54px')} <span class="num">${Math.round(q.condition)}</span></span></td>
       <td><span class="tm">${spark(q.form)}</span></td>
+      <td class="n" title="${yr ? `${yr.gp} game${yr.gp === 1 ? '' : 's'} in ${W.year}` : `No games in ${W.year}`}">${yr ? `<b class="num" style="color:${ratingColor(yr.avg)}">${yr.avg.toFixed(2)}</b>` : '<span class="dim">—</span>'}</td>
       <td title="${esc(mTip)}"><span class="tm">${bar(m, moraleColor(m), '50px')} <b class="num">${m}</b> <span class="num small ${dCls}">${d > 0 ? '+' : ''}${d.toFixed(1)}</span></span></td>
       <td class="${q.contractEnd <= W.year ? 'warn' : ''}">${q.contractEnd}</td>
       <td class="n">${money(q.wage)}</td>
@@ -289,8 +299,8 @@ function squadPlayers(el) {
       <div class="sq-left">
         <section class="card sq-roster">
           <div class="ch"><h3>Roster &amp; Morale</h3><span class="meta">${first.length}/${FIRST_TEAM_MAX} · Payroll ${money(pay)} / ${money(cap)} · Starter morale <b>${avgMorale}</b> (${mr.lo}–${mr.hi})</span></div>
-          <div class="sq-scroll"><table class="sq-tbl"><thead><tr><th>Role</th><th>Player</th><th class="n">Age</th><th class="n">OVR</th><th class="n">POT</th><th>Condition</th><th>Form</th><th>Morale / Wk</th><th>End</th><th class="n">Wage / yr</th></tr></thead>
-            <tbody><tr class="group"><td colspan="10">Starting five</td></tr>${starters.map((q, i) => row(q, ROLE_SHORT[ROLES[i]])).join('')}<tr class="group"><td colspan="10">Substitutes</td></tr>${subs.map(q => row(q, ROLE_SHORT[q.role] ?? q.role)).join('') || '<tr><td colspan="10" class="dim">No substitutes. Sign players or promote from the academy.</td></tr>'}</tbody></table></div>
+          <div class="sq-scroll"><table class="sq-tbl"><thead><tr><th>Role</th><th>Player</th><th class="n">Age</th><th class="n">OVR</th><th class="n">POT</th><th>Condition</th><th>Form</th><th class="n" title="Average match rating in ${W.year}">Avg Rtg</th><th>Morale / Wk</th><th>End</th><th class="n">Wage / yr</th></tr></thead>
+            <tbody><tr class="group"><td colspan="11">Starting five</td></tr>${starters.map((q, i) => row(q, ROLE_SHORT[ROLES[i]])).join('')}<tr class="group"><td colspan="11">Substitutes</td></tr>${subs.map(q => row(q, ROLE_SHORT[q.role] ?? q.role)).join('') || '<tr><td colspan="11" class="dim">No substitutes. Sign players or promote from the academy.</td></tr>'}</tbody></table></div>
         </section>
         ${loaned.length ? `<section class="card sq-roster sq-loans" style="flex:0 0 auto;max-height:190px">
           <div class="ch"><h3>Loaned out</h3><span class="meta">${loaned.length} out · display only · active roster ${first.length}/${FIRST_TEAM_MAX}</span></div>
