@@ -19,6 +19,7 @@ export const SOLOQ_POLICIES = {
 
 const AMATEURS_PER_REGION = 70;
 const MATCH_RING_LIMIT = 40;
+const PLAYER_RECENT_LIMIT = 10;
 const CHAMPS_BY_ROLE = Object.fromEntries(
   ROLES.map(r => [r, CHAMP_IDS.filter(id => CHAMPS[id].roles.includes(r))])
 );
@@ -53,6 +54,7 @@ function makeEntry(p, lp) {
     rank1Notified: false,
     scoutTipped: false,
     streakDay: -1,
+    recent: [],
   };
 }
 
@@ -206,6 +208,7 @@ export function migrateSoloqPlayer(W, p, newRegion) {
     if (prevEntry) {
       fresh.champStats = { ...(prevEntry.champStats ?? {}) };
       fresh.prodigy = !!prevEntry.prodigy;
+      fresh.recent = Array.isArray(prevEntry.recent) ? prevEntry.recent.slice(0, PLAYER_RECENT_LIMIT) : [];
     }
     sq.ladders[newRegion][p.id] = fresh;
   }
@@ -691,6 +694,11 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
             entry.prodigy = true;
           }
 
+          // Per-player last 10 SoloQ match history (newest first).
+          const rec = (entry.recent ??= []);
+          rec.unshift([W.year, W.day, won ? 1 : 0, pl.role, pl.champ, pl.k, pl.d, pl.a, pl.rating, lpDelta, pl.pid === sum.mvp ? 1 : 0]);
+          if (rec.length > PLAYER_RECENT_LIMIT) rec.length = PLAYER_RECENT_LIMIT;
+
           compactPlayers[i] = [pl.pid, pl.side, pl.role, pl.champ, pl.k, pl.d, pl.a, pl.rating, lpDelta];
         }
 
@@ -970,6 +978,20 @@ export function soloqPlayerEntry(W, pid) {
 export function soloqRecentMatches(W, region, limit = 20) {
   const sq = ensureSoloQ(W);
   return (sq.matches[region] ?? []).slice(0, limit);
+}
+
+/** Last 10 SoloQ matches for one player on a region ladder (newest first). */
+export function soloqPlayerHistory(W, pid, region = null, limit = PLAYER_RECENT_LIMIT) {
+  const sq = ensureSoloQ(W);
+  let entry = region ? sq.ladders[region]?.[pid] : null;
+  if (!entry) {
+    const pe = soloqPlayerEntry(W, pid);
+    entry = pe ? sq.ladders[pe.region]?.[pid] : null;
+  }
+  const raw = Array.isArray(entry?.recent) ? entry.recent.slice(0, limit) : [];
+  return raw.map(([year, day, win, role, champ, k, d, a, rating, lpDelta, mvp]) => ({
+    year, day, win: !!win, role, champ, k, d, a, rating, lpDelta, mvp: !!mvp,
+  }));
 }
 
 /** Pocket picks: SoloQ champions with >= 5 games and >= 60% win rate. */

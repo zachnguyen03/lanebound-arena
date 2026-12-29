@@ -17,6 +17,7 @@ import {
   soloqLeaderboard,
   soloqPlayerEntry,
   soloqRecentMatches,
+  soloqPlayerHistory,
   pocketPicksOf,
   setSoloqPolicy,
   soloqTier,
@@ -507,6 +508,13 @@ assert.equal(sq.amateurs.length, countBefore, 'ensureSoloQ should be idempotent'
   const gpBeforeRelease = calledAfter.gp;
   soloqDaily(W5, new Set(), () => 0.999);
   assert.ok(soloqPlayerEntry(W5, called.id).gp > gpBeforeRelease, 'Call-up plays once World Cup is done');
+
+  // Per-player last-10 SoloQ match history
+  const hist = soloqPlayerHistory(W5, called.id);
+  assert.ok(hist.length >= 1 && hist.length <= 10, `player history capped at 10 (got ${hist.length})`);
+  assert.equal(typeof hist[0].win, 'boolean');
+  assert.equal(typeof hist[0].rating, 'number');
+  assert.ok(hist[0].champ && hist[0].role, 'history entry carries champ and role');
 }
 
 console.log('soloq.test.mjs ok');

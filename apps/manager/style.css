@@ -2231,3 +2231,12 @@ a.gd-step:hover,a.gd-step:focus-visible{border-color:var(--c-action)}
 .pot-a{color:var(--c-good);background:rgba(61,220,151,.12);border-color:rgba(61,220,151,.45)}
 .pot-b{color:var(--c-blue);background:rgba(77,163,255,.11);border-color:rgba(77,163,255,.4)}
 .pot-c{color:var(--c-dim);background:rgba(255,255,255,.04);border-color:var(--c-line)}
+
+/* SoloQ Player History pane */
+.sqq-rtabs{display:inline-flex;gap:4px;align-items:center}
+.sqq-row-sel td{background:rgba(242,193,78,.10)!important}
+.sqq-ph-wrap{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.sqq-ph-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-bottom:1px solid var(--c-line);background:rgba(11,14,20,.45)}
+.sqq-ph-sum{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 12px;border-bottom:1px solid var(--c-line);font-size:12px;background:rgba(18,23,34,.7)}
+.sqq-ph-dots{margin-left:auto;display:inline-flex;gap:3px;flex-wrap:wrap}
+.sqq-ph-tbl td,.sqq-ph-tbl th{padding:6px 8px}

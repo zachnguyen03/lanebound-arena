@@ -24,7 +24,7 @@ import {
   recruitmentRecommendations, recruitmentOf, saveBrief, deleteBrief, setAutoScout, MAX_BRIEFS, MAX_AUTO_SCOUTS,
   ensureClubHistory, clubLegends, clubRecords, retireJersey, LEGEND_MIN_GAMES,
   healthBadge, activeHealthIssues, squadRiskSummary,
-  SOLOQ_POLICIES, SOLOQ_LIMITS, ensureSoloQ, setSoloqPolicy, applyTeamSoloqPreset, getSoloqPlan, setSoloqPlan, soloqLeaderboard, soloqPlayerEntry, soloqRecentMatches, pocketPicksOf,
+  SOLOQ_POLICIES, SOLOQ_LIMITS, ensureSoloQ, setSoloqPolicy, applyTeamSoloqPreset, getSoloqPlan, setSoloqPlan, soloqLeaderboard, soloqPlayerEntry, soloqRecentMatches, soloqPlayerHistory, pocketPicksOf,
   iso3Of,
 } from '../career.js';
 import { ceiling, absDay } from '../mastery.js';
@@ -3303,7 +3303,7 @@ const SOLOQ_SERVERS = {
 const SOLOQ_ROLE_LABELS = [['', 'All'], ['Top', 'Van'], ['Jungle', 'Rov'], ['Mid', 'Str'], ['Carry', 'Car'], ['Support', 'War']];
 const sqTierCls = tier => (tier === 'Challenger' ? 'sqq-tier-chall' : tier === 'Grandmaster' ? 'sqq-tier-gm' : tier === 'Master' ? 'sqq-tier-master' : 'sqq-tier-dia');
 const fmtSqDur = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const sqState = { region: null, pool: 'all', role: '', q: '', selMatch: null };
+const sqState = { region: null, pool: 'all', role: '', q: '', selMatch: null, rightTab: 'matches', selPlayer: null };
 
 export function soloqScreen(el, args = []) {
   const W = state.W, u = userTeam(W);
@@ -3381,7 +3381,8 @@ export function soloqScreen(el, args = []) {
         : '';
       actHtml = `<div class="row sqq-acts">${scoutOrOffer}<button class="btn btn-ghost btn-xs sqq-star ${starred ? 'gold' : ''}" data-sqstar="${p.id}" title="${starred ? 'Remove from shortlist' : 'Add to shortlist'}">${starred ? '★' : '☆'}</button></div>`;
     }
-    return `<tr class="${isMine ? 'me' : ''}">
+    const isSelP = sqState.rightTab === 'history' && sqState.selPlayer === p.id;
+    return `<tr class="link ${isMine ? 'me' : ''}${isSelP ? ' sqq-row-sel' : ''}" data-sqplayer="${p.id}" title="Click row to view last 10 SoloQ games">
       <td class="n num ${r.rank === 1 ? 'gold' : r.rank <= 3 ? 'good' : 'dim'}"><b>${r.rank}</b></td>
       <td><div class="tm">${sprite(p.id, t?.color ?? '#556', 22)} ${flagIcon(nationalityOf(p), 18)} ${pLink(p)} ${t ? `<span class="tag">${esc(t.tag)}</span>` : isUnsignAm ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'}${r.academy ? ` <span class="pill">Academy · ${esc(r.academy)}</span>` : ''}${r.prodigy ? ' <span class="tag sqq-prodigy">🔥 Prodigy</span>' : ''}</div></td>
       <td class="dim small">${ROLE_SHORT[r.role] ?? r.role}</td>
@@ -3423,7 +3424,8 @@ export function soloqScreen(el, args = []) {
       const isMvp = pid === m.mvp;
       const isMine = p?.teamId && p.teamId === u?.id;
       const lpTxt = lpDelta >= 0 ? `+${lpDelta}` : `${lpDelta}`;
-      return `<tr class="${isMine ? 'me' : ''}">
+      const isSelP = sqState.rightTab === 'history' && sqState.selPlayer === p.id;
+    return `<tr class="link ${isMine ? 'me' : ''}${isSelP ? ' sqq-row-sel' : ''}" data-sqplayer="${p.id}" title="Click row to view last 10 SoloQ games">
         <td class="dim small">${ROLE_SHORT[role] ?? role}</td>
         <td>${p ? pLink(p) : esc(pid)}${isMvp ? ' <span class="gold" title="Match MVP">★</span>' : ''}</td>
         <td><span class="tm">${champSprite(champ, 18)} <span class="small">${esc(CHAMPS[champ]?.name ?? champ)}</span></span></td>
@@ -3517,18 +3519,73 @@ export function soloqScreen(el, args = []) {
 
       <section class="card sqq-pane">
         <div class="ch">
-          <h3>Recent Live Matches</h3>
-          <span class="meta">${matches.length} lobbies · ${server}</span>
+          <div class="sqq-rtabs" role="tablist">
+            <button type="button" class="rep-tab ${sqState.rightTab !== 'history' ? 'on' : ''}" data-sqrtab="matches" role="tab" aria-selected="${sqState.rightTab !== 'history'}">Live Matches</button>
+            <button type="button" class="rep-tab ${sqState.rightTab === 'history' ? 'on' : ''}" data-sqrtab="history" role="tab" aria-selected="${sqState.rightTab === 'history'}">Player History</button>
+          </div>
+          <span class="meta">${sqState.rightTab === 'history' ? 'Last 10 games' : `${matches.length} lobbies · ${server}`}</span>
         </div>
-        ${matches.length ? `<div class="sqq-mwrap">
+        ${sqState.rightTab === 'history' ? (() => {
+          const histRow = allRows.find(r => r.pid === sqState.selPlayer)
+            ?? filtered.find(r => r.teamId === u?.id)
+            ?? filtered[0]
+            ?? allRows[0]
+            ?? null;
+          if (!histRow) return `<div class="pad-s">${empty('No player selected', 'Click any player on the ladder to inspect their last 10 SoloQ games.')}</div>`;
+          const hp = W.players[histRow.pid];
+          const ht = histRow.teamId ? team(W, histRow.teamId) : null;
+          const hist = soloqPlayerHistory(W, histRow.pid, region, 10);
+          const wins = hist.filter(x => x.win).length;
+          const losses = hist.length - wins;
+          const wr = hist.length ? Math.round((wins / hist.length) * 100) : 0;
+          const avgR = hist.length ? hist.reduce((n, x) => n + x.rating, 0) / hist.length : 0;
+          const netLp = hist.reduce((n, x) => n + (x.lpDelta ?? 0), 0);
+          return `<div class="sqq-ph-wrap">
+            <div class="sqq-ph-head">
+              <div class="tm" style="gap:8px;min-width:0">
+                ${sprite(hp.id, ht?.color ?? '#556', 32)}
+                <div style="min-width:0">
+                  <div class="tm" style="gap:6px">${flagIcon(nationalityOf(hp), 16)} <b>${pLink(hp)}</b> ${ht ? `<span class="tag">${esc(ht.tag)}</span>` : histRow.amateur ? '<span class="pill">Amateur</span>' : '<span class="tag">FA</span>'} ${potGrade(hp)}</div>
+                  <div class="small dim">${esc(roleLabel(hp.role))} · #${histRow.rank} <span class="${sqTierCls(histRow.tier)}">${esc(histRow.tier)}</span> <b class="num">${histRow.lp.toLocaleString()} LP</b></div>
+                </div>
+              </div>
+              <span class="dim small">Click any ladder row</span>
+            </div>
+            ${hist.length ? `<div class="sqq-ph-sum">
+              <span>Last ${hist.length}: <b class="num ${wr >= 55 ? 'good' : wr <= 45 ? 'bad' : ''}">${wins}W–${losses}L (${wr}%)</b></span>
+              <span>Avg <b class="num" style="color:${ratingColor(avgR)}">${avgR.toFixed(2)}</b></span>
+              <span>Net <b class="num ${netLp > 0 ? 'good' : netLp < 0 ? 'bad' : 'dim'}">${netLp > 0 ? '+' : ''}${netLp} LP</b></span>
+              <span class="sqq-ph-dots">${wl(hist.map(x => x.win))}</span>
+            </div>
+            <div class="sqq-scroll"><table class="sqq-tbl sqq-ph-tbl">
+              <thead><tr><th>Date</th><th>Res</th><th>Champ</th><th>Role</th><th class="n">K/D/A</th><th class="n">Rtg</th><th class="n">LP</th></tr></thead>
+              <tbody>${hist.map(h => `<tr>
+                <td class="dim small num">${esc(fmtDate(h.year, h.day, { day: 'numeric', month: 'short' }))}</td>
+                <td><span class="f ${h.win ? 'w' : 'l'}">${h.win ? 'W' : 'L'}</span>${h.mvp ? ' <span class="tag hi" title="Match MVP">MVP</span>' : ''}</td>
+                <td><span class="tm">${champSprite(h.champ, 20)} <span class="small">${esc(CHAMPS[h.champ]?.name ?? h.champ)}</span></span></td>
+                <td class="dim small">${ROLE_SHORT[h.role] ?? h.role}</td>
+                <td class="n num small">${h.k}/${h.d}/${h.a}</td>
+                <td class="n num"><b style="color:${ratingColor(h.rating)}">${num(h.rating, 1)}</b></td>
+                <td class="n num small ${h.lpDelta > 0 ? 'good' : h.lpDelta < 0 ? 'bad' : 'dim'}">${h.lpDelta > 0 ? '+' : ''}${h.lpDelta}</td>
+              </tr>`).join('')}</tbody>
+            </table></div>` : `<div class="pad-s">${empty('No recent SoloQ games', 'Advance a day to record SoloQ match history for this player.')}</div>`}
+          </div>`;
+        })() : (matches.length ? `<div class="sqq-mwrap">
           <div class="sqq-mlist">${matchListHtml}</div>
           <div class="sqq-sb">${scoreboardHtml}</div>
-        </div>` : `<div class="pad-s">${empty('No Solo Queue matches yet', 'Advance a day to simulate regional Solo Queue lobbies.')}</div>`}
+        </div>` : `<div class="pad-s">${empty('No Solo Queue matches yet', 'Advance a day to simulate regional Solo Queue lobbies.')}</div>`)}
       </section>
     </div>
   </div>`;
 
-  on(el, '[data-sqreg]', 'click', b => { sqState.region = b.dataset.sqreg; sqState.selMatch = null; rr(); });
+  on(el, '[data-sqreg]', 'click', b => { sqState.region = b.dataset.sqreg; sqState.selMatch = null; sqState.selPlayer = null; rr(); });
+  on(el, '[data-sqrtab]', 'click', b => { sqState.rightTab = b.dataset.sqrtab; rr(); });
+  on(el, 'tr[data-sqplayer]', 'click', (rowEl, e) => {
+    if (e.target.closest('a,button')) return;
+    sqState.selPlayer = rowEl.dataset.sqplayer;
+    sqState.rightTab = 'history';
+    rr();
+  });
   on(el, '[data-sqpool]', 'click', b => { sqState.pool = b.dataset.sqpool; rr(); });
   on(el, '[data-sqrole]', 'click', b => { sqState.role = b.dataset.sqrole; rr(); });
   on(el, '[data-sqpol]', 'click', b => {
