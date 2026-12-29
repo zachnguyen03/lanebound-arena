@@ -546,10 +546,18 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
       }
       if (totalActive < 10) break;
 
-      // Balance surplus roles into shorter roles before computing minPairs so 0-LP newcomers in surplus roles are never starved.
+      // Light autofill: only bridge small role deficits (at most 1 pair above strict on-role minPairs)
+      // with reduced probability, preferring lower-LP amateurs over pros and protecting the user's squad.
+      const strictMinPairs = Math.min(...activeByRole.map(list => Math.floor(list.length / 2)));
       const totalPairs = Math.floor(totalActive / 10);
-      if (totalPairs > 0) {
-        const targetPerRole = totalPairs * 2;
+      const maxFillPairs = Math.min(totalPairs, strictMinPairs + (rng() < 0.35 ? 1 : 0));
+      if (maxFillPairs > strictMinPairs) {
+        const targetPerRole = maxFillPairs * 2;
+        const fillPriority = item =>
+          (item.teamId === W.userTeamId ? 10000 : 0) +
+          (item.p.amateur ? 0 : 2000) +
+          (focusChampOf(item.p) ? 500 : 0) +
+          (item.entry.lp ?? 0) * 0.1;
         for (let ri = 0; ri < 5; ri++) {
           while (activeByRole[ri].length < targetPerRole) {
             let donor = -1, bestLen = targetPerRole;
@@ -557,7 +565,16 @@ export function soloqDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
               if (j !== ri && activeByRole[j].length > bestLen) { bestLen = activeByRole[j].length; donor = j; }
             }
             if (donor < 0) break;
-            const moved = activeByRole[donor].pop();
+            // Pick the lowest-priority candidate in the donor role; never autofill the user's own players.
+            let pickIdx = -1, bestPri = Infinity;
+            const dList = activeByRole[donor];
+            for (let k = 0; k < dList.length; k++) {
+              if (dList[k].teamId === W.userTeamId) continue;
+              const pri = fillPriority(dList[k]);
+              if (pri < bestPri) { bestPri = pri; pickIdx = k; }
+            }
+            if (pickIdx < 0) break;
+            const [moved] = dList.splice(pickIdx, 1);
             activeByRole[ri].push(moved);
           }
         }
