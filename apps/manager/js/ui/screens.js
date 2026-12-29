@@ -834,6 +834,7 @@ function renderScrimsTab(W, u) {
     const bestP = bestPid ? W.players[bestPid] : null;
     const expanded = expandedScrimId === h.id;
     const resCls = myW > myL ? 'good' : myW < myL ? 'bad' : 'dim';
+    const firstRepId = (h.boxScores ?? []).find(g => g.reportId != null && W.reports?.[g.reportId])?.reportId ?? null;
     let detailRow = '';
     if (expanded) {
       const gHtml = (h.boxScores ?? []).map((g, idx) => {
@@ -841,7 +842,11 @@ function renderScrimsTab(W, u) {
         const scA = g.score?.[isA ? 0 : 1] ?? 0;
         const scB = g.score?.[isA ? 1 : 0] ?? 0;
         const mvp = W.players[g.mvp];
-        return `<span class="tr-game-chip ${won ? 'w' : 'l'}"><b>G${idx + 1} ${won ? 'W' : 'L'}</b> <span class="num">${scA}–${scB}</span> · <span class="dim">${esc(mvp?.name ?? '—')}</span></span>`;
+        const hasRep = g.reportId != null && W.reports?.[g.reportId];
+        const inner = `<b>G${idx + 1} ${won ? 'W' : 'L'}</b> <span class="num">${scA}–${scB}</span> · <span class="dim">${esc(mvp?.name ?? '—')}</span>${hasRep ? ' <b class="gold">▶</b>' : ''}`;
+        return hasRep
+          ? `<a class="tr-game-chip ${won ? 'w' : 'l'}" href="#/report/${g.reportId}" title="Watch scrim replay">${inner}</a>`
+          : `<span class="tr-game-chip ${won ? 'w' : 'l'}">${inner}</span>`;
       }).join('');
       detailRow = `<tr class="tr-exp-row"><td colspan="7"><div class="tr-exp-body">${gHtml || '<span class="dim small">No per-game box scores stored.</span>'}</div></td></tr>`;
     }
@@ -852,7 +857,7 @@ function renderScrimsTab(W, u) {
       <td class="num"><b class="${resCls}">${myW}–${myL}</b></td>
       <td class="small">${esc(trDocName(doc))}</td>
       <td class="small">${bestP ? `${esc(bestP.name)} <span class="num dim">${bestAvg.toFixed(1)}</span>` : '—'}</td>
-      <td class="small">${h.intelUnlocked ? '<span class="pill good tr-mini-pill">Scouted</span>' : '<span class="dim">—</span>'}</td>
+      <td class="small">${firstRepId ? `<a class="btn btn-ghost btn-xs" href="#/report/${firstRepId}" onclick="event.stopPropagation()" title="Review scrim replays">▶ Watch</a>` : (h.intelUnlocked ? '<span class="pill good tr-mini-pill">Scouted</span>' : '<span class="dim">—</span>')}</td>
     </tr>${detailRow}`;
   }).join('');
 

@@ -11,6 +11,7 @@ import { chemAfterGame, chemBonus, teamChem, personalityProfile, getMental, has 
 import { pocketPicksOf } from './soloq.js';
 import { absDay, grind } from './mastery.js';
 import { fastMatch } from './fastsim-core.js';
+import { runFull } from './engine.ts';
 import { doctrineOfPlan } from './strategy.js';
 
 export const SCRIM_MAX_PER_WEEK = 3;
@@ -18,6 +19,7 @@ export const SCRIM_FORMATS = [3, 5];
 export const SCRIM_SLOTS = ['AM', 'PM'];
 export const SCRIM_HISTORY_LIMIT = 60;
 export const SCRIM_COND_PER_GAME = 1.5;
+export const SCRIM_REPORT_KEEP = 25;
 
 const SCRIM_TOTAL_HISTORY_LIMIT = 120;
 const today = absDay;
@@ -239,10 +241,11 @@ function scrimCoachRating(t) {
   return Math.round((hTact * 2 + sScore) / 3);
 }
 
-function scrimEngineTeam(t, lineup, picks, plan) {
+function scrimEngineTeam(t, lineup, picks, plan, isAi = false) {
   return {
     name: t.name,
     color: t.color,
+    ai: isAi,
     plan,
     coach: scrimCoachRating(t),
     lineup: lineup.map((p, i) => scrimEnginePlayer(p, i, picks[i], t)),
@@ -287,6 +290,30 @@ function pushSharpnessTicks(t, doctrine, games) {
   const log = t.training.log ?? (t.training.log = []);
   for (const tick of doctrineSharpnessTicks(doctrine, games)) log.push(tick);
   if (log.length > 10) log.splice(0, log.length - 10);
+}
+
+function pruneScrimReports(W) {
+  const reports = W.reports;
+  if (!reports) return;
+  const groups = new Map();
+  let total = 0;
+  for (const [key, r] of Object.entries(reports)) {
+    if (!r?.scrim) continue;
+    const id = +key;
+    const gk = r.scrimId != null ? `sc:${r.scrimId}` : `o:${id}`;
+    let grp = groups.get(gk);
+    if (!grp) { grp = { ids: [], maxId: id }; groups.set(gk, grp); }
+    grp.ids.push(id);
+    if (id > grp.maxId) grp.maxId = id;
+    total++;
+  }
+  if (total <= SCRIM_REPORT_KEEP) return;
+  const ordered = [...groups.values()].sort((a, b) => a.maxId - b.maxId);
+  for (const grp of ordered) {
+    if (total <= SCRIM_REPORT_KEEP) break;
+    for (const id of grp.ids) delete reports[id];
+    total -= grp.ids.length;
+  }
 }
 
 function pruneHistory(W) {
@@ -501,22 +528,58 @@ export function scrimDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
 
     const docA = b.doctrineA ?? doctrineOfPlan(a.plan);
     const docB = doctrineOfPlan(o.plan);
-    const planA = a.plan;
+    const planA = b.doctrineA ? { ...(a.plan ?? {}), doctrine: docA } : a.plan;
     const planB = o.plan;
 
     let winsA = 0, winsB = 0;
     const gameRecords = [];
+    const scrimReportIds = [];
 
     for (let g = 0; g < b.games; g++) {
       const taken = new Set();
       const picksA = draftScrimSide(lineA, taken, patch, rng);
       const picksB = draftScrimSide(lineB, taken, patch, rng);
-      const eA = scrimEngineTeam(a, lineA, picksA, planA);
-      const eB = scrimEngineTeam(o, lineB, picksB, planB);
+      const eA = scrimEngineTeam(a, lineA, picksA, planA, a.id !== uid);
+      const eB = scrimEngineTeam(o, lineB, picksB, planB, o.id !== uid);
       const seed = Math.floor(rng() * 2 ** 31) || (g + 1);
-      const sum = fastMatch(eA, eB, seed, { stakes: 0, patch });
+      // User scrims run on the full simulation engine (with doctrines & replays stored);
+      // background AI-vs-AI scrims stay on fastMatch for speed.
+      const sum = involvesU
+        ? runFull(eA, eB, seed, { stakes: 0, patch })
+        : fastMatch(eA, eB, seed, { stakes: 0, patch });
       if (sum.winner === 0) winsA++;
       else winsB++;
+
+      let reportId = null;
+      if (involvesU) {
+        W.reports ??= {};
+        W.nextGame ??= 1;
+        reportId = W.nextGame++;
+        let reportSum = sum;
+        if (sum.config?.kit_patch) {
+          const { kit_patch: _kp, ...restConfig } = sum.config;
+          reportSum = { ...sum, config: restConfig };
+        }
+        W.reports[reportId] = {
+          ...reportSum,
+          blue: a.id,
+          red: o.id,
+          comp: null,
+          sid: null,
+          scrim: true,
+          scrimId: b.id,
+          scrimGames: scrimReportIds,
+          year: W.year,
+          day: W.day,
+          slot: b.slot,
+          picks: [picksA, picksB],
+          bans: [[], []],
+          pt: W.patch?.id ?? null,
+          patchMods: W.patch?.mods ?? null,
+          event: false,
+        };
+        scrimReportIds.push(reportId);
+      }
 
       // Mastery grind scaled by FM personality scrimFocus
       lineA.forEach((p, i) => {
@@ -534,6 +597,7 @@ export function scrimDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
         score: sum.score,
         picksA,
         picksB,
+        ...(reportId != null ? { reportId } : {}),
         players: sum.players.map(pl => ({
           pid: pl.pid,
           side: pl.side,
@@ -546,6 +610,13 @@ export function scrimDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
         })),
         mvp: sum.mvp,
       });
+    }
+    if (scrimReportIds.length) {
+      const frozenIds = [...scrimReportIds];
+      for (const rid of frozenIds) {
+        if (W.reports?.[rid]) W.reports[rid].scrimGames = frozenIds;
+      }
+      pruneScrimReports(W);
     }
 
     // Condition drain, chemistry, sharpness, and morale/tilt per side
@@ -616,7 +687,7 @@ export function scrimDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
       mail(
         W,
         `Scrims vs ${opp.name}: ${myW}–${myL} ${tag}`,
-        `Completed a ${b.games}-game scrim block (${b.slot}) vs ${opp.name}. Sharpness updated, chemistry improved, and ${opp.name}'s comfort picks are scouted for 60 days.`,
+        `Completed a ${b.games}-game scrim block (${b.slot}) vs ${opp.name}. Sharpness updated, chemistry improved, ${opp.name}'s comfort picks are scouted for 60 days, and full match replays are saved for review.`,
         'squad',
       );
     }

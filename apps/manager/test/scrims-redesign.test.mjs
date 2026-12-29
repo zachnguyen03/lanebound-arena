@@ -286,4 +286,15 @@ assert.equal(autoOpp.region, otherRegion, 'region pool restricts auto-booked opp
 assert.equal(setAutoScrimConfig(U, { blocksPerWeek: 99 }).blocksPerWeek, SCRIM_MAX_PER_WEEK, 'blocksPerWeek is capped at the weekly max');
 assert.deepEqual(setAutoScrimConfig(U, { regionPool: ['Not a region'] }).regionPool, [U.region], 'invalid region pool falls back to the home region');
 
-console.log('scrims-redesign.test.mjs ok (including auto-book scrims)');
+// Verify user scrims run on the full engine with doctrine and store full replays in W.reports.
+const userHist = W.scrims.history.find(h => h.teamA === U.id || h.teamB === U.id);
+assert.ok(userHist && userHist.boxScores.length >= 3, 'user scrim history recorded');
+for (const g of userHist.boxScores) {
+  assert.ok(g.reportId != null, 'each user scrim game stores a reportId');
+  const rep = W.reports?.[g.reportId];
+  assert.ok(rep && rep.scrim === true, 'scrim report stored in W.reports');
+  assert.ok(rep.config && rep.config.strategy, 'scrim report includes full-engine replay config and strategy');
+  assert.equal(rep.scrimGames?.length, userHist.boxScores.length, 'scrimGames links all games in the block');
+}
+
+console.log('scrims-redesign.test.mjs ok (including auto-book scrims & full-engine replays)');

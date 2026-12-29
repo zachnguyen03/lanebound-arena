@@ -1126,11 +1126,15 @@ export function report(app, gid, startT = null) {
   const g = (W.games ?? []).find(x => x.id === gidNum);
   const top = `<header class="top"><a class="wm" href="#/home">LANE<i>/</i>BOUND</a><span class="crumb"><a href="#/stats/games">Stats › Games</a> › <b>Match report</b></span><span class="sp"></span><button class="btn btn-ghost" onclick="history.back()">◂ Back</button></header>`;
   const s = g ? W.series?.[g.sid] : (r?.sid != null ? W.series?.[r.sid] : null);
-  const seriesGames = s?.games?.length ? s.games : (g ? [g.id] : (r ? [gidNum] : []));
+  const seriesGames = r?.scrim && Array.isArray(r.scrimGames) && r.scrimGames.length
+    ? r.scrimGames
+    : (s?.games?.length ? s.games : (g ? [g.id] : (r ? [gidNum] : [])));
   const seriesMvpP = s?.mvp != null && W.players?.[s.mvp] ? W.players[s.mvp] : null;
-  const gameNo = s ? Math.max(1, seriesGames.indexOf(gidNum) + 1) : (g?.n ?? (s ? 1 : 1));
+  const gameNo = r?.scrim && Array.isArray(r.scrimGames)
+    ? Math.max(1, r.scrimGames.indexOf(gidNum) + 1)
+    : (s ? Math.max(1, seriesGames.indexOf(gidNum) + 1) : (g?.n ?? 1));
   const nav = seriesGames.length ? `<nav class="seg rep-games">${seriesGames.map((id, i) => {
-    const no = s ? seriesGames.indexOf(id) + 1 : ((W.games ?? []).find(x => x.id === id)?.n ?? i + 1);
+    const no = r?.scrim ? i + 1 : (s ? seriesGames.indexOf(id) + 1 : ((W.games ?? []).find(x => x.id === id)?.n ?? i + 1));
     return `<a href="#/report/${id}"><span class="${+id === gidNum ? 'on' : ''}">Game ${no}</span></a>`;
   }).join('')}</nav>` : '';
   if (!r) {
@@ -1197,7 +1201,7 @@ export function report(app, gid, startT = null) {
           <b class="disp red rep-tname">${esc(names[1])}</b>${crest(teams[1], 26)}
         </div>
         <div class="rep-sub dim small">
-          <span class="caps">${esc(W.comps[r.comp]?.name ?? '')}${s ? ` · ${esc(s.label)}` : ''} · Game ${gameNo}${s ? ` of ${s.bestOf}` : ''}</span>
+          <span class="caps">${r.scrim ? `Scrim${r.slot ? ` · ${esc(r.slot)}` : ''} · Game ${gameNo} of ${seriesGames.length}` : `${esc(W.comps[r.comp]?.name ?? '')}${s ? ` · ${esc(s.label)}` : ''} · Game ${gameNo}${s ? ` of ${s.bestOf}` : ''}`}</span>
           <span>·</span><span>${esc(names[r.winner])} win</span><span>·</span><span class="num">${fmt(r.duration)}</span><span>·</span><span>${howEnded(r)}${r.fast ? ' · fast sim' : ''}</span>
           ${seriesMvpP ? `<span>·</span><span>Series MVP: <a href="#/player/${seriesMvpP.id}">${esc(seriesMvpP.name)}</a></span>` : ''}
           ${recap ? `<span class="rep-recap" title="${esc(recap)}">· ${esc(recap)}</span>` : ''}
@@ -1304,6 +1308,6 @@ export function replays(el) {
   const ids = Object.keys(W.reports).map(Number).sort((a, b) => b - a);
   el.innerHTML = `<div class="pad">${ids.length ? `<section class="card"><div class="ch"><h3>Replays</h3><span class="meta">${ids.length} kept · your games, finals and event series</span></div><div class="scroll"><table><thead><tr><th>Competition</th><th>Game</th><th>Score</th><th>Highlights</th><th></th></tr></thead><tbody>${ids.map(id => {
     const r = W.reports[id], tb = team(W, r.blue), tr = team(W, r.red), hl = highlights(r, id);
-    return `<tr><td>${esc(W.comps[r.comp]?.name ?? '')}</td><td><span class="blue">${esc(tb?.tag ?? '')}</span> v <span class="red">${esc(tr?.tag ?? '')}</span></td><td class="num">${r.score[0]}–${r.score[1]}</td><td class="small">${hl.slice(0, 2).map(h => `<a href="#/report/${id}/${Math.max(0, Math.round(h.t) - 5)}">${esc(h.text)}</a>`).join(' · ') || '<span class="dim">–</span>'}</td><td>${r.config ? `<a class="btn btn-secondary" href="#/report/${id}">▶ Watch</a>` : `<a class="btn btn-ghost" href="#/report/${id}">Report</a>`}</td></tr>`;
+    return `<tr><td>${r.scrim ? '<span class="pill">Scrim</span>' : esc(W.comps[r.comp]?.name ?? '')}</td><td><span class="blue">${esc(tb?.tag ?? '')}</span> v <span class="red">${esc(tr?.tag ?? '')}</span></td><td class="num">${r.score[0]}–${r.score[1]}</td><td class="small">${hl.slice(0, 2).map(h => `<a href="#/report/${id}/${Math.max(0, Math.round(h.t) - 5)}">${esc(h.text)}</a>`).join(' · ') || '<span class="dim">–</span>'}</td><td>${r.config ? `<a class="btn btn-secondary" href="#/report/${id}">▶ Watch</a>` : `<a class="btn btn-ghost" href="#/report/${id}">Report</a>`}</td></tr>`;
   }).join('')}</tbody></table></div></section>` : empty('No replays yet', 'Reports of your games, finals and event series are kept here.')}</div>`;
 }

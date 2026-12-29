@@ -733,6 +733,7 @@ export { emptyAgg };
 //   separate budget so bulk event games can never evict your games, finals or the running event's series.
 const REPORT_KEEP = 40;
 const EVENT_REPORT_KEEP = 160;
+const SCRIM_REPORT_KEEP = 25;
 const isEventComp = c => !!c && (c.kind === 'intl' || c.kind === 'worldcup' || c.kind === 'wc-playin');
 const isFinalSeries = s => s?.match === 'GF' || s?.match === 'F';
 function compactEventReport(sum, s, blue, red, draft) {
@@ -740,6 +741,7 @@ function compactEventReport(sum, s, blue, red, draft) {
   return { ...rest, blue, red, comp: s.comp, sid: s.id, picks: draft.picks, bans: draft.bans, event: true };
 }
 function reportPoolOf(W, r, g, s) {
+  if (r?.scrim) return 'scrim';
   if (s) return involvesUser(W, s) || isFinalSeries(s) ? 'main' : (isEventComp(W.comps?.[s.comp]) ? 'event' : 'main');
   if (r?.event === true) return 'event';
   if (r?.event === false) return 'main';
@@ -759,13 +761,13 @@ export function pruneReports(W) {
     gameCache.set(id, g);
     return g;
   };
-  const pools = { main: new Map(), event: new Map() };
+  const pools = { main: new Map(), event: new Map(), scrim: new Map() };
   for (const key of keys) {
     const r = reports[key];
     if (!r) continue;
     const id = +key;
     let g = null;
-    if (r.sid == null) {
+    if (!r.scrim && r.sid == null) {
       g = gameOf(id);
       if (g?.sid) r.sid = g.sid; // lazily backfill old saves so their partial series prune as a group
     }
@@ -773,7 +775,7 @@ export function pruneReports(W) {
     const s = sid ? W.series?.[sid] ?? null : null;
     const pool = reportPoolOf(W, r, g, s);
     const groups = pools[pool];
-    const gkey = sid ? `s:${sid}` : `o:${id}`;
+    const gkey = r.scrim ? (r.scrimId != null ? `sc:${r.scrimId}` : `o:${id}`) : (sid ? `s:${sid}` : `o:${id}`);
     let grp = groups.get(gkey);
     if (!grp) {
       const c = s ? W.comps?.[s.comp] : null;
@@ -797,6 +799,7 @@ export function pruneReports(W) {
   };
   prunePool([...pools.main.values()], REPORT_KEEP);
   prunePool([...pools.event.values()], EVENT_REPORT_KEEP);
+  prunePool([...pools.scrim.values()], SCRIM_REPORT_KEEP);
 }
 
 export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
