@@ -215,16 +215,34 @@ function finishCup(W, c, final) {
   const loser = final.winner === final.a ? final.b : final.a;
   c.final = { loser, score: [final.wins[final.winner], final.wins[loser]], roster: [...champ.starters] };
   finalsMvp(W, c, final);
+  if (c.kind === 'intl') c.awards = awardTable(W, c, 3); // event MVP and All-Event team (not added to player honours)
   // Award Signatures, in this order so the Finals MVP keeps Finals Poise over a title crown.
   const crown = minor ? null : c.kind === 'playoffs' || c.event === 'vernal' ? 'crown-of-the-split' : c.event === 'convergence' ? 'convergence-crown' : null;
-  if (crown) for (const pid of c.final.roster) signature(W, pid, crown, c);
-  if (c.finalsMvp && c.kind !== 'promo') signature(W, c.finalsMvp, 'finals-poise', c);
-  if (c.kind === 'intl') c.awards = awardTable(W, c, 3); // event MVP and All-Event team (not added to player honours)
-  if (c.placements.includes(W.userTeamId) && c.kind !== 'promo') {
+  const sigAwards = [];
+  if (crown) for (const pid of c.final.roster) {
+    const info = signature(W, pid, crown, c, { silent: true });
+    if (info) sigAwards.push(info);
+  }
+  if (c.finalsMvp && c.kind !== 'promo') {
+    const info = signature(W, c.finalsMvp, 'finals-poise', c, { silent: true });
+    if (info) sigAwards.push(info);
+  }
+  const u = team(W, W.userTeamId);
+  const userInvolved = c.placements.includes(W.userTeamId);
+  if (userInvolved && c.kind !== 'promo') {
     const place = c.placements.indexOf(W.userTeamId) + 1;
     mail(W, `${c.name}: ${place === 1 ? 'Champions!' : `finished ${ordinal(place)}`}`, place === 1 ? `${champ.name} lift the trophy and $${prize(0)}k in prize money.` : `Prize money: $${prize(place - 1)}k. ${champ.name} won the title.`, 'news');
   }
-  if (c.kind !== 'promo' && (c.kind === 'intl' || c.tier === 0)) newsChampion(W, c, champ, team(W, loser), c.final.score.join('-'));
+  if (c.kind !== 'promo' && (c.kind === 'intl' || c.tier === 0 || userInvolved)) {
+    const immediate = c.kind === 'intl' || !u || c.region === u.region || userInvolved;
+    newsChampion(W, c, champ, team(W, loser), c.final.score.join('-'), {
+      finalsMvp: c.finalsMvp != null ? W.players[c.finalsMvp] : null,
+      finalsWhy: c.finalsWhy ?? '',
+      awards: c.awards ?? null,
+      sigAwards,
+      immediate,
+    });
+  }
 }
 
 function startPlayoffs(W, league) {
@@ -1082,28 +1100,44 @@ function splitAwards(W, c) {
   const mvp = W.players[a.mvp], { allPro1, allPro2 } = a;
   const tag = `${c.name} ${W.year}`;
   mvp.awards.push(`${tag} MVP`);
-  signature(W, mvp.id, 'pillar-of-the-split', c);
   allPro1.forEach(id => id && W.players[id].awards.push(`${tag} All-Pro 1st team`));
   allPro2.forEach(id => id && W.players[id].awards.push(`${tag} All-Pro 2nd team`));
-  newsAward(W, c, mvp, avgRating(mvp, c.key, minGp));
+  const sig = signature(W, mvp.id, 'pillar-of-the-split', c, { silent: true });
+  const u = team(W, W.userTeamId);
+  const immediate = !u || c.region === u.region || c.teams.includes(W.userTeamId) || [mvp.id, ...allPro1].some(id => id && u.players.includes(id));
+  newsAward(W, c, mvp, avgRating(mvp, c.key, minGp), { awards: a, sig, immediate });
 }
-function signature(W, pid, id, c) {
+function signature(W, pid, id, c, { silent = false } = {}) {
   const p = W.players[pid];
-  if (!p || W.classic) return;
+  if (!p || W.classic) return null;
   const res = grantSignature(p, id);
-  if (!res || res.capped) return;
-  if (team(W, W.userTeamId)?.players.includes(pid)) {
-    const rom = ['', 'I', 'II', 'III'][res.newLv] ?? res.newLv;
-    const eqName = CARDS[res.equipped]?.name ?? res.equipped;
-    const eqNote = res.equipped === id
-      ? (res.prevEquipped && res.prevEquipped !== id ? ` Auto-equipped over ${CARDS[res.prevEquipped].name}.` : '')
-      : ` Keeping higher-tier ${eqName} Lv ${res.equippedLv} equipped.`;
+  if (!res || res.capped) return null;
+  const rom = ['', 'I', 'II', 'III'][res.newLv] ?? res.newLv;
+  const eqName = CARDS[res.equipped]?.name ?? res.equipped;
+  const eqNote = res.equipped === id
+    ? (res.prevEquipped && res.prevEquipped !== id ? ` Auto-equipped over ${CARDS[res.prevEquipped].name}.` : '')
+    : ` Keeping higher-tier ${eqName} Lv ${res.equippedLv} equipped.`;
+  const isUserPlayer = !!team(W, W.userTeamId)?.players.includes(pid);
+  if (!silent && isUserPlayer) {
     if (res.upgraded) {
       mail(W, `Signature upgraded: ${CARDS[id].name} ${rom}`, `${p.name} upgraded ${CARDS[id].name} to Tier ${rom} (${SIG_MULT[res.newLv]}× effect · ${CARDS[id].award}, ${c.name} ${W.year}).${eqNote}`, 'news');
     } else {
       mail(W, `Signature card: ${CARDS[id].name}`, `${p.name} earned ${CARDS[id].name} (${CARDS[id].award}, ${c.name} ${W.year}).${eqNote}`, 'news');
     }
   }
+  return {
+    pid,
+    name: p.name,
+    teamId: p.teamId,
+    cardId: id,
+    cardName: CARDS[id].name,
+    award: CARDS[id].award,
+    level: res.newLv,
+    rom,
+    upgraded: !!res.upgraded,
+    mult: SIG_MULT[res.newLv],
+    eqNote: isUserPlayer ? eqNote : '',
+  };
 }
 function finalsMvp(W, c, final) {
   // Finals MVP is the final series' Series MVP (same player, stored once on the series and the comp).

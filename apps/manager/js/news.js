@@ -2,7 +2,7 @@
 // Systems queue stories during the week with story(); newsWeekly() adds computed stories (title races,
 // milestones), ranks them, sends the top 3 to the inbox and keeps everything in W.news (Home feed).
 import { mail, team, pick, userTeam, overall } from './world.js';
-import { roleLabel } from './data.js';
+import { ROLES, roleLabel } from './data.js';
 
 const $k = n => (Math.abs(n) >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1000)}k`);
 const INBOX_PER_WEEK = 3, KEEP = 120; // about half a season: a split MVP story must outlast the weekly solo-queue posts
@@ -11,6 +11,48 @@ const poss = name => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 // Queue a story. imp: base importance 0-100. tone: -1 bad news for the clubs named, 0 neutral, 1 good.
 export function story(W, type, imp, headline, body, { clubs = [], players = [], tone = 0 } = {}) {
   (W.newsQ ??= []).push({ type, imp, headline, body, clubs, players, tone });
+}
+
+// Publish a story immediately to both Headlines (W.news) and Inbox (W.inbox).
+function publishNow(W, type, imp, headline, body, { clubs = [], players = [], tone = 0, extra = {} } = {}) {
+  W.news ??= [];
+  const n = { id: (W.newsId = (W.newsId ?? 0) + 1), year: W.year, day: W.day, type, imp, headline, body, clubs, players, tone };
+  W.news.unshift(n);
+  if (W.news.length > KEEP) W.news.length = KEEP;
+  mail(W, headline, body, 'news', { news: n.id, type, tone, imp, clubs, players, ...extra });
+  return n;
+}
+
+function fmtAllPro(W, ids, teamsMap = {}) {
+  return ROLES.map((r, i) => {
+    const id = ids?.[i];
+    const p = id != null ? W.players?.[id] : null;
+    if (!p) return null;
+    const club = team(W, teamsMap?.[id] ?? p.teamId);
+    return `• ${roleLabel(r)}: ${p.name}${club ? ` (${club.tag})` : ''}`;
+  }).filter(Boolean).join('\n');
+}
+
+function fmtSigLines(sigAwards = []) {
+  const byCard = new Map();
+  for (const s of sigAwards) {
+    if (!s) continue;
+    let arr = byCard.get(s.cardName);
+    if (!arr) { arr = []; byCard.set(s.cardName, arr); }
+    arr.push(s);
+  }
+  const lines = [];
+  for (const [cardName, list] of byCard.entries()) {
+    if (list.length === 1) {
+      const s = list[0];
+      const status = s.upgraded ? `upgraded to Tier ${s.rom} (${s.mult}× effect)` : 'new Signature card';
+      lines.push(`• ${cardName}: ${s.name} — ${status}${s.eqNote ?? ''}`);
+    } else {
+      const names = list.map(s => (s.upgraded ? `${s.name} (Tier ${s.rom})` : s.name)).join(', ');
+      lines.push(`• ${cardName}: ${names}`);
+    }
+  }
+  return lines.join('\n');
 }
 
 // Pick one of several templates. Each template is a function of the same args.
@@ -57,13 +99,37 @@ export function newsSeries(W, s, winner, rival) {
 }
 
 // ---------- Event hooks ----------
-export function newsChampion(W, c, champ, loser, sc) {
+export function newsChampion(W, c, champ, loser, sc, { finalsMvp = null, finalsWhy = '', awards = null, sigAwards = [], immediate = false } = {}) {
   const intl = c.kind === 'intl';
-  story(W, 'title', intl ? 90 : 75, ...say([
+  const [defaultHead, defaultLead] = say([
     () => [`${champ.name} win the ${c.name}`, `${champ.name} beat ${loser.name} ${sc} in the final to lift the trophy.`],
     () => [`Champions: ${champ.name}`, `The ${c.name} belongs to ${champ.name} after a ${sc} final against ${loser.name}.`],
     () => [`Title for ${champ.name}`, `${loser.name} pushed them, but ${champ.name} closed out the ${c.name} final ${sc}.`],
-  ]), { clubs: [champ.id, loser.id], tone: 1 });
+  ]);
+  const head = immediate ? `${c.name}: ${champ.name} are Champions!` : defaultHead;
+  const sections = [defaultLead];
+  if (finalsMvp) {
+    sections.push(`Finals MVP: ${finalsMvp.name} (${champ.tag})${finalsWhy ? ` — ${finalsWhy}` : ''}`);
+  }
+  if (intl && awards?.mvp != null) {
+    const evMvp = W.players?.[awards.mvp];
+    if (evMvp) {
+      const evClub = team(W, awards.teams?.[evMvp.id] ?? evMvp.teamId);
+      sections.push(`Tournament MVP: ${evMvp.name}${evClub ? ` (${evClub.tag})` : ''}${awards.why ? ` — ${awards.why}` : ''}`);
+    }
+    const allEv = fmtAllPro(W, awards.allPro1, awards.teams);
+    if (allEv) sections.push(`All-Event 1st Team:\n${allEv}`);
+  }
+  const sigText = fmtSigLines(sigAwards);
+  if (sigText) sections.push(`Signature Cards Awarded:\n${sigText}`);
+  const body = sections.join('\n\n');
+  const players = [finalsMvp?.id, awards?.mvp, ...(awards?.allPro1 ?? []), ...sigAwards.map(s => s?.pid)].filter(Boolean);
+  const clubs = [champ.id, loser.id];
+  if (immediate) {
+    publishNow(W, 'title', intl ? 95 : 85, head, body, { clubs, players: [...new Set(players)], tone: 1, extra: { comp: c.key } });
+  } else {
+    story(W, 'title', intl ? 90 : 75, head, body, { clubs, players: [...new Set(players)], tone: 1 });
+  }
 }
 export function newsIntlStart(W, c, top) {
   story(W, 'intl', 60, `The ${c.name} begins`, `${c.teams.length} clubs from every region meet in the group stage. ${top.name} start as top seed.`, { clubs: [top.id] });
@@ -89,8 +155,24 @@ export function newsPatch(W, p, reactions = null) {
   if (W.news.length > KEEP) W.news.length = KEEP;
   mail(W, head, body, 'news', { news: n.id, type: 'patch', tone: 0, imp: 65, clubs: [], players: [], patchId: p.id });
 }
-export function newsAward(W, c, mvp, rating) {
-  story(W, 'award', 60, `${mvp.name} named ${c.name} MVP`, `${mvp.name} of ${team(W, mvp.teamId)?.name ?? 'no club'} averaged a ${rating.toFixed(2)} rating across the split.`, { clubs: [mvp.teamId], players: [mvp.id], tone: 1 });
+export function newsAward(W, c, mvp, rating, { awards = null, sig = null, immediate = false } = {}) {
+  const club = team(W, awards?.teams?.[mvp.id] ?? mvp.teamId);
+  const head = `${c.name} Awards: ${mvp.name} named Split MVP`;
+  const sections = [
+    `Split MVP: ${mvp.name} (${club?.name ?? 'no club'}) — ${rating.toFixed(2)} avg rating.${awards?.why ? ` ${awards.why}` : ''}`,
+  ];
+  const allPro = fmtAllPro(W, awards?.allPro1, awards?.teams);
+  if (allPro) sections.push(`All-Pro 1st Team:\n${allPro}`);
+  const sigText = fmtSigLines(sig ? [sig] : []);
+  if (sigText) sections.push(`Signature Card Awarded:\n${sigText}`);
+  const body = sections.join('\n\n');
+  const players = [mvp.id, ...(awards?.allPro1 ?? [])].filter(Boolean);
+  const clubs = [club?.id, ...((awards?.allPro1 ?? []).map(id => awards?.teams?.[id] ?? W.players?.[id]?.teamId))].filter(Boolean);
+  if (immediate) {
+    publishNow(W, 'award', 75, head, body, { clubs: [...new Set(clubs)], players: [...new Set(players)], tone: 1, extra: { comp: c.key } });
+  } else {
+    story(W, 'award', 60, head, body, { clubs: [...new Set(clubs)], players: [...new Set(players)], tone: 1 });
+  }
 }
 export function newsTransfer(W, p, from, to, fee) {
   const big = fee > 0 && fee >= feeBar(W);

@@ -28,6 +28,7 @@ import {
   iso3Of,
 } from '../career.js';
 import { ceiling, absDay } from '../mastery.js';
+import { titlesOf } from '../records.js';
 import { shrinkRating } from '../engine-math.ts';
 import { state, go, sponsorOfferReviewTarget } from './state.js';
 import { playerCards, cardView, sigLevel, GLOSSARY } from '../cards.js';
@@ -2618,11 +2619,14 @@ export function player(el, [pid]) {
 
   // Hero status pills
   const hb = healthBadge(p);
+  const titles = titlesOf(W, p);
+  const indivAwards = (p.awards ?? []).filter(a => !/^World Cup \d{4} Champion$/.test(a));
   const sqEntry = !p.retired ? soloqPlayerEntry(W, p.id) : null;
   const sqPockets = !p.retired ? pocketPicksOf(W, p.id) : [];
   const interest = !p.retired ? interestedClubs(W, p, 5) : [];
   const pills = [
     `<span class="pill">${roleTag}</span>`,
+    titles.length ? `<span class="pill hi" title="${esc(titles.map(x => x.label).join(', '))}">🏆 ${titles.length} title${titles.length > 1 ? 's' : ''}</span>` : '',
     p.hofYear ? `<span class="pill hi">★ ${esc(p.hofTier ?? 'Hall of Fame')} · Class of ${p.hofYear}</span>` : '',
     p.amateur && !t ? '<span class="pill hi">SoloQ Amateur</span>' : '',
     sqEntry?.prodigy ? '<span class="tag sqq-prodigy">🔥 Prodigy</span>' : '',
@@ -2723,7 +2727,8 @@ export function player(el, [pid]) {
     ${ag ? `<div class="kv"><span>Agent</span><b>${esc(ag.name)} <span class="dim small">(${agentLabel(agRel)}${agentClosed(W, u, ag.id) ? ' · closed' : ''})</span></b></div>` : ''}
     ${own && canAgentMediate(W, u, p) ? `<div class="mt"><button class="btn btn-secondary btn-xs" id="mediate-agent">Ask agent to mediate</button></div>` : ''}
     ${p.wcCaps > 0 ? `<div class="kv"><span>World Cup caps</span><b>${flagIcon(nationalityOf(p), 16)} ${p.wcCaps} caps</b></div>` : ''}
-    ${p.awards.length ? `<div class="kv pp-awards-kv"><span>Awards (${p.awards.length})</span><span class="pp-awards-list">${p.awards.slice().reverse().map(a => `<span class="pp-award gold">🏆 ${esc(a)}</span>`).join('')}</span></div>` : ''}
+    ${titles.length ? `<div class="kv pp-awards-kv"><span>Titles (${titles.length})</span><span class="pp-awards-list">${titles.map(t => `<span class="pp-award gold">🏆 ${esc(t.label)}</span>`).join('')}</span></div>` : ''}
+    ${indivAwards.length ? `<div class="kv pp-awards-kv"><span>Awards (${indivAwards.length})</span><span class="pp-awards-list">${indivAwards.slice().reverse().map(a => `<span class="pp-award gold">★ ${esc(a)}</span>`).join('')}</span></div>` : ''}
   </div>`);
 
   el.innerHTML = `<div class="pp-dash">
