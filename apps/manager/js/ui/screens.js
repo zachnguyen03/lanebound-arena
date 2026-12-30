@@ -2523,15 +2523,18 @@ function clubHistoryTab(el) {
   const jerseys = h.retiredJerseys ?? [];
   const seasons = (u.history ?? []).slice().reverse();
 
-  el.innerHTML = `<div class="cb-dash">
+  el.innerHTML = `<div class="cb-dash cb-dash-hist">
     <div class="cb-hist-top">
       ${card('Trophy cabinet', `${trophies.length} honours`, `<div class="cb-body ch-trophies">${trophies.length ? trophies.map(tr => `<span class="ch-trophy">🏆 ${esc(tr.label ?? `${tr.comp} ${tr.year}`)}</span>`).join('') : '<span class="dim small">No trophies won yet — lift a split, playoff, or international title to fill the cabinet.</span>'}</div>`)}
       ${card('Retired jerseys', `${jerseys.length} in the rafters`, `<div class="cb-body ch-jerseys">${jerseys.length ? jerseys.map(j => `<div class="ch-jersey"><b class="disp">#${j.number}</b><span>${esc(j.name)}</span><span class="dim small">${esc(j.role)} · ${j.year}</span></div>`).join('') : '<span class="dim small">No retired jerseys yet. Honour a club legend below once they reach 10+ games or a trophy.</span>'}</div>`)}
     </div>
 
-    ${teamTournamentHistoryCard(W, u)}
+    <div class="cb-hist-row">
+      ${teamTournamentHistoryCard(W, u)}
+      ${card('Season-by-season', `${seasons.length} completed`, `<div class="cb-body">${seasons.length ? `<table><thead><tr><th>Year</th><th>League</th><th>Target</th><th class="n">Best</th><th>Result</th></tr></thead><tbody>${seasons.map(s => `<tr><td class="num"><b>${s.year}</b></td><td class="dim small">${esc(tierName(u.region, s.tier))}</td><td class="small">${esc(s.target ?? '—')}</td><td class="n num">${s.best && s.best < 99 ? ordinal(s.best) : '—'}</td><td class="${s.met ? 'good' : s.met === false ? 'bad' : 'dim'} small">${s.met ? 'Met ✓' : s.met === false ? 'Missed' : '—'}</td></tr>`).join('')}</tbody></table>` : '<span class="dim small">Completed seasons will be archived here after each rollover.</span>'}</div>`)}
+    </div>
 
-    <div class="cb-grid cb-grid-hist">
+    <div class="cb-hist-row">
       ${card('Club legends', `${legends.length} tracked`, `<div class="cb-body">${legends.length ? `<table><thead><tr><th>Player</th><th>Tier</th><th class="n">GP</th><th class="n">W%</th><th class="n">KDA</th><th class="n">MVP</th><th class="n">🏆</th><th></th></tr></thead><tbody>${legends.map(l => {
         const eligible = !l.hasRetiredJersey && (l.gp >= LEGEND_MIN_GAMES || l.trophies >= 1);
         const nameCell = W.players[l.pid] ? `<a href="#/player/${l.pid}">${esc(l.name)}</a>` : esc(l.name);
@@ -2548,8 +2551,6 @@ function clubHistoryTab(el) {
         <div class="kv small"><span>All-time kills</span><b>${rec.mostKills ? `${esc(rec.mostKills.name)} <span class="dim">(${rec.mostKills.k})</span>` : '<span class="dim">—</span>'}</b></div>
         <div class="kv small"><span>All-time MVPs</span><b>${rec.mostMvps ? `${esc(rec.mostMvps.name)} <span class="dim">(${rec.mostMvps.mvp})</span>` : '<span class="dim">—</span>'}</b></div>
       </div>`)}
-
-      ${card('Season-by-season', `${seasons.length} completed`, `<div class="cb-body">${seasons.length ? `<table><thead><tr><th>Year</th><th>League</th><th>Target</th><th class="n">Best</th><th>Result</th></tr></thead><tbody>${seasons.map(s => `<tr><td class="num"><b>${s.year}</b></td><td class="dim small">${esc(tierName(u.region, s.tier))}</td><td class="small">${esc(s.target ?? '—')}</td><td class="n num">${s.best && s.best < 99 ? ordinal(s.best) : '—'}</td><td class="${s.met ? 'good' : s.met === false ? 'bad' : 'dim'} small">${s.met ? 'Met ✓' : s.met === false ? 'Missed' : '—'}</td></tr>`).join('')}</tbody></table>` : '<span class="dim small">Completed seasons will be archived here after each rollover.</span>'}</div>`)}
     </div>
   </div>`;
 
@@ -2786,7 +2787,7 @@ export function player(el, [pid]) {
     ${indivAwards.length ? `<div class="kv pp-awards-kv"><span>Awards (${indivAwards.length})</span><span class="pp-awards-list">${indivAwards.slice().reverse().map(a => `<span class="pp-award gold">★ ${esc(a)}</span>`).join('')}</span></div>` : ''}
   </div>`);
 
-  el.innerHTML = `<div class="pp-dash">
+  el.innerHTML = `<div class="pp-dash${teamViewTab === 'history' ? ' pp-dash-scroll' : ''}">
     <section class="card pp-hero">
       <div class="row between wrap">
         <div class="row" style="gap:14px;align-items:center">
@@ -3087,7 +3088,7 @@ export function coachView(el, [cid]) {
     ? `<div class="pp-scroll"><table><thead><tr><th>Club</th><th>Role</th><th>Years</th><th>How</th></tr></thead><tbody>${histRows.join('')}</tbody></table></div>`
     : `<div class="pp-pad dim small">No previous clubs recorded.</div>`);
 
-  el.innerHTML = `<div class="pp-dash">
+  el.innerHTML = `<div class="pp-dash${teamViewTab === 'history' ? ' pp-dash-scroll' : ''}">
     <section class="card pp-hero">
       <div class="row between wrap">
         <div class="row" style="gap:14px;align-items:center">
@@ -3241,28 +3242,32 @@ export function teamView(el, [tid]) {
 
   let mainHtml = '';
   if (teamViewTab === 'history') {
-    mainHtml = `<div class="cb-hist-top">
-      ${card('Trophy cabinet', `${trophies.length} honours`, `<div class="cb-body ch-trophies">${trophies.length ? trophies.map(tr => `<span class="ch-trophy">🏆 ${esc(tr.label ?? `${tr.comp} ${tr.year}`)}</span>`).join('') : '<span class="dim small">No trophies won yet.</span>'}</div>`)}
-      ${card('Retired jerseys', `${jerseys.length} in the rafters`, `<div class="cb-body ch-jerseys">${jerseys.length ? jerseys.map(j => `<div class="ch-jersey"><b class="disp">#${j.number}</b><span>${esc(j.name)}</span><span class="dim small">${esc(j.role)} · ${j.year}</span></div>`).join('') : '<span class="dim small">No retired jerseys yet.</span>'}</div>`)}
-    </div>
-    ${teamTournamentHistoryCard(W, t)}
-    <div class="cb-grid cb-grid-hist">
-      ${card('Club legends', `${legends.length} tracked`, `<div class="cb-body">${legends.length ? `<table><thead><tr><th>Player</th><th>Tier</th><th class="n">GP</th><th class="n">W%</th><th class="n">KDA</th><th class="n">MVP</th><th class="n">🏆</th>${own ? '<th></th>' : ''}</tr></thead><tbody>${legends.map(l => {
-        const eligible = own && !l.hasRetiredJersey && (l.gp >= LEGEND_MIN_GAMES || l.trophies >= 1);
-        const nameCell = W.players[l.pid] ? `<a href="#/player/${l.pid}">${esc(l.name)}</a>` : esc(l.name);
-        return `<tr><td>${nameCell}${l.jersey != null ? ` <span class="pill hi">#${l.jersey}</span>` : ''}</td><td><span class="${l.tier === 'Legend' ? 'gold' : l.tier === 'Icon' ? 'good' : 'dim'} small">${l.tier}</span></td><td class="n">${l.gp}</td><td class="n">${l.winPct}%</td><td class="n">${l.kda}</td><td class="n">${l.mvp}</td><td class="n">${l.trophies || '—'}</td>${own ? `<td class="n">${eligible ? `<button class="btn btn-ghost btn-xs" data-retire-jersey="${l.pid}" data-rname="${esc(l.name)}">Retire #</button>` : ''}</td>` : ''}</tr>`;
-      }).join('')}</tbody></table>` : '<span class="dim small">Play matches to build club legends.</span>'}</div>`)}
-      ${card('All-time club records', `${rec.games} games played`, `<div class="cb-body">
-        <div class="kv small"><span>All-time record</span><b class="num">${rec.wins}-${rec.games - rec.wins} (${rec.winPct}%)</b></div>
-        <div class="kv small"><span>Best win streak</span><b class="num">${rec.bestStreak}W <span class="dim">(cur ${rec.curStreak}W)</span></b></div>
-        <div class="kv small"><span>Biggest win</span><b>${rec.biggestWin ? `${esc(rec.biggestWin.score)} vs ${esc(rec.biggestWin.oppTag)} <span class="dim">(${rec.biggestWin.year})</span>` : '<span class="dim">—</span>'}</b></div>
-        <div class="kv small"><span>Most kills (game)</span><b>${rec.mostKillsGame ? `${esc(rec.mostKillsGame.name)} (${rec.mostKillsGame.kda}) <span class="dim">${rec.mostKillsGame.year}</span>` : '<span class="dim">—</span>'}</b></div>
-        <div class="kv small"><span>Best match rating</span><b>${rec.bestRatingGame ? `${esc(rec.bestRatingGame.name)} (${rec.bestRatingGame.rating}) <span class="dim">${rec.bestRatingGame.year}</span>` : '<span class="dim">—</span>'}</b></div>
-        <div class="kv small"><span>Most appearances</span><b>${rec.mostGames ? `${esc(rec.mostGames.name)} <span class="dim">(${rec.mostGames.gp} GP)</span>` : '<span class="dim">—</span>'}</b></div>
-        <div class="kv small"><span>All-time kills</span><b>${rec.mostKills ? `${esc(rec.mostKills.name)} <span class="dim">(${rec.mostKills.k})</span>` : '<span class="dim">—</span>'}</b></div>
-        <div class="kv small"><span>All-time MVPs</span><b>${rec.mostMvps ? `${esc(rec.mostMvps.name)} <span class="dim">(${rec.mostMvps.mvp})</span>` : '<span class="dim">—</span>'}</b></div>
-      </div>`)}
-      ${card('Season-by-season', `${seasons.length} completed`, `<div class="cb-body">${seasons.length ? `<table><thead><tr><th>Year</th><th>League</th><th>Target</th><th class="n">Best</th><th>Result</th></tr></thead><tbody>${seasons.map(s => `<tr><td class="num"><b>${s.year}</b></td><td class="dim small">${esc(tierName(t.region, s.tier))}</td><td class="small">${esc(s.target ?? '—')}</td><td class="n num">${s.best && s.best < 99 ? ordinal(s.best) : '—'}</td><td class="${s.met ? 'good' : s.met === false ? 'bad' : 'dim'} small">${s.met ? 'Met ✓' : s.met === false ? 'Missed' : '—'}</td></tr>`).join('')}</tbody></table>` : '<span class="dim small">Completed seasons will be archived here after each rollover.</span>'}</div>`)}
+    mainHtml = `<div class="cb-hist-stack">
+      <div class="cb-hist-top">
+        ${card('Trophy cabinet', `${trophies.length} honours`, `<div class="cb-body ch-trophies">${trophies.length ? trophies.map(tr => `<span class="ch-trophy">🏆 ${esc(tr.label ?? `${tr.comp} ${tr.year}`)}</span>`).join('') : '<span class="dim small">No trophies won yet.</span>'}</div>`)}
+        ${card('Retired jerseys', `${jerseys.length} in the rafters`, `<div class="cb-body ch-jerseys">${jerseys.length ? jerseys.map(j => `<div class="ch-jersey"><b class="disp">#${j.number}</b><span>${esc(j.name)}</span><span class="dim small">${esc(j.role)} · ${j.year}</span></div>`).join('') : '<span class="dim small">No retired jerseys yet.</span>'}</div>`)}
+      </div>
+      <div class="cb-hist-row">
+        ${teamTournamentHistoryCard(W, t)}
+        ${card('Season-by-season', `${seasons.length} completed`, `<div class="cb-body">${seasons.length ? `<table><thead><tr><th>Year</th><th>League</th><th>Target</th><th class="n">Best</th><th>Result</th></tr></thead><tbody>${seasons.map(s => `<tr><td class="num"><b>${s.year}</b></td><td class="dim small">${esc(tierName(t.region, s.tier))}</td><td class="small">${esc(s.target ?? '—')}</td><td class="n num">${s.best && s.best < 99 ? ordinal(s.best) : '—'}</td><td class="${s.met ? 'good' : s.met === false ? 'bad' : 'dim'} small">${s.met ? 'Met ✓' : s.met === false ? 'Missed' : '—'}</td></tr>`).join('')}</tbody></table>` : '<span class="dim small">Completed seasons will be archived here after each rollover.</span>'}</div>`)}
+      </div>
+      <div class="cb-hist-row">
+        ${card('Club legends', `${legends.length} tracked`, `<div class="cb-body">${legends.length ? `<table><thead><tr><th>Player</th><th>Tier</th><th class="n">GP</th><th class="n">W%</th><th class="n">KDA</th><th class="n">MVP</th><th class="n">🏆</th>${own ? '<th></th>' : ''}</tr></thead><tbody>${legends.map(l => {
+          const eligible = own && !l.hasRetiredJersey && (l.gp >= LEGEND_MIN_GAMES || l.trophies >= 1);
+          const nameCell = W.players[l.pid] ? `<a href="#/player/${l.pid}">${esc(l.name)}</a>` : esc(l.name);
+          return `<tr><td>${nameCell}${l.jersey != null ? ` <span class="pill hi">#${l.jersey}</span>` : ''}</td><td><span class="${l.tier === 'Legend' ? 'gold' : l.tier === 'Icon' ? 'good' : 'dim'} small">${l.tier}</span></td><td class="n">${l.gp}</td><td class="n">${l.winPct}%</td><td class="n">${l.kda}</td><td class="n">${l.mvp}</td><td class="n">${l.trophies || '—'}</td>${own ? `<td class="n">${eligible ? `<button class="btn btn-ghost btn-xs" data-retire-jersey="${l.pid}" data-rname="${esc(l.name)}">Retire #</button>` : ''}</td>` : ''}</tr>`;
+        }).join('')}</tbody></table>` : '<span class="dim small">Play matches to build club legends.</span>'}</div>`)}
+        ${card('All-time club records', `${rec.games} games played`, `<div class="cb-body">
+          <div class="kv small"><span>All-time record</span><b class="num">${rec.wins}-${rec.games - rec.wins} (${rec.winPct}%)</b></div>
+          <div class="kv small"><span>Best win streak</span><b class="num">${rec.bestStreak}W <span class="dim">(cur ${rec.curStreak}W)</span></b></div>
+          <div class="kv small"><span>Biggest win</span><b>${rec.biggestWin ? `${esc(rec.biggestWin.score)} vs ${esc(rec.biggestWin.oppTag)} <span class="dim">(${rec.biggestWin.year})</span>` : '<span class="dim">—</span>'}</b></div>
+          <div class="kv small"><span>Most kills (game)</span><b>${rec.mostKillsGame ? `${esc(rec.mostKillsGame.name)} (${rec.mostKillsGame.kda}) <span class="dim">${rec.mostKillsGame.year}</span>` : '<span class="dim">—</span>'}</b></div>
+          <div class="kv small"><span>Best match rating</span><b>${rec.bestRatingGame ? `${esc(rec.bestRatingGame.name)} (${rec.bestRatingGame.rating}) <span class="dim">${rec.bestRatingGame.year}</span>` : '<span class="dim">—</span>'}</b></div>
+          <div class="kv small"><span>Most appearances</span><b>${rec.mostGames ? `${esc(rec.mostGames.name)} <span class="dim">(${rec.mostGames.gp} GP)</span>` : '<span class="dim">—</span>'}</b></div>
+          <div class="kv small"><span>All-time kills</span><b>${rec.mostKills ? `${esc(rec.mostKills.name)} <span class="dim">(${rec.mostKills.k})</span>` : '<span class="dim">—</span>'}</b></div>
+          <div class="kv small"><span>All-time MVPs</span><b>${rec.mostMvps ? `${esc(rec.mostMvps.name)} <span class="dim">(${rec.mostMvps.mvp})</span>` : '<span class="dim">—</span>'}</b></div>
+        </div>`)}
+      </div>
     </div>`;
   } else {
     // Roster table helper
@@ -3384,7 +3389,7 @@ export function teamView(el, [tid]) {
     </div>`;
   }
 
-  el.innerHTML = `<div class="pp-dash">
+  el.innerHTML = `<div class="pp-dash${teamViewTab === 'history' ? ' pp-dash-scroll' : ''}">
     <section class="card pp-hero">
       <div class="row between wrap" style="gap:12px">
         <div class="row" style="gap:14px;align-items:center">
