@@ -43,6 +43,12 @@ const PRIZES = {
     40, 40, 40, 40, 40, 40, 30, 30, 30, 30, 30, 30, 25, 25, 25, 25,
   ].map(scalePrize),
 }; // $k by placement
+export function compPrize(c, place) {
+  if (!c || !place || place < 1 || c.kind === 'promo' || c.kind === 'league') return 0;
+  const prizes = PRIZES[c.kind === 'playoffs' ? 'playoffs' : c.event] ?? [];
+  const tierMult = c.kind === 'playoffs' ? [1, 0.25, 0.08][c.tier] ?? 1 : 1;
+  return Math.round((prizes[place - 1] ?? 0) * tierMult) * 1000;
+}
 const LEAGUE_WEEKS = 9;
 const daysInYear = y => dayOfDate(y, 12, 1); // month 12 = Jan 1 of next year
 export const D = (W, m, d) => dayOfDate(W.year, m, d);

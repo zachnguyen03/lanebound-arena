@@ -12,7 +12,7 @@ import {
   termsLikelihood, playerAsk, playerInterest, renew, SCOUT_COST, scout, knowledge, askingPrice, clubResponse, offerTerms, toggleShortlist, acceptOffer, rejectOffer, acceptSponsor,
   staffMarket, employedCoaches, hireStaff, poachCoach, poachWillingness, renewCoach, fireStaff, buyoutOf, upgradeFacility, FACILITIES, STAFF_ROLES, COACH_ATTRS, COACH_ATTR_LABEL, COACH_TRAITS, COACH_ROLE_WEIGHTS, coachAttr, roleRating, ensureCoach, DRILLS, SESSION_LABEL, trainingPlan, setSession, setFocus, focusSpent, FOCUS_POINTS,
   conditionForecast, squadWorkloadSummary, projectedSharpness, FIRST_TEAM_MAX, ACADEMY_MAX, ledger, tierName, coachRating, REGION_INFO, ordinal, scoutDays, comfortPool, metaFit, metaValue, initManager, confLabel, requestBudget, takeJob, setUserTeam, scrimPartners, staffLines, bonusPct, styleLine, sharpLine, coachFit, headOf, PERSONAS, PROMISES, STATUS_LABEL, statusOf, personaKnown, personalityProfile, ensurePeople, pairChem, teamChem,
-  hasOfficialMatchOn, availableScrimSlots, bookScrim, cancelScrim, upcomingScrims, scrimAnalytics, SCRIM_MAX_PER_WEEK, SCRIM_COND_PER_GAME,
+  hasOfficialMatchOn, availableScrimSlots, bookScrim, cancelScrim, upcomingScrims, scrimAnalytics, SCRIM_MAX_PER_WEEK, SCRIM_COND_PER_GAME, compPrize,
   getAutoScrimConfig, setAutoScrimConfig, autoBookUserScrims,
   financeSummary, capStatus, CAP_SANCTIONS, shiftBudget, transferRoom, effectiveWageBudget, takeLoan, repayLoan, maxLoanAmount, executeForcedSale, LOAN_APR, LOAN_WEEKS,
   moraleFormNudge, moraleLabel, moraleColor, moraleRules,
@@ -2463,55 +2463,114 @@ function openStaffMarketModal(W, u, initialRole = 'head') {
   }, { wide: true });
 }
 
-function compStageOrder(c) {
-  if (c.event === 'convergence') return 6;
-  if (c.kind === 'promo') return 5;
-  if (c.kind === 'playoffs' && c.split === 'summer') return 4;
-  if (c.kind === 'league' && c.split === 'summer') return 3;
-  if (c.event === 'vernal') return 2;
-  if (c.kind === 'playoffs' && c.split === 'spring') return 1;
-  return 0;
+function playerPrizeMoney(W, p) {
+  let total = 0, events = 0;
+  for (const c of Object.values(W.comps ?? {})) {
+    if (!c?.done || c.kind === 'promo' || c.kind === 'league') continue;
+    const st = p.stats?.[c.key];
+    let teamId = st?.gp > 0 ? st.team : null;
+    if (!teamId && c.final?.roster?.includes(p.id)) teamId = c.champion;
+    if (!teamId) continue;
+    const place = c.placements ? c.placements.indexOf(teamId) + 1 : 0;
+    const teamPrize = compPrize(c, place);
+    if (teamPrize > 0) {
+      total += Math.round(teamPrize / 5);
+      events++;
+    }
+  }
+  return { total, events };
 }
 
 function teamTournamentHistoryCard(W, t) {
-  const rows = Object.values(W.comps ?? {})
-    .filter(c => c?.done && c.kind !== 'promo' && (c.placements?.includes(t.id) || c.teams?.includes(t.id)))
-    .map(c => {
+  const splits = new Map();
+  const rows = [];
+  const participated = c => c && (c.placements?.includes(t.id) || c.teams?.includes(t.id));
+
+  for (const c of Object.values(W.comps ?? {})) {
+    if (!c || c.kind === 'promo' || !participated(c)) continue;
+    if (c.kind === 'league' || c.kind === 'playoffs') {
+      const k = `${c.year}-${c.split}-${c.region}-${c.tier ?? 0}`;
+      const g = splits.get(k) ?? { year: c.year, split: c.split, tier: c.tier ?? 0, league: null, playoffs: null };
+      if (c.kind === 'league') g.league = c; else g.playoffs = c;
+      splits.set(k, g);
+    } else if (c.kind === 'intl' && c.done) {
       const place = c.placements ? c.placements.indexOf(t.id) + 1 : 0;
       const total = c.placements?.length || c.teams?.length || 0;
-      const rec = c.kind === 'league' && c.table?.[t.id]
-        ? `${c.table[t.id].w}-${c.table[t.id].l}`
-        : place === 1 && c.final?.score
-          ? `Won ${c.final.score.join('-')}`
-          : place === 2 && c.final?.score
-            ? `Lost ${c.final.score[1]}-${c.final.score[0]}`
-            : '—';
-      const badge = c.kind === 'intl' ? 'INTL' : c.kind === 'playoffs' ? 'PLAYOFFS' : 'LEAGUE';
-      const badgeCls = c.kind === 'intl' ? 'hi' : c.kind === 'playoffs' ? 'good' : '';
-      return { year: c.year, order: compStageOrder(c), name: c.name, kind: c.kind, place, total, rec, badge, badgeCls };
-    })
-    .sort((a, b) => b.year - a.year || b.order - a.order);
+      const prize = compPrize(c, place);
+      const rec = place === 1 && c.final?.score
+        ? `Won ${c.final.score.join('-')}`
+        : place === 2 && c.final?.score
+          ? `Lost ${c.final.score[1]}-${c.final.score[0]}`
+          : '—';
+      rows.push({
+        year: c.year,
+        order: c.event === 'convergence' ? 4 : 2,
+        name: c.name,
+        intl: true,
+        isChamp: place === 1,
+        place,
+        total,
+        rec,
+        prize,
+      });
+    }
+  }
+
+  for (const g of splits.values()) {
+    const lg = g.league, po = g.playoffs;
+    if (!lg?.done && !po?.done) continue;
+    const inPoDone = !!(po?.done && po.placements?.includes(t.id));
+    const lgPlace = lg?.placements ? lg.placements.indexOf(t.id) + 1 : 0;
+    const poPlace = inPoDone ? po.placements.indexOf(t.id) + 1 : 0;
+    const place = inPoDone ? poPlace : lgPlace;
+    const total = lg?.placements?.length || lg?.teams?.length || po?.placements?.length || 0;
+    const prize = inPoDone ? compPrize(po, poPlace) : 0;
+    const lgRec = lg?.table?.[t.id] ? `${lg.table[t.id].w}-${lg.table[t.id].l}` : '';
+    let rec = lgRec || '—';
+    if (inPoDone && poPlace === 1 && po.final?.score) rec = lgRec ? `${lgRec} · Won ${po.final.score.join('-')}` : `Won ${po.final.score.join('-')}`;
+    else if (inPoDone && poPlace === 2 && po.final?.score) rec = lgRec ? `${lgRec} · Lost ${po.final.score[1]}-${po.final.score[0]}` : `Lost ${po.final.score[1]}-${po.final.score[0]}`;
+    else if (po && !po.done && po.teams?.includes(t.id)) rec = lgRec ? `${lgRec} · PO live` : 'PO live';
+    rows.push({
+      year: g.year,
+      order: g.split === 'summer' ? 3 : 1,
+      name: lg?.name ?? po.name.replace(/\s+Playoffs$/i, ''),
+      intl: false,
+      isChamp: inPoDone && poPlace === 1,
+      place,
+      total,
+      rec,
+      prize,
+    });
+  }
+
+  rows.sort((a, b) => b.year - a.year || b.order - a.order);
+  const totalPrize = rows.reduce((s, r) => s + r.prize, 0);
 
   const placeHtml = r => {
     if (!r.place) return '<span class="dim">—</span>';
-    if (r.place === 1) return `<b class="gold">${r.kind === 'league' ? '1st' : '🏆 1st'}</b>`;
+    if (r.isChamp) return `<b class="gold">🏆 1st</b>`;
+    if (r.place === 1) return `<b class="gold">1st</b>`;
     if (r.place === 2) return `<b class="info">2nd</b>`;
     if (r.place <= 4) return `<b class="good">${ordinal(r.place)}</b>`;
     return `<span class="dim">${ordinal(r.place)}</span>`;
   };
 
-  return card('Tournament placement history', `${rows.length} competition${rows.length === 1 ? '' : 's'}`, `<div class="cb-body">${rows.length
-    ? `<table><thead><tr><th>Year</th><th>Competition</th><th>Type</th><th class="n">Finish</th><th class="n">Record</th></tr></thead><tbody>${rows.map((r, i) => {
+  const meta = rows.length
+    ? `${rows.length} tournament${rows.length === 1 ? '' : 's'}${totalPrize ? ` · ${money(totalPrize)} won` : ''}`
+    : '0 tournaments';
+
+  return card('Tournament placement history', meta, `<div class="cb-body">${rows.length
+    ? `<table><thead><tr><th>Year</th><th>Tournament</th><th class="n">Finish</th><th class="n">Record</th><th class="n">Prize</th></tr></thead><tbody>${rows.map((r, i) => {
       const showYear = i === 0 || rows[i - 1].year !== r.year;
       return `<tr>
         <td class="num">${showYear ? `<b>${r.year}</b>` : '<span class="dim">·</span>'}</td>
-        <td><b>${esc(r.name)}</b></td>
-        <td><span class="pill tr-mini-pill ${r.badgeCls}">${r.badge}</span></td>
+        <td><b>${esc(r.name)}</b>${r.intl ? ' <span class="pill tr-mini-pill hi">INTL</span>' : ''}</td>
         <td class="n num">${placeHtml(r)}${r.total ? `<span class="dim small">/${r.total}</span>` : ''}</td>
         <td class="n num small dim">${esc(r.rec)}</td>
+        <td class="n num small ${r.prize ? 'good' : 'dim'}">${r.prize ? money(r.prize) : '—'}</td>
       </tr>`;
     }).join('')}</tbody></table>`
-    : '<span class="dim small">Completed splits, playoffs, and international placements will appear here sorted by year.</span>'}</div>`);
+    : '<span class="dim small">Completed domestic splits and international placements will appear here sorted by year.</span>'}</div>`);
 }
 
 function clubHistoryTab(el) {
@@ -2676,6 +2735,7 @@ export function player(el, [pid]) {
   // Hero status pills
   const hb = healthBadge(p);
   const titles = titlesOf(W, p);
+  const prize = playerPrizeMoney(W, p);
   const indivAwards = (p.awards ?? []).filter(a => !/^World Cup \d{4} Champion$/.test(a));
   const sqEntry = !p.retired ? soloqPlayerEntry(W, p.id) : null;
   const sqPockets = !p.retired ? pocketPicksOf(W, p.id) : [];
@@ -2683,6 +2743,7 @@ export function player(el, [pid]) {
   const pills = [
     `<span class="pill">${roleTag}</span>`,
     titles.length ? `<span class="pill hi" title="${esc(titles.map(x => x.label).join(', '))}">🏆 ${titles.length} title${titles.length > 1 ? 's' : ''}</span>` : '',
+    prize.total > 0 ? `<span class="pill good" title="Estimated tournament winnings (1/5 team prize share across ${prize.events} event${prize.events === 1 ? '' : 's'})">💰 ${money(prize.total)}</span>` : '',
     p.hofYear ? `<span class="pill hi">★ ${esc(p.hofTier ?? 'Hall of Fame')} · Class of ${p.hofYear}</span>` : '',
     p.amateur && !t ? '<span class="pill hi">SoloQ Amateur</span>' : '',
     sqEntry?.prodigy ? '<span class="tag sqq-prodigy">🔥 Prodigy</span>' : '',
@@ -2783,11 +2844,12 @@ export function player(el, [pid]) {
     ${ag ? `<div class="kv"><span>Agent</span><b>${esc(ag.name)} <span class="dim small">(${agentLabel(agRel)}${agentClosed(W, u, ag.id) ? ' · closed' : ''})</span></b></div>` : ''}
     ${own && canAgentMediate(W, u, p) ? `<div class="mt"><button class="btn btn-secondary btn-xs" id="mediate-agent">Ask agent to mediate</button></div>` : ''}
     ${p.wcCaps > 0 ? `<div class="kv"><span>World Cup caps</span><b>${flagIcon(nationalityOf(p), 16)} ${p.wcCaps} caps</b></div>` : ''}
+    <div class="kv"><span>Approx. prize money</span><b class="num ${prize.total ? 'good' : 'dim'}" title="Liquipedia-style career tournament winnings (1/5 team prize share per event)">${prize.total ? `${money(prize.total)} <span class="dim small">(${prize.events} event${prize.events === 1 ? '' : 's'})</span>` : '$0'}</b></div>
     ${titles.length ? `<div class="kv pp-awards-kv"><span>Titles (${titles.length})</span><span class="pp-awards-list">${titles.map(t => `<span class="pp-award gold">🏆 ${esc(t.label)}</span>`).join('')}</span></div>` : ''}
     ${indivAwards.length ? `<div class="kv pp-awards-kv"><span>Awards (${indivAwards.length})</span><span class="pp-awards-list">${indivAwards.slice().reverse().map(a => `<span class="pp-award gold">★ ${esc(a)}</span>`).join('')}</span></div>` : ''}
   </div>`);
 
-  el.innerHTML = `<div class="pp-dash${teamViewTab === 'history' ? ' pp-dash-scroll' : ''}">
+  el.innerHTML = `<div class="pp-dash">
     <section class="card pp-hero">
       <div class="row between wrap">
         <div class="row" style="gap:14px;align-items:center">
