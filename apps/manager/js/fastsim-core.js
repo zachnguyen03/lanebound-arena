@@ -26,23 +26,23 @@ const ANC_PM = { Top: 0.00, Jungle: 0.00, Mid: 0.00, Carry: 0.00, Support: 0.02 
 // at mean 6.0, sd 1.0).
 // fast-engine output calibration: 600 games across gaps 0/4/8/16 and doctrines hold_the_pit/hunt/starve/siege
 const FAST_RATING_OUTPUT = {
-  Carry: { output_scale: 2.114, offset: -0.271 }, // n=1200 mean=6.00 sd=1.00
-  "Carry/Marksman": { output_scale: 2.085, offset: -0.207 }, // n=1148 mean=6.00 sd=1.00
-  Jungle: { output_scale: 2.089, offset: -0.219 }, // n=1200 mean=6.00 sd=1.00
-  "Jungle/Assassin": { output_scale: 1.689, offset: -0.131 }, // n=181 mean=6.00 sd=1.00
-  "Jungle/Fighter": { output_scale: 1.89, offset: -0.29 }, // n=202 mean=6.00 sd=1.00
-  "Jungle/Mage": { output_scale: 2.157, offset: -0.225 }, // n=432 mean=6.00 sd=1.00
-  "Jungle/Tank": { output_scale: 2.298, offset: -0.483 }, // n=379 mean=6.00 sd=1.00
-  Mid: { output_scale: 2.362, offset: -0.316 }, // n=1200 mean=6.00 sd=1.00
-  "Mid/Assassin": { output_scale: 1.979, offset: -0.328 }, // n=367 mean=6.00 sd=1.00
-  "Mid/Mage": { output_scale: 2.526, offset: -0.279 }, // n=810 mean=6.00 sd=1.00
-  Support: { output_scale: 2.203, offset: -0.237 }, // n=1200 mean=6.00 sd=1.00
-  "Support/Enchanter": { output_scale: 2.801, offset: -0.491 }, // n=585 mean=6.00 sd=1.00
-  "Support/Mage": { output_scale: 2.62, offset: -0.122 }, // n=217 mean=6.00 sd=1.00
-  "Support/Tank": { output_scale: 1.897, offset: -0.267 }, // n=387 mean=6.00 sd=1.00
-  Top: { output_scale: 1.992, offset: -0.113 }, // n=1200 mean=6.00 sd=1.00
-  "Top/Fighter": { output_scale: 1.891, offset: -0.218 }, // n=788 mean=6.00 sd=1.00
-  "Top/Tank": { output_scale: 1.812, offset: 0.039 }, // n=352 mean=6.00 sd=1.00
+  Carry: { output_scale: 2.018, offset: -0.356 }, // n=1200 mean=6.55 sd=1.24
+  "Carry/Marksman": { output_scale: 2.005, offset: -0.29 }, // n=1148 mean=6.55 sd=1.24
+  Jungle: { output_scale: 1.951, offset: -0.328 }, // n=1200 mean=6.55 sd=1.23
+  "Jungle/Assassin": { output_scale: 1.534, offset: -0.219 }, // n=181 mean=6.58 sd=1.20
+  "Jungle/Fighter": { output_scale: 1.719, offset: -0.454 }, // n=202 mean=6.56 sd=1.24
+  "Jungle/Mage": { output_scale: 1.901, offset: -0.304 }, // n=432 mean=6.55 sd=1.23
+  "Jungle/Tank": { output_scale: 2.224, offset: -0.547 }, // n=379 mean=6.56 sd=1.21
+  Mid: { output_scale: 2.203, offset: -0.385 }, // n=1200 mean=6.54 sd=1.22
+  "Mid/Assassin": { output_scale: 1.813, offset: -0.455 }, // n=367 mean=6.55 sd=1.24
+  "Mid/Mage": { output_scale: 2.353, offset: -0.341 }, // n=810 mean=6.53 sd=1.23
+  Support: { output_scale: 2.165, offset: -0.304 }, // n=1200 mean=6.55 sd=1.21
+  "Support/Enchanter": { output_scale: 2.673, offset: -0.511 }, // n=585 mean=6.53 sd=1.21
+  "Support/Mage": { output_scale: 2.481, offset: -0.173 }, // n=217 mean=6.53 sd=1.23
+  "Support/Tank": { output_scale: 1.783, offset: -0.384 }, // n=387 mean=6.56 sd=1.22
+  Top: { output_scale: 1.858, offset: -0.249 }, // n=1200 mean=6.55 sd=1.24
+  "Top/Fighter": { output_scale: 1.751, offset: -0.346 }, // n=788 mean=6.56 sd=1.24
+  "Top/Tank": { output_scale: 1.774, offset: -0.123 }, // n=352 mean=6.55 sd=1.27
 };
 const FAST_RATING_PROFILES = Object.fromEntries(
   Object.entries(CLASS_RATING_PROFILES).map(([key, profile]) => [key, { ...profile, ...(FAST_RATING_OUTPUT[key] ?? {}) }]),

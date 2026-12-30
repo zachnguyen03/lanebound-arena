@@ -5,7 +5,11 @@ export const RATING_CENTER = 6.6;
 /** Default empirical-Bayes pseudocount toward RATING_CENTER for aggregate/series/award ratings. */
 export const DEFAULT_RATING_SHRINK_K = 6;
 /** Component z-scores are clamped so one noisy facet cannot dominate a rating. */
-export const RATING_Z_CLAMP = 2.5;
+export const RATING_Z_CLAMP = 3.0;
+/** Threshold (in scaled rating units above RATING_CENTER) where standout upside curve begins (~7.6). */
+export const RATING_UPSIDE_START = 1.0;
+/** Quadratic upside above RATING_UPSIDE_START so truly dominant games (e.g. 16-0-6) reach 9.5–10.0 without shifting averages. */
+export const RATING_UPSIDE_CURVE = 0.85;
 
 /**
  * Legacy role baseline kept for callers that have not moved to RatingProfile yet.
@@ -36,6 +40,8 @@ export interface RatingProfile {
   facets: {
     /** log1p((k + a) / minute) */
     combat: RatingFacetProfile;
+    /** log1p((kw*k + aw*a) / (d + 1)): KDA efficiency, rewards high-impact deathless games. */
+    kda?: RatingFacetProfile;
     /** -log1p(deaths / minute): fewer deaths score higher. */
     survival: RatingFacetProfile;
     /** logit(clamped damage share of the player's team). */
@@ -58,6 +64,7 @@ export interface RatingProfile {
 
 export interface RatingWeights {
   combat: number;
+  kda: number;
   survival: number;
   damage_share: number;
   objective: number;
@@ -105,6 +112,7 @@ export interface RatingResult {
 
 const DEFAULT_WEIGHTS: RatingWeights = {
   combat: 1,
+  kda: 1,
   survival: 1,
   damage_share: 1,
   objective: 1,
@@ -193,7 +201,11 @@ export function rateMatchPlayer<Role extends string>(
   const facets = profile.facets;
   const kw = profile.kill_weight ?? 1;
   const aw = profile.assist_weight ?? 1;
-  add("combat", facetZ(facets.combat, log1p((kw * input.k + aw * input.a) / minutes), zClamp));
+  const weightedKA = kw * input.k + aw * input.a;
+  add("combat", facetZ(facets.combat, log1p(weightedKA / minutes), zClamp));
+  if (facets.kda) {
+    add("kda", facetZ(facets.kda, log1p(weightedKA / (Math.max(0, input.d) + 0.25 * minutes)), zClamp));
+  }
   add("survival", facetZ(facets.survival, -log1p(input.d / minutes), zClamp));
   add("damage_share", facetZ(facets.damage_share, logitShare(rawShare), zClamp));
   add("objective", facetZ(facets.objective, log1p(input.obj / minutes), zClamp));
@@ -204,10 +216,13 @@ export function rateMatchPlayer<Role extends string>(
   const meanZ = wSum > 0 ? zSum / wSum : 0;
   const adjustment = options.role_adjustments?.[input.role] ?? 0;
   const outputScale = Number.isFinite(profile.output_scale) ? profile.output_scale : 1;
+  const centered = outputScale * meanZ + (profile.offset ?? 0);
+  const excess = Math.max(0, centered - RATING_UPSIDE_START);
+  const upside = RATING_UPSIDE_CURVE * excess * excess;
   const raw =
     RATING_CENTER +
-    (profile.offset ?? 0) +
-    outputScale * meanZ +
+    centered +
+    upside +
     adjustment;
   const min = options.min ?? 1;
   const max = options.max ?? 10;

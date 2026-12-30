@@ -15,6 +15,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { game } from './fit.mjs';
 import { runFull, CLASS_RATING_PROFILES, RATING_CENTER } from '../js/engine.ts';
+import { RATING_Z_CLAMP, RATING_UPSIDE_START, RATING_UPSIDE_CURVE } from '../../../packages/match-contract/src/rating.ts';
 import { fastMatch } from '../js/fastsim.js';
 import { CHAMPS } from '../js/data.js';
 
@@ -25,15 +26,20 @@ export const HEAL_ACTIVE_MIN_PER_MIN = 100;
 
 /** Role/class-appropriate facet weights and kill/assist emphasis. */
 export const PROFILE_TUNING = {
-  Carry: { weights: { combat: 1.25, survival: 1.0, damage_share: 1.25, objective: 0.45 }, kill_weight: 1.2, assist_weight: 0.8 },
-  'Carry/Marksman': { weights: { combat: 1.25, survival: 1.0, damage_share: 1.25, objective: 0.45 }, kill_weight: 1.2, assist_weight: 0.8 },
-  'Mid/Assassin': { weights: { combat: 1.2, survival: 1.0, damage_share: 1.15, objective: 0.65 }, kill_weight: 1.2, assist_weight: 0.8 },
-  'Jungle/Assassin': { weights: { combat: 1.2, survival: 1.0, damage_share: 1.15, objective: 0.65 }, kill_weight: 1.2, assist_weight: 0.8 },
-  'Support/Enchanter': { weights: { combat: 1.0, survival: 1.0, damage_share: 0.6, objective: 0.9, healing: 1.35 } },
-  'Support/Tank': { weights: { combat: 1.0, survival: 1.15, damage_share: 0.65, objective: 1.2 } },
-  'Top/Tank': { weights: { combat: 1.0, survival: 1.15, damage_share: 0.75, objective: 1.1 } },
-  'Jungle/Tank': { weights: { combat: 1.0, survival: 1.15, damage_share: 0.75, objective: 1.1, healing: 0.8 } },
+  Carry: { weights: { combat: 1.2, kda: 1.35, survival: 0.75, damage_share: 1.3, objective: 0.4 }, kill_weight: 1.4, assist_weight: 0.6 },
+  'Carry/Marksman': { weights: { combat: 1.2, kda: 1.35, survival: 0.75, damage_share: 1.3, objective: 0.4 }, kill_weight: 1.4, assist_weight: 0.6 },
+  Mid: { weights: { combat: 1.15, kda: 1.35, survival: 0.75, damage_share: 1.25, objective: 0.5 }, kill_weight: 1.4, assist_weight: 0.6 },
+  'Mid/Mage': { weights: { combat: 1.15, kda: 1.35, survival: 0.75, damage_share: 1.25, objective: 0.5 }, kill_weight: 1.4, assist_weight: 0.6 },
+  'Mid/Assassin': { weights: { combat: 1.15, kda: 1.35, survival: 0.75, damage_share: 1.2, objective: 0.55 }, kill_weight: 1.4, assist_weight: 0.6 },
+  'Jungle/Assassin': { weights: { combat: 1.15, kda: 1.35, survival: 0.75, damage_share: 1.2, objective: 0.55 }, kill_weight: 1.4, assist_weight: 0.6 },
+  'Jungle/Mage': { weights: { combat: 1.1, kda: 1.2, survival: 0.85, damage_share: 1.15, objective: 0.7 }, kill_weight: 1.25, assist_weight: 0.75 },
+  'Support/Enchanter': { weights: { combat: 1.0, kda: 1.0, survival: 0.85, damage_share: 0.6, objective: 0.9, healing: 1.35 } },
+  'Support/Tank': { weights: { combat: 1.0, kda: 0.9, survival: 1.05, damage_share: 0.65, objective: 1.2 } },
+  'Top/Tank': { weights: { combat: 1.0, kda: 0.9, survival: 1.05, damage_share: 0.75, objective: 1.1 } },
+  'Jungle/Tank': { weights: { combat: 1.0, kda: 0.9, survival: 1.05, damage_share: 0.75, objective: 1.1, healing: 0.8 } },
 };
+/** Target single-game rating SD (slightly wider than 1.0 so dominant 15+ kill carry games reach 9.4–10.0). */
+export const TARGET_RATING_SD = 1.1;
 
 function assignDoctrines(a, b, idx) {
   const n = CALIBRATION_DOCTRINES.length;
@@ -47,7 +53,7 @@ function weightedMeanZ(facets, scores, weights) {
   for (const [f, fp] of Object.entries(facets)) {
     const w = weights?.[f] ?? 1;
     if (!(w > 0)) continue;
-    const z = Math.max(-2.5, Math.min(2.5, (scores[f] - fp.center) / Math.max(1e-6, fp.spread)));
+    const z = Math.max(-RATING_Z_CLAMP, Math.min(RATING_Z_CLAMP, (scores[f] - fp.center) / Math.max(1e-6, fp.spread)));
     zSum += w * z;
     wSum += w;
   }
@@ -123,6 +129,7 @@ function fastCalibrate(n) {
           const aw = prof.assist_weight ?? 1;
           const scores = {
             combat: Math.log1p((kw * p.k + aw * p.a) / mins),
+            kda: Math.log1p((kw * p.k + aw * p.a) / (Math.max(0, p.d) + 0.25 * mins)),
             survival: -Math.log1p(p.d / mins),
             damage_share: logit(p.dmg / teamDmg),
             objective: Math.log1p(p.obj / mins),
@@ -139,9 +146,20 @@ function fastCalibrate(n) {
   console.log('const FAST_RATING_OUTPUT = {');
   for (const [key, arr] of [...by.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     if (arr.length < 100) continue;
-    const output_scale = 1 / (sd(arr) || 1), offset = -output_scale * mean(arr);
+    const output_scale = TARGET_RATING_SD / (sd(arr) || 1);
+    const linearOffset = -output_scale * mean(arr);
+    const curved = arr.map(z => {
+      const c = output_scale * z + linearOffset;
+      const ex = Math.max(0, c - RATING_UPSIDE_START);
+      return c + RATING_UPSIDE_CURVE * ex * ex;
+    });
+    const offset = linearOffset - mean(curved);
     const scaleR = +output_scale.toFixed(3), offsetR = +offset.toFixed(3);
-    const vals = arr.map(z => RATING_CENTER + offsetR + scaleR * z);
+    const vals = arr.map(z => {
+      const c = output_scale * z + offsetR;
+      const ex = Math.max(0, c - RATING_UPSIDE_START);
+      return clamp(RATING_CENTER + c + RATING_UPSIDE_CURVE * ex * ex, 1, 10);
+    });
     console.log(`  ${/^[A-Za-z]+$/.test(key) ? key : `"${key}"`}: { output_scale: ${scaleR}, offset: ${offsetR} }, // n=${arr.length} mean=${mean(vals).toFixed(2)} sd=${sd(vals).toFixed(2)}`);
   }
   console.log('};');
@@ -162,6 +180,7 @@ function summarize(text) {
     const mins = arr.map(s => s.mins);
     const raw = {
       combat: arr.map((s, i) => (kw * s.k + aw * s.a) / mins[i]),
+      kda: arr.map((s, i) => (kw * s.k + aw * s.a) / (Math.max(0, s.d) + 0.25 * mins[i])),
       deaths: arr.map((s, i) => s.d / mins[i]),
       share: arr.map(s => s.dmg / s.teamDmg),
       obj: arr.map((s, i) => s.obj / mins[i]),
@@ -169,6 +188,7 @@ function summarize(text) {
     };
     const scores = {
       combat: raw.combat.map(v => Math.log1p(v)),
+      kda: raw.kda.map(v => Math.log1p(v)),
       survival: raw.deaths.map(v => -Math.log1p(v)),
       damage_share: raw.share.map(logit),
       objective: raw.obj.map(v => Math.log1p(v)),
@@ -184,12 +204,13 @@ function summarize(text) {
       : undefined;
     const meanZ = arr.map((_, i) => weightedMeanZ(facets, {
       combat: scores.combat[i],
+      kda: scores.kda[i],
       survival: scores.survival[i],
       damage_share: scores.damage_share[i],
       objective: scores.objective[i],
       ...(activeHeal ? { healing: scores.healing[i] } : {}),
     }, activeWeights));
-    const output_scale = 1 / (sd(meanZ) || 1);
+    const output_scale = TARGET_RATING_SD / (sd(meanZ) || 1);
     const offset = -output_scale * mean(meanZ);
     return {
       facets,
@@ -248,6 +269,7 @@ function summarize(text) {
     for (const s of arr) {
       const scores = {
         combat: Math.log1p((kw * s.k + aw * s.a) / s.mins),
+        kda: Math.log1p((kw * s.k + aw * s.a) / (Math.max(0, s.d) + 0.25 * s.mins)),
         survival: -Math.log1p(s.d / s.mins),
         damage_share: logit(s.dmg / s.teamDmg),
         objective: Math.log1p(s.obj / s.mins),
