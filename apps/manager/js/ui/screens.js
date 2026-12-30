@@ -192,7 +192,13 @@ function openHomeStory(W, u, newsId) {
       <span class="meta">${fmtDate(n.year, n.day)} ${n.year}</span>
     </div>
     <div class="mbody inb-article">
-      <h2 class="disp xl">${esc(n.headline)}</h2>
+      <div class="inb-mast inb-mast-${nm.cls}">
+        <div class="inb-mast-copy"><h2 class="disp xl">${esc(n.headline)}</h2></div>
+        ${(clubs.length || players.length) ? `<div class="inb-mast-vis">
+          ${players.slice(0, 1).map(p => sprite(p.id, team(W, p.teamId)?.color ?? '#556', 44)).join('')}
+          ${clubs.slice(0, 2).map(t => crest(t, 34)).join('')}
+        </div>` : ''}
+      </div>
       <div class="inb-body">${fmtNewsBody(n.body)}</div>
       ${(clubs.length || players.length) ? `<div class="inb-entities">
         ${clubs.map(t => `<a class="inb-ent" href="#/team/${t.id}" data-close>${crest(t, 24)}<div><b>${esc(t.name)}</b><span class="dim small">${esc(tierName(t.region, t.tier))}</span></div></a>`).join('')}

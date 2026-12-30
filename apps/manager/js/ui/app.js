@@ -782,7 +782,7 @@ function inbox(el) {
         <span class="meta">${fmtDate(m.year, m.day)} ${m.year}</span>
       </div>
       <div class="inb-rbody">
-        <div class="inb-mast">
+        <div class="inb-mast inb-mast-${storyInfo ? storyInfo.meta.cls : (CAT_CLS[m.cat] ?? 'dim')}">
           <div class="inb-mast-copy">
             <h2 class="disp xl">${esc(m.title)}</h2>
           </div>

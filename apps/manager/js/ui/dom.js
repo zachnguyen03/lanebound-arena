@@ -153,17 +153,150 @@ export function newsMeta(type, tone = 0) {
     : m.cls;
   return { ...m, cls };
 }
+function stylizeInline(raw) {
+  let s = esc(raw);
+  // Patch severity tags: [Hard Nerf], [Nerf], [Major Buff], [Buff], [Adjust]
+  s = s.replace(/\[(Major Buff|Buff)\]/g, '<span class="inb-tag good">$1</span>');
+  s = s.replace(/\[(Hard Nerf|Nerf)\]/g, '<span class="inb-tag bad">$1</span>');
+  s = s.replace(/\[(Adjust)\]/g, '<span class="inb-tag warn">$1</span>');
+  // Tier upgrades (Tier I / II / III)
+  s = s.replace(/\b(Tier\s+(?:I{1,3}|\d+))\b/g, '<span class="inb-pill gold">$1</span>');
+  // Currency ($250k, $1.50M, $12,000)
+  s = s.replace(/(\$[\d,.]+[kKmM]?)\b/g, '<b class="inb-money">$1</b>');
+  // Average ratings (e.g. "8.42 avg rating", "rating 18/20", "8.42 rating")
+  s = s.replace(/\b(\d+\.\d{2})\s+(avg rating|rating)\b/g, '<span class="inb-stat">$1</span> $2');
+  s = s.replace(/\b(rating\s+\d+\/\d+)\b/gi, '<span class="inb-stat">$1</span>');
+  // Series scores like 3-1, 3-2, 2-0 (bounded by space/parens/punctuation)
+  s = s.replace(/(^|[\s(])([0-3]-[0-3])(?=[\s).,;!?]|$)/g, '$1<b class="inb-score">$2</b>');
+  return s;
+}
+
+const ROLE_TAG_SHORT = { Top: 'TOP', Jungle: 'JGL', Mid: 'MID', Carry: 'BOT', Support: 'SUP' };
+
 export function fmtNewsBody(body) {
   if (!body) return '';
-  return String(body).trim().split(/\n\n+/).map(block => {
-    const lines = block.split('\n').map(l => l.trim()).filter(Boolean);
-    const bullets = lines.filter(l => l.startsWith('•') || l.startsWith('- '));
-    if (bullets.length && bullets.length >= lines.length - 1) {
-      const lead = !lines[0].startsWith('•') && !lines[0].startsWith('- ') ? `<p class="inb-lead">${esc(lines[0])}</p>` : '';
-      return `${lead}<ul class="inb-ul">${bullets.map(l => `<li>${esc(l.replace(/^[•-]\s*/, ''))}</li>`).join('')}</ul>`;
+  const blocks = String(body).trim().split(/\n\n+/);
+  let seenProse = false;
+  return blocks.map(block => {
+    const rawLines = block.split('\n').map(l => l.trim()).filter(Boolean);
+    if (!rawLines.length) return '';
+    const first = rawLines[0];
+
+    // 1. Spotlight callout for Split MVP / Finals MVP / Tournament MVP
+    const mvpMatch = /^(Split MVP|Finals MVP|Tournament MVP):\s*(.+)$/i.exec(first);
+    if (mvpMatch) {
+      const [, kind, rest] = mvpMatch;
+      const tail = rawLines.slice(1).map(l => `<div class="inb-spot-sub">${stylizeInline(l)}</div>`).join('');
+      const [mainPart, ...detailParts] = rest.split(/\s+—\s+/);
+      const detail = detailParts.length ? `<div class="inb-spot-sub">${stylizeInline(detailParts.join(' — '))}</div>` : '';
+      return `<div class="inb-spotlight gold">
+        <div class="inb-spot-kicker">🏆 ${esc(kind.toUpperCase())}</div>
+        <div class="inb-spot-main">${stylizeInline(mainPart)}</div>
+        ${detail}${tail}
+      </div>`;
     }
-    const isReaction = lines[0]?.startsWith('Squad reaction:');
-    return `<p class="${isReaction ? 'inb-callout' : 'inb-p'}">${lines.map(esc).join('<br>')}</p>`;
+
+    // 2. Patch notes block ("Balance changes:") with grouped champion items + ▲ / ▼ sub-changes
+    if (/^Balance changes:/i.test(first) && rawLines.length > 1) {
+      const items = [];
+      let cur = null;
+      for (const l of rawLines.slice(1)) {
+        if (l.startsWith('•') || l.startsWith('- ')) {
+          if (cur) items.push(cur);
+          cur = { head: l.replace(/^[•-]\s*/, ''), changes: [] };
+        } else if (cur && (l.startsWith('▲') || l.startsWith('▼'))) {
+          cur.changes.push(l);
+        } else if (cur) {
+          cur.changes.push(l);
+        } else {
+          items.push({ head: l, changes: [] });
+        }
+      }
+      if (cur) items.push(cur);
+      return `<div class="inb-sec">
+        <div class="inb-sec-head"><span>⚡ Balance Changes</span></div>
+        <div class="inb-patch-grid">${items.map(it => {
+          const [nameAndTag, ...reasonParts] = it.head.split(/\s+—\s+/);
+          const reason = reasonParts.length ? `<span class="inb-patch-why">${stylizeInline(reasonParts.join(' — '))}</span>` : '';
+          const chHtml = it.changes.length
+            ? `<div class="inb-patch-changes">${it.changes.map(c => {
+                const dir = c.startsWith('▲') ? 'good' : c.startsWith('▼') ? 'bad' : 'dim';
+                return `<div class="inb-patch-ch ${dir}">${stylizeInline(c)}</div>`;
+              }).join('')}</div>`
+            : '';
+          return `<div class="inb-patch-item">
+            <div class="inb-patch-head"><span class="inb-patch-name">${stylizeInline(nameAndTag)}</span>${reason}</div>
+            ${chHtml}
+          </div>`;
+        }).join('')}</div>
+      </div>`;
+    }
+
+    // 3. All-Pro / All-Event 1st Team lineup card grid
+    if (/^(All-Pro|All-Event)\b.*:/i.test(first) && rawLines.length > 1) {
+      const slots = rawLines.slice(1).map(l => {
+        const clean = l.replace(/^[•-]\s*/, '');
+        const m = /^(Top|Jungle|Mid|Carry|Support):\s*(.+?)(?:\s+\(([^)]+)\))?$/i.exec(clean);
+        if (!m) return `<div class="inb-slot"><span class="inb-slot-name">${stylizeInline(clean)}</span></div>`;
+        const [, role, name, tag] = m;
+        const rKey = role.charAt(0).toUpperCase() + role.slice(1).toLowerCase();
+        return `<div class="inb-slot">
+          <span class="inb-role">${ROLE_TAG_SHORT[rKey] ?? esc(role.toUpperCase())}</span>
+          <b class="inb-slot-name">${esc(name)}</b>
+          ${tag ? `<span class="inb-club-tag">${esc(tag)}</span>` : ''}
+        </div>`;
+      }).join('');
+      return `<div class="inb-sec">
+        <div class="inb-sec-head"><span>★ ${esc(first.replace(/:$/, ''))}</span></div>
+        <div class="inb-lineup">${slots}</div>
+      </div>`;
+    }
+
+    // 4. Signature Cards Awarded showcase
+    if (/^Signature Cards?\b.*:/i.test(first) && rawLines.length > 1) {
+      const cards = rawLines.slice(1).map(l => {
+        const clean = l.replace(/^[•-]\s*/, '');
+        const m = /^([^:]+):\s*(.+)$/.exec(clean);
+        if (!m) return `<div class="inb-sig-item">✦ ${stylizeInline(clean)}</div>`;
+        return `<div class="inb-sig-item">
+          <span class="inb-sig-name">✦ ${esc(m[1])}</span>
+          <span class="inb-sig-desc">${stylizeInline(m[2])}</span>
+        </div>`;
+      }).join('');
+      return `<div class="inb-sec">
+        <div class="inb-sec-head gold"><span>✦ ${esc(first.replace(/:$/, ''))}</span></div>
+        <div class="inb-sig-list">${cards}</div>
+      </div>`;
+    }
+
+    // 5. Generic bullet lists
+    const bullets = rawLines.filter(l => l.startsWith('•') || l.startsWith('- '));
+    if (bullets.length && bullets.length >= rawLines.length - 1) {
+      const hasLead = !first.startsWith('•') && !first.startsWith('- ');
+      const lead = hasLead ? `<div class="inb-sec-head"><span>${esc(first.replace(/:$/, ''))}</span></div>` : '';
+      const items = bullets.map(l => {
+        const clean = l.replace(/^[•-]\s*/, '');
+        const kv = /^([^:]{2,32}):\s+(.+)$/.exec(clean);
+        return kv
+          ? `<li><b class="inb-li-k">${esc(kv[1])}:</b> ${stylizeInline(kv[2])}</li>`
+          : `<li>${stylizeInline(clean)}</li>`;
+      }).join('');
+      return `<div class="inb-sec">${lead}<ul class="inb-ul">${items}</ul></div>`;
+    }
+
+    // 6. Callout paragraphs (Squad reaction, Prize money, Patch tip)
+    const isReaction = /^Squad reaction:/i.test(first);
+    const isPrize = /^Prize money:/i.test(first);
+    const isTip = /^Buffed champions/i.test(first);
+    if (isReaction || isPrize || isTip) {
+      const cls = isPrize ? 'good' : isTip ? 'blue' : 'warn';
+      return `<div class="inb-callout ${cls}">${rawLines.map(stylizeInline).join('<br>')}</div>`;
+    }
+
+    // 7. Standard prose (first paragraph gets editorial lead emphasis)
+    const cls = !seenProse ? 'inb-p inb-intro' : 'inb-p';
+    seenProse = true;
+    return `<p class="${cls}">${rawLines.map(stylizeInline).join('<br>')}</p>`;
   }).join('');
 }
 
