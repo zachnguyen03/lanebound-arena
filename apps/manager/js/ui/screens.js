@@ -971,83 +971,79 @@ function renderScrimsTab(W, u) {
   </div>`;
 
   return `${kpiHtml}
-  <div class="tr-grid-3862">
-    <div class="tr-col">
-      <section class="card tr-card tr-accent-top tr-card-fixed">
-        <div class="ch">
-          <h3>Book Scrim Block</h3>
-          <span class="pill tr-mini-pill ${upcoming.length >= SCRIM_MAX_PER_WEEK ? 'warn' : ''}">${upcoming.length}/${SCRIM_MAX_PER_WEEK} this week</span>
+  <div class="tr-scrim-sched">
+    <section class="card tr-card tr-accent-top">
+      <div class="ch">
+        <h3>Book Scrim Block</h3>
+        <span class="pill tr-mini-pill ${upcoming.length >= SCRIM_MAX_PER_WEEK ? 'warn' : ''}">${upcoming.length}/${SCRIM_MAX_PER_WEEK} this week</span>
+      </div>
+      <div class="tr-book-body">
+        <div class="tr-book-sec">
+          <div class="tr-book-lbl"><span class="caps">1. Select Opponent</span><span class="dim small">${partners.length} willing</span></div>
+          ${partnerListHtml}
         </div>
-        <div class="tr-book-body">
-          <div class="tr-book-sec">
-            <div class="tr-book-lbl"><span class="caps">1. Select Opponent</span><span class="dim small">${partners.length} willing</span></div>
-            ${partnerListHtml}
-          </div>
-          <div class="tr-book-sec">
-            <div class="tr-book-lbl"><span class="caps">2. Pick Day &amp; Slot</span><span class="small gold num">${esc(selLabel)}</span></div>
-            ${slotMatrixHtml || '<div class="dim small">No open slots in the next 7 days.</div>'}
-          </div>
-          <div class="tr-book-row2">
-            <div>
-              <div class="caps dim mb-xs">3. Format</div>
-              ${seg('scrim-games', [[3, '3 Games'], [5, '5 Games']], scrimDraft.games)}
-            </div>
-            <div>
-              <div class="caps dim mb-xs">4. Lineup</div>
-              ${seg('scrim-lineup', [['starters', 'Starters'], ['mixed', 'Mixed + ACA']], scrimDraft.lineup)}
-            </div>
-          </div>
-          ${pickGridHtml}
-          <div class="tr-book-preview">
-            <span class="num small warn">−${estCond} cond</span>
-            <span class="dim">·</span>
-            <span class="num small good">+${estSharp} Sharpness</span>
-            <span class="dim">·</span>
-            <span class="small info">60d Rival Intel</span>
-          </div>
-          <button type="button" class="btn btn-primary tr-full-btn" id="book-scrim-btn" ${selOpp && parsedSel ? '' : 'disabled'}>Book Scrim Block</button>
+        <div class="tr-book-sec">
+          <div class="tr-book-lbl"><span class="caps">2. Pick Day &amp; Slot</span><span class="small gold num">${esc(selLabel)}</span></div>
+          ${slotMatrixHtml || '<div class="dim small">No open slots in the next 7 days.</div>'}
         </div>
-      </section>
+        <div class="tr-book-row2">
+          <div>
+            <div class="caps dim mb-xs">3. Format</div>
+            ${seg('scrim-games', [[3, '3 Games'], [5, '5 Games']], scrimDraft.games)}
+          </div>
+          <div>
+            <div class="caps dim mb-xs">4. Lineup</div>
+            ${seg('scrim-lineup', [['starters', 'Starters'], ['mixed', 'Mixed + ACA']], scrimDraft.lineup)}
+          </div>
+        </div>
+        ${pickGridHtml}
+        <div class="tr-book-preview">
+          <span class="num small warn">−${estCond} cond</span>
+          <span class="dim">·</span>
+          <span class="num small good">+${estSharp} Sharpness</span>
+          <span class="dim">·</span>
+          <span class="small info">60d Rival Intel</span>
+        </div>
+        <button type="button" class="btn btn-primary tr-full-btn" id="book-scrim-btn" ${selOpp && parsedSel ? '' : 'disabled'}>Book Scrim Block</button>
+      </div>
+    </section>
 
-      <section class="card tr-card tr-card-flex">
-        <div class="ch">
-          <h3>Upcoming Scheduled Scrims</h3>
-          <span class="meta">${upcoming.length} booked</span>
-        </div>
-        ${autoBarHtml}
-        ${upcomingHtml}
-      </section>
+    <section class="card tr-card tr-scrim-up">
+      <div class="ch">
+        <h3>Upcoming Scheduled Scrims</h3>
+        <span class="meta">${upcoming.length} booked</span>
+      </div>
+      ${autoBarHtml}
+      ${upcomingHtml}
+    </section>
+  </div>
+
+  <section class="card tr-card tr-scrim-recent">
+    <div class="ch">
+      <h3>Recent Scrim Blocks</h3>
+      <span class="meta">Last 30 days · Click row to expand</span>
     </div>
+    ${analytics.recentBlocks.length
+      ? `<div class="tr-tbl-scroll"><table><thead><tr><th>Date</th><th>Opponent</th><th>Fmt</th><th class="n">Score</th><th>Doctrine</th><th>Best Performer</th><th>Intel</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
+      : `<div class="tr-empty-compact"><b>No scrim blocks played yet</b><span class="dim small">Book a 3- or 5-game block above and advance the calendar to simulate full-engine games with replays and box scores.</span></div>`}
+  </section>
 
-    <div class="tr-col">
-      <section class="card tr-card tr-card-flex">
-        <div class="ch">
-          <h3>Recent Scrim Blocks</h3>
-          <span class="meta">Last 30 days · Click row to expand</span>
-        </div>
-        ${analytics.recentBlocks.length
-          ? `<div class="tr-tbl-scroll"><table><thead><tr><th>Date</th><th>Opponent</th><th>Fmt</th><th class="n">Score</th><th>Doctrine</th><th>Best Performer</th><th>Intel</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
-          : `<div class="tr-empty-compact"><b>No scrim blocks played yet</b><span class="dim small">Book a 3- or 5-game block on the left and advance the calendar to simulate full-engine games with replays and box scores.</span></div>`}
-      </section>
-
-      <section class="card tr-card tr-card-flex">
-        <div class="ch">
-          <h3>Scrim Analytics</h3>
-          <span class="meta">30-day breakdown</span>
-        </div>
-        <div class="tr-ana-split">
-          <div class="tr-ana-col">
-            <div class="caps dim mb-xs">Top Tested Champions</div>
-            <div class="tr-ch-list">${topChampsHtml}</div>
-          </div>
-          <div class="tr-ana-col">
-            <div class="caps dim mb-xs">Player Scrim Performance &amp; Personality</div>
-            <div class="tr-pf-list">${pPerfHtml}</div>
-          </div>
-        </div>
-      </section>
+  <section class="card tr-card tr-scrim-analytics">
+    <div class="ch">
+      <h3>Scrim Analytics</h3>
+      <span class="meta">30-day breakdown</span>
     </div>
-  </div>`;
+    <div class="tr-ana-split">
+      <div class="tr-ana-col">
+        <div class="caps dim mb-xs">Top Tested Champions</div>
+        <div class="tr-ch-list">${topChampsHtml}</div>
+      </div>
+      <div class="tr-ana-col">
+        <div class="caps dim mb-xs">Player Scrim Performance &amp; Personality</div>
+        <div class="tr-pf-list">${pPerfHtml}</div>
+      </div>
+    </div>
+  </section>`;
 }
 
 function renderIndividualTab(W, u) {
@@ -1329,7 +1325,7 @@ export function training(el, [tab] = []) {
         : renderScheduleTab(W, u);
 
   el.innerHTML = `<div class="tr-shell"><div class="subtabs tr-subtabs">${tabs.map(([id, label, badge]) => `<button type="button" class="tr-subtab ${trainTab === id ? 'on' : ''}" data-tr-tab="${id}">${esc(label)}${badge ? `<span class="tr-tab-badge num">${esc(badge)}</span>` : ''}</button>`).join('')}</div>
-    <div class="tr-wrap">${body}</div></div>`;
+    <div class="tr-wrap${trainTab === 'scrims' ? ' tr-wrap-scrims' : ''}">${body}</div></div>`;
 
   // Sub-tab switches
   on(el, '[data-tr-tab]', 'click', b => go(`#/training/${b.dataset.trTab}`));
@@ -2467,6 +2463,57 @@ function openStaffMarketModal(W, u, initialRole = 'head') {
   }, { wide: true });
 }
 
+function compStageOrder(c) {
+  if (c.event === 'convergence') return 6;
+  if (c.kind === 'promo') return 5;
+  if (c.kind === 'playoffs' && c.split === 'summer') return 4;
+  if (c.kind === 'league' && c.split === 'summer') return 3;
+  if (c.event === 'vernal') return 2;
+  if (c.kind === 'playoffs' && c.split === 'spring') return 1;
+  return 0;
+}
+
+function teamTournamentHistoryCard(W, t) {
+  const rows = Object.values(W.comps ?? {})
+    .filter(c => c?.done && c.kind !== 'promo' && (c.placements?.includes(t.id) || c.teams?.includes(t.id)))
+    .map(c => {
+      const place = c.placements ? c.placements.indexOf(t.id) + 1 : 0;
+      const total = c.placements?.length || c.teams?.length || 0;
+      const rec = c.kind === 'league' && c.table?.[t.id]
+        ? `${c.table[t.id].w}-${c.table[t.id].l}`
+        : place === 1 && c.final?.score
+          ? `Won ${c.final.score.join('-')}`
+          : place === 2 && c.final?.score
+            ? `Lost ${c.final.score[1]}-${c.final.score[0]}`
+            : '—';
+      const badge = c.kind === 'intl' ? 'INTL' : c.kind === 'playoffs' ? 'PLAYOFFS' : 'LEAGUE';
+      const badgeCls = c.kind === 'intl' ? 'hi' : c.kind === 'playoffs' ? 'good' : '';
+      return { year: c.year, order: compStageOrder(c), name: c.name, kind: c.kind, place, total, rec, badge, badgeCls };
+    })
+    .sort((a, b) => b.year - a.year || b.order - a.order);
+
+  const placeHtml = r => {
+    if (!r.place) return '<span class="dim">—</span>';
+    if (r.place === 1) return `<b class="gold">${r.kind === 'league' ? '1st' : '🏆 1st'}</b>`;
+    if (r.place === 2) return `<b class="info">2nd</b>`;
+    if (r.place <= 4) return `<b class="good">${ordinal(r.place)}</b>`;
+    return `<span class="dim">${ordinal(r.place)}</span>`;
+  };
+
+  return card('Tournament placement history', `${rows.length} competition${rows.length === 1 ? '' : 's'}`, `<div class="cb-body">${rows.length
+    ? `<table><thead><tr><th>Year</th><th>Competition</th><th>Type</th><th class="n">Finish</th><th class="n">Record</th></tr></thead><tbody>${rows.map((r, i) => {
+      const showYear = i === 0 || rows[i - 1].year !== r.year;
+      return `<tr>
+        <td class="num">${showYear ? `<b>${r.year}</b>` : '<span class="dim">·</span>'}</td>
+        <td><b>${esc(r.name)}</b></td>
+        <td><span class="pill tr-mini-pill ${r.badgeCls}">${r.badge}</span></td>
+        <td class="n num">${placeHtml(r)}${r.total ? `<span class="dim small">/${r.total}</span>` : ''}</td>
+        <td class="n num small dim">${esc(r.rec)}</td>
+      </tr>`;
+    }).join('')}</tbody></table>`
+    : '<span class="dim small">Completed splits, playoffs, and international placements will appear here sorted by year.</span>'}</div>`);
+}
+
 function clubHistoryTab(el) {
   const W = state.W, u = userTeam(W);
   const h = ensureClubHistory(u);
@@ -2481,6 +2528,8 @@ function clubHistoryTab(el) {
       ${card('Trophy cabinet', `${trophies.length} honours`, `<div class="cb-body ch-trophies">${trophies.length ? trophies.map(tr => `<span class="ch-trophy">🏆 ${esc(tr.label ?? `${tr.comp} ${tr.year}`)}</span>`).join('') : '<span class="dim small">No trophies won yet — lift a split, playoff, or international title to fill the cabinet.</span>'}</div>`)}
       ${card('Retired jerseys', `${jerseys.length} in the rafters`, `<div class="cb-body ch-jerseys">${jerseys.length ? jerseys.map(j => `<div class="ch-jersey"><b class="disp">#${j.number}</b><span>${esc(j.name)}</span><span class="dim small">${esc(j.role)} · ${j.year}</span></div>`).join('') : '<span class="dim small">No retired jerseys yet. Honour a club legend below once they reach 10+ games or a trophy.</span>'}</div>`)}
     </div>
+
+    ${teamTournamentHistoryCard(W, u)}
 
     <div class="cb-grid cb-grid-hist">
       ${card('Club legends', `${legends.length} tracked`, `<div class="cb-body">${legends.length ? `<table><thead><tr><th>Player</th><th>Tier</th><th class="n">GP</th><th class="n">W%</th><th class="n">KDA</th><th class="n">MVP</th><th class="n">🏆</th><th></th></tr></thead><tbody>${legends.map(l => {
@@ -3196,6 +3245,7 @@ export function teamView(el, [tid]) {
       ${card('Trophy cabinet', `${trophies.length} honours`, `<div class="cb-body ch-trophies">${trophies.length ? trophies.map(tr => `<span class="ch-trophy">🏆 ${esc(tr.label ?? `${tr.comp} ${tr.year}`)}</span>`).join('') : '<span class="dim small">No trophies won yet.</span>'}</div>`)}
       ${card('Retired jerseys', `${jerseys.length} in the rafters`, `<div class="cb-body ch-jerseys">${jerseys.length ? jerseys.map(j => `<div class="ch-jersey"><b class="disp">#${j.number}</b><span>${esc(j.name)}</span><span class="dim small">${esc(j.role)} · ${j.year}</span></div>`).join('') : '<span class="dim small">No retired jerseys yet.</span>'}</div>`)}
     </div>
+    ${teamTournamentHistoryCard(W, t)}
     <div class="cb-grid cb-grid-hist">
       ${card('Club legends', `${legends.length} tracked`, `<div class="cb-body">${legends.length ? `<table><thead><tr><th>Player</th><th>Tier</th><th class="n">GP</th><th class="n">W%</th><th class="n">KDA</th><th class="n">MVP</th><th class="n">🏆</th>${own ? '<th></th>' : ''}</tr></thead><tbody>${legends.map(l => {
         const eligible = own && !l.hasRetiredJersey && (l.gp >= LEGEND_MIN_GAMES || l.trophies >= 1);

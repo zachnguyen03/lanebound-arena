@@ -2289,6 +2289,16 @@ a.gd-step:hover,a.gd-step:focus-visible{border-color:var(--c-action)}
 .sqq-ph-tbl td,.sqq-ph-tbl th{padding:6px 8px}
 
 /* Scrim test-champion picker & per-player champion analytics */
+.tr-wrap-scrims{overflow-y:auto;gap:12px;padding-bottom:24px}
+.tr-scrim-sched{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:12px;align-items:stretch;flex:none}
+.tr-scrim-up{min-height:320px}
+.tr-scrim-up .tr-list{flex:1;min-height:180px;max-height:480px;overflow-y:auto}
+.tr-scrim-recent{flex:none}
+.tr-scrim-recent .tr-tbl-scroll{max-height:320px}
+.tr-scrim-analytics{flex:none}
+.tr-scrim-analytics .tr-ana-split{grid-template-columns:minmax(240px,.72fr) minmax(0,1.28fr);overflow:visible;padding:10px 14px 14px}
+.tr-scrim-analytics .tr-ch-list,.tr-scrim-analytics .tr-pf-list{overflow:visible;max-height:none}
+@media (max-width:1100px){.tr-scrim-sched,.tr-scrim-analytics .tr-ana-split{grid-template-columns:1fr}.tr-scrim-up{min-height:auto}.tr-scrim-up .tr-list{min-height:0;max-height:none}}
 .tr-pick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .tr-pick-slot{display:flex;align-items:center;gap:6px;min-width:0}
 .tr-pick-slot .caps{width:28px;flex:none;font-size:10px}
