@@ -12,7 +12,7 @@ import { returnAcademyLoans, aiAcademyLoans } from './transfers.js';
 import { absDay, grind, stageResult } from './mastery.js';
 import { poolOf, bestLoadout, cardSpec, grantSignature, sigLevel, SIG_MULT, CARDS, RARITY } from './cards.js';
 import { cardGameRecord } from './card-stats.js';
-import { newsSeries, newsChampion, newsIntlStart, newsAward } from './news.js';
+import { newsSeries, newsChampion, newsIntlStart, newsPatch, newsAward } from './news.js';
 import { chemBonus, chemAfterGame, has, isRivalry, addRivalry, coolRivalries, pruneChem } from './people.js';
 import { initManager, boardSeries, boardSplit, boardWeekly, boardReview, setGoals } from './board.js';
 import { dailyCondition, matchFatigue, weekly, scoutingTick, expireOffers, money, offseasonPlayers, aiMarket, fillAndStart, boardTarget } from './club.js';
@@ -1295,6 +1295,7 @@ export function setUserTeam(W, id) {
   for (const p of allPlayers(W, u)) p.morale = 72;
   autoStarters(W, u);
   mail(W, `Welcome to ${u.name}`, `The board expects you to ${u.target}. The Spring Split starts on ${fmtDate(W.year, D(W, 0, 5))}. Set your lineup and training, then press Continue.`, 'board');
+  if (W.patch && !(W.inbox ?? []).some(m => m.data?.patchId === W.patch.id)) newsPatch(W, W.patch);
 }
 export const compsThisYear = W => Object.values(W.comps).filter(c => c.year === W.year);
 export const userLeague = (W, split) => {

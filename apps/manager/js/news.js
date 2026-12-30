@@ -81,7 +81,13 @@ export function newsPatch(W, p, reactions = null) {
     }
     return `• ${x.text}`;
   }).join('\n');
-  story(W, 'patch', 65, head, `Balance changes:\n${bodyLines}\n\nBuffed champions are worth more in the draft; check Champions › Meta.${extra}`);
+  const body = `Balance changes:\n${bodyLines}\n\nBuffed champions are worth more in the draft; check Champions › Meta.${extra}`;
+  // Deliver patch notes immediately on patch day (both Headlines and Inbox) instead of waiting for Monday's digest.
+  W.news ??= [];
+  const n = { id: (W.newsId = (W.newsId ?? 0) + 1), year: W.year, day: W.day, type: 'patch', imp: 65, headline: head, body, clubs: [], players: [], tone: 0 };
+  W.news.unshift(n);
+  if (W.news.length > KEEP) W.news.length = KEEP;
+  mail(W, head, body, 'news', { news: n.id, type: 'patch', tone: 0, imp: 65, clubs: [], players: [], patchId: p.id });
 }
 export function newsAward(W, c, mvp, rating) {
   story(W, 'award', 60, `${mvp.name} named ${c.name} MVP`, `${mvp.name} of ${team(W, mvp.teamId)?.name ?? 'no club'} averaged a ${rating.toFixed(2)} rating across the split.`, { clubs: [mvp.teamId], players: [mvp.id], tone: 1 });

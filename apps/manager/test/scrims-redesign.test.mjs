@@ -297,4 +297,38 @@ for (const g of userHist.boxScores) {
   assert.equal(rep.scrimGames?.length, userHist.boxScores.length, 'scrimGames links all games in the block');
 }
 
-console.log('scrims-redesign.test.mjs ok (including auto-book scrims & full-engine replays)');
+// Verify per-player champion analytics in scrimAnalytics
+const postAna = scrimAnalytics(W, U.id, 30);
+assert.ok(postAna.players.length >= 5, 'per-player analytics present');
+assert.ok(postAna.players.every(pl => Array.isArray(pl.champs) && pl.champs.length >= 1 && typeof pl.wr === 'number'), 'each player has per-champion stats and win rate');
+
+// Verify booking with explicit test champions locks those picks in scrimDaily
+for (const b of upcomingScrims(W, U.id)) cancelScrim(W, b.id, U.id);
+const pickSlot = availableScrimSlots(W, U.id, opp1.id, 14)[0];
+const wantedPicks = ['rhedan', null, 'helvar', 'maelis', null];
+const bPicks = bookScrim(W, {
+  teamA: U.id,
+  teamB: opp1.id,
+  year: pickSlot.year,
+  day: pickSlot.day,
+  slot: pickSlot.slot,
+  games: 3,
+  picksA: wantedPicks,
+});
+assert.equal(bPicks.ok, true, bPicks.msg);
+assert.deepEqual(bPicks.booking.picksA, wantedPicks, 'booking stores requested test champions');
+W.year = pickSlot.year;
+W.day = pickSlot.day;
+const pickRes = scrimDaily(W, new Set(), rng);
+const pickRec = pickRes.find(r => r.id === bPicks.booking.id);
+assert.ok(pickRec, 'scrim with test champions executed');
+for (const g of pickRec.boxScores) {
+  assert.equal(g.picksA[0], 'rhedan', 'locked Top test champion picked');
+  assert.equal(g.picksA[2], 'helvar', 'locked Mid test champion picked');
+  assert.equal(g.picksA[3], 'maelis', 'locked Carry test champion picked');
+}
+
+// Verify opening patch notes were delivered immediately to inbox on Day 1
+assert.ok((W.inbox ?? []).some(m => m.data?.patchId === W.patch.id), 'patch notes delivered immediately to inbox');
+
+console.log('scrims-redesign.test.mjs ok (including auto-book scrims, full-engine replays, test picks & patch mail)');

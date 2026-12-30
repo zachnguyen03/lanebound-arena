@@ -119,6 +119,7 @@ export function bookScrim(W, {
   lineupA = 'starters',
   lineupB = 'starters',
   doctrineA = null,
+  picksA = null,
   regionPool = null,
 }) {
   const S = ensureScrims(W);
@@ -153,6 +154,18 @@ export function bookScrim(W, {
     return { ok: false, msg: `${b.name} reached the ${SCRIM_MAX_PER_WEEK}-scrim weekly cap.` };
   }
 
+  let cleanPicksA = null;
+  if (Array.isArray(picksA)) {
+    const seen = new Set();
+    const arr = ROLES.map((_, i) => {
+      const id = picksA[i];
+      if (!id || !CHAMPS[id] || seen.has(id)) return null;
+      seen.add(id);
+      return id;
+    });
+    if (arr.some(Boolean)) cleanPicksA = arr;
+  }
+
   const booking = {
     id: S.nextId++,
     teamA,
@@ -164,6 +177,7 @@ export function bookScrim(W, {
     lineupA: lineupA === 'mixed' ? 'mixed' : 'starters',
     lineupB: lineupB === 'mixed' ? 'mixed' : 'starters',
     doctrineA: doctrineA ?? null,
+    ...(cleanPicksA ? { picksA: cleanPicksA } : {}),
   };
   S.bookings.push(booking);
   const label = `${fmtDate(year, day)} ${slot}`;
@@ -253,9 +267,20 @@ function scrimEngineTeam(t, lineup, picks, plan, isAi = false) {
   };
 }
 
-function draftScrimSide(lineup, taken, patch, rng) {
+function draftScrimSide(lineup, taken, patch, rng, preferredPicks = null) {
   const picks = Array(5).fill(null);
+  // Lock any explicitly requested test champions first so auto-picks never take them.
+  if (Array.isArray(preferredPicks)) {
+    for (let slot = 0; slot < 5; slot++) {
+      const pref = preferredPicks[slot];
+      if (pref && CHAMPS[pref] && !taken.has(pref)) {
+        picks[slot] = pref;
+        taken.add(pref);
+      }
+    }
+  }
   for (let slot = 0; slot < 5; slot++) {
+    if (picks[slot]) continue;
     const p = lineup[slot];
     const role = ROLES[slot];
     const focus = p?.soloqPlan?.champ;
@@ -537,8 +562,8 @@ export function scrimDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
 
     for (let g = 0; g < b.games; g++) {
       const taken = new Set();
-      const picksA = draftScrimSide(lineA, taken, patch, rng);
-      const picksB = draftScrimSide(lineB, taken, patch, rng);
+      const picksA = draftScrimSide(lineA, taken, patch, rng, b.picksA ?? null);
+      const picksB = draftScrimSide(lineB, taken, patch, rng, b.picksB ?? null);
       const eA = scrimEngineTeam(a, lineA, picksA, planA, a.id !== uid);
       const eB = scrimEngineTeam(o, lineB, picksB, planB, o.id !== uid);
       const seed = Math.floor(rng() * 2 ** 31) || (g + 1);
@@ -751,16 +776,31 @@ export function scrimAnalytics(W, teamId, days = 30) {
           pid: pl.pid,
           role: pl.role,
           gp: 0,
+          w: 0,
+          mvps: 0,
           k: 0,
           d: 0,
           a: 0,
           ratingSum: 0,
+          bestRating: 0,
+          champs: new Map(),
         };
         ps.gp++;
+        if (wonGame) ps.w++;
+        if (g.mvp === pl.pid) ps.mvps++;
         ps.k += pl.k;
         ps.d += pl.d;
         ps.a += pl.a;
         ps.ratingSum += pl.rating;
+        if (pl.rating > ps.bestRating) ps.bestRating = pl.rating;
+        const pc = ps.champs.get(pl.champ) ?? { id: pl.champ, gp: 0, w: 0, k: 0, d: 0, a: 0, ratingSum: 0 };
+        pc.gp++;
+        if (wonGame) pc.w++;
+        pc.k += pl.k;
+        pc.d += pl.d;
+        pc.a += pl.a;
+        pc.ratingSum += pl.rating;
+        ps.champs.set(pl.champ, pc);
         playerMap.set(pl.pid, ps);
       }
     }
@@ -780,14 +820,36 @@ export function scrimAnalytics(W, teamId, days = 30) {
     const p = W.players?.[ps.pid];
     const pf = p ? personalityProfile(p) : null;
     const avg = ps.gp ? +(ps.ratingSum / ps.gp).toFixed(2) : 0;
+    const wr = ps.gp ? Math.round((ps.w / ps.gp) * 100) : 0;
     const kda = +((ps.k + ps.a) / Math.max(1, ps.d)).toFixed(2);
+    const champs = [...ps.champs.values()].map(pc => ({
+      id: pc.id,
+      gp: pc.gp,
+      w: pc.w,
+      wr: pc.gp ? Math.round((pc.w / pc.gp) * 100) : 0,
+      avgRating: pc.gp ? +(pc.ratingSum / pc.gp).toFixed(2) : 0,
+      kda: +((pc.k + pc.a) / Math.max(1, pc.d)).toFixed(2),
+      avgK: +(pc.k / Math.max(1, pc.gp)).toFixed(1),
+      avgD: +(pc.d / Math.max(1, pc.gp)).toFixed(1),
+      avgA: +(pc.a / Math.max(1, pc.gp)).toFixed(1),
+    })).sort((a, b) => b.gp - a.gp || b.avgRating - a.avgRating || b.wr - a.wr);
+    const bestChamps = champs.slice().sort((a, b) => b.avgRating - a.avgRating || b.wr - a.wr || b.gp - a.gp);
     return {
       pid: ps.pid,
       name: p?.name ?? ps.pid,
       role: p?.role ?? ps.role,
       gp: ps.gp,
+      w: ps.w,
+      wr,
+      mvps: ps.mvps,
       avgRating: avg,
+      bestRating: +ps.bestRating.toFixed(2),
+      avgK: +(ps.k / Math.max(1, ps.gp)).toFixed(1),
+      avgD: +(ps.d / Math.max(1, ps.gp)).toFixed(1),
+      avgA: +(ps.a / Math.max(1, ps.gp)).toFixed(1),
       kda,
+      champs,
+      bestChamps,
       personality: pf ? pf.label : 'Balanced',
       note: pf ? pf.note : '',
     };

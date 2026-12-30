@@ -464,7 +464,7 @@ function academy(el) {
 
 // ================= Training (08) — 4-Tab Prime Time Hub =================
 let trainTab = 'schedule';
-const scrimDraft = { oppId: null, slotKey: '', games: 3, lineup: 'starters' };
+const scrimDraft = { oppId: null, slotKey: '', games: 3, lineup: 'starters', picks: ['', '', '', '', ''] };
 let expandedScrimId = null;
 let indivFilter = 'all';
 const labDraft = { menteeId: null, mentorId: null, trackId: 'champ_mastery', champId: null };
@@ -808,12 +808,17 @@ function renderScrimsTab(W, u) {
       const isA = b.teamA === u.id;
       const opp = team(W, isA ? b.teamB : b.teamA);
       const lineup = isA ? b.lineupA : b.lineupB;
+      const bookedPicks = isA ? b.picksA : b.picksB;
+      const picksHtml = Array.isArray(bookedPicks) && bookedPicks.some(Boolean)
+        ? `<div class="tr-up-picks" title="Locked test champions">${bookedPicks.map(cid => (cid ? champSprite(cid, 18) : '')).join('')}</div>`
+        : '';
       return `<div class="tr-up-row">
         <div class="row" style="gap:10px;min-width:0">
           ${opp ? crest(opp, 22) : ''}
           <div style="min-width:0">
             <b>vs ${esc(opp?.name ?? '?')}</b>
             <div class="dim small num">${esc(fmtDate(b.year, b.day, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${b.slot} · ${b.games}G · ${lineup === 'mixed' ? 'Mixed' : 'Starters'}</div>
+            ${picksHtml}
           </div>
         </div>
         <button type="button" class="btn btn-ghost btn-xs" data-scrim-cancel="${b.id}">Cancel</button>
@@ -882,21 +887,58 @@ function renderScrimsTab(W, u) {
     : '<p class="dim small">Complete a scrim block to track champion win rates.</p>';
 
   const pPerfHtml = analytics.players.length
-    ? analytics.players.slice(0, 7).map(pl => {
+    ? analytics.players.slice(0, 8).map(pl => {
       const p = W.players[pl.pid];
       const known = p && personaKnown(W, p);
-      return `<div class="tr-pf-row">
-        <div class="row" style="gap:6px;min-width:0">
-          ${p ? pLink(p) : esc(pl.name)}
-          ${renderPersBadge(W, p)}
+      const champsHtml = (pl.champs ?? []).slice(0, 4).map((c, idx) => {
+        const tip = `${CHAMPS[c.id]?.name ?? c.id}: ${c.w}W-${c.gp - c.w}L (${c.wr}%) · Avg ${c.avgK}/${c.avgD}/${c.avgA} (${c.kda} KDA) · Rtg ${c.avgRating.toFixed(2)}`;
+        const best = idx === 0 && pl.champs.length > 1 && c.avgRating >= 6.8 ? ' is-best' : '';
+        return `<span class="tr-pf-champ${best}" title="${esc(tip)}">${champSprite(c.id, 18)}<span class="tr-pf-cname">${esc(CHAMPS[c.id]?.name ?? c.id)}</span><span class="num dim">${c.gp}g</span><b class="num ${c.wr >= 55 ? 'good' : c.wr < 45 ? 'bad' : ''}">${c.wr}%</b><b class="num" style="color:${ratingColor(c.avgRating)}">${c.avgRating.toFixed(1)}</b></span>`;
+      }).join('');
+      return `<div class="tr-pf-card">
+        <div class="tr-pf-top">
+          <div class="row" style="gap:6px;min-width:0">
+            <span class="pill tr-mini-pill">${ROLE_SHORT[pl.role] ?? pl.role}</span>
+            ${p ? pLink(p) : esc(pl.name)}
+            ${renderPersBadge(W, p)}
+          </div>
+          <div class="tr-pf-stats num small">
+            <span class="dim">${pl.gp}g</span>
+            <b class="${pl.wr >= 55 ? 'good' : pl.wr < 45 ? 'bad' : ''}">${pl.wr}%</b>
+            <span class="dim" title="Average K/D/A: ${pl.avgK}/${pl.avgD}/${pl.avgA}">${pl.kda.toFixed(1)} KDA</span>
+            <b style="color:${ratingColor(pl.avgRating)}" title="Avg scrim rating (Peak ${pl.bestRating?.toFixed(1) ?? pl.avgRating.toFixed(1)})">${pl.avgRating.toFixed(2)}</b>
+            ${pl.mvps ? `<span class="tag hi" title="${pl.mvps} scrim game MVP${pl.mvps === 1 ? '' : 's'}">${pl.mvps}★</span>` : ''}
+          </div>
         </div>
-        <div class="tr-pf-meta">
-          <b class="num ${ratingColor(pl.avgRating)}">${pl.avgRating.toFixed(2)}</b>
-          ${known ? `<span class="dim small tr-pf-note" title="${esc(pl.note)}">${esc(pl.note)}</span>` : '<span class="dim small">Unknown personality</span>'}
-        </div>
+        ${champsHtml ? `<div class="tr-pf-champs">${champsHtml}</div>` : ''}
+        <div class="tr-pf-foot dim small">${known ? esc(pl.note) : 'Unknown personality'}</div>
       </div>`;
     }).join('')
-    : '<p class="dim small">Player scrim ratings &amp; personality notes appear after your first block.</p>';
+    : '<p class="dim small">Player scrim ratings, tested champions &amp; personality notes appear after your first block.</p>';
+
+  const scrimPicks = Array.isArray(scrimDraft.picks) ? scrimDraft.picks : ['', '', '', '', ''];
+  const anyPickSet = scrimPicks.some(Boolean);
+  const pickGridHtml = `<div class="tr-book-sec">
+    <div class="tr-book-lbl">
+      <span class="caps">5. Test Champions (Optional)</span>
+      ${anyPickSet ? '<button type="button" class="btn btn-ghost btn-xs" id="scrim-picks-clear">Clear</button>' : '<span class="dim small">Auto if unset</span>'}
+    </div>
+    <div class="tr-pick-grid">${ROLES.map((role, idx) => {
+      const starter = W.players[u.starters?.[idx]];
+      const takenElsewhere = new Set(scrimPicks.filter((x, j) => x && j !== idx));
+      const roleChamps = CHAMP_IDS.filter(id => CHAMPS[id].roles.includes(role) && !takenElsewhere.has(id)).sort((a, b) => CHAMPS[a].name.localeCompare(CHAMPS[b].name));
+      const flexChamps = CHAMP_IDS.filter(id => !CHAMPS[id].roles.includes(role) && !takenElsewhere.has(id)).sort((a, b) => CHAMPS[a].name.localeCompare(CHAMPS[b].name));
+      const opts = [
+        ['', `Auto (${ROLE_SHORT[role]})`],
+        ...roleChamps.map(id => [id, `${CHAMPS[id].name} (${MASTERY(starter?.prof?.[id] ?? 0.7)})`]),
+        ...flexChamps.map(id => [id, `${CHAMPS[id].name} · flex`]),
+      ];
+      return `<div class="tr-pick-slot">
+        <span class="caps dim">${ROLE_SHORT[role]}</span>
+        ${select(`scrim-pick="${idx}"`, opts, scrimPicks[idx] ?? '', 'class="tr-sel tr-pick-sel"')}
+      </div>`;
+    }).join('')}</div>
+  </div>`;
 
   const autoCfg = getAutoScrimConfig(u);
   const autoPoolTip = 'Auto-Book draws scrim opponents only from the selected regions.';
@@ -948,6 +990,7 @@ function renderScrimsTab(W, u) {
               ${seg('scrim-lineup', [['starters', 'Starters'], ['mixed', 'Mixed + ACA']], scrimDraft.lineup)}
             </div>
           </div>
+          ${pickGridHtml}
           <div class="tr-book-preview">
             <span class="num small warn">−${estCond} cond</span>
             <span class="dim">·</span>
@@ -977,7 +1020,7 @@ function renderScrimsTab(W, u) {
         </div>
         ${analytics.recentBlocks.length
           ? `<div class="tr-tbl-scroll"><table><thead><tr><th>Date</th><th>Opponent</th><th>Fmt</th><th class="n">Score</th><th>Doctrine</th><th>Best Performer</th><th>Intel</th></tr></thead><tbody>${recentRows}</tbody></table></div>`
-          : `<div class="tr-empty-compact"><b>No scrim blocks played yet</b><span class="dim small">Book a 3- or 5-game block on the left and advance the calendar to simulate fast-engine games and box scores.</span></div>`}
+          : `<div class="tr-empty-compact"><b>No scrim blocks played yet</b><span class="dim small">Book a 3- or 5-game block on the left and advance the calendar to simulate full-engine games with replays and box scores.</span></div>`}
       </section>
 
       <section class="card tr-card tr-card-flex">
@@ -1346,9 +1389,17 @@ export function training(el, [tab] = []) {
   });
   on(el, '[data-scrim-games]', 'click', b => { scrimDraft.games = +b.dataset.scrimGames; rr(); });
   on(el, '[data-scrim-lineup]', 'click', b => { scrimDraft.lineup = b.dataset.scrimLineup; rr(); });
+  on(el, 'select[data-scrim-pick]', 'change', s => {
+    const idx = +s.dataset.scrimPick;
+    if (!Array.isArray(scrimDraft.picks)) scrimDraft.picks = ['', '', '', '', ''];
+    scrimDraft.picks[idx] = s.value || '';
+    rr();
+  });
+  $('#scrim-picks-clear', el)?.addEventListener('click', () => { scrimDraft.picks = ['', '', '', '', '']; rr(); });
   $('#book-scrim-btn', el)?.addEventListener('click', () => {
     const parsed = trParseSlotKey(scrimDraft.slotKey);
     if (!scrimDraft.oppId || !parsed) return toast('Select an opponent and open slot.', true);
+    const picksA = (scrimDraft.picks ?? []).map(x => x || null);
     const res = bookScrim(W, {
       teamA: u.id,
       teamB: scrimDraft.oppId,
@@ -1358,6 +1409,7 @@ export function training(el, [tab] = []) {
       games: scrimDraft.games,
       lineupA: scrimDraft.lineup,
       doctrineA: doctrineOfPlan(u.plan),
+      ...(picksA.some(Boolean) ? { picksA } : {}),
     });
     toast(res.msg, !res.ok);
     if (res.ok) scrimDraft.slotKey = '';
