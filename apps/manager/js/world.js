@@ -18,6 +18,23 @@ export const FIRST_TEAM_MAX = 10, ACADEMY_MAX = 10, ROSTER_MIN = 5;
 // wage/transfer budget below that ceiling from its revenue and cash ({ budgets }).
 export const WAGE_CAP = [1_500_000, 1_500_000, 1_500_000];
 export const ECONOMY_SCALE = WAGE_CAP[0] / 1_000_000; // 1.5 — scales cash, sponsors and prizes with the cap
+// Prize tables in $k by placement, scaled with the wage-cap economy.
+const scalePrize = k => Math.round(k * ECONOMY_SCALE);
+export const PRIZES = {
+  playoffs: [200, 100, 60, 60, 30, 30, 20, 20].map(scalePrize),
+  vernal: [500, 250, 150, 110, 75, 75, 50, 50, 30, 30, 30, 25, 25, 25, 20, 20].map(scalePrize),
+  convergence: [
+    1500, 750, 450, 320, 200, 200, 140, 140,
+    90, 90, 90, 90, 65, 65, 65, 65,
+    40, 40, 40, 40, 40, 40, 30, 30, 30, 30, 30, 30, 25, 25, 25, 25,
+  ].map(scalePrize),
+};
+export function compPrize(c, place) {
+  if (!c || !place || place < 1 || c.kind === 'promo' || c.kind === 'league') return 0;
+  const prizes = PRIZES[c.kind === 'playoffs' ? 'playoffs' : c.event] ?? [];
+  const tierMult = c.kind === 'playoffs' ? [1, 0.25, 0.08][c.tier] ?? 1 : 1;
+  return Math.round((prizes[place - 1] ?? 0) * tierMult) * 1000;
+}
 
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const randInt = (a, b) => Math.floor(rand(a, b + 1));

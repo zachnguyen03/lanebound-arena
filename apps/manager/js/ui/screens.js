@@ -28,7 +28,7 @@ import {
   iso3Of,
 } from '../career.js';
 import { ceiling, absDay } from '../mastery.js';
-import { titlesOf } from '../records.js';
+import { titlesOf, playerPrizeMoney } from '../records.js';
 import { shrinkRating } from '../engine-math.ts';
 import { state, go, sponsorOfferReviewTarget } from './state.js';
 import { playerCards, cardView, sigLevel, GLOSSARY } from '../cards.js';
@@ -2461,24 +2461,6 @@ function openStaffMarketModal(W, u, initialRole = 'head') {
     };
     draw();
   }, { wide: true });
-}
-
-function playerPrizeMoney(W, p) {
-  let total = 0, events = 0;
-  for (const c of Object.values(W.comps ?? {})) {
-    if (!c?.done || c.kind === 'promo' || c.kind === 'league') continue;
-    const st = p.stats?.[c.key];
-    let teamId = st?.gp > 0 ? st.team : null;
-    if (!teamId && c.final?.roster?.includes(p.id)) teamId = c.champion;
-    if (!teamId) continue;
-    const place = c.placements ? c.placements.indexOf(teamId) + 1 : 0;
-    const teamPrize = compPrize(c, place);
-    if (teamPrize > 0) {
-      total += Math.round(teamPrize / 5);
-      events++;
-    }
-  }
-  return { total, events };
 }
 
 function teamTournamentHistoryCard(W, t) {

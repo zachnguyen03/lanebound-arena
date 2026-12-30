@@ -1,7 +1,7 @@
 // Global all-time Records (single-match + career) and Hall of Fame (auto-committee, immediate on retirement, in-save only).
 // Lazily initialized on W.records and W.hallOfFame with zero save-version breaks.
 import { overall, REGIONS, REGION_INFO } from './data.js';
-import { team, nationalityOf, mail } from './world.js';
+import { team, nationalityOf, mail, compPrize } from './world.js';
 import { ensureClubHistory } from './history.js';
 import { story } from './news.js';
 import { shrinkRating } from './engine-math.ts';
@@ -346,6 +346,31 @@ export function careerTotalsOf(W, p, scope = 'all', region = '') {
   };
 }
 
+/** Liquipedia-style career prize money for a player (1/5 of each completed tournament's team prize share). */
+export function playerPrizeMoney(W, p, scope = 'all', region = '') {
+  if (!p) return { total: 0, events: 0 };
+  let total = 0, events = 0;
+  for (const c of Object.values(W.comps ?? {})) {
+    if (!c?.done || c.kind === 'promo' || c.kind === 'league') continue;
+    if (scope === 'intl' && c.kind !== 'intl') continue;
+    if (scope === 'domestic') {
+      if (c.kind === 'intl') continue;
+      if (region && c.region !== region) continue;
+    }
+    const st = p.stats?.[c.key];
+    let teamId = st?.gp > 0 ? st.team : null;
+    if (!teamId && c.final?.roster?.includes(p.id)) teamId = c.champion;
+    if (!teamId) continue;
+    const place = c.placements ? c.placements.indexOf(teamId) + 1 : 0;
+    const teamPrize = compPrize(c, place);
+    if (teamPrize > 0) {
+      total += Math.round(teamPrize / 5);
+      events++;
+    }
+  }
+  return { total, events };
+}
+
 /** Collect all titles won by a player strictly within this save (deduplicated). */
 export function titlesOf(W, p) {
   if (!p) return [];
@@ -404,7 +429,8 @@ export function allTimeCareerLeaders(W, scope = 'all', limit = 8, region = '') {
     const awardsCount = leagueTag
       ? (p.awards ?? []).filter(a => a.includes(leagueTag)).length
       : (p.awards ?? []).length;
-    if (!tot.gp && !awardsCount && !titles.length) continue;
+    const prize = playerPrizeMoney(W, p, scope, region).total;
+    if (!tot.gp && !awardsCount && !titles.length && !prize) continue;
     const cl = primaryClubOf(W, p);
     byPid.set(p.id, {
       pid: p.id,
@@ -424,6 +450,7 @@ export function allTimeCareerLeaders(W, scope = 'all', limit = 8, region = '') {
       titles: titles.length,
       awards: awardsCount,
       honours: titles.length + awardsCount,
+      prize,
     });
   }
 
@@ -449,6 +476,7 @@ export function allTimeCareerLeaders(W, scope = 'all', limit = 8, region = '') {
         titles: (ind.titles ?? []).length,
         awards: (ind.awards ?? []).length,
         honours: (ind.titles ?? []).length + (ind.awards ?? []).length,
+        prize: ind.prize ?? 0,
       });
     }
   }
@@ -474,6 +502,7 @@ export function allTimeCareerLeaders(W, scope = 'all', limit = 8, region = '') {
     wins: topBy(x => x.w),
     mvps: topBy(x => x.mvp),
     honours: topBy(x => x.honours),
+    earnings: topBy(x => x.prize),
     wcCaps: topBy(x => x.wcCaps),
     clubStreaks,
   };
@@ -567,6 +596,7 @@ export function hofInductClass(W) {
       titles: ev.titles,
       awards: [...(p.awards ?? [])],
       totals: ev.totals,
+      prize: playerPrizeMoney(W, p).total,
       sigChamp: sigChampOf(p),
       primaryClub: primaryClubOf(W, p),
       retiredJerseys: [...(p.retiredJerseys ?? [])],

@@ -2048,6 +2048,7 @@ function recordsView(el, W, u) {
     ['wins', 'Wins', r => r.w.toLocaleString()],
     ['mvps', 'MVPs', r => r.mvp.toLocaleString()],
     ['honours', 'Honours', r => `${r.honours}`],
+    ['earnings', 'Earnings', r => money(r.prize)],
     ...(scope !== 'domestic' ? [['wcCaps', 'WC Caps', r => `${r.wcCaps}`]] : []),
   ];
   const curCat = cats.find(c => c[0] === cat) ?? cats[0];

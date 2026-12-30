@@ -5,7 +5,7 @@ import { ROLES, ATTRS, REGIONS, REGION_INFO, EVENTS, clamp, isV2 } from './data.
 import { autoDraft, effProf } from './draft.js';
 import { draftPrefs, headOf, matchPlan, playedDoctrine, moraleRules, passiveCards, sackCheck, offseasonCoaches } from './coach.js';
 import {
-  START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE, coachAttr, ROSTER_MIN,
+  START_YEAR, dayOfDate, weekday, fmtDate, team, userTeam, teamPlayers, allPlayers, leagueTeams, overall, mail, ordinal, tierName, TRAITS, autoStarters, ECONOMY_SCALE, PRIZES, compPrize, coachAttr, ROSTER_MIN,
 } from './world.js';
 import { newPatch, ensurePatchArchive, archivePatch, prunePatchArchive } from './meta.js';
 import { returnAcademyLoans, aiAcademyLoans } from './transfers.js';
@@ -32,23 +32,6 @@ import { shrinkRating } from './engine-math.ts';
 // Settings the UI sets (global, not per save).
 export const CFG = { simDetail: 'top' }; // simDetail: fast | top (top-league and international AI games on the full engine) | all
 
-// Prize tables in $k, scaled with the wage-cap economy so payouts keep pace with payrolls.
-const scalePrize = k => Math.round(k * ECONOMY_SCALE);
-const PRIZES = {
-  playoffs: [200, 100, 60, 60, 30, 30, 20, 20].map(scalePrize),
-  vernal: [500, 250, 150, 110, 75, 75, 50, 50, 30, 30, 30, 25, 25, 25, 20, 20].map(scalePrize),
-  convergence: [
-    1500, 750, 450, 320, 200, 200, 140, 140,
-    90, 90, 90, 90, 65, 65, 65, 65,
-    40, 40, 40, 40, 40, 40, 30, 30, 30, 30, 30, 30, 25, 25, 25, 25,
-  ].map(scalePrize),
-}; // $k by placement
-export function compPrize(c, place) {
-  if (!c || !place || place < 1 || c.kind === 'promo' || c.kind === 'league') return 0;
-  const prizes = PRIZES[c.kind === 'playoffs' ? 'playoffs' : c.event] ?? [];
-  const tierMult = c.kind === 'playoffs' ? [1, 0.25, 0.08][c.tier] ?? 1 : 1;
-  return Math.round((prizes[place - 1] ?? 0) * tierMult) * 1000;
-}
 const LEAGUE_WEEKS = 9;
 const daysInYear = y => dayOfDate(y, 12, 1); // month 12 = Jan 1 of next year
 export const D = (W, m, d) => dayOfDate(W.year, m, d);
