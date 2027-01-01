@@ -2088,13 +2088,15 @@ function worldTransfersView(el, W, u) {
 export function negotiate(el, [pid]) {
   const W = state.W, u = userTeam(W), p = W.players[pid];
   if (!p) return go('#/transfers/market');
-  const seller = team(W, p.teamId), neg = W.negotiations[pid], k = knowledge(W, p);
+  const host = p.loan ? team(W, p.teamId) : null;
+  const seller = p.loan?.from ? team(W, p.loan.from) : team(W, p.teamId);
+  const neg = W.negotiations[pid], k = knowledge(W, p);
   const intr = playerInterest(W, p, u);
   const stage = !seller || neg?.stage === 'terms' ? 'terms' : 'fee';
   const st = negState[pid] ??= { fee: seller ? Math.round(askingPrice(W, p) * 0.85 / 1000) * 1000 : 0, swap: '', wage: playerAsk(p, u), years: 2, bonus: 0, promises: [], msg: '' };
   const l = termsLikelihood(W, p, u, st);
   el.innerHTML = `<div class="pad split-wide">
-    <section class="card"><div class="pp-head">${sprite(p.id, seller?.color ?? '#556', 72)}<div><span class="caps">${roleLabel(p.role)} · age ${p.age} · ${esc(p.region)}</span><h2 class="disp xl">${esc(p.name)}</h2>${tLink(seller)}</div></div>
+    <section class="card"><div class="pp-head">${sprite(p.id, seller?.color ?? '#556', 72)}<div><span class="caps">${roleLabel(p.role)} · age ${p.age} · ${esc(p.region)}</span><h2 class="disp xl">${esc(p.name)}</h2>${tLink(seller)}${host && host.id !== seller?.id ? `<div class="dim small">On loan at ${tLink(host)}</div>` : ''}</div></div>
       <div class="pad-s"><div class="kv"><span>Ability</span><b>${k.exact ? k.ability[0] : '<span class="dim">Unscouted (?)</span>'}</b></div>
       <div class="kv"><span>Transfer interest</span><span>${interestPill(intr)}</span></div>
       <p class="small ${intr.willing ? 'dim' : 'bad'}" style="margin:2px 0 8px">${esc(intr.primaryReason)}</p>
@@ -2103,9 +2105,10 @@ export function negotiate(el, [pid]) {
       ${agentLine(W, p)}${k.exact ? '' : `<p class="dim small">Estimates narrow as your scouts watch the player. ${W.scouting[pid] ? 'Scouting in progress.' : `<button class="btn btn-ghost" id="sc">Scout (${money(SCOUT_COST)})</button>`}</p>`}</div></section>
     <section class="card"><div class="ch"><h3>${stage === 'fee' ? 'Step 1 · Fee' : 'Step 2 · Player terms'}</h3><span class="meta">${seller ? `Attempts left ${neg?.attempts ?? 3}` : 'Free agent: no fee'}</span></div>
       <div class="pad-s form">${stage === 'fee' ? `
+        ${host && seller && host.id !== seller.id ? `<div class="notice"><b>Loaned player:</b> You are negotiating with parent club <b>${esc(seller.name)}</b>. Completing this transfer ends ${esc(p.name)}'s loan at ${esc(host.name)} immediately.</div>` : ''}
         ${!intr.willing ? `<div class="notice bad"><b>Agent warning:</b> ${esc(intr.primaryReason)} You can still submit a bid to ${esc(seller?.name ?? 'their club')}, but ${esc(p.name)} will refuse contract talks even if a fee is agreed.</div>` : ''}
         <label>Fee <b class="num">${money(st.fee)}</b><input type="range" id="fee" min="0" max="${Math.max(askingPrice(W, p) * 2, 10000)}" step="1000" value="${st.fee}"></label>
-        <label>Part-exchange (trade) ${select('swap', [['', 'None'], ...teamPlayers(W, u).filter(q => !u.starters.includes(q.id)).map(q => [q.id, `${q.name} · ${roleLabel(q.role)} · ${money(valueOf(q))}`])], st.swap)}</label>
+        <label>Part-exchange (trade) ${select('swap', [['', 'None'], ...teamPlayers(W, u).filter(q => !u.starters.includes(q.id) && !q.loan).map(q => [q.id, `${q.name} · ${roleLabel(q.role)} · ${money(valueOf(q))}`])], st.swap)}</label>
         <div class="row wrap"><button class="btn btn-primary" id="bid">Submit bid</button>${canPreContract(W, p, u) ? `<button class="btn btn-secondary" id="bosman" ${!intr.willing ? 'disabled title="Player refuses to enter talks"' : ''}>Pre-contract ($0 · joins next year)</button>` : ''}<span class="dim small">Budget ${money(transferRoom(u))}${seller && isRivalry(W, u.id, seller.id) ? ' · <b class="bad">Rival (+25%)</b>' : ''}${seller && seller.cash < 0 ? ' · <b class="good">Cash-strapped seller</b>' : ''}</span></div>`
         : !intr.willing ? `<div class="notice bad"><b>Talks Refused</b><p style="margin:6px 0 0">${esc(intr.primaryReason)}</p><p class="dim small" style="margin:6px 0 0">Raise your club reputation, climb to a higher division, or revisit if ${esc(p.name)} becomes unsettled or transfer-listed.</p></div>`
         : `<label>Length ${seg('years', [[1, '1 year'], [2, '2 years'], [3, '3 years']], st.years)}</label>

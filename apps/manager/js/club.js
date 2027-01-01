@@ -10,7 +10,7 @@ import { newsTransfer, newsWeekly } from './news.js';
 import { weeklyFinance, transferRoom, effectiveWageBudget, recordTransferSpend, recordTransferSale, initFinance, isCapEmbargoed } from './finance.js';
 import { moraleWeekly } from './morale.js';
 import {
-  transferWindow, smartAskingPrice, sellerAcceptRatio, checkBiddingWar,
+  transferWindow, ownerClub, smartAskingPrice, sellerAcceptRatio, checkBiddingWar,
   returnExpiredLoans, signPreContract, resolvePreContracts, interestedClubs, recordTransfer, marketValue,
 } from './transfers.js';
 import { patchWeekly } from './meta.js';
@@ -281,6 +281,7 @@ export function releasePlayer(W, pid) {
   const u = userTeam(W), p = W.players[pid];
   if (p.squad === 'first' && u.players.length <= ROSTER_MIN) return `The first team needs at least ${ROSTER_MIN} players.`;
   money(W, u, -releaseCompensation(W, p), 'compensation');
+  delete p.loan; delete p.preContract;
   removeFromClub(W, p); W.freeAgents.push(p.id);
   recordTransfer(W, p, u.id, null, 0, 'release');
   return null;
@@ -290,6 +291,7 @@ function join(W, t, p, { wage = wageFor(p), years = 2, squad } = {}) {
   W.freeAgents = W.freeAgents.filter(id => id !== p.id);
   if (p.amateur) p.amateur = false;
   if (W.soloq?.amateurs) W.soloq.amateurs = W.soloq.amateurs.filter(id => id !== p.id);
+  delete p.loan; delete p.preContract;
   p.teamId = t.id; p.wage = wage; p.contractEnd = W.year + years - 1; p.morale = 72; p.listed = false;
   p.moveLockWindow = moveLockKey(W); // must stay at least one split before another move
   p.squad = squad ?? (wasAmateur && p.age <= 20 && t.academy.length < ACADEMY_MAX
@@ -597,15 +599,20 @@ export function offerPreContract(W, pid, terms) {
   return signPreContract(W, pid, terms, termsLikelihood);
 }
 // Step 1: the selling club's answer to a fee (optionally with one of your players as part-exchange).
+// For players currently out on loan, negotiations and payment go to their parent club (`p.loan.from`).
 export function clubResponse(W, pid, { fee, swapPid = null }) {
-  const p = W.players[pid], seller = team(W, p.teamId), u = userTeam(W);
+  const p = W.players[pid], seller = ownerClub(W, p), u = userTeam(W);
   const win = transferWindow(W);
   if (!win.open) return { result: 'reject', msg: `Transfer window is closed (${win.name}). Opens in ${win.nextIn} days.`, attemptsLeft: 0 };
+  if (!seller) return { result: 'reject', msg: `${p.name} is a free agent — offer contract terms directly.`, attemptsLeft: 0 };
+  if (seller.id === u.id) return { result: 'reject', msg: `${p.name} already belongs to your club${p.loan ? ' (recall from loan instead)' : ''}.`, attemptsLeft: 0 };
+  if (p.preContract) return { result: 'reject', msg: `${p.name} has already agreed a pre-contract with ${team(W, p.preContract.to)?.name ?? 'another club'}.`, attemptsLeft: 0 };
   if (isMoveLocked(W, p)) return { result: 'reject', msg: `${p.name} only joined ${seller?.name ?? 'their club'} this window and must stay at least one split before another move.`, attemptsLeft: 0 };
+  if (swapPid && W.players[swapPid]?.loan) return { result: 'reject', msg: `${W.players[swapPid].name} is currently out on loan and cannot be included in a swap.`, attemptsLeft: 0 };
   if (swapPid && isMoveLocked(W, W.players[swapPid])) return { result: 'reject', msg: `${W.players[swapPid].name} only joined this window and cannot be included in a swap yet.`, attemptsLeft: 0 };
   const neg = (W.negotiations[pid] ??= { attempts: 3, stage: 'fee' });
   if (neg.attempts <= 0) return { result: 'reject', msg: `${seller.name} have ended talks.`, attemptsLeft: 0 };
-  if (seller.players.length + seller.academy.length <= ROSTER_MIN + (swapPid ? -1 : 0) && p.squad === 'first') return { result: 'reject', msg: `${seller.name} won't sell below ${ROSTER_MIN} players.`, attemptsLeft: neg.attempts };
+  if (!p.loan && seller.players.length + seller.academy.length <= ROSTER_MIN + (swapPid ? -1 : 0) && p.squad === 'first') return { result: 'reject', msg: `${seller.name} won't sell below ${ROSTER_MIN} players.`, attemptsLeft: neg.attempts };
   const swapVal = swapPid ? valueOf(W.players[swapPid]) * 0.8 : 0;
   if (u.cash < 0) return { result: 'reject', msg: 'Transfer embargo: club finances are in the red.', attemptsLeft: neg.attempts };
   if (fee > transferRoom(u)) return { result: 'reject', msg: `Exceeds transfer budget (${fmtMoney(transferRoom(u))} available).`, attemptsLeft: neg.attempts };
@@ -626,12 +633,15 @@ export function clubResponse(W, pid, { fee, swapPid = null }) {
 }
 // Step 2: player terms; completes the transfer when accepted.
 export function offerTerms(W, pid, terms) {
-  const p = W.players[pid], u = userTeam(W), neg = W.negotiations[pid], free = !p.teamId;
+  const p = W.players[pid], u = userTeam(W), neg = W.negotiations[pid], seller = ownerClub(W, p), free = !seller;
   if (isCapEmbargoed(u)) return { ok: false, msg: 'Wage cap embargo: the club cannot sign players until payroll is compliant.' };
+  if (seller?.id === u.id) return { ok: false, msg: `${p.name} already belongs to your club.` };
+  if (p.preContract) return { ok: false, msg: `${p.name} has already agreed a pre-contract with ${team(W, p.preContract.to)?.name ?? 'another club'}.` };
   if (isMoveLocked(W, p)) return { ok: false, msg: `${p.name} must stay at least one split at their current club before another move.` };
   const intr = playerInterest(W, p, u);
   if (!intr.willing) return { ok: false, likelihood: 0, refused: true, msg: intr.primaryReason };
   if (!free && neg?.stage !== 'terms') return { ok: false, msg: 'Agree a fee with the club first.' };
+  if (!free && neg.swapPid && W.players[neg.swapPid]?.loan) return { ok: false, msg: 'Loaned players cannot be included in a part-exchange.' };
   if (u.players.length + u.academy.length >= FIRST_TEAM_MAX + ACADEMY_MAX) return { ok: false, msg: 'Your squad is full (20).' };
   const out = !free && neg.swapPid ? W.players[neg.swapPid].wage : 0;
   const wBud = effectiveWageBudget(u);
@@ -645,7 +655,7 @@ export function offerTerms(W, pid, terms) {
   if (fee > 0 && fee > transferRoom(u)) return { ok: false, msg: `Exceeds transfer budget (${fmtMoney(transferRoom(u))} available).` };
   const l = termsLikelihood(W, p, u, terms);
   if (l < 0.5) { recordAgentDeal(W, u, p.agentId, false); return { ok: false, likelihood: l, msg: `${p.name} wants a better offer.` }; }
-  const seller = team(W, p.teamId);
+  const host = p.loan ? team(W, p.teamId) : null;
   if (!free) {
     money(W, u, -fee, 'transfers'); money(W, seller, fee, 'transfers');
     recordTransferSpend(u, fee); recordTransferSale(seller, fee);
@@ -659,7 +669,8 @@ export function offerTerms(W, pid, terms) {
   delete W.negotiations[pid];
   W.shortlist = W.shortlist.filter(id => id !== pid);
   newsTransfer(W, p, seller, u, fee);
-  mail(W, `${p.name} signs`, `${free ? 'Free transfer' : `Fee ${fmtMoney(fee)} from ${seller.name}`}. ${fmtMoney(terms.wage)} a year until the end of ${p.contractEnd}.`, 'news');
+  const loanNote = host && host.id !== seller.id ? ` (loan at ${host.name} ended)` : '';
+  mail(W, `${p.name} signs`, `${free ? 'Free transfer' : `Fee ${fmtMoney(fee)} from ${seller.name}${loanNote}`}. ${fmtMoney(terms.wage)} a year until the end of ${p.contractEnd}.`, 'news');
   return { ok: true, likelihood: l, msg: `${p.name} joins the club.` };
 }
 export function toggleShortlist(W, pid) { W.shortlist = W.shortlist.includes(pid) ? W.shortlist.filter(id => id !== pid) : [...W.shortlist, pid]; }

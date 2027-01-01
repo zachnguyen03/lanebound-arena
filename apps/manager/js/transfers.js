@@ -58,9 +58,15 @@ export function marketValue(W, p) {
   return Math.max(5000, Math.round(v / 1000) * 1000);
 }
 
+/** Permanent owning club of `p` (parent club if currently out on loan, otherwise `p.teamId`). */
+export function ownerClub(W, p) {
+  if (!W || !p) return null;
+  return p.loan?.from ? team(W, p.loan.from) : team(W, p.teamId);
+}
+
 /** Dynamic asking price factoring seller posture: starter, listed, expiring, cash crisis, rivalry tax, franchise star. */
 export function smartAskingPrice(W, p, buyer = userTeam(W)) {
-  const seller = team(W, p.teamId);
+  const seller = ownerClub(W, p);
   if (!seller) return 0;
   let m = 1.1;
   if (seller.starters.includes(p.id)) m = 1.3;
@@ -89,8 +95,9 @@ export function sellerAcceptRatio(W, seller, buyer, p) {
 /** Check if a rival AI club jumps into a bidding war on a sought-after target (OVR >= 68). */
 export function checkBiddingWar(W, p, userFee, buyer) {
   if (!buyer || overall(p) < 68 || !p.teamId) return null;
+  const ownerId = p.loan?.from ?? p.teamId;
   const rival = W.teams.find(
-    t => t.id !== buyer.id && t.id !== p.teamId && t.tier <= buyer.tier &&
+    t => t.id !== buyer.id && t.id !== p.teamId && t.id !== ownerId && t.tier <= buyer.tier &&
       t.cash > userFee * 1.15 && transferRoom(t) >= userFee * 1.08 &&
       t.players.length < FIRST_TEAM_MAX && Math.random() < 0.18,
   );
@@ -357,8 +364,22 @@ export function recallLoan(W, pid) {
   return { ok: true, msg: `${p.name} recalled from loan.` };
 }
 
+const PERMANENT_TRANSFER_KINDS = new Set(['transfer', 'free', 'pre-contract', 'swap']);
+
+/** Clear stale `p.loan` metadata left behind on older saves after a permanent transfer to `p.teamId`. */
+export function clearStaleLoan(p) {
+  if (!p?.loan) return false;
+  const latest = p.transfers?.[0];
+  if (latest && PERMANENT_TRANSFER_KINDS.has(latest.kind) && latest.toId && latest.toId === p.teamId) {
+    delete p.loan;
+    return true;
+  }
+  return false;
+}
+
 /** Send loaned player `p` back to their parent club (shared by every loan-return path). Returns true if they rejoined. */
 function returnLoan(W, p) {
+  if (clearStaleLoan(p)) return false;
   const home = team(W, p.loan.from), dest = team(W, p.teamId);
   if (dest) {
     dest.players = dest.players.filter(id => id !== p.id);
@@ -424,6 +445,7 @@ export function loanedOutPlayers(W, t) {
   const out = [];
   for (const p of Object.values(W.players ?? {})) {
     if (!p || p.retired || p.loan?.from !== t?.id) continue;
+    if (clearStaleLoan(p)) continue;
     ensureLoanRecall(W, p);
     out.push(p);
   }
@@ -433,7 +455,7 @@ export function loanedOutPlayers(W, t) {
 // ---------------- 6. Bosman Pre-Contracts ----------------
 /** Whether a player can be approached on a $0 pre-contract (final year, second half of season). */
 export function canPreContract(W, p, u = userTeam(W)) {
-  if (!u || !p || p.retired || !p.teamId || p.teamId === u.id || p.preContract) return false;
+  if (!u || !p || p.retired || !p.teamId || p.teamId === u.id || p.loan?.from === u.id || p.preContract) return false;
   return p.contractEnd <= W.year && (W.day ?? 0) >= 180;
 }
 
