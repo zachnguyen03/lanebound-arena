@@ -13,6 +13,24 @@ import { champSprite, pLink, tLink, cLink } from './screens.js';
 import { shrinkRating } from '../engine-math.ts';
 
 const rr = () => state.rerender();
+function scoreDiffOf(W, c) {
+  let fallback = null;
+  return x => {
+    if (x.pf != null && x.pa != null) return x.pf - x.pa;
+    if (!fallback && c) {
+      fallback = {};
+      for (const g of W.games ?? []) {
+        if (g.comp !== c.key || !g.score) continue;
+        const b = Math.round(g.score[0] ?? 0), r = Math.round(g.score[1] ?? 0);
+        fallback[g.blue] = (fallback[g.blue] ?? 0) + (b - r);
+        fallback[g.red] = (fallback[g.red] ?? 0) + (r - b);
+      }
+    }
+    return fallback?.[x.id] ?? 0;
+  };
+}
+const fmtSigned = v => `${v >= 0 ? '+' : ''}${v}`;
+const signedCls = v => (v > 0 ? 'good' : v < 0 ? 'bad' : 'dim');
 const ui = { region: null, split: null, event: null, intlYear: null, intlView: 'overview', intlTeam: null, intlMatchStage: 'all', intlMatchTeam: '', intlStatRole: '', intlStatTeam: '', month: null, scope: 'season', year: null, sregion: '', tier: '0', role: '', minGp: 3, awardYear: null, award: null, wcYear: null, wcView: 'overview', wcNation: null, wcMatchStage: 'all', wcMatchNation: '', wcStatRole: '', wcStatNation: '', recScope: 'all', recRegion: '', recCat: 'kills' };
 const regionPick = () => select('region', REGIONS.map(r => [r, REGION_INFO[r].tag]), ui.region);
 const splitPick = () => seg('split', [['spring', 'Spring'], ['summer', 'Summer']], ui.split);
@@ -145,7 +163,13 @@ function league(el, W, u) {
 
     <div class="lg-grid">
       <div class="lg-col">
-        ${card('Standings', c ? (c.done ? 'Final' : `${playedReg}/${totalRegSeries} series`) : 'Not started', c ? `<div class="lg-body"><table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Games</th><th class="n">K-D</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="${x.id === u.id ? 'me' : ''} ${mark(i)}"><td class="num dim">${i + 1}</td><td>${tLink(team(W, x.id))}${x.deduct ? ` <span class="tag bad" title="League wage-cap sanction: ${x.deduct} win${x.deduct === 1 ? '' : 's'} deducted">−${x.deduct} cap</span>` : ''}</td><td class="n num"><b>${x.w}-${x.l}</b></td><td class="n num dim">${x.gw}-${x.gl}</td><td class="n num ${x.k - x.d > 0 ? 'good' : x.k - x.d < 0 ? 'bad' : 'dim'}">${x.k - x.d >= 0 ? '+' : ''}${x.k - x.d}</td></tr>`).join('')}</tbody></table></div>` : `<div class="lg-body">${empty('Split not started', `The ${sp} split hasn't begun yet.`)}</div>`)}
+        ${(() => {
+          const sdOf = scoreDiffOf(W, c);
+          return card('Standings', c ? (c.done ? 'Final' : `${playedReg}/${totalRegSeries} series`) : 'Not started', c ? `<div class="lg-body"><table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Games</th><th class="n" title="Kill differential (kills − deaths)">K-D</th><th class="n" title="Score differential (match points for − against)">Score ±</th></tr></thead><tbody>${rows.map((x, i) => {
+            const kd = x.k - x.d, sd = sdOf(x);
+            return `<tr class="${x.id === u.id ? 'me' : ''} ${mark(i)}"><td class="num dim">${i + 1}</td><td>${tLink(team(W, x.id))}${x.deduct ? ` <span class="tag bad" title="League wage-cap sanction: ${x.deduct} win${x.deduct === 1 ? '' : 's'} deducted">−${x.deduct} cap</span>` : ''}</td><td class="n num"><b>${x.w}-${x.l}</b></td><td class="n num dim">${x.gw}-${x.gl}</td><td class="n num ${signedCls(kd)}">${fmtSigned(kd)}</td><td class="n num ${signedCls(sd)}">${fmtSigned(sd)}</td></tr>`;
+          }).join('')}</tbody></table></div>` : `<div class="lg-body">${empty('Split not started', `The ${sp} split hasn't begun yet.`)}</div>`);
+        })()}
       </div>
 
       <div class="lg-col">
@@ -179,9 +203,12 @@ function world(el, W, u) {
   const tbl = tier => {
     const c = W.comps[`${W.year}-${ui.split}-${r}-${tier}`];
     if (!c) return card(esc(tierName(ui.region, tier)), '', `<div class="pad-s">${empty('Not started', `The ${ui.split} split hasn't begun.`)}</div>`);
-    const rows = sortedTable(c.table), n = rows.length;
+    const rows = sortedTable(c.table), n = rows.length, sdOf = scoreDiffOf(W, c);
     const mark = i => isV2(W) ? markV2(i, n, tier) : tier === 0 ? (i < 6 ? 'po' : i === n - 1 ? 'down' : i === n - 2 ? 'playin' : '') : tier === 1 ? (i === 0 ? 'up' : i === 1 ? 'playin' : i === n - 1 ? 'down' : '') : (i === 0 ? 'up' : '');
-    return card(esc(tierName(ui.region, tier)), c.done ? 'Final' : `${Object.values(W.series).filter(s => s.comp === c.key && s.winner).length} of ${isV2(W) ? n * (n - 1) / 2 : n * (n - 1)} played`, `<table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Games</th><th class="n">K-D</th></tr></thead><tbody>${rows.map((x, i) => `<tr class="${x.id === u.id ? 'me' : ''} ${mark(i)}"><td>${i + 1}</td><td>${tLink(team(W, x.id))}${x.deduct ? ` <span class="tag bad" title="League wage-cap sanction">−${x.deduct} cap</span>` : ''}</td><td class="n">${x.w}-${x.l}</td><td class="n">${x.gw}-${x.gl}</td><td class="n">${x.k - x.d >= 0 ? '+' : ''}${x.k - x.d}</td></tr>`).join('')}</tbody></table>`);
+    return card(esc(tierName(ui.region, tier)), c.done ? 'Final' : `${Object.values(W.series).filter(s => s.comp === c.key && s.winner).length} of ${isV2(W) ? n * (n - 1) / 2 : n * (n - 1)} played`, `<table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">Games</th><th class="n" title="Kill differential (kills − deaths)">K-D</th><th class="n" title="Score differential (match points for − against)">Score ±</th></tr></thead><tbody>${rows.map((x, i) => {
+      const kd = x.k - x.d, sd = sdOf(x);
+      return `<tr class="${x.id === u.id ? 'me' : ''} ${mark(i)}"><td>${i + 1}</td><td>${tLink(team(W, x.id))}${x.deduct ? ` <span class="tag bad" title="League wage-cap sanction">−${x.deduct} cap</span>` : ''}</td><td class="n">${x.w}-${x.l}</td><td class="n">${x.gw}-${x.gl}</td><td class="n num ${signedCls(kd)}">${fmtSigned(kd)}</td><td class="n num ${signedCls(sd)}">${fmtSigned(sd)}</td></tr>`;
+    }).join('')}</tbody></table>`);
   };
   el.innerHTML = `<div class="pad"><div class="filters">${regionPick()}${splitPick()}<span class="sp"></span><span class="legend"><i class="po"></i>Playoffs ${isV2(W) ? '' : '<i class="up"></i>Promotion '}<i class="playin"></i>Play-in <i class="down"></i>Relegation</span></div>
     <div class="g3">${[0, 1, 2].map(tbl).join('')}</div><p class="dim small mt">${isV2(W) ? 'Promotion and relegation after every split: last place drops; Challengers and Amateur playoff champions go up; Top 15th v Challengers playoff runner-up and Challengers 9th v Amateur playoff runner-up play Bo5 series.' : `Promotion and relegation use the Summer tables: ${esc(REGION_INFO[ui.region].league)} last ↔ ${esc(REGION_INFO[ui.region].tiers[1])} first, ${esc(REGION_INFO[ui.region].league)} 2nd-last v ${esc(REGION_INFO[ui.region].tiers[1])} 2nd in a Bo5 play-in, ${esc(REGION_INFO[ui.region].tiers[1])} last ↔ ${esc(REGION_INFO[ui.region].tiers[2])} first.`}</p></div>`;
@@ -926,22 +953,26 @@ function international(el, W, u) {
     ) : card(
       'Group stage',
       `<button class="btn-link small" data-intlview="teams">All ${c.teams.length} rosters ▸</button>`,
-      `<div class="wc-body"><div class="wc-groups-grid intl-groups-stack">${(c.groups ?? []).map(g => {
-        const rows = sortedTable(g.table);
-        return `<div class="wc-grp">
-          <div class="wc-grp-head"><b>${esc(g.name)}</b><span class="dim small">W-L / K-D</span></div>
-          <table class="wc-grp-tbl"><tbody>${rows.map((x, i) => {
-            const kd = x.k - x.d;
-            const adv = i < advCutoff;
-            return `<tr class="${u && x.id === u.id ? 'me' : ''} ${adv ? 'wc-adv' : ''}">
-              <td class="num dim" style="width:16px">${i + 1}</td>
-              <td>${teamBtn(x.id, { compact: false, showReg: true, size: 15 })}</td>
-              <td class="n num"><b>${x.w}-${x.l}</b></td>
-              <td class="n num small ${kd > 0 ? 'good' : kd < 0 ? 'bad' : 'dim'}">${kd >= 0 ? '+' : ''}${kd}</td>
-            </tr>`;
-          }).join('')}</tbody></table>
-        </div>`;
-      }).join('')}</div>${!isVernal ? '<p class="dim small mt" style="margin-bottom:0">Top 2 in each group plus the 2 best 3rd-place clubs advance to Quarterfinals.</p>' : ''}</div>`
+      `<div class="wc-body"><div class="wc-groups-grid intl-groups-stack">${(() => {
+        const sdOf = scoreDiffOf(W, c);
+        return (c.groups ?? []).map(g => {
+          const rows = sortedTable(g.table);
+          return `<div class="wc-grp">
+            <div class="wc-grp-head"><b>${esc(g.name)}</b><span class="dim small">W-L / K-D / Pts ±</span></div>
+            <table class="wc-grp-tbl"><tbody>${rows.map((x, i) => {
+              const kd = x.k - x.d, sd = sdOf(x);
+              const adv = i < advCutoff;
+              return `<tr class="${u && x.id === u.id ? 'me' : ''} ${adv ? 'wc-adv' : ''}">
+                <td class="num dim" style="width:16px">${i + 1}</td>
+                <td>${teamBtn(x.id, { compact: false, showReg: true, size: 15 })}</td>
+                <td class="n num"><b>${x.w}-${x.l}</b></td>
+                <td class="n num small ${signedCls(kd)}" title="Kill differential">${fmtSigned(kd)}</td>
+                <td class="n num small ${signedCls(sd)}" title="Score differential">${fmtSigned(sd)}</td>
+              </tr>`;
+            }).join('')}</tbody></table>
+          </div>`;
+        }).join('');
+      })()}</div>${!isVernal ? '<p class="dim small mt" style="margin-bottom:0">Top 2 in each group plus the 2 best 3rd-place clubs advance to Quarterfinals.</p>' : ''}</div>`
     );
 
     // Knockouts / Double Elimination snapshot
@@ -1653,22 +1684,26 @@ export function worldcup(el, W, u) {
     const groupsCard = comp?.groups?.length ? card(
       'Group stage',
       `<button class="btn-link small" data-wcview="rosters">All 16 rosters ▸</button>`,
-      `<div class="wc-body"><div class="wc-groups-grid">${comp.groups.map(g => {
-        const rows = sortedTable(g.table);
-        return `<div class="wc-grp">
-          <div class="wc-grp-head"><b>${esc(g.name)}</b><span class="dim small">W-L / K-D</span></div>
-          <table class="wc-grp-tbl"><tbody>${rows.map((x, i) => {
-            const n = nationById(x.id);
-            const kd = x.k - x.d;
-            return `<tr class="${i < 2 ? 'wc-adv' : ''}">
-              <td class="num dim" style="width:16px">${i + 1}</td>
-              <td>${n ? nationBtn(n.country, { size: 16 }) : esc(x.id)}</td>
-              <td class="n num"><b>${x.w}-${x.l}</b></td>
-              <td class="n num small ${kd > 0 ? 'good' : kd < 0 ? 'bad' : 'dim'}">${kd >= 0 ? '+' : ''}${kd}</td>
-            </tr>`;
-          }).join('')}</tbody></table>
-        </div>`;
-      }).join('')}</div></div>`
+      `<div class="wc-body"><div class="wc-groups-grid">${(() => {
+        const sdOf = scoreDiffOf(W, comp);
+        return comp.groups.map(g => {
+          const rows = sortedTable(g.table);
+          return `<div class="wc-grp">
+            <div class="wc-grp-head"><b>${esc(g.name)}</b><span class="dim small">W-L / K-D / Pts ±</span></div>
+            <table class="wc-grp-tbl"><tbody>${rows.map((x, i) => {
+              const n = nationById(x.id);
+              const kd = x.k - x.d, sd = sdOf(x);
+              return `<tr class="${i < 2 ? 'wc-adv' : ''}">
+                <td class="num dim" style="width:16px">${i + 1}</td>
+                <td>${n ? nationBtn(n.country, { size: 16 }) : esc(x.id)}</td>
+                <td class="n num"><b>${x.w}-${x.l}</b></td>
+                <td class="n num small ${signedCls(kd)}" title="Kill differential">${fmtSigned(kd)}</td>
+                <td class="n num small ${signedCls(sd)}" title="Score differential">${fmtSigned(sd)}</td>
+              </tr>`;
+            }).join('')}</tbody></table>
+          </div>`;
+        }).join('');
+      })()}</div></div>`
     ) : card(
       'Auto-qualified nations',
       `<button class="btn-link small" data-wcview="rosters">View rosters ▸</button>`,

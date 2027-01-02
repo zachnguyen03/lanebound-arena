@@ -62,7 +62,7 @@ export function roundRobin(ids, double = true) {
   }
   return double ? [...rounds, ...rounds.map(r => r.map(([a, b]) => [b, a]))] : rounds;
 }
-const tableFor = ids => Object.fromEntries(ids.map(id => [id, { w: 0, l: 0, gw: 0, gl: 0, k: 0, d: 0 }]));
+const tableFor = ids => Object.fromEntries(ids.map(id => [id, { w: 0, l: 0, gw: 0, gl: 0, k: 0, d: 0, pf: 0, pa: 0 }]));
 export const sortedTable = table => Object.entries(table).sort(([, a], [, b]) => b.w - a.w || (b.gw - b.gl) - (a.gw - a.gl) || (b.k - b.d) - (a.k - a.d)).map(([id, r]) => ({ id, ...r }));
 
 // ---------------- Series ----------------
@@ -999,7 +999,12 @@ export function seriesDone(W, s, winner) {
     table[winner].w++; table[loser].l++;
     for (const gid of s.games) {
       const g = W.games.find(x => x.id === gid);
-      for (const [tid, side] of [[g.blue, 0], [g.red, 1]]) { table[tid].k += g.kills[side]; table[tid].d += g.kills[1 - side]; if (g.winner === tid) table[tid].gw++; else table[tid].gl++; }
+      for (const [tid, side] of [[g.blue, 0], [g.red, 1]]) {
+        const row = table[tid];
+        row.k += g.kills[side]; row.d += g.kills[1 - side];
+        if (g.score) { row.pf = (row.pf ?? 0) + Math.round(g.score[side] ?? 0); row.pa = (row.pa ?? 0) + Math.round(g.score[1 - side] ?? 0); }
+        if (g.winner === tid) row.gw++; else row.gl++;
+      }
     }
   }
   if (c.kind === 'worldcup' || c.kind === 'wc-playin') {
