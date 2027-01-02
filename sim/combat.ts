@@ -879,10 +879,14 @@ function cardOnHit(
             mirror: true,
           });
         }
-        const gain = source.max_hp * 0.05;
-        source.max_hp += gain;
-        source.stats.hp += gain;
-        source.hp = Math.min(source.max_hp, source.hp + gain);
+        if (hits.length > 0 && (source.colossus_stacks ?? 0) < 12) {
+          const baseHp = source.max_hp / (1 + 0.05 * (source.colossus_stacks ?? 0));
+          const gain = baseHp * 0.05;
+          source.colossus_stacks = (source.colossus_stacks ?? 0) + 1;
+          source.max_hp += gain;
+          source.stats.hp += gain;
+          source.hp = Math.min(source.max_hp, source.hp + gain);
+        }
         emit("card_proc", { kind: "colossus_slam", team: source.team, x: source.x, y: source.y, r: 2.8 });
       } else if (pr.kind === "chain_lightning") {
         const enemies = state.units

@@ -396,6 +396,7 @@ export interface UnitState {
   };
   /** Wild Cards 2.0 runtime per-unit timers, snowball stacks & on-hit proc counter. */
   undying_until?: number;
+  colossus_stacks?: number;
   undying_cd_until?: number;
   echo_cd_until?: number;
   /** Gamble v2: sim time this unit last began an R cast (ult_kill reads it on the victim). */

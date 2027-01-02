@@ -22,7 +22,7 @@ const T = (team, dur, more = {}) => ({ target: team, dur, ...more });
 export const CARDS = {
   // Role cards (slot 1)
   'island-lord': { name: 'Island Lord', cost: 1, role: 'Top', tags: ['early', 'scale'], art: 'shield', sky: 'forest',
-    trigger: { on: 'time', t: 0 }, effects: [{ stat: 'nth_hit', n: 4, procKind: 'colossus_slam', v: 0.08, target: 'owner' }] },
+    trigger: { on: 'time', t: 0 }, effects: [{ stat: 'nth_hit', n: 3, procKind: 'colossus_slam', v: 0.12, target: 'owner' }] },
   overclock: { name: 'Overclock', cost: 3, gamble: true, role: 'Top', tags: ['gamble'], art: 'shield', sky: 'ember',
     trigger: { on: 'cc_dealt', s: 3.5 }, effects: [{ stat: 'skill_amp', v: 0.5, target: 'owner' }, { stat: 'cd', v: 0.15, target: 'owner' }, { stat: 'taken', v: -0.08, target: 'owner' }] },
   'clear-speed': { name: 'Clear Speed', cost: 1, role: 'Jungle', tags: ['early', 'objective'], art: 'boot', sky: 'moss',
@@ -36,7 +36,7 @@ export const CARDS = {
   'spell-thief': { name: 'Spell Thief', cost: 3, gamble: true, role: 'Carry', tags: ['gamble'], art: 'crosshair', sky: 'ember', repeat: true,
     trigger: { on: 'ult_kill', s: 6, by: 135 }, effects: [{ stat: 'spell_steal', dur: 90, target: 'owner' }, { stat: 'ability_dmg', v: 0.3, dur: 90, target: 'owner' }, { stat: 'cd', v: 0.25, dur: 90, target: 'owner' }], fail: { on: 'deadline', effects: [{ stat: 'r_lock', v: 12, target: 'owner' }] } },
   'second-wind': { name: 'Second Wind', cost: 1, role: 'Carry', tags: ['comeback', 'scale'], art: 'boot', sky: 'dusk',
-    trigger: { on: 'deaths', n: 2 }, effects: [{ stat: 'vengeance_spike', v: 0.35, target: 'owner' }] },
+    trigger: { on: 'deaths', n: 1 }, effects: [{ stat: 'vengeance_spike', v: 0.25, target: 'owner' }] },
   'hold-the-line': { name: 'Hold the Line', cost: 1, role: 'Support', tags: ['objective', 'comeback'], art: 'ward', sky: 'teal', repeat: true,
     trigger: { on: 'point_lost' }, effects: [{ stat: 'hold_fortress', v: 0.2, ...T('team', 10) }] },
   peel: { name: 'Peel', cost: 2, role: 'Support', tags: ['scale', 'comeback'], art: 'shield', sky: 'forest', repeat: true,
@@ -74,13 +74,13 @@ export const CARDS = {
   executioner: { name: 'Executioner', cost: 2, tags: ['fight', 'scale'], art: 'crosshair', sky: 'ember',
     trigger: { on: 'kills', n: 2 }, effects: [{ stat: 'execute', v: 0.1, target: 'owner' }] },
   bloodthirst: { name: 'Bloodthirst', cost: 1, tags: ['comeback', 'fight'], art: 'bounty', sky: 'dusk',
-    trigger: { on: 'deaths', n: 2 }, effects: [{ stat: 'lifesteal', v: 0.3, ...T('owner', 60) }] },
+    trigger: { on: 'deaths', n: 2 }, effects: [{ stat: 'lifesteal', v: 0.3, ...T('owner', 60) }, { stat: 'as', v: 0.25, ...T('owner', 60) }, { stat: 'ms', v: 0.15, ...T('owner', 60) }] },
   momentum: { name: 'Momentum', cost: 1, tags: ['early', 'fight'], art: 'boot', sky: 'olive',
-    trigger: { on: 'first_blood', us: true }, effects: [{ stat: 'refund', v: 0.3, target: 'owner' }] },
+    trigger: { on: 'first_blood', us: true }, effects: [{ stat: 'refund', v: 0.35, target: 'owner' }, { stat: 'dmg', v: 0.15, target: 'owner' }, { stat: 'ms', v: 0.15, ...T('team', 45) }] },
   unshakeable: { name: 'Unshakeable', cost: 1, tags: ['comeback'], art: 'shield', sky: 'teal',
-    trigger: { on: 'behind', x: 4 }, effects: [{ stat: 'taken', v: -0.15, ...T('owner', 60) }, { stat: 'tenacity', v: 0.5, ...T('owner', 60) }] },
+    trigger: { on: 'behind', x: 4 }, effects: [{ stat: 'taken', v: -0.2, ...T('owner', 45) }, { stat: 'tenacity', v: 0.5, ...T('owner', 45) }, { stat: 'shield', v: 0.25, ...T('owner', 45) }, { stat: 'reflect', v: 0.2, ...T('owner', 45) }] },
   'giant-slayer': { name: 'Giant Slayer', cost: 1, tags: ['draft'], art: 'crosshair', sky: 'moss',
-    trigger: { on: 'enemy_class', cls: 'Tank', n: 1 }, effects: [{ stat: 'vs_class', v: 0.15, cls: 'Tank', target: 'owner' }] },
+    trigger: { on: 'enemy_class', cls: 'Tank', n: 1 }, effects: [{ stat: 'vs_class', v: 0.15, cls: 'Tank', target: 'owner' }, { stat: 'onhit_hp_pct', v: 0.05, target: 'owner' }] },
   // Wave-2 (revamped with on-hit procs, Armor/MR Shred Zones, lightning & active auras)
   'cold-water': { name: 'Cold Water', cost: 1, tags: ['comeback'], art: 'shield', sky: 'dusk',
     trigger: { on: 'kill_streak', enemy: true, n: 3 }, effects: [{ stat: 'frostbite', v: 0.03, ...T('enemy', 20) }] },
@@ -273,7 +273,7 @@ export function bestLoadout(pool, used = [], plan, style) {
 // [fire rate, win-chance gain at Common, at Epic]: one slope per card fitted from both rarities (Epic = 1.6 x Common),
 // clamped to 0.5-2.5 points, since single measurements are +-4 points. Rare is interpolated. Award Signatures: measured as is (1600 games, +-2.5).
 export const CARD_STATS = {
-  "island-lord": [0.6, 0.009, 0.015], "clear-speed": [0.5, 0.02, 0.032], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "second-wind": [0.62, 0.016, 0.026], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "dead-heat": [0.43, 0.019, 0.031], "closing-argument": [0.49, 0.019, 0.03], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028],   "giant-slayer": [0.82, 0.024, 0.038], "pillar-of-the-split": [1.0, 0.085, 0.085], "finals-poise": [0.85, 0.075, 0.075], "crown-of-the-split": [1.0, 0.065, 0.065], "convergence-crown": [1.0, 0.11, 0.11],
+  "island-lord": [0.85, 0.024, 0.038], "clear-speed": [0.5, 0.02, 0.032], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "second-wind": [0.84, 0.024, 0.038], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "dead-heat": [0.43, 0.019, 0.031], "closing-argument": [0.49, 0.019, 0.03], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028],   "giant-slayer": [0.82, 0.024, 0.038], "pillar-of-the-split": [1.0, 0.085, 0.085], "finals-poise": [0.85, 0.075, 0.075], "crown-of-the-split": [1.0, 0.065, 0.065], "convergence-crown": [1.0, 0.11, 0.11],
   // Gamble cards (2026-12-02, card-fit.mjs, 1600 games each, Common; rewards are fixed so Epic = Common). Measured as is, not clamped.
   "lone-wolf": [0.18, 0.043, 0.043],
   "duelists-wager": [0.42, 0.052, 0.052], "glass-cannon": [0.48, 0.058, 0.058],
@@ -466,7 +466,7 @@ function effText(e) {
     case 'nth_hit': {
       const n = e.n ?? 3;
       const ord = n === 3 ? '3rd' : `${n}th`;
-      if (e.procKind === 'colossus_slam') return `every ${ord} hit triggers Colossus Slam (${Math.round(e.v * 100)}% holder max HP AoE + permanent +5% max HP)`;
+      if (e.procKind === 'colossus_slam') return `every ${ord} hit triggers Colossus Slam (${Math.round(e.v * 100)}% holder max HP melee AoE + permanent +5% max HP on hit, max 12)`;
       if (e.procKind === 'chain_lightning') return `every ${ord} hit${e.cls ? ` on a ${e.cls}` : ''} arcs Chain Lightning (${Math.round(e.v * 100)}% max HP to up to 3 enemies)`;
       if (e.procKind === 'kraken_burst') return `every ${ord} hit erupts for +${Math.round(e.v * 100)}% target max HP armor-piercing burst`;
       if (e.procKind === 'thunderstrike') return `every ${ord} hit calls down Thunderstrike (${Math.round(e.v * 100)}% target max HP AoE)`;
