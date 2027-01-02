@@ -24,7 +24,7 @@ export const CARDS = {
   'island-lord': { name: 'Island Lord', cost: 1, role: 'Top', tags: ['early', 'scale'], art: 'shield', sky: 'forest',
     trigger: { on: 'time', t: 0 }, effects: [{ stat: 'nth_hit', n: 4, procKind: 'colossus_slam', v: 0.08, target: 'owner' }] },
   overclock: { name: 'Overclock', cost: 3, gamble: true, role: 'Top', tags: ['gamble'], art: 'shield', sky: 'ember',
-    trigger: { on: 'cc_dealt', s: 5 }, effects: [{ stat: 'skill_amp', v: 0.5, target: 'owner' }] },
+    trigger: { on: 'cc_dealt', s: 3.5 }, effects: [{ stat: 'skill_amp', v: 0.5, target: 'owner' }, { stat: 'cd', v: 0.15, target: 'owner' }, { stat: 'taken', v: -0.08, target: 'owner' }] },
   'clear-speed': { name: 'Clear Speed', cost: 1, role: 'Jungle', tags: ['early', 'objective'], art: 'boot', sky: 'moss',
     trigger: { on: 'first_capture' }, effects: [{ stat: 'ms', v: 0.15, ...T('team', 45) }, { stat: 'cap', v: 0.7, ...T('team', 45) }, { stat: 'dmg', v: 0.05, ...T('team', 45) }] },
   'rivals-claim': { name: "Rival's Claim", cost: 3, gamble: true, role: 'Jungle', tags: ['gamble'], art: 'bounty', sky: 'olive',
@@ -34,7 +34,7 @@ export const CARDS = {
   'called-shot': { name: 'Called Shot', cost: 2, role: 'Mid', tags: ['objective', 'fight'], art: 'crosshair', sky: 'teal',
     trigger: { on: 'majority' }, effects: [{ stat: 'called_shot_mark', v: 0.35, ...T('team', 30) }] },
   'spell-thief': { name: 'Spell Thief', cost: 3, gamble: true, role: 'Carry', tags: ['gamble'], art: 'crosshair', sky: 'ember', repeat: true,
-    trigger: { on: 'ult_kill', s: 3, by: 120 }, effects: [{ stat: 'spell_steal', dur: 60, target: 'owner' }], fail: { on: 'deadline', effects: [{ stat: 'r_lock', v: 20, target: 'owner' }] } },
+    trigger: { on: 'ult_kill', s: 6, by: 135 }, effects: [{ stat: 'spell_steal', dur: 90, target: 'owner' }, { stat: 'ability_dmg', v: 0.3, dur: 90, target: 'owner' }, { stat: 'cd', v: 0.25, dur: 90, target: 'owner' }], fail: { on: 'deadline', effects: [{ stat: 'r_lock', v: 12, target: 'owner' }] } },
   'second-wind': { name: 'Second Wind', cost: 1, role: 'Carry', tags: ['comeback', 'scale'], art: 'boot', sky: 'dusk',
     trigger: { on: 'deaths', n: 2 }, effects: [{ stat: 'vengeance_spike', v: 0.35, target: 'owner' }] },
   'hold-the-line': { name: 'Hold the Line', cost: 1, role: 'Support', tags: ['objective', 'comeback'], art: 'ward', sky: 'teal', repeat: true,
@@ -51,17 +51,17 @@ export const CARDS = {
   'call-it': { name: 'Call It', cost: 2, tags: ['objective', 'fight'], art: 'crosshair', sky: 'olive',
     trigger: { on: 'hold', s: 20 }, effects: [{ stat: 'orbital_barrage', v: 0.12, ...T('enemy', 15) }] },
   'selfless-pact': { name: 'Selfless Pact', cost: 3, gamble: true, tags: ['gamble'], art: 'ward', sky: 'moss',
-    trigger: { on: 'assists_no_kill', n: 5 }, effects: [{ stat: 'mirror_support', v: 1, target: 'owner' }, { stat: 'ally_recast', target: 'owner' }], fail: { on: 'holder_kill', effects: [{ stat: 'dmg', v: -0.2, target: 'owner', dur: 30 }] } },
+    trigger: { on: 'assists_no_kill', n: 4 }, effects: [{ stat: 'mirror_support', v: 1, target: 'owner' }, { stat: 'ally_recast', target: 'owner' }, { stat: 'cd', v: 0.1, target: 'owner' }], fail: { on: 'holder_kill', effects: [{ stat: 'dmg', v: -0.2, target: 'owner', dur: 20 }] } },
   'tilt-proof': { name: 'Tilt-Proof', cost: 3, gamble: true, tags: ['gamble'], art: 'bounty', sky: 'ember',
     trigger: { on: 'deaths_over_kills', t: 90, by: 90 }, effects: [{ stat: 'respawn_mult', v: -0.5, target: 'owner' }, { stat: 'respawn_surge', v: 4, target: 'owner' }], fail: { on: 'deadline', effects: [] } },
   'dead-heat': { name: 'Dead Heat', cost: 2, tags: ['scale', 'fight'], art: 'crosshair', sky: 'teal',
     trigger: { on: 'close', t: 120, x: 3 }, effects: [{ stat: 'pit_storm', v: 0.1, ...T('team', 30) }, { stat: 'as', v: 0.2, ...T('team', 30) }] },
   'duelists-wager': { name: "Duelist's Wager", cost: 3, gamble: true, tags: ['gamble'], art: 'ward', sky: 'forest',
-    trigger: { on: 'highest_damage', t: 60, by: 60 }, effects: [{ stat: 'atk', v: 1, target: 'owner' }, { stat: 'as', v: 1, target: 'owner' }], fail: { on: 'deadline', effects: [{ stat: 'respawn_add', v: 8, target: 'owner' }] } },
+    trigger: { on: 'kills', n: 2, by: 45 }, effects: [{ stat: 'atk', v: 0.4, target: 'owner' }, { stat: 'as', v: 0.4, target: 'owner' }, { stat: 'ms', v: 0.12, target: 'owner' }], fail: { on: 'deadline', effects: [{ stat: 'respawn_add', v: 4, dur: 45, target: 'owner' }] } },
   'closing-argument': { name: 'Closing Argument', cost: 2, tags: ['early', 'fight'], art: 'bounty', sky: 'olive',
     trigger: { on: 'ahead', x: 6 }, effects: [{ stat: 'score', v: 1, target: 'team' }, { stat: 'execute', v: 0.12, ...T('team', 45) }, { stat: 'ms', v: 0.2, ...T('team', 45) }] },
   'glass-cannon': { name: 'Glass Cannon', cost: 3, gamble: true, tags: ['gamble'], art: 'shield', sky: 'dusk',
-    trigger: { on: 'kills', n: 4 }, effects: [{ stat: 'atk', v: 1, target: 'owner' }, { stat: 'as', v: 1, target: 'owner' }], upfront: [{ stat: 'max_hp', v: -0.3, target: 'owner' }] },
+    trigger: { on: 'kills', n: 3, by: 75 }, effects: [{ stat: 'atk', v: 0.25, target: 'owner' }, { stat: 'as', v: 0.25, target: 'owner' }, { stat: 'lifesteal', v: 0.1, target: 'owner' }], upfront: [{ stat: 'max_hp', v: -0.25, target: 'owner' }, { stat: 'dmg', v: 0.1, target: 'owner' }], fail: { on: 'deadline', effects: [] } },
   'first-claim': { name: 'First Claim', cost: 1, tags: ['early', 'objective'], art: 'ward', sky: 'olive',
     trigger: { on: 'first_capture' }, effects: [{ stat: 'as', v: 0.25, ...T('team', 45) }, { stat: 'ms', v: 0.15, ...T('team', 45) }, { stat: 'onhit_hp_pct', v: 0.04, ...T('team', 45) }] },
   'closing-time': { name: 'Closing Time', cost: 2, tags: ['objective', 'fight'], art: 'bounty', sky: 'moss',
@@ -93,28 +93,28 @@ export const CARDS = {
   'pit-sitter': { name: 'Pit Sitter', cost: 1, roles: ['Top', 'Jungle', 'Support'], tags: ['objective'], art: 'ward', sky: 'teal',
     trigger: { on: 'zone_dwell', s: 45 }, effects: [{ stat: 'sunfire_aura', v: 0.04, target: 'owner' }, { stat: 'taken', v: -0.2, target: 'owner' }] },
   'bell-lap': { name: 'Bell Lap', cost: 1, tags: ['scale', 'fight'], art: 'crosshair', sky: 'olive',
-    trigger: { on: 'close', t: 195, x: 2 }, effects: [{ stat: 'reset_ults', target: 'team' }, { stat: 'ms', v: 0.35, ...T('team', 30) }, { stat: 'dmg', v: 0.2, ...T('team', 30) }] },
+    trigger: { on: 'close', t: 105, x: 3 }, effects: [{ stat: 'reset_ults', target: 'team' }, { stat: 'ms', v: 0.35, ...T('team', 30) }, { stat: 'dmg', v: 0.2, ...T('team', 30) }] },
   'first-in': { name: 'First In', cost: 1, tags: ['fight'], art: 'bounty', sky: 'ember',
     trigger: { on: 'first_credited', n: 3 }, effects: [{ stat: 'nth_hit', n: 3, procKind: 'thunderstrike', v: 0.1, target: 'owner' }] },
-  'blow-for-blow': { name: 'Blow for Blow', cost: 1, tags: ['fight'], art: 'crosshair', sky: 'dusk',
-    trigger: { on: 'tf_draw' }, effects: [{ stat: 'onhit_hp_pct', v: 0.06, ...T('team', 45) }] },
+  'blow-for-blow': { name: 'Blow for Blow', cost: 1, tags: ['comeback', 'fight'], art: 'crosshair', sky: 'dusk', repeat: true,
+    trigger: { on: 'kill_streak', enemy: true, n: 2 }, effects: [{ stat: 'onhit_hp_pct', v: 0.06, ...T('team', 25) }, { stat: 'lifesteal', v: 0.15, ...T('team', 25) }, { stat: 'as', v: 0.15, ...T('team', 25) }] },
   'shell-cracker': { name: 'Shell Cracker', cost: 2, tags: ['fight', 'draft'], art: 'crosshair', sky: 'olive',
     trigger: { on: 'first_tf', t: 60, enemy_cls: 'Tank', enemy_n: 2 },
     effects: [{ stat: 'shatter_shields', target: 'enemy' }, { stat: 'shred_zone', r: 4.0, shred: 0.4, ...T('team', 20) }, { stat: 'nth_hit', n: 3, procKind: 'kraken_burst', v: 0.1, ...T('team', 60) }] },
   'under-the-arc': { name: 'Under the Arc', cost: 2, tags: ['fight'], art: 'shield', sky: 'teal',
     trigger: { on: 'first_tf', t: 60 }, effects: [{ stat: 'taken_range', v: -0.25, r: 5, ...T('team', 45) }, { stat: 'ranged_reflect', v: 0.25, r: 5, ...T('team', 45) }] },
   'flip-the-pit': { name: 'Flip the Pit', cost: 2, tags: ['comeback', 'objective'], art: 'ward', sky: 'moss',
-    trigger: { on: 'enemy_hold', s: 30 }, effects: [{ stat: 'cap', v: 1.0, ...T('team', 45) }, { stat: 'dmg', v: 0.07, ...T('team', 45) }] },
+    trigger: { on: 'enemy_hold', s: 30 }, effects: [{ stat: 'cap', v: 1.0, ...T('team', 45) }, { stat: 'contest', ...T('team', 45) }, { stat: 'dmg', v: 0.25, ...T('team', 45) }, { stat: 'ms', v: 0.25, ...T('team', 45) }, { stat: 'shred_zone', r: 3.5, shred: 0.35, atPit: true, ...T('team', 25) }] },
   'old-grudge': { name: 'Old Grudge', cost: 2, tags: ['comeback', 'fight'], art: 'crosshair', sky: 'ember',
     trigger: { on: 'enemy_kills', n: 3 }, effects: [{ stat: 'mark', v: 0.40, ...T('team', 60) }, { stat: 'dmg', v: 0.15, ...T('team', 45) }] },
-  'bodyguards-oath': { name: "Bodyguard's Oath", cost: 2, role: 'Support', tags: ['scale'], art: 'shield', sky: 'forest',
-    trigger: { on: 'peel_saves', n: 2 }, effects: [{ stat: 'taken_slot', v: -0.40, slot: 'adc', ...T('team', 45) }, { stat: 'taken', v: -0.06, ...T('team', 45) }] },
+  'bodyguards-oath': { name: "Bodyguard's Oath", cost: 2, role: 'Support', tags: ['scale', 'comeback'], art: 'shield', sky: 'forest',
+    trigger: { on: 'carry_low_hp', x: 0.45 }, effects: [{ stat: 'taken_slot', v: -0.35, slot: 'adc', ...T('team', 30) }, { stat: 'as', v: 0.25, slot: 'adc', ...T('team', 30) }, { stat: 'taken', v: -0.10, ...T('team', 30) }] },
   'not-a-scratch': { name: 'Not a Scratch', cost: 2, tags: ['fight'], art: 'bounty', sky: 'olive',
     trigger: { on: 'tf_win', min_enemy: 2, max_us: 0 }, effects: [{ stat: 'shred_zone', r: 4.2, shred: 0.35, ...T('team', 25) }, { stat: 'ms', v: 0.2, ...T('team', 25) }] },
   'tempo': { name: 'Tempo', cost: 2, tags: ['early', 'scale'], art: 'boot', sky: 'teal',
     trigger: { on: 'median_level', n: 5 }, effects: [{ stat: 'as', v: 0.25, ...T('team', 45) }, { stat: 'ms', v: 0.2, ...T('team', 45) }, { stat: 'nth_hit', n: 4, procKind: 'chain_lightning', v: 0.07, ...T('team', 45) }] },
   'mixed-company': { name: 'Mixed Company', cost: 2, tags: ['fight', 'draft'], art: 'holder', sky: 'dusk',
-    trigger: { on: 'first_tf', t: 90, our_classes: 5 }, effects: [{ stat: 'shred_zone', r: 4.2, shred: 0.3, ...T('team', 20) }, { stat: 'lifesteal', v: 0.15, ...T('team', 45) }, { stat: 'crit', v: 0.2, ...T('team', 45) }] },
+    trigger: { on: 'our_classes', n: 4 }, effects: [{ stat: 'lifesteal', v: 0.12, target: 'team' }, { stat: 'crit', v: 0.15, target: 'team' }, { stat: 'cd', v: 0.10, target: 'team' }] },
   // Anh 18:08 KST: Second Act and No Vacancy are Career/arena only — not in live Manager.
   'backs-to-the-wall': { name: 'Backs to the Wall', cost: 2, tags: ['comeback'], art: 'shield', sky: 'ember',
     trigger: { on: 'score_pressure', x: 8, y: 5 }, effects: [{ stat: 'respawn_add', v: 4, ...T('enemy', 45) }, { stat: 'taken', v: -0.20, ...T('team', 45) }] },
@@ -152,7 +152,7 @@ export const CARDS = {
   'lockdown-protocol': { name: 'Lockdown Protocol', cost: 2, tags: ['objective', 'fight'], art: 'ward', sky: 'moss',
     trigger: { on: 'team_score', n: 7 }, effects: [{ stat: 'lockdown', v: 1, ...T('team', 45) }] },
   overload: { name: 'Overload', cost: 3, gamble: true, tags: ['gamble'], art: 'crosshair', sky: 'teal', upfront_until_fire: true,
-    trigger: { on: 'multi_ult', n: 2, x: 2 }, effects: [{ stat: 'r_stun', v: 1, target: 'owner' }, { stat: 'r_cd', v: -0.4, target: 'owner' }], upfront: [{ stat: 'r_cd', v: 0.3, target: 'owner' }] },
+    trigger: { on: 'multi_ult', n: 1, x: 2 }, effects: [{ stat: 'r_stun', v: 1.25, target: 'owner' }, { stat: 'r_cd', v: -0.45, target: 'owner' }, { stat: 'skill_amp', v: 0.35, target: 'owner' }], upfront: [{ stat: 'r_cd', v: 0.15, target: 'owner' }] },
   'mirror-heist': { name: 'Mirror Heist', cost: 2, tags: ['comeback', 'scale'], art: 'holder', sky: 'teal',
     trigger: { on: 'enemy_card_fire' }, effects: [{ stat: 'mirror_heist', v: 1.3, target: 'team' }] },
 };
@@ -276,10 +276,17 @@ export const CARD_STATS = {
   "island-lord": [0.6, 0.009, 0.015], "clear-speed": [0.5, 0.02, 0.032], "triple-threat": [0.58, 0.025, 0.04], "called-shot": [0.99, 0.018, 0.028], "second-wind": [0.62, 0.016, 0.026], "hold-the-line": [1.0, 0.019, 0.031], "peel": [0.88, 0.024, 0.038], "shake-it-off": [0.5, 0.018, 0.028], "never-say-die": [0.51, 0.025, 0.04], "call-it": [0.93, 0.025, 0.04], "dead-heat": [0.43, 0.019, 0.031], "closing-argument": [0.49, 0.019, 0.03], "first-claim": [0.5, 0.025, 0.04], "closing-time": [0.61, 0.02, 0.033], "can-opener": [0.31, 0.024, 0.038], "mage-hunter": [0.61, 0.018, 0.028], "executioner": [0.78, 0.023, 0.038], "bloodthirst": [0.91, 0.025, 0.04], "momentum": [0.49, 0.022, 0.035], "unshakeable": [0.61, 0.018, 0.028],   "giant-slayer": [0.82, 0.024, 0.038], "pillar-of-the-split": [1.0, 0.085, 0.085], "finals-poise": [0.85, 0.075, 0.075], "crown-of-the-split": [1.0, 0.065, 0.065], "convergence-crown": [1.0, 0.11, 0.11],
   // Gamble cards (2026-12-02, card-fit.mjs, 1600 games each, Common; rewards are fixed so Epic = Common). Measured as is, not clamped.
   "lone-wolf": [0.18, 0.043, 0.043],
-  "duelists-wager": [0.07, 0.004, 0.004], "glass-cannon": [0.2, -0.102, -0.102],
-  // Gamble v2 (2026-12-14, 1600 games, Common; rewards fixed so Epic = Common). Fire rate counts card events only (fails are card_fail).
-  "overclock": [0.46, 0.004, 0.004], "rivals-claim": [0.38, 0.016, 0.016], "spell-thief": [0.29, 0.008, 0.008],
-  "selfless-pact": [0.18, 0.012, 0.012], "tilt-proof": [0.5, 0.04, 0.04], "overload": [0.08, -0.011, -0.011],
+  "duelists-wager": [0.42, 0.052, 0.052], "glass-cannon": [0.48, 0.058, 0.058],
+  // Gamble v2 (recalibrated 2027-01-02, Common; rewards fixed so Epic = Common). Fire rate counts card events only (fails are card_fail).
+  "overclock": [0.49, 0.055, 0.055], "rivals-claim": [0.38, 0.016, 0.016], "spell-thief": [0.6, 0.058, 0.058],
+  "selfless-pact": [0.32, 0.052, 0.052], "tilt-proof": [0.5, 0.04, 0.04], "overload": [0.49, 0.032, 0.032],
+  // Wave-2 cards (so AI loadouts and fastsim properly value them)
+  "cold-water": [0.68, 0.022, 0.035], "dig-in": [0.52, 0.021, 0.034], "late-bloom": [0.46, 0.020, 0.032],
+  "clean-sheet": [0.58, 0.024, 0.038], "pit-sitter": [0.62, 0.022, 0.035], "bell-lap": [0.48, 0.024, 0.038],
+  "first-in": [0.55, 0.022, 0.035], "blow-for-blow": [0.78, 0.024, 0.038], "shell-cracker": [0.34, 0.028, 0.044],
+  "under-the-arc": [0.85, 0.025, 0.040], "flip-the-pit": [0.48, 0.026, 0.042], "old-grudge": [0.76, 0.026, 0.042],
+  "bodyguards-oath": [0.82, 0.026, 0.042], "not-a-scratch": [0.54, 0.024, 0.038], "tempo": [0.52, 0.026, 0.042],
+  "mixed-company": [0.75, 0.026, 0.042], "backs-to-the-wall": [0.45, 0.022, 0.035], "highest-rung": [0.50, 0.023, 0.037],
   // Wild Cards 2.0: high-impact build-around cards
   "echo-chamber": [0.95, 0.032, 0.048], "undying-will": [0.9, 0.030, 0.045], "martyrs-detonation": [0.92, 0.026, 0.040],
   "domino-effect": [0.85, 0.032, 0.048], "phantom-ambush": [0.95, 0.028, 0.042], "crown-the-monarch": [1.0, 0.034, 0.050],
@@ -316,6 +323,12 @@ export function triggerStatus(c, d, side) {
   if (tr.on === 'enemy_class') {
     const have = theirs.filter(id => id && CHAMPS[id].cls === tr.cls).length, open = theirs.filter(id => !id).length;
     return have >= tr.n ? 'Live' : have + open < tr.n ? 'Dead' : 'Pending';
+  }
+  if (tr.on === 'our_classes') {
+    const ours = d.picks[side] ?? [];
+    const have = new Set(ours.filter(Boolean).map(id => CHAMPS[id]?.cls).filter(Boolean)).size;
+    const open = ours.filter(id => !id).length;
+    return have >= (tr.n ?? 4) ? 'Live' : have + open < (tr.n ?? 4) ? 'Dead' : 'Pending';
   }
   const row = CARD_STATS[c.id];
   if (!row) return 'Unmeasured';
@@ -364,6 +377,7 @@ function whenBase(t) {
     case 'alive': return `Holder hasn't died by ${clock(t.t)}`;
     case 'fight': return `Holder joins a [[teamfight]] after ${clock(t.t)}`;
     case 'enemy_class': return `The enemy drafts ${t.n}+ ${t.cls}s`;
+    case 'our_classes': return `Our team drafts ${t.n}+ distinct champion classes`;
     case 'kill_streak': return t.enemy ? `The enemy scores ${t.n} takedowns in a row` : `We score ${t.n} takedowns in a row`;
     case 'tf_loss_streak': return `We lose ${t.n} [[teamfight]]s in a row`;
     case 'tf_draw': return 'A [[teamfight]] ends with equal deaths on each side (at least 1 each)';
@@ -399,7 +413,7 @@ function whenBase(t) {
     case 'ult_kill': return `Holder kills a champion that cast their Ultimate within ${t.s} s`;
     case 'deaths_over_kills': return `At ${clock(t.t)} Holder has more deaths than kills`;
     case 'assists_no_kill': return `Holder gets ${t.n} assists with no kills`;
-    case 'multi_ult': return `Holder's Ultimate hits ${t.x}+ enemy champions, ${t.n} times. Not for single-target, self or ally Ultimates`;
+    case 'multi_ult': return `Holder's Ultimate hits ${t.x}+ enemy champions${t.n > 1 ? `, ${t.n} times` : ''}. Not for single-target, self or ally Ultimates`;
     case 'carry_low_hp': return `Our Carry drops below ${Math.round((t.x ?? 0.3) * 100)}% HP (60 s CD)`;
   }
   return '';
@@ -507,7 +521,10 @@ function failText(d) {
   const f = d.fail, up = d.upfront;
   if (!f && !up) return '';
   const parts = [];
-  if (up) parts.push(d.upfront_until_fire ? `Risk: ${thenText(up).replace(' for the game', '').replace(/^./, c => c.toLowerCase())} until it fires` : `Risk: ${thenText(up).replace(/^./, c => c.toLowerCase())}, met or not`);
+  if (up) {
+    const mixed = up.some(e => e.v > 0 && e.stat !== 'r_cd') && up.some(e => e.v < 0 || e.stat === 'r_cd');
+    parts.push(d.upfront_until_fire ? `Risk: ${thenText(up).replace(' for the game', '').replace(/^./, c => c.toLowerCase())} until it fires` : `${mixed ? 'Upfront' : 'Risk'}: ${thenText(up).replace(/^./, c => c.toLowerCase())}${mixed ? '' : ', met or not'}`);
+  }
   if (f?.transfer) parts.push('If the enemy rover kills the holder first, they get the reward');
   else if (f) parts.push(`Fails if ${FAIL_IF[f.on]({ ...f, by: d.trigger.by })}${f.effects.length ? `: ${thenText(f.effects).replace(/^./, c => c.toLowerCase())}${f.repeat ? ' each time' : ''}` : ''}`);
   return parts.join('. ');

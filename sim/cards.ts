@@ -38,6 +38,7 @@ export interface CardTrigger {
     | "alive" //         the owner has not died by t
     | "fight" //         from t on, the owner is in a teamfight (2+ per side, sim/ai/fight.ts)
     | "enemy_class" //   draft: the enemy fields n+ champions of class cls (checked at 0:00)
+    | "our_classes" //   draft: our team fields n+ distinct champion classes (checked at 0:00)
     | "owner_champ" //  draft: the owner plays champ (checked at 0:00)
     // Wave-2
     | "kill_streak" //   a side scores n takedowns in a row (enemy: true = them)
@@ -639,6 +640,10 @@ function holds(
     }
     case "enemy_class":
       return state.tick === 1 && foe.picks.filter((id) => CHAMPIONS[id]?.class === tr.cls).length >= (tr.n ?? 1);
+    case "our_classes": {
+      const own = team === "blue" ? state.config.blue : state.config.red;
+      return state.tick === 1 && new Set(own.picks.map((id) => CHAMPIONS[id]?.class).filter(Boolean)).size >= (tr.n ?? 4);
+    }
     case "owner_champ":
       return state.tick === 1 && state.units.find((u) => u.id === owner)?.champ === tr.champ;
     case "kill_streak": {
