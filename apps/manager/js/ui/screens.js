@@ -3409,6 +3409,9 @@ export function teamView(el, [tid]) {
         <span class="dim small">Projected win: <b class="num">${pct(wc)}</b></span>
       </div>`;
     }
+    const recentGameIds = new Set(recentSer.flatMap(s => s.games ?? []));
+    const gameById = new Map();
+    for (const g of W.games ?? []) if (recentGameIds.has(g.id)) gameById.set(g.id, g);
     const matchRows = [
       ...nextSer.map(s => {
         const opp = team(W, s.a === t.id ? s.b : s.a);
@@ -3422,9 +3425,23 @@ export function teamView(el, [tid]) {
         const won = s.winner === t.id;
         const sc = `${s.wins?.[t.id] ?? 0}–${s.wins?.[opp?.id] ?? 0}`;
         const lastG = s.games?.at(-1);
+        const gScores = (s.games ?? []).map(gid => {
+          const g = gameById.get(gid);
+          if (!g?.score) return null;
+          const myIdx = g.blue === t.id ? 0 : 1;
+          const myS = Math.round(g.score[myIdx] ?? 0), oppS = Math.round(g.score[1 - myIdx] ?? 0);
+          const txt = `${myS}–${oppS}`;
+          const cls = g.winner === t.id ? 'good' : 'bad';
+          return W.reports?.[gid]
+            ? `<a href="#/report/${gid}" class="${cls}" title="Open match report">${txt}</a>`
+            : `<span class="${cls}">${txt}</span>`;
+        }).filter(Boolean);
+        const scoreHtml = s.bestOf === 1 && gScores.length === 1
+          ? `<b class="num">${gScores[0]}</b>`
+          : `${lastG ? `<a href="#/report/${lastG}" class="num"><b>${sc}</b></a>` : `<b class="num">${sc}</b>`}${gScores.length ? ` <span class="dim small num">(${gScores.join(', ')})</span>` : ''}`;
         return `<div class="tp-match-row">
           <span><span class="f ${won ? 'w' : 'l'}">${won ? 'W' : 'L'}</span> <span class="dim small">${fmtDate(W.year, s.day, { day: 'numeric', month: 'short' })}</span> vs ${opp ? tLink(opp) : '—'}</span>
-          <span>${lastG ? `<a href="#/report/${lastG}" class="num"><b>${sc}</b></a>` : `<b class="num">${sc}</b>`}</span>
+          <span style="text-align:right">${scoreHtml}</span>
         </div>`;
       }),
     ].join('');
