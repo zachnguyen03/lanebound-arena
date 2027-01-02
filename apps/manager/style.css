@@ -2317,3 +2317,50 @@ a.gd-step:hover,a.gd-step:focus-visible{border-color:var(--c-action)}
 .tr-pf-champ.is-best{border-color:rgba(242,193,78,.45);background:rgba(242,193,78,.08)}
 .tr-pf-cname{color:var(--c-text);font-weight:600;max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tr-pf-foot{font-size:11px;line-height:1.25}
+
+/* TCG Tactic Cards Gallery (Champions -> Cards) */
+.cg-page{height:100%;overflow-y:auto;padding:14px 20px 32px;display:flex;flex-direction:column;gap:12px;box-sizing:border-box}
+.cg-hero{flex:none;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;background:radial-gradient(ellipse at 12% 0%,rgba(242,193,78,.14),transparent 55%),radial-gradient(ellipse at 88% 100%,rgba(139,92,246,.14),transparent 55%),var(--c-panel);border-top:2px solid var(--c-action)}
+.cg-hero-l h1{margin:0;line-height:1.05}
+.cg-hero-r{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.cg-preview-ctrl{display:flex;align-items:center;gap:7px}
+.cg-filters{flex:none;padding:11px 14px;display:flex;flex-direction:column;gap:8px}
+.cg-filter-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cg-filter-row2{padding-top:8px;border-top:1px solid var(--c-line)}
+.cg-search{width:230px;max-width:100%;padding:5px 10px;font-size:12.5px}
+.cg-sort{padding:4px 8px;font-size:12px}
+.cg-stage{flex:1}
+.cg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(204px,1fr));gap:16px;align-items:start}
+.cg-slot{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 10px 10px;border-radius:8px;background:linear-gradient(180deg,rgba(26,33,48,.78),rgba(13,18,28,.92));border:1px solid var(--c-line);cursor:pointer;position:relative;transition:transform .18s var(--ease),border-color .18s var(--ease),box-shadow .18s var(--ease)}
+.cg-slot:hover,.cg-slot:focus-visible{transform:translateY(-5px) scale(1.015);outline:none}
+.cg-slot.cg-aura-common:hover{border-color:var(--c-line-2);box-shadow:0 12px 28px rgba(0,0,0,.45)}
+.cg-slot.cg-aura-rare:hover{border-color:var(--r-rare);box-shadow:0 12px 28px rgba(77,163,255,.24)}
+.cg-slot.cg-aura-epic{border-color:rgba(168,85,247,.32)}
+.cg-slot.cg-aura-epic:hover{border-color:var(--r-epic);box-shadow:0 14px 32px rgba(168,85,247,.32)}
+.cg-slot.cg-aura-signature{border-color:rgba(242,193,78,.42);background:linear-gradient(180deg,rgba(242,193,78,.10),rgba(13,18,28,.95))}
+.cg-slot.cg-aura-signature:hover{border-color:var(--c-action);box-shadow:0 14px 34px rgba(242,193,78,.32)}
+.cg-slot.cg-aura-gamble{border-color:rgba(255,92,108,.32)}
+.cg-slot.cg-aura-gamble:hover{border-color:var(--c-bad);box-shadow:0 14px 30px rgba(255,92,108,.26)}
+.cg-card-wrap{display:flex;justify-content:center;width:100%}
+.cg-card-wrap .tc{pointer-events:none}
+.cg-slot-foot{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;width:100%;padding-top:4px;border-top:1px solid rgba(255,255,255,.06)}
+.cg-role-pill{font:600 10px/1 var(--f-mono);text-transform:uppercase;letter-spacing:.05em;padding:3px 6px;border-radius:3px;background:rgba(255,255,255,.05);color:var(--c-dim)}
+.cg-g-pill{font:700 9.5px/1 var(--f-mono);padding:3px 5px;border-radius:3px;background:rgba(255,92,108,.16);color:var(--c-bad);border:1px solid rgba(255,92,108,.35)}
+.cg-rep-pill{font:700 11px/1 var(--f-mono);padding:2px 5px;border-radius:3px;background:rgba(77,163,255,.15);color:var(--c-blue)}
+.cg-owned{font:700 10px/1 var(--f-mono);padding:3px 6px;border-radius:3px;background:rgba(242,193,78,.16);color:var(--c-action);border:1px solid rgba(242,193,78,.35)}
+.cg-modal-body{display:grid;grid-template-columns:230px minmax(0,1fr);gap:20px;align-items:start}
+.cg-modal-stage{display:flex;flex-direction:column;align-items:center;gap:12px}
+.cg-modal-card{padding:14px;border-radius:10px;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.08),rgba(11,14,20,.9));border:1px solid var(--c-line-2)}
+.cg-modal-card.cg-aura-signature{box-shadow:0 0 28px rgba(242,193,78,.28);border-color:rgba(242,193,78,.5)}
+.cg-modal-card.cg-aura-epic{box-shadow:0 0 26px rgba(168,85,247,.28);border-color:rgba(168,85,247,.5)}
+.cg-modal-card.cg-aura-gamble{box-shadow:0 0 24px rgba(255,92,108,.24);border-color:rgba(255,92,108,.45)}
+.cg-m-sw{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
+.cg-modal-info{display:flex;flex-direction:column;gap:12px}
+.cg-kv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cg-kv{padding:8px 10px;border-radius:5px;background:var(--c-panel-2);border:1px solid var(--c-line);display:flex;flex-direction:column;gap:3px;font-size:13px}
+.cg-kv .caps{font-size:10px}
+.cg-m-sec{padding-top:8px;border-top:1px solid var(--c-line)}
+.cg-owners{display:flex;flex-wrap:wrap;gap:6px}
+.cg-owner-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:4px;background:var(--c-panel-2);border:1px solid var(--c-line);text-decoration:none;font-size:12.5px}
+.cg-owner-pill:hover{border-color:var(--c-action);text-decoration:none}
+@media (max-width:760px){.cg-modal-body{grid-template-columns:1fr}.cg-grid{grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:10px}.cg-page{padding:10px 12px 24px}}

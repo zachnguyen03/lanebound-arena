@@ -836,13 +836,13 @@ export function recordGame(W, s, sum, blue, red, draft, cardLoadouts = []) {
     }
     W.reports[g.id] = {
       ...reportSum, blue, red, comp: s.comp, sid: s.id, picks: draft.picks, bans: draft.bans,
-      pt: W.patch?.id ?? null, patchMods: W.patch?.mods ?? null, event: false,
+      pt: W.patch?.id ?? null, patchMods: W.patch?.mods ? structuredClone(W.patch.mods) : {}, event: false,
     };
     pruneReports(W);
   } else if (eventReport) {
     W.reports[g.id] = {
       ...compactEventReport(sum, s, blue, red, draft),
-      pt: W.patch?.id ?? null, patchMods: W.patch?.mods ?? null,
+      pt: W.patch?.id ?? null, patchMods: W.patch?.mods ? structuredClone(W.patch.mods) : {},
     };
     pruneReports(W);
   }

@@ -75,6 +75,7 @@ export function simStrategy(t: EngineTeam): SideStrategy {
   const plan = t.plan ?? {};
   const tac = simTactics(plan, t.lineup);
   const doctrine = doctrineOfPlan(plan) as Doctrine;
+  const clone = <T>(v: T): T => (typeof structuredClone === "function" ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
   return {
     doctrine,
     aggression: tac.aggression,
@@ -82,8 +83,8 @@ export function simStrategy(t: EngineTeam): SideStrategy {
     protect_the_carry: tac.protect_the_carry,
     combo_style: tac.combo_style,
     duties: { ...(plan.duties ?? {}) },
-    ...(plan.blueprint ? { blueprint: plan.blueprint } : {}),
-    rules: resolveRules(plan.rules, doctrine, t.ai),
+    ...(plan.blueprint ? { blueprint: clone(plan.blueprint) } : {}),
+    rules: clone(resolveRules(plan.rules, doctrine, t.ai)),
     ...(t.ai ? { ai_react: { rating: t.coach ?? 10 } } : {}),
   };
 }

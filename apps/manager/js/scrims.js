@@ -600,7 +600,7 @@ export function scrimDaily(W, playingTodayTeamIds = new Set(), rng = Math.random
           picks: [picksA, picksB],
           bans: [[], []],
           pt: W.patch?.id ?? null,
-          patchMods: W.patch?.mods ?? null,
+          patchMods: W.patch?.mods ? structuredClone(W.patch.mods) : {},
           event: false,
         };
         scrimReportIds.push(reportId);

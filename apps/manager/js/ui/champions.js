@@ -6,6 +6,7 @@ import { champRows, compKeys } from '../stats.js';
 import { state, go } from './state.js';
 import { esc, $, $$, on, num, card } from './dom.js';
 import { championMetaView } from './champion-meta.js';
+import { cardsGalleryView } from './cards-gallery.js';
 import { CHAMPIONS, CLASS_GROWTH } from '../../../../data/champions/defs.ts';
 import { KITS } from '../../../../data/champions/kits.ts';
 import { SANDBOX_KIT_PATCH } from '../../../../sim/balance.ts';
@@ -1720,6 +1721,7 @@ function mountSpotlightCanvas(canvas, slug, slotKey) {
 export function championsView(el, args, sub) {
   stopPreview();
   if (sub === 'meta') return championMetaView(el);
+  if (sub === 'cards') return cardsGalleryView(el);
   const W = state.W;
   if (args?.[0] && CHAMPS[args[0]]) ui.champ = args[0];
   if (!CHAMPS[ui.champ]) ui.champ = CHAMP_IDS[0];
